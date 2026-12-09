@@ -1286,6 +1286,22 @@ fn page_general(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         model.config.fullscreen_pause = modes[i].into();
         p.changed();
     }
+
+    // Letras: desligadas até o usuário ler o que é enviado e ligar.
+    section(ui, p, s.get("section.lyrics"));
+    if let Some(v) = toggle_setting(
+        ui,
+        p,
+        "lyrics",
+        icon::LYRICS,
+        s.get("lyrics.title"),
+        s.get("lyrics.desc"),
+        model.config.lyrics.enabled,
+        s,
+    ) {
+        model.config.lyrics.enabled = v;
+        p.changed();
+    }
 }
 
 fn page_about(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, logo: Option<&Image>) {

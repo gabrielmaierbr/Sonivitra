@@ -14,7 +14,25 @@ pub struct NowPlaying {
     pub cover: Option<Image>,
     /// Cores tiradas da capa; `None` sem capa ou com capa sem cor marcante.
     pub palette: Option<Palette>,
+    /// Letra da faixa, quando as letras estão ligadas e o provedor a tem.
+    pub lyrics: Option<std::sync::Arc<sonivitra_lyrics::Lyrics>>,
+    /// O que mostrar no lugar da letra quando não há uma (já traduzido):
+    /// procurando, não encontrada, instrumental…
+    pub lyrics_note: Option<String>,
 }
+
+/// Letra num quadro: posição na faixa e se pode animar.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct LyricsFrame {
+    pub position_ms: i64,
+    /// Sem efeitos de animação: a troca de linha é imediata.
+    pub still: bool,
+}
+
+/// Duração da rolagem para a próxima linha.
+const LYRICS_SCROLL_MS: f32 = 350.0;
+/// Opacidade das linhas fora de foco.
+const LYRICS_DIM: f32 = 0.38;
 
 /// Ordem das frequências no espectro, da esquerda para a direita.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -101,10 +119,15 @@ pub struct ControlsView {
 pub struct MediaWidget {
     title: TextStyle,
     artist: TextStyle,
+    lyrics: TextStyle,
+    /// Atribuição do provedor, pequena, no canto da letra.
+    credit: TextStyle,
     /// Posição e estilo de cada elemento.
     design: Design,
     pub bar_order: BarOrder,
     pub controls: ControlsPlacement,
+    /// Posição para a letra no próximo quadro (quem desenha atualiza).
+    pub lyrics_at: std::cell::Cell<LyricsFrame>,
 }
 
 fn rect([x, y, w, h]: [f32; 4]) -> Rect {
@@ -134,14 +157,38 @@ fn text_style(
     graphics.text_style_with(family, weight, t.size, align, false)
 }
 
+fn lyrics_style(graphics: &Graphics, t: &design::Text) -> windows::core::Result<TextStyle> {
+    let weight = if t.bold {
+        FontWeight::Semibold
+    } else {
+        FontWeight::Regular
+    };
+    let align = match t.align.as_str() {
+        "center" => Align::Center,
+        "right" => Align::Trailing,
+        _ => Align::Leading,
+    };
+    // Com quebra de linha: versos longos ocupam duas linhas em vez de cortar.
+    graphics.text_style_with("Segoe UI Variable Display", weight, t.size, align, true)
+}
+
 impl MediaWidget {
     pub fn new(graphics: &Graphics, design: &Design) -> windows::core::Result<Self> {
         Ok(Self {
             title: text_style(graphics, &design.title, true)?,
             artist: text_style(graphics, &design.artist, false)?,
+            lyrics: lyrics_style(graphics, &design.lyrics)?,
+            credit: graphics.text_style_with(
+                "Segoe UI Variable Text",
+                FontWeight::Regular,
+                9.0,
+                Align::Trailing,
+                false,
+            )?,
             design: design.clone(),
             bar_order: BarOrder::default(),
             controls: ControlsPlacement::default(),
+            lyrics_at: std::cell::Cell::new(LyricsFrame::default()),
         })
     }
 
@@ -156,6 +203,9 @@ impl MediaWidget {
         }
         if design.artist != self.design.artist {
             self.artist = text_style(graphics, &design.artist, false)?;
+        }
+        if design.lyrics != self.design.lyrics {
+            self.lyrics = lyrics_style(graphics, &design.lyrics)?;
         }
         self.design = design.clone();
         Ok(())
@@ -233,6 +283,96 @@ impl MediaWidget {
         r
     }
 
+    /// Letra: a linha cantada em foco, as vizinhas atenuadas, rolando
+    /// suavemente para a próxima. Sem tempos, o texto fica parado do começo.
+    fn paint_lyrics(&self, frame: &Frame<'_>, palette: &Palette, now: &NowPlaying, opacity: f32) {
+        let area = rect(self.design.lyrics.rect);
+        let fade = |c: Color, a: f32| c.with_alpha(c.a * opacity * a);
+        let Some(lyrics) = now.lyrics.as_deref().filter(|l| !l.lines.is_empty()) else {
+            if let Some(note) = &now.lyrics_note {
+                frame.text(note, &self.artist, area, fade(palette.secondary, 0.8));
+            }
+            return;
+        };
+        let full = area;
+        // O rodapé fica para a atribuição do provedor.
+        let credit = full.h >= 40.0;
+        let area = if credit {
+            Rect::new(full.x, full.y, full.w, full.h - 12.0)
+        } else {
+            full
+        };
+        frame.push_clip(area);
+        let gap = (self.design.lyrics.size * 0.45).max(4.0);
+        let height = |i: usize| {
+            let t = lyrics.lines[i].text.as_str();
+            // Linha vazia (pausa instrumental) ocupa meia altura.
+            let t = if t.is_empty() { "♪" } else { t };
+            self.lyrics.measure(t, area.w).1
+        };
+        let at = self.lyrics_at.get();
+        let pos = at.position_ms;
+        // Índice "contínuo": durante a rolagem fica entre a linha anterior e
+        // a atual, o que move o texto e o destaque juntos.
+        let (focus, anchor_frac) = match lyrics.current(pos) {
+            Some(i) => {
+                let start = lyrics.lines[i].time_ms.unwrap_or(0);
+                let t = if at.still {
+                    1.0
+                } else {
+                    ((pos - start) as f32 / LYRICS_SCROLL_MS).clamp(0.0, 1.0)
+                };
+                let eased = 1.0 - (1.0 - t).powi(3);
+                (i as f32 - 1.0 + eased, 0.3)
+            }
+            // Antes da primeira linha (ou sem tempos): do começo, parado.
+            None => (0.0, 0.0),
+        };
+        let synced = lyrics.sync != sonivitra_lyrics::Sync::None;
+        let base = focus.floor().max(0.0) as usize;
+        let frac = focus - base as f32;
+        // A linha em foco fica a 30% da altura; acima dela, as anteriores.
+        let mut y = area.y + area.h * anchor_frac - frac * (height(base) + gap);
+        // Linhas anteriores, subindo.
+        let mut i = base;
+        let mut above = y;
+        while i > 0 && above > area.y {
+            i -= 1;
+            above -= height(i) + gap;
+        }
+        y = above;
+        while i < lyrics.lines.len() && y < area.bottom() {
+            let h = height(i);
+            if y + h > area.y {
+                let alpha = if synced {
+                    1.0 - (i as f32 - focus).abs().min(1.0) * (1.0 - LYRICS_DIM)
+                } else {
+                    0.9
+                };
+                let t = lyrics.lines[i].text.as_str();
+                let t = if t.is_empty() { "♪" } else { t };
+                frame.text(
+                    t,
+                    &self.lyrics,
+                    Rect::new(area.x, y, area.w, h + 2.0),
+                    fade(mix(palette.secondary, palette.text, alpha), alpha),
+                );
+            }
+            y += h + gap;
+            i += 1;
+        }
+        frame.pop_clip();
+        // Atribuição do provedor, sempre visível.
+        if credit {
+            frame.text(
+                lyrics.provider,
+                &self.credit,
+                Rect::new(full.x, full.bottom() - 12.0, full.w, 12.0),
+                fade(palette.secondary, 0.55),
+            );
+        }
+    }
+
     /// Desenha o widget inteiro. `opacity` (0..1) permite aparecer e sumir suavemente.
     #[allow(clippy::too_many_arguments)]
     pub fn paint(
@@ -307,6 +447,10 @@ impl MediaWidget {
                 r.y = d.title.rect[1];
             }
             frame.text(&now.artist, &self.artist, r, fade(palette.secondary));
+        }
+
+        if d.lyrics.visible {
+            self.paint_lyrics(frame, palette, now, opacity);
         }
 
         if d.spectrum.visible {

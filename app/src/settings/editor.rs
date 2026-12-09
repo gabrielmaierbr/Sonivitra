@@ -84,6 +84,7 @@ fn part_name(part: PartId) -> &'static str {
         PartId::Artist => "part.artist",
         PartId::Spectrum => "part.spectrum",
         PartId::Controls => "part.controls",
+        PartId::Lyrics => "part.lyrics",
     }
 }
 
@@ -236,6 +237,8 @@ fn canvas(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     // Prévia com o mesmo desenho do widget.
     let mut config = model.config.widgets[index].clone();
     config.design = d.clone();
+    p.previews
+        .set_lyrics_sample(model.strings.get("preview.lyrics"));
     let (scale, ox, oy) = p
         .previews
         .draw_current(
@@ -377,8 +380,9 @@ fn hit(
     if near(widget_corner) {
         return Some((Target::Widget, Mode::Corner(2)));
     }
-    const TOP_FIRST: [PartId; 5] = [
+    const TOP_FIRST: [PartId; 6] = [
         PartId::Controls,
+        PartId::Lyrics,
         PartId::Title,
         PartId::Artist,
         PartId::Spectrum,
@@ -604,6 +608,7 @@ fn glyph(part: PartId) -> &'static str {
         PartId::Title | PartId::Artist => icon::FONT,
         PartId::Spectrum => icon::BARS,
         PartId::Controls => icon::PLAY,
+        PartId::Lyrics => icon::LYRICS,
     }
 }
 
@@ -658,15 +663,13 @@ fn position(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
 /// Propriedades do elemento selecionado (por enquanto, os textos).
 fn properties(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let s = model.strings;
-    let Some(part @ (PartId::Title | PartId::Artist)) = p.editor.selected else {
+    let Some(part @ (PartId::Title | PartId::Artist | PartId::Lyrics)) = p.editor.selected else {
         return;
     };
-    let text = |d: &Design| {
-        if part == PartId::Title {
-            d.title.clone()
-        } else {
-            d.artist.clone()
-        }
+    let text = |d: &Design| match part {
+        PartId::Title => d.title.clone(),
+        PartId::Lyrics => d.lyrics.clone(),
+        _ => d.artist.clone(),
     };
     let t = text(&model.config.widgets[index].design);
     section(ui, p, s.get("editor.text"));
@@ -677,10 +680,10 @@ fn properties(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
         .collect();
     let sel = ALIGN.iter().position(|a| *a == t.align).unwrap_or(0);
     fn pick(d: &mut Design, part: PartId) -> &mut sonivitra_storage::design::Text {
-        if part == PartId::Title {
-            &mut d.title
-        } else {
-            &mut d.artist
+        match part {
+            PartId::Title => &mut d.title,
+            PartId::Lyrics => &mut d.lyrics,
+            _ => &mut d.artist,
         }
     }
     if let Some(i) = combo_setting(

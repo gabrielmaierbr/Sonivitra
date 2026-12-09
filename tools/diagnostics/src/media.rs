@@ -118,6 +118,13 @@ fn watch(secs: u64) -> windows::core::Result<()> {
                     position_ms as f32 / 1000.0
                 )
             }
+            MediaEvent::Position {
+                app_id,
+                position_ms,
+            } => println!(
+                "[{t:6.2}s] posição {app_id}: pulou para {:.1} s",
+                position_ms as f32 / 1000.0
+            ),
             MediaEvent::Current(id) => println!(
                 "[{t:6.2}s] sessão atual do Windows: {}",
                 id.as_deref().unwrap_or("nenhuma")

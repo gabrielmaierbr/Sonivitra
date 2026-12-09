@@ -31,6 +31,10 @@ pub struct Config {
     /// monitor ocupado), `all` (todos) ou `off` (nunca).
     #[serde(default = "default_fullscreen")]
     pub fullscreen_pause: String,
+    /// Letras sincronizadas pela internet. Desligadas até o usuário ligar,
+    /// depois de ver o que é enviado.
+    #[serde(default)]
+    pub lyrics: LyricsConfig,
     #[serde(default, rename = "widget")]
     pub widgets: Vec<WidgetConfig>,
 }
@@ -42,7 +46,25 @@ impl Default for Config {
             version: VERSION,
             language: None,
             fullscreen_pause: default_fullscreen(),
+            lyrics: LyricsConfig::default(),
             widgets: vec![WidgetConfig::new(1, "Spotify", "Spotify.exe")],
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LyricsConfig {
+    pub enabled: bool,
+    /// Provedor usado (hoje só `lrclib`).
+    pub provider: String,
+}
+
+impl Default for LyricsConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            provider: "lrclib".into(),
         }
     }
 }

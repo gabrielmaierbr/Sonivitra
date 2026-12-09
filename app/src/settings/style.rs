@@ -301,6 +301,7 @@ fn gallery(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
             tile.w - 20.0,
             preview_h - 14.0,
         );
+        p.previews.set_lyrics_sample(s.get("preview.lyrics"));
         p.previews.draw(
             ui.frame,
             &p.previews.presets[i],

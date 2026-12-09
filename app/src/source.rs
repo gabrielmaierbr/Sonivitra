@@ -26,6 +26,8 @@ pub enum Change {
     Playing,
     /// A sessão do aplicativo terminou.
     Gone,
+    /// A posição pulou (a letra precisa acompanhar).
+    Seek,
 }
 
 pub struct Source {
@@ -48,6 +50,14 @@ pub struct Source {
     pub peaks: Vec<f32>,
     /// Todas as barras em zero.
     pub idle: bool,
+    /// Álbum e duração da faixa (para buscar a letra).
+    pub album: String,
+    pub duration_ms: i64,
+    /// Posição informada pelo player e quando chegou.
+    position: (i64, Instant),
+    /// Letra pedida para a faixa atual, e quando tentar de novo se falhou.
+    pub lyrics_query: Option<sonivitra_lyrics::Query>,
+    pub lyrics_retry: Option<Instant>,
 }
 
 impl Source {
@@ -69,7 +79,44 @@ impl Source {
             levels: vec![0.0; config.bands],
             peaks: vec![0.0; config.bands],
             idle: true,
+            album: String::new(),
+            duration_ms: 0,
+            position: (0, Instant::now()),
+            lyrics_query: None,
+            lyrics_retry: None,
         }
+    }
+
+    /// O que perguntar ao provedor de letras sobre a faixa atual.
+    pub fn lyrics_query(&self) -> Option<sonivitra_lyrics::Query> {
+        if self.now.title.is_empty() || self.now.artist.is_empty() {
+            return None;
+        }
+        Some(sonivitra_lyrics::Query {
+            title: self.now.title.clone(),
+            artist: self.now.artist.clone(),
+            album: self.album.clone(),
+            duration_s: (self.duration_ms / 1000).clamp(0, 3600) as u32,
+        })
+    }
+
+    /// Posição na faixa agora, andando sozinha enquanto toca.
+    pub fn position_ms(&self) -> i64 {
+        let (pos, at) = self.position;
+        let mut p = pos;
+        if self.state == PlaybackState::Playing {
+            p += at.elapsed().as_millis() as i64;
+        }
+        if self.duration_ms > 0 {
+            p = p.min(self.duration_ms);
+        }
+        p
+    }
+
+    /// Ancora a posição informada pelo player, preservando o andamento
+    /// enquanto ele não muda de estado.
+    fn set_position(&mut self, position_ms: i64) {
+        self.position = (position_ms.max(0), Instant::now());
     }
 
     pub fn app_id(&self) -> &str {
@@ -96,6 +143,7 @@ impl Source {
             MediaEvent::Added(s) => {
                 self.present = true;
                 self.controls = s.controls;
+                self.set_position(s.position_ms);
                 self.set_state(s.state);
                 if self.wanted {
                     self.start_capture();
@@ -113,13 +161,20 @@ impl Source {
                 if !session.title.is_empty() {
                     self.now.title = session.title.clone();
                     self.now.artist = session.artist.clone();
+                    self.album = session.album.clone();
+                    self.duration_ms = session.duration_ms;
                 }
+                self.set_position(session.position_ms);
                 Change::Track { session, thumbnail }
             }
             MediaEvent::State {
-                state, controls, ..
+                state,
+                controls,
+                position_ms,
+                ..
             } => {
                 self.controls = controls;
+                self.set_position(position_ms);
                 if self.set_state(state) {
                     Change::Playing
                 } else {
@@ -131,6 +186,10 @@ impl Source {
                 self.state = PlaybackState::Closed;
                 self.stop_capture();
                 Change::Gone
+            }
+            MediaEvent::Position { position_ms, .. } => {
+                self.set_position(position_ms);
+                Change::Seek
             }
             MediaEvent::Current(_) => Change::None,
         }

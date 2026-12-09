@@ -382,6 +382,11 @@ impl Instance {
         v
     }
 
+    /// Mostra a letra (para saber se vale buscar).
+    pub fn shows_lyrics(&self) -> bool {
+        self.view.design().lyrics.visible && !self.hidden
+    }
+
     /// Algo novo para mostrar (faixa, capa): redesenha mesmo se estava parado.
     pub fn invalidate(&mut self) {
         self.drawn_settled = false;
@@ -451,6 +456,12 @@ impl Instance {
             return Ok(Some(self.next_frame));
         }
 
+        self.view
+            .lyrics_at
+            .set(sonivitra_widgets::media::LyricsFrame {
+                position_ms: source.position_ms(),
+                still,
+            });
         let frame = self.surface.begin(graphics, Color::TRANSPARENT);
         self.view.paint(
             &frame,

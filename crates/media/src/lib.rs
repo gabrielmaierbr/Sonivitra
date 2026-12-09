@@ -143,8 +143,21 @@ fn read_session(s: &Session, current_id: Option<&str>) -> windows::core::Result<
     let (position_ms, duration_ms) = s
         .GetTimelineProperties()
         .map(|t| {
-            let pos = t.Position().map(|d| d.duration / 10_000).unwrap_or(0);
+            let mut pos = t.Position().map(|d| d.duration / 10_000).unwrap_or(0);
             let end = t.EndTime().map(|d| d.duration / 10_000).unwrap_or(0);
+            // A posição é a do último aviso do player; tocando, ela andou desde então.
+            if state == PlaybackState::Playing
+                && let Ok(updated) = t.LastUpdatedTime()
+                && updated.universal_time > 0
+            {
+                let elapsed = (now_filetime() - updated.universal_time) / 10_000;
+                if (0..6 * 3_600_000).contains(&elapsed) {
+                    pos += elapsed;
+                }
+            }
+            if end > 0 {
+                pos = pos.min(end);
+            }
             (pos, end)
         })
         .unwrap_or((0, 0));
@@ -160,6 +173,16 @@ fn read_session(s: &Session, current_id: Option<&str>) -> windows::core::Result<
         position_ms,
         duration_ms,
     })
+}
+
+/// Agora, em intervalos de 100 ns desde 1601 (o relógio do `DateTime` do WinRT).
+fn now_filetime() -> i64 {
+    const UNIX_TO_1601_S: i64 = 11_644_473_600;
+    let unix = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos() as i64 / 100)
+        .unwrap_or(0);
+    unix + UNIX_TO_1601_S * 10_000_000
 }
 
 fn hs(h: &windows::core::HSTRING) -> String {
@@ -219,6 +242,9 @@ pub enum MediaEvent {
     },
     /// Mudou a sessão que o Windows considera atual (`None` = nenhuma).
     Current(Option<String>),
+    /// A posição pulou (o usuário avançou ou voltou a faixa). Também chega
+    /// junto de `Track` e `State`, via `SessionSnapshot` e `position_ms`.
+    Position { app_id: String, position_ms: i64 },
 }
 
 /// Observa as sessões de mídia numa thread própria e entrega [`MediaEvent`]s.
@@ -304,6 +330,8 @@ struct Known {
     track: (String, String, String, bool),
     state: PlaybackState,
     controls: Controls,
+    /// Última posição vista e quando, para notar pulos.
+    position: (i64, std::time::Instant),
 }
 
 fn track_key(s: &SessionSnapshot) -> (String, String, String, bool) {
@@ -380,6 +408,11 @@ fn watch(
                         p2();
                         Ok(())
                     }));
+                    let p3 = ping.clone();
+                    let _ = s.TimelinePropertiesChanged(&TypedEventHandler::new(move |_, _| {
+                        p3();
+                        Ok(())
+                    }));
                 }
                 let key = track_key(&snap);
                 match known.get_mut(&id) {
@@ -391,6 +424,7 @@ fn watch(
                                 track: key,
                                 state: snap.state,
                                 controls: snap.controls,
+                                position: (snap.position_ms, std::time::Instant::now()),
                             },
                         );
                         let _ = tx.send(MediaEvent::Added(snap.clone()));
@@ -400,6 +434,15 @@ fn watch(
                         });
                     }
                     Some(k) => {
+                        // Onde a faixa deveria estar se nada tivesse pulado.
+                        let (last, at) = k.position;
+                        let expected = if k.state == PlaybackState::Playing {
+                            last + at.elapsed().as_millis() as i64
+                        } else {
+                            last
+                        };
+                        k.position = (snap.position_ms, std::time::Instant::now());
+                        let jumped = (snap.position_ms - expected).abs() > 1500;
                         if k.track != key {
                             k.track = key;
                             let thumbnail = read_thumbnail(&s).ok().flatten();
@@ -415,6 +458,11 @@ fn watch(
                                 app_id: id,
                                 state: snap.state,
                                 controls: snap.controls,
+                                position_ms: snap.position_ms,
+                            });
+                        } else if jumped {
+                            let _ = tx.send(MediaEvent::Position {
+                                app_id: id,
                                 position_ms: snap.position_ms,
                             });
                         }
@@ -448,7 +496,9 @@ impl MediaEvent {
     pub fn app_id(&self) -> Option<&str> {
         match self {
             Self::Added(s) => Some(&s.app_id),
-            Self::Removed { app_id } | Self::State { app_id, .. } => Some(app_id),
+            Self::Removed { app_id }
+            | Self::State { app_id, .. }
+            | Self::Position { app_id, .. } => Some(app_id),
             Self::Track { session, .. } => Some(&session.app_id),
             Self::Current(_) => None,
         }

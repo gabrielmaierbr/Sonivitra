@@ -9,6 +9,8 @@ use sonivitra_widgets::media::{
 use sonivitra_widgets::palette::Palette;
 
 pub struct Previews {
+    /// Letra de exemplo (traduzida), para as prévias que mostram a letra.
+    lyrics_sample: Option<(String, std::sync::Arc<sonivitra_lyrics::Lyrics>)>,
     /// Um por preset, na ordem de [`PRESETS`].
     pub presets: Vec<MediaWidget>,
     /// O desenho do widget aberto na central.
@@ -33,6 +35,7 @@ impl Previews {
             presets,
             current: None,
             levels,
+            lyrics_sample: None,
         })
     }
 
@@ -62,6 +65,25 @@ impl Previews {
         Ok(result)
     }
 
+    /// Letra de exemplo: linhas separadas por `|`, uma por segundo.
+    pub fn set_lyrics_sample(&mut self, text: &str) {
+        if self.lyrics_sample.as_ref().is_some_and(|(t, _)| t == text) {
+            return;
+        }
+        let lrc: String = text
+            .split('|')
+            .enumerate()
+            .map(|(i, l)| {
+                format!(
+                    "[00:{i:02}.00]{l}
+"
+                )
+            })
+            .collect();
+        self.lyrics_sample = sonivitra_lyrics::Lyrics::parse_lrc(&lrc, "LRCLIB")
+            .map(|l| (text.to_string(), std::sync::Arc::new(l)));
+    }
+
     /// Desenha `view` em `area`, na maior escala que couber, centralizado.
     /// Devolve a escala e a origem (para converter o mouse).
     pub fn draw(
@@ -80,8 +102,14 @@ impl Previews {
         let now = NowPlaying {
             title: title.into(),
             artist: artist.into(),
+            lyrics: self.lyrics_sample.as_ref().map(|(_, l)| l.clone()),
             ..Default::default()
         };
+        // Segunda linha em foco, sem animação.
+        view.lyrics_at.set(sonivitra_widgets::media::LyricsFrame {
+            position_ms: 1500,
+            still: true,
+        });
         let peaks: Vec<f32> = self.levels.iter().map(|l| (l + 0.08).min(1.0)).collect();
         // Botões fixos aparecem; os sobre a capa só com o mouse (escondidos).
         let controls = ControlsView {

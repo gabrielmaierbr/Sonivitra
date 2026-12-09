@@ -8,4 +8,5 @@ publish.workspace = true
 [dependencies]
 sonivitra-render = { workspace = true }
 sonivitra-storage = { workspace = true }
+sonivitra-lyrics = { workspace = true }
 windows = { workspace = true }

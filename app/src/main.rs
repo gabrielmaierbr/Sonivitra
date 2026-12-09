@@ -139,6 +139,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let watcher = MediaWatcher::start()?;
+    // Letras: só com a opção ligada; a thread nasce na primeira busca.
+    let mut lyrics: Option<sonivitra_lyrics::Fetcher> = None;
     // Leitura da barra de tarefas, só enquanto algum widget fica nela.
     let mut bar_watch: Option<taskbar::Watcher> = None;
     let mut bar: Option<taskbar::Snapshot> = None;
@@ -387,6 +389,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     reselect = true;
                 }
                 Change::Playing => reselect = true,
+                Change::Seek => {
+                    for w in &mut widgets {
+                        if w.source_key.as_deref() == Some(key.as_str()) {
+                            w.invalidate();
+                        }
+                    }
+                }
                 Change::None => {}
             }
         }
@@ -442,6 +451,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 s.invalidate();
             }
         }
+        update_lyrics(&mut lyrics, &config, &strings, &mut sources, &mut widgets);
         if last_capture_check.elapsed() >= Duration::from_secs(1) {
             last_capture_check = Instant::now();
             for s in sources.values_mut() {
@@ -588,6 +598,111 @@ fn sync_widgets(
         }
     }
     Ok(())
+}
+
+/// Busca a letra das faixas que algum widget mostra e entrega as respostas.
+fn update_lyrics(
+    fetcher: &mut Option<sonivitra_lyrics::Fetcher>,
+    config: &Config,
+    strings: &Strings,
+    sources: &mut HashMap<String, Source>,
+    widgets: &mut [Instance],
+) {
+    use sonivitra_lyrics::Error;
+    let wanted = |key: &str| {
+        widgets
+            .iter()
+            .any(|w| w.shows_lyrics() && w.source_key.as_deref() == Some(key))
+    };
+    let mut changed: Vec<String> = Vec::new();
+    for (key, s) in sources.iter_mut() {
+        if !wanted(key) {
+            continue;
+        }
+        if !config.lyrics.enabled {
+            let note = Some(strings.get("lyrics.off").to_string());
+            if s.now.lyrics.is_some() || s.now.lyrics_note != note {
+                s.now.lyrics = None;
+                s.now.lyrics_note = note;
+                s.lyrics_query = None;
+                changed.push(key.clone());
+            }
+            continue;
+        }
+        let q = s.lyrics_query();
+        let retry = s.lyrics_retry.is_some_and(|t| Instant::now() >= t);
+        if q == s.lyrics_query && !retry {
+            continue;
+        }
+        s.lyrics_query = q.clone();
+        s.lyrics_retry = None;
+        s.now.lyrics = None;
+        s.now.lyrics_note = None;
+        changed.push(key.clone());
+        let Some(q) = q else { continue };
+        let f = fetcher.get_or_insert_with(|| {
+            sonivitra_lyrics::Fetcher::start(format!("Sonivitra v{}", env!("CARGO_PKG_VERSION")))
+        });
+        match f.get(&q) {
+            Some(outcome) => apply_lyrics(s, outcome, strings),
+            None => s.now.lyrics_note = Some(strings.get("lyrics.searching").to_string()),
+        }
+    }
+    if let Some(f) = fetcher {
+        for (q, outcome) in f.take() {
+            if matches!(&outcome, Err(Error::Unavailable(m)) if m == "substituído") {
+                continue;
+            }
+            for (key, s) in sources.iter_mut() {
+                if s.lyrics_query.as_ref() == Some(&q) {
+                    match &outcome {
+                        Ok(l) => println!(
+                            "letra de \"{}\": {} linhas ({:?}) · {}",
+                            q.title,
+                            l.lines.len(),
+                            l.sync,
+                            l.provider
+                        ),
+                        Err(e) => println!("letra de \"{}\": {e:?}", q.title),
+                    }
+                    apply_lyrics(s, outcome.clone(), strings);
+                    changed.push(key.clone());
+                }
+            }
+        }
+    }
+    for w in widgets.iter_mut() {
+        if w.source_key.as_ref().is_some_and(|k| changed.contains(k)) {
+            w.invalidate();
+        }
+    }
+}
+
+fn apply_lyrics(s: &mut Source, outcome: sonivitra_lyrics::Outcome, strings: &Strings) {
+    use sonivitra_lyrics::Error;
+    let note = |k: &str| Some(strings.get(k).to_string());
+    match outcome {
+        Ok(l) if l.instrumental => {
+            s.now.lyrics = None;
+            s.now.lyrics_note = note("lyrics.instrumental");
+        }
+        Ok(l) => {
+            s.now.lyrics = Some(l);
+            s.now.lyrics_note = None;
+        }
+        Err(Error::NotFound) => {
+            s.now.lyrics = None;
+            s.now.lyrics_note = note("lyrics.not_found");
+        }
+        Err(Error::RateLimited(secs)) => {
+            s.now.lyrics_note = note("lyrics.unavailable");
+            s.lyrics_retry = Some(Instant::now() + Duration::from_secs(secs.max(5)));
+        }
+        Err(Error::Unavailable(_)) => {
+            s.now.lyrics_note = note("lyrics.unavailable");
+            s.lyrics_retry = Some(Instant::now() + Duration::from_secs(30));
+        }
+    }
 }
 
 /// De quanto em quanto tempo os widgets da barra conferem se ela deslizou

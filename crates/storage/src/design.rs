@@ -30,6 +30,8 @@ pub struct Design {
     pub spectrum: Spectrum,
     /// Onde ficam os botões quando fixos (não sobre a capa).
     pub controls: Part,
+    /// Letra sincronizada (só aparece com as letras ligadas em Geral).
+    pub lyrics: Text,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -95,19 +97,21 @@ pub enum PartId {
     Artist,
     Spectrum,
     Controls,
+    Lyrics,
 }
 
 impl PartId {
-    pub const ALL: [PartId; 5] = [
+    pub const ALL: [PartId; 6] = [
         Self::Cover,
         Self::Title,
         Self::Artist,
         Self::Spectrum,
         Self::Controls,
+        Self::Lyrics,
     ];
 }
 
-pub const PRESETS: [&str; 4] = ["fluent", "minimal", "spectrum", "ambient"];
+pub const PRESETS: [&str; 5] = ["fluent", "minimal", "spectrum", "ambient", "lyrics"];
 
 impl Default for Design {
     fn default() -> Self {
@@ -173,6 +177,19 @@ impl Default for Part {
     }
 }
 
+/// Letra oculta, num lugar razoável caso seja ligada no editor.
+fn no_lyrics(size: [f32; 2]) -> Text {
+    Text {
+        visible: false,
+        ..text(
+            [12.0, size[1] * 0.5, size[0] - 24.0, size[1] * 0.5 - 12.0],
+            15.0,
+            "left",
+            true,
+        )
+    }
+}
+
 fn text(rect: Rect, size: f32, align: &str, bold: bool) -> Text {
     Text {
         visible: true,
@@ -192,6 +209,7 @@ impl Design {
             "minimal" => Some(Self::minimal()),
             "spectrum" => Some(Self::spectrum_preset()),
             "ambient" => Some(Self::ambient()),
+            "lyrics" => Some(Self::lyrics_preset()),
             _ => None,
         }
     }
@@ -207,6 +225,7 @@ impl Design {
             artist: text([136.0, 40.0, 212.0, 20.0], 14.0, "left", false),
             spectrum: Spectrum::default(),
             controls: Part::default(),
+            lyrics: no_lyrics([360.0, 136.0]),
         }
     }
 
@@ -235,6 +254,7 @@ impl Design {
                 rect: [200.0, 16.0, 90.0, 40.0],
                 locked: false,
             },
+            lyrics: no_lyrics([300.0, 72.0]),
         }
     }
 
@@ -261,6 +281,7 @@ impl Design {
                 rect: [244.0, 8.0, 100.0, 40.0],
                 locked: false,
             },
+            lyrics: no_lyrics([360.0, 128.0]),
         }
     }
 
@@ -291,6 +312,36 @@ impl Design {
                 rect: [80.0, 94.0, 100.0, 40.0],
                 locked: false,
             },
+            lyrics: no_lyrics([260.0, 330.0]),
+        }
+    }
+
+    /// A letra em destaque: capa pequena, título e artista em cima, três
+    /// linhas de letra embaixo e um espectro discreto no rodapé.
+    pub fn lyrics_preset() -> Self {
+        Self {
+            preset: "lyrics".into(),
+            size: [360.0, 236.0],
+            background: Background::default(),
+            cover: Cover {
+                rect: [12.0, 12.0, 56.0, 56.0],
+                radius: 6.0,
+                ..Cover::default()
+            },
+            title: text([78.0, 15.0, 270.0, 24.0], 16.0, "left", true),
+            artist: text([78.0, 39.0, 270.0, 20.0], 13.0, "left", false),
+            spectrum: Spectrum {
+                rect: [12.0, 212.0, 336.0, 14.0],
+                style: "mirrored".into(),
+                bands: 48,
+                peaks: false,
+                ..Spectrum::default()
+            },
+            controls: Part {
+                rect: [248.0, 20.0, 100.0, 40.0],
+                locked: false,
+            },
+            lyrics: text([12.0, 80.0, 336.0, 124.0], 17.0, "left", true),
         }
     }
 
@@ -368,6 +419,7 @@ impl Design {
                 ],
                 locked: false,
             },
+            lyrics: no_lyrics([w, h]),
         };
         d.sanitize();
         // `sanitize` não conhece este nome: o desenho da barra não vira "custom".
@@ -382,6 +434,7 @@ impl Design {
             PartId::Artist => self.artist.rect,
             PartId::Spectrum => self.spectrum.rect,
             PartId::Controls => self.controls.rect,
+            PartId::Lyrics => self.lyrics.rect,
         }
     }
 
@@ -392,6 +445,7 @@ impl Design {
             PartId::Artist => &mut self.artist.rect,
             PartId::Spectrum => &mut self.spectrum.rect,
             PartId::Controls => &mut self.controls.rect,
+            PartId::Lyrics => &mut self.lyrics.rect,
         }
     }
 
@@ -402,6 +456,7 @@ impl Design {
             PartId::Artist => self.artist.visible,
             PartId::Spectrum => self.spectrum.visible,
             PartId::Controls => true,
+            PartId::Lyrics => self.lyrics.visible,
         }
     }
 
@@ -412,6 +467,7 @@ impl Design {
             PartId::Artist => self.artist.visible = on,
             PartId::Spectrum => self.spectrum.visible = on,
             PartId::Controls => {}
+            PartId::Lyrics => self.lyrics.visible = on,
         }
     }
 
@@ -422,6 +478,7 @@ impl Design {
             PartId::Artist => self.artist.locked,
             PartId::Spectrum => self.spectrum.locked,
             PartId::Controls => self.controls.locked,
+            PartId::Lyrics => self.lyrics.locked,
         }
     }
 
@@ -432,6 +489,7 @@ impl Design {
             PartId::Artist => self.artist.locked = on,
             PartId::Spectrum => self.spectrum.locked = on,
             PartId::Controls => self.controls.locked = on,
+            PartId::Lyrics => self.lyrics.locked = on,
         }
     }
 
@@ -461,7 +519,7 @@ impl Design {
             c.shape = "rounded".into();
         }
         c.radius = finite(c.radius, 8.0).clamp(0.0, 200.0);
-        for t in [&mut self.title, &mut self.artist] {
+        for t in [&mut self.title, &mut self.artist, &mut self.lyrics] {
             t.size = finite(t.size, 14.0).clamp(8.0, 72.0);
             if !["left", "center", "right"].contains(&t.align.as_str()) {
                 t.align = "left".into();
