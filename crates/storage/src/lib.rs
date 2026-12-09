@@ -104,12 +104,16 @@ impl Default for Placement {
 pub struct Appearance {
     /// `low-high` (graves à esquerda) ou `high-low`.
     pub bar_order: String,
+    /// Botões de reprodução: `cover` (sobre a capa, ao passar o mouse),
+    /// `inline` (fixos, à direita do título) ou `none`.
+    pub controls: String,
 }
 
 impl Default for Appearance {
     fn default() -> Self {
         Self {
             bar_order: "low-high".into(),
+            controls: "cover".into(),
         }
     }
 }

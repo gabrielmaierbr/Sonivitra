@@ -6,15 +6,19 @@ use sonivitra_media::{Control, PlaybackState};
 use sonivitra_platform::monitor::Anchor;
 use sonivitra_render::{Color, Graphics, Surface};
 use sonivitra_storage::WidgetConfig;
-use sonivitra_widgets::media::{self, BarOrder, Button, ControlsView, MediaWidget, NowPlaying};
+use sonivitra_widgets::media::{
+    self, BarOrder, Button, ControlsPlacement, ControlsView, MediaWidget, NowPlaying,
+};
 
 use crate::host::{Changes, Host, Mouse, Placement};
 use crate::source::Source;
 
 /// Duração do aparecer/sumir (ver estados visuais).
 const FADE: Duration = Duration::from_millis(400);
-/// Duração do aparecer/sumir dos botões ao passar o mouse.
-const CONTROLS_FADE: Duration = Duration::from_millis(150);
+/// Constante de tempo das transições dos botões (aparecer, destaque, toque,
+/// tocar↔pausar): ~95% do caminho em 3×.
+const CONTROLS_TAU: f32 = 0.06;
+const MORPH_TAU: f32 = 0.09;
 
 pub struct Instance {
     pub name: String,
@@ -35,8 +39,8 @@ pub struct Instance {
     mouse_inside: bool,
     hover: Option<Button>,
     pressed: Option<Button>,
-    /// 0..1: botões aparecendo.
-    reveal: f32,
+    /// Estado dos botões como está na tela, aproximando-se do alvo a cada quadro.
+    shown: ControlsView,
 }
 
 impl Instance {
@@ -60,6 +64,7 @@ impl Instance {
         )?;
         let mut view = MediaWidget::new(graphics)?;
         view.bar_order = BarOrder::parse(&config.appearance.bar_order).unwrap_or_default();
+        view.controls = ControlsPlacement::parse(&config.appearance.controls).unwrap_or_default();
         Ok(Self {
             name: config.name.clone(),
             source_key: app_id.to_lowercase(),
@@ -76,7 +81,7 @@ impl Instance {
             mouse_inside: false,
             hover: None,
             pressed: None,
-            reveal: 0.0,
+            shown: ControlsView::default(),
         })
     }
 
@@ -96,7 +101,8 @@ impl Instance {
     /// Trata o mouse; devolve o comando a enviar ao player ao soltar sobre um botão.
     pub fn on_mouse(&mut self, event: Mouse, source: &Source) -> Option<Control> {
         let scale = 96.0 / self.surface.dpi();
-        let at = |x: i32, y: i32| media::hit_test(x as f32 * scale, y as f32 * scale);
+        let view = &self.view;
+        let at = |x: i32, y: i32| view.hit_test(x as f32 * scale, y as f32 * scale);
         let mut action = None;
         match event {
             Mouse::Move(x, y) => {
@@ -130,6 +136,26 @@ impl Instance {
         action
     }
 
+    /// Como os botões devem ficar agora (o desenho chega lá aos poucos).
+    fn controls_target(&self, source: &Source) -> ControlsView {
+        let mut v = ControlsView {
+            reveal: match self.view.controls {
+                ControlsPlacement::None => 0.0,
+                p if p.on_hover() && !self.mouse_inside => 0.0,
+                _ => 1.0,
+            },
+            playing: if playing(source) { 1.0 } else { 0.0 },
+            ..Default::default()
+        };
+        for b in Button::ALL {
+            let i = b.index();
+            v.enabled[i] = if enabled(source, b) { 1.0 } else { 0.0 };
+            v.hover[i] = if self.hover == Some(b) { 1.0 } else { 0.0 };
+            v.press[i] = if self.pressed == Some(b) { 1.0 } else { 0.0 };
+        }
+        v
+    }
+
     /// Algo novo para mostrar (faixa, capa): redesenha mesmo se estava parado.
     pub fn invalidate(&mut self) {
         self.drawn_settled = false;
@@ -156,13 +182,8 @@ impl Instance {
             (self.opacity - step).max(target)
         };
 
-        let reveal_target = if self.mouse_inside { 1.0 } else { 0.0 };
-        let reveal_step = dt / CONTROLS_FADE.as_secs_f32();
-        self.reveal = if self.reveal < reveal_target {
-            (self.reveal + reveal_step).min(reveal_target)
-        } else {
-            (self.reveal - reveal_step).max(reveal_target)
-        };
+        let wanted = self.controls_target(source);
+        let controls_settled = animate(&mut self.shown, &wanted, dt);
 
         if self.opacity <= 0.0 {
             // Sem fonte: nada na tela, nada desenhado.
@@ -170,7 +191,7 @@ impl Instance {
             self.drawn_settled = false;
             return Ok(None);
         }
-        let settled = self.reveal == reveal_target
+        let settled = controls_settled
             && self.opacity == target
             && source.idle
             && source.state != PlaybackState::Playing;
@@ -182,21 +203,12 @@ impl Instance {
         }
 
         let frame = self.surface.begin(graphics, Color::TRANSPARENT);
-        let controls = ControlsView {
-            reveal: self.reveal,
-            playing: playing(source),
-            previous: enabled(source, Button::Previous),
-            play_pause: enabled(source, Button::PlayPause),
-            next: enabled(source, Button::Next),
-            hover: self.hover,
-            pressed: self.pressed,
-        };
         self.view.paint(
             &frame,
             &self.now,
             &source.levels,
             &source.peaks,
-            &controls,
+            &self.shown,
             self.opacity,
         );
         frame.present()?;
@@ -224,4 +236,28 @@ fn enabled(source: &Source, b: Button) -> bool {
         Button::PlayPause if playing(source) => c.pause,
         Button::PlayPause => c.play,
     }
+}
+
+/// Aproxima cada valor do alvo (decaimento exponencial); devolve `true` quando
+/// tudo chegou.
+fn animate(shown: &mut ControlsView, target: &ControlsView, dt: f32) -> bool {
+    let mut done = true;
+    let mut step_with = |v: &mut f32, t: f32, tau: f32| {
+        *v += (t - *v) * (1.0 - (-dt / tau).exp());
+        if (t - *v).abs() < 0.004 {
+            *v = t;
+        } else {
+            done = false;
+        }
+    };
+    // Tocar↔pausar um pouco mais lento, para a transformação ser percebida.
+    step_with(&mut shown.playing, target.playing, MORPH_TAU);
+    let mut step = |v: &mut f32, t: f32| step_with(v, t, CONTROLS_TAU);
+    step(&mut shown.reveal, target.reveal);
+    for i in 0..3 {
+        step(&mut shown.enabled[i], target.enabled[i]);
+        step(&mut shown.hover[i], target.hover[i]);
+        step(&mut shown.press[i], target.press[i]);
+    }
+    done
 }
