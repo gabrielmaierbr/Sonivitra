@@ -19,8 +19,10 @@ Rust nativo com `windows-rs`, sem navegador nem WebView. Licença GPLv3.
 | `crates/render` | Direct2D, DirectWrite e DirectComposition |
 | `crates/editor` | Central de configurações e editor |
 | `crates/lyrics` | Provedores opcionais de letras |
+| `crates/update` | Procura, conferência e instalação de atualizações |
 | `crates/storage` | Configuração, cache e credenciais |
 | `tools/diagnostics` | `sonivitra-diag`, ferramenta de diagnóstico |
+| `scripts/` | `release.ps1`, montagem do pacote de distribuição |
 
 ## Compilar
 
@@ -68,8 +70,29 @@ Grava `sonivitra-relatorio-<build>.txt` na pasta atual, com a versão do Windows
 os monitores e a saída de cada verificação. Deixe o Spotify tocando para incluir a
 medição de áudio.
 
+## Pacote e atualizações
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\release.ps1
+```
+
+Gera em `dist\` o `Sonivitra-<versão>-windows-x64.zip` (programa, `sonivitra-diag`, LICENSE,
+README e `licenses\`, com o texto da licença de cada biblioteca Rust incluída), a assinatura
+`.minisig` e o `SHA256SUMS.txt`. Os três vão anexados à release `v<versão>` do GitHub.
+
+O programa só procura versões novas se o usuário permitir (a central pergunta na primeira vez):
+uma consulta por dia à API pública de releases do GitHub, que vê o IP e a versão. Nada é baixado
+sem o usuário pedir. Antes de instalar, o ZIP é conferido pela soma SHA-256 e pela assinatura
+minisign com a chave pública embutida (`PUBLIC_KEY` em `crates/update`); sem chave, o programa
+só oferece abrir a página da release. A instalação troca os arquivos ao lado do executável,
+guarda os antigos como `.old` até a próxima abertura, desfaz tudo se algo falhar e nunca mexe na
+pasta `dados`.
+
+Para assinar: `winget install jedisct1.minisign` e, uma vez, `minisign -G`. A chave secreta fica
+fora do repositório; a linha pública (`RW...`) vai em `PUBLIC_KEY`.
+
 ## Licença e dados de terceiros
 
-Sonivitra é software livre sob a GPLv3. O executável inclui dicionários do UniDic e do
+Sonivitra é software livre sob a GPLv3 ou posterior (veja [LICENSE](LICENSE)). O executável inclui dicionários do UniDic e do
 CC-CEDICT para romanizar letras sem internet; avisos e licenças em [licenses/](licenses/README.md).
 A compilação baixa esses dicionários (conferidos por SHA-256) na primeira vez.

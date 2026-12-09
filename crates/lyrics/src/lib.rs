@@ -4,7 +4,7 @@
 //! nunca. As letras ficam só na memória, enquanto o programa está aberto:
 //! nada é gravado em disco nem redistribuído.
 
-mod http;
+use sonivitra_platform::http;
 pub mod lrc;
 pub mod lrclib;
 pub mod romanize;

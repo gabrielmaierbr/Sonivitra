@@ -2,6 +2,8 @@
 name = "sonivitra-audio"
 description = "WASAPI Process Loopback: análise local por processo, sem gravar áudio."
 version.workspace = true
+license.workspace = true
+repository.workspace = true
 edition.workspace = true
 publish.workspace = true
 

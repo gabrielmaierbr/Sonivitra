@@ -625,7 +625,7 @@ fn animate(shown: &mut ControlsView, target: &ControlsView, dt: f32) -> bool {
 
 /// Abre um link no navegador padrão (só os do crédito das letras, que vêm
 /// do provedor e são conferidos aqui).
-fn open_url(url: &str) {
+pub(crate) fn open_url(url: &str) {
     use windows::Win32::UI::Shell::ShellExecuteW;
     use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
     use windows::core::{HSTRING, w};

@@ -35,6 +35,9 @@ pub struct Config {
     /// depois de ver o que é enviado.
     #[serde(default)]
     pub lyrics: LyricsConfig,
+    /// Procura de versões novas no GitHub.
+    #[serde(default)]
+    pub updates: UpdatesConfig,
     #[serde(default, rename = "widget")]
     pub widgets: Vec<WidgetConfig>,
 }
@@ -47,6 +50,7 @@ impl Default for Config {
             language: None,
             fullscreen_pause: default_fullscreen(),
             lyrics: LyricsConfig::default(),
+            updates: UpdatesConfig::default(),
             widgets: vec![WidgetConfig::new(1, "Spotify", "Spotify.exe")],
         }
     }
@@ -73,6 +77,27 @@ impl Default for LyricsConfig {
             provider: "lrclib".into(),
             romanization: "off".into(),
             word_sync: "estimate".into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UpdatesConfig {
+    /// `ask` (perguntar na central), `on` (procurar 1× por dia) ou `off`.
+    pub check: String,
+    /// Última procura (segundos desde 1970, UTC).
+    pub last_check: u64,
+    /// Versão que o usuário mandou ignorar.
+    pub skip: String,
+}
+
+impl Default for UpdatesConfig {
+    fn default() -> Self {
+        Self {
+            check: "ask".into(),
+            last_check: 0,
+            skip: String::new(),
         }
     }
 }

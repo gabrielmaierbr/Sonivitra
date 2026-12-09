@@ -2,6 +2,8 @@
 name = "sonivitra-editor"
 description = "Configurações, prévia, layout, histórico e acessibilidade."
 version.workspace = true
+license.workspace = true
+repository.workspace = true
 edition.workspace = true
 publish.workspace = true
 

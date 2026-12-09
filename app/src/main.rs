@@ -22,6 +22,7 @@ mod select;
 mod settings;
 mod source;
 mod tray;
+mod updater;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -72,6 +73,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         .unwrap_or_else(|_| config_path.clone())
         .display()
         .to_string();
+    // Depois de uma atualização, a cópia nova espera a anterior fechar.
+    if let Some(pid) = value("--after-update").and_then(|p| p.parse().ok()) {
+        updater::wait_for(pid);
+    }
     if tray::signal_running(&config_key) {
         println!("o Sonivitra já está aberto com esta configuração; mostrando a central");
         return Ok(());
@@ -148,6 +153,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut last = Instant::now();
     let mut last_capture_check = Instant::now();
     let mut stats_since = Instant::now();
+    let mut updater = updater::Updater::new();
+    let mut restart = false;
 
     'main: loop {
         let mut msg = MSG::default();
@@ -179,11 +186,22 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     const OPEN: u32 = 1;
                     const CLICK_THROUGH_OFF: u32 = 2;
                     const QUIT: u32 = 3;
+                    const UPDATE: u32 = 4;
                     let mut items = vec![MenuItem::Command {
                         id: OPEN,
                         text: strings.get("tray.settings"),
                         default: true,
                     }];
+                    let update_text = updater
+                        .offer(&config)
+                        .map(|r| strings.fmt("tray.update", &[("version", r.version.as_str())]));
+                    if let Some(t) = &update_text {
+                        items.push(MenuItem::Command {
+                            id: UPDATE,
+                            text: t,
+                            default: false,
+                        });
+                    }
                     if config.widgets.iter().any(|w| w.placement.click_through) {
                         items.push(MenuItem::Command {
                             id: CLICK_THROUGH_OFF,
@@ -198,7 +216,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                         default: false,
                     });
                     match tray.menu(&items) {
-                        Some(OPEN) => tray::push_open(),
+                        Some(OPEN | UPDATE) => tray::push_open(),
                         Some(CLICK_THROUGH_OFF) => {
                             for w in &mut config.widgets {
                                 w.placement.click_through = false;
@@ -233,6 +251,21 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
 
+        // Atualizações: resultado das threads e a procura diária.
+        let before = updater.status.clone();
+        if updater.tick(&mut config) {
+            config_changed = true;
+        }
+        if updater.status != before
+            && let Some(s) = &mut settings
+        {
+            s.invalidate();
+        }
+        if updater.installed() {
+            restart = true;
+            break 'main;
+        }
+
         // Central de configurações: as mudanças valem na hora.
         if let Some(s) = &mut settings {
             let apps = known_apps(&sources);
@@ -241,8 +274,17 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 strings: &strings,
                 apps,
                 config_path: &config_path,
+                update: &updater.status,
             };
             let outcome = s.step(&graphics, &mut model)?;
+            match outcome.update {
+                Some(settings::UpdateAction::Check) => {
+                    updater.check(&mut config);
+                    config_changed = true;
+                }
+                Some(settings::UpdateAction::Install) => updater.install(),
+                None => {}
+            }
             if outcome.language {
                 strings = Strings::new(Lang::resolve(config.language.as_deref()));
                 println!("idioma da interface: {}", strings.lang.code());
@@ -518,6 +560,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         if !timeout.is_zero() {
             wait_for_input(timeout);
         }
+    }
+    if restart {
+        // Fecha tudo (janelas e bandeja) antes de a cópia nova abrir.
+        drop(widgets);
+        drop(settings);
+        drop(tray);
+        updater::restart();
     }
     Ok(())
 }

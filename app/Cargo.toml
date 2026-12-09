@@ -2,6 +2,8 @@
 name = "sonivitra"
 description = "Sonivitra — widgets de música para o Windows 11."
 version.workspace = true
+license.workspace = true
+repository.workspace = true
 edition.workspace = true
 publish.workspace = true
 
@@ -17,6 +19,7 @@ sonivitra-render = { workspace = true }
 sonivitra-widgets = { workspace = true }
 sonivitra-storage = { workspace = true }
 sonivitra-lyrics = { workspace = true }
+sonivitra-update = { workspace = true }
 toml = { workspace = true }
 windows = { workspace = true, features = [
   "Win32_Foundation",

@@ -6,7 +6,8 @@ members = ["crates/*", "app", "tools/*"]
 version = "0.0.1"
 edition = "2024"
 publish = false
-# Licença: GPLv3 (variante only / or-later ainda a definir antes da publicação).
+license = "GPL-3.0-or-later"
+repository = "https://github.com/gabrielmaierbr/Sonivitra"
 
 [workspace.dependencies]
 windows = "0.101"
@@ -26,6 +27,7 @@ sonivitra-render = { path = "crates/render" }
 sonivitra-editor = { path = "crates/editor" }
 sonivitra-lyrics = { path = "crates/lyrics" }
 sonivitra-storage = { path = "crates/storage" }
+sonivitra-update = { path = "crates/update" }
 
 [profile.release]
 lto = "thin"

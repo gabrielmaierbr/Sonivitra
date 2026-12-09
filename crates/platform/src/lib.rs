@@ -6,6 +6,7 @@
 pub mod appearance;
 pub mod desktop;
 pub mod fullscreen;
+pub mod http;
 pub mod monitor;
 pub mod process;
 pub mod taskbar;

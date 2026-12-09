@@ -50,6 +50,7 @@ pub mod icon {
     pub const SHARE: &str = "\u{E72D}";
     pub const HIDE: &str = "\u{ED1A}";
     pub const UNLOCK: &str = "\u{E785}";
+    pub const UPDATE: &str = "\u{E895}";
     pub const FONT: &str = "\u{E8D2}";
     pub const ALIGN: &str = "\u{E8E4}";
     pub const BOLD: &str = "\u{E8DD}";
