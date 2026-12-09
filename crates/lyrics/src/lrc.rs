@@ -1,12 +1,37 @@
 //! Letras: texto por linha, com ou sem o tempo de cada linha (formato LRC).
 
 /// Uma linha da letra. `time_ms` ausente = letra sem sincronia.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Line {
     pub time_ms: Option<i64>,
     pub text: String,
-    /// Romanização (coreano, japonês em kana), quando dá para fazer.
+    /// Romanização (japonês, chinês, coreano), quando dá para fazer.
     pub roman: Option<String>,
+    /// Início de cada palavra (ou sílaba), em ordem. Vazio se não há tempos
+    /// por palavra.
+    pub words: Vec<Word>,
+    /// Quando a linha termina de ser cantada, se a letra disser.
+    pub end_ms: Option<i64>,
+    /// Os tempos por palavra foram estimados pelo programa (a letra só tinha
+    /// o tempo da linha).
+    pub estimated: bool,
+}
+
+/// Uma palavra com tempo: começa no byte `start` de [`Line::text`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Word {
+    pub time_ms: i64,
+    pub start: usize,
+}
+
+/// Quanto de uma linha já foi cantado.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Sung {
+    /// Bytes de [`Line::text`] já cantados por inteiro.
+    pub done: usize,
+    /// Palavra sendo cantada (bytes), e quanto dela já foi (0 a 1).
+    pub word: (usize, usize),
+    pub frac: f32,
 }
 
 /// Precisão do tempo que o provedor entregou.
@@ -16,6 +41,8 @@ pub enum Sync {
     None,
     /// Um tempo por linha.
     Line,
+    /// Tempos por palavra (LRC estendido).
+    Word,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -46,9 +73,8 @@ impl Lyrics {
             lines: text
                 .lines()
                 .map(|l| Line {
-                    time_ms: None,
-                    roman: None,
                     text: l.trim().to_string(),
+                    ..Default::default()
                 })
                 .collect(),
             sync: Sync::None,
@@ -81,12 +107,14 @@ impl Lyrics {
             if times.is_empty() {
                 continue;
             }
-            let text = strip_word_times(rest).trim().to_string();
+            let (text, words, end) = parse_words(rest);
             for t in times {
                 lines.push(Line {
                     time_ms: Some(t),
                     text: text.clone(),
-                    roman: None,
+                    words: words.clone(),
+                    end_ms: end,
+                    ..Default::default()
                 });
             }
         }
@@ -96,15 +124,174 @@ impl Lyrics {
         // Offset positivo adianta a letra.
         for l in &mut lines {
             l.time_ms = l.time_ms.map(|t| (t - offset).max(0));
+            l.end_ms = l.end_ms.map(|t| (t - offset).max(0));
+            for w in &mut l.words {
+                w.time_ms = (w.time_ms - offset).max(0);
+            }
         }
         lines.sort_by_key(|l| l.time_ms);
+        let sync = if lines.iter().any(|l| !l.words.is_empty()) {
+            Sync::Word
+        } else {
+            Sync::Line
+        };
+        estimate_words(&mut lines);
         crate::romanize::fill(&mut lines);
         Some(Self {
             lines,
-            sync: Sync::Line,
+            sync,
             instrumental: false,
             provider,
         })
+    }
+}
+
+impl Lyrics {
+    /// Quanto da linha `i` já foi cantado na posição `pos_ms`, pelos tempos
+    /// por palavra (reais ou estimados). `None` se a linha não tem tempos.
+    pub fn sung(&self, i: usize, pos_ms: i64) -> Option<Sung> {
+        let line = self.lines.get(i)?;
+        let first = line.words.first()?;
+        let end = line
+            .end_ms
+            .or_else(|| self.lines.get(i + 1).and_then(|n| n.time_ms))
+            .unwrap_or(line.words.last()?.time_ms + 1000);
+        if pos_ms < first.time_ms {
+            let word = (first.start, word_end(line, 0));
+            return Some(Sung {
+                done: first.start,
+                word,
+                frac: 0.0,
+            });
+        }
+        let k = line.words.iter().rposition(|w| w.time_ms <= pos_ms)?;
+        let w = line.words[k];
+        let t1 = line
+            .words
+            .get(k + 1)
+            .map_or(end, |n| n.time_ms)
+            .max(w.time_ms + 1);
+        let frac = ((pos_ms - w.time_ms) as f32 / (t1 - w.time_ms) as f32).clamp(0.0, 1.0);
+        Some(Sung {
+            done: w.start,
+            word: (w.start, word_end(line, k)),
+            frac,
+        })
+    }
+}
+
+/// Fim (em bytes) da palavra `k`, sem o espaço que a separa da próxima.
+fn word_end(line: &Line, k: usize) -> usize {
+    let end = line.words.get(k + 1).map_or(line.text.len(), |n| n.start);
+    let start = line.words[k].start.min(end);
+    start + line.text[start..end].trim_end().len()
+}
+
+/// Texto de uma linha LRC estendida (`<mm:ss.xx>palavra <mm:ss.xx>outra`) e
+/// o tempo de cada palavra. Uma marca no fim, sem texto depois, é o fim da
+/// linha.
+fn parse_words(s: &str) -> (String, Vec<Word>, Option<i64>) {
+    let mut text = String::with_capacity(s.len());
+    let mut words = Vec::new();
+    let mut end = None;
+    let mut rest = s;
+    while let Some(a) = rest.find('<') {
+        match rest[a..].find('>') {
+            Some(b) if parse_time(&rest[a + 1..a + b]).is_some() => {
+                text.push_str(&rest[..a]);
+                let t = parse_time(&rest[a + 1..a + b]).unwrap_or(0);
+                rest = &rest[a + b + 1..];
+                if rest.trim().is_empty() && !words.is_empty() {
+                    end = Some(t);
+                } else {
+                    words.push(Word {
+                        time_ms: t,
+                        start: text.len(),
+                    });
+                }
+            }
+            _ => {
+                text.push_str(&rest[..=a]);
+                rest = &rest[a + 1..];
+            }
+        }
+    }
+    text.push_str(rest);
+    // Tira os espaços das pontas, acertando os inícios das palavras.
+    let lead = text.len() - text.trim_start().len();
+    let trimmed = text.trim().to_string();
+    let mut words: Vec<Word> = words
+        .into_iter()
+        .map(|w| {
+            let mut start = w.start.saturating_sub(lead).min(trimmed.len());
+            // A marca pode vir antes do espaço: começa na palavra.
+            while trimmed[start..].starts_with(' ') {
+                start += 1;
+            }
+            Word {
+                time_ms: w.time_ms,
+                start,
+            }
+        })
+        .filter(|w| w.start < trimmed.len())
+        .collect();
+    words.dedup_by_key(|w| w.start);
+    (trimmed, words, end)
+}
+
+/// Escritas sem espaço entre palavras: cada caractere conta como uma.
+fn cjk(c: char) -> bool {
+    matches!(c as u32, 0x3040..=0x30FF | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xAC00..=0xD7A3)
+}
+
+/// Para linhas só com o tempo da linha, estima o tempo de cada palavra
+/// repartindo a duração pelo tamanho das palavras. A duração cantada é a
+/// distância até a próxima linha, limitada pelo tamanho do texto (uma
+/// linha curta seguida de pausa longa não se arrasta).
+fn estimate_words(lines: &mut [Line]) {
+    for i in 0..lines.len() {
+        let next = lines.get(i + 1).and_then(|n| n.time_ms);
+        let line = &mut lines[i];
+        let Some(t0) = line.time_ms else { continue };
+        if !line.words.is_empty() || line.text.is_empty() {
+            continue;
+        }
+        // Unidades: palavras separadas por espaço; em CJK, cada caractere.
+        let mut units: Vec<(usize, f32)> = Vec::new();
+        let mut in_word = false;
+        for (b, c) in line.text.char_indices() {
+            if c.is_whitespace() {
+                in_word = false;
+            } else if cjk(c) {
+                units.push((b, 1.6));
+                in_word = false;
+            } else if in_word {
+                if let Some(u) = units.last_mut() {
+                    u.1 += 1.0;
+                }
+            } else {
+                units.push((b, 1.0));
+                in_word = true;
+            }
+        }
+        let weight: f32 = units.iter().map(|u| u.1 + 2.0).sum();
+        let by_text = (weight * 75.0) as i64 + 300;
+        let dur = match next {
+            Some(n) if n > t0 => by_text.min((n - t0) * 9 / 10),
+            _ => by_text,
+        }
+        .max(300);
+        let mut acc = 0.0;
+        line.words = units
+            .iter()
+            .map(|&(start, w)| {
+                let t = t0 + (acc / weight * dur as f32) as i64;
+                acc += w + 2.0;
+                Word { time_ms: t, start }
+            })
+            .collect();
+        line.end_ms = Some(t0 + dur);
+        line.estimated = true;
     }
 }
 
@@ -127,25 +314,6 @@ fn parse_time(tag: &str) -> Option<i64> {
         _ => frac[..3].parse::<i64>().ok()?,
     };
     Some(m * 60_000 + sec * 1000 + ms)
-}
-
-fn strip_word_times(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut rest = s;
-    while let Some(a) = rest.find('<') {
-        match rest[a..].find('>') {
-            Some(b) if parse_time(&rest[a + 1..a + b]).is_some() => {
-                out.push_str(&rest[..a]);
-                rest = &rest[a + b + 1..];
-            }
-            _ => {
-                out.push_str(&rest[..=a]);
-                rest = &rest[a + 1..];
-            }
-        }
-    }
-    out.push_str(rest);
-    out
 }
 
 #[cfg(test)]
@@ -186,5 +354,41 @@ mod tests {
         assert_eq!(l.lines[0].time_ms, Some(1500));
         assert!(Lyrics::parse_lrc("só texto\nsem tempo", "t").is_none());
         assert_eq!(Lyrics::plain("a\nb", "t").current(5000), None);
+    }
+
+    #[test]
+    fn palavras_reais() {
+        let l = Lyrics::parse_lrc(
+            "[00:10.00]<00:10.00>Hello <00:10.50>dark <00:11.00>world<00:12.00>\n[00:13.00]Next",
+            "t",
+        )
+        .unwrap();
+        assert_eq!(l.sync, Sync::Word);
+        let line = &l.lines[0];
+        assert_eq!(line.text, "Hello dark world");
+        assert_eq!(
+            line.words.iter().map(|w| w.start).collect::<Vec<_>>(),
+            vec![0, 6, 11]
+        );
+        assert_eq!(line.end_ms, Some(12_000));
+        assert!(!line.estimated);
+        let s = l.sung(0, 10_750).unwrap();
+        assert_eq!(s.word, (6, 10));
+        assert!((s.frac - 0.5).abs() < 0.01);
+        let s = l.sung(0, 12_500).unwrap();
+        assert_eq!(s.word, (11, 16));
+        assert_eq!(s.frac, 1.0);
+    }
+
+    #[test]
+    fn palavras_estimadas() {
+        let l = Lyrics::parse_lrc("[00:10.00]um dois tres\n[00:20.00]我爱你", "t").unwrap();
+        assert_eq!(l.sync, Sync::Line);
+        let a = &l.lines[0];
+        assert!(a.estimated);
+        assert_eq!(a.words.len(), 3);
+        assert!(a.words.windows(2).all(|w| w[0].time_ms < w[1].time_ms));
+        assert!(a.end_ms.unwrap() < 20_000);
+        assert_eq!(l.lines[1].words.len(), 3);
     }
 }

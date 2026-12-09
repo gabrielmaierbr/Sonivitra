@@ -190,3 +190,8 @@
 "roman.only" = "Solo la romanización"
 "about.data" = "Datos de terceros"
 "about.data_desc" = "La romanización usa datos de UniDic (UniDic Consortium, licencia BSD), CC-CEDICT (MDBG, CC BY-SA 4.0) y pinyin-data (MIT). Las letras vienen de LRCLIB en el momento. Avisos completos en la carpeta licenses."
+"words.title" = "Resaltado por palabra"
+"words.desc" = "Ilumina cada palabra de la línea mientras se canta. Pocas letras traen el tiempo de cada palabra; en las demás, se estima por la duración de la línea."
+"words.off" = "Desactivado"
+"words.real" = "Solo con tiempos de la letra"
+"words.estimate" = "Con tiempos o estimado"

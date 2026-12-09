@@ -7,11 +7,12 @@ use windows::Win32::Graphics::Direct2D::{
 };
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT,
-    DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_MEASURING_MODE_NATURAL,
-    DWRITE_PARAGRAPH_ALIGNMENT_CENTER, DWRITE_PARAGRAPH_ALIGNMENT_NEAR, DWRITE_TEXT_ALIGNMENT,
-    DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_TEXT_ALIGNMENT_TRAILING,
-    DWRITE_TEXT_METRICS, DWRITE_TRIMMING, DWRITE_TRIMMING_GRANULARITY_CHARACTER,
-    DWRITE_WORD_WRAPPING_NO_WRAP, DWRITE_WORD_WRAPPING_WRAP, IDWriteFactory, IDWriteTextFormat,
+    DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_HIT_TEST_METRICS,
+    DWRITE_MEASURING_MODE_NATURAL, DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
+    DWRITE_PARAGRAPH_ALIGNMENT_NEAR, DWRITE_TEXT_ALIGNMENT, DWRITE_TEXT_ALIGNMENT_CENTER,
+    DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_TEXT_METRICS,
+    DWRITE_TRIMMING, DWRITE_TRIMMING_GRANULARITY_CHARACTER, DWRITE_WORD_WRAPPING_NO_WRAP,
+    DWRITE_WORD_WRAPPING_WRAP, IDWriteFactory, IDWriteTextFormat,
 };
 use windows::core::{HSTRING, Result};
 
@@ -121,6 +122,48 @@ impl TextStyle {
                 return (0.0, 0.0);
             }
             (m.widthIncludingTrailingWhitespace, m.height)
+        }
+    }
+
+    /// Retângulos (relativos ao canto do texto) que o trecho `start..start+len`
+    /// (em unidades UTF-16) ocupa quando `text` é desenhado com largura
+    /// `max_width` — um por linha visual se o trecho quebrar.
+    pub fn range_rects(
+        &self,
+        text: &str,
+        max_width: f32,
+        start: u32,
+        len: u32,
+    ) -> Vec<crate::Rect> {
+        if len == 0 {
+            return Vec::new();
+        }
+        let utf16: Vec<u16> = text.encode_utf16().collect();
+        unsafe {
+            let Ok(layout) =
+                self.factory
+                    .CreateTextLayout(&utf16, &self.format, max_width.max(1.0), 10_000.0)
+            else {
+                return Vec::new();
+            };
+            let mut buf = vec![DWRITE_HIT_TEST_METRICS::default(); 8];
+            let mut count = 0u32;
+            if layout
+                .HitTestTextRange(start, len, 0.0, 0.0, Some(&mut buf), &mut count)
+                .is_err()
+            {
+                buf = vec![DWRITE_HIT_TEST_METRICS::default(); count as usize];
+                if layout
+                    .HitTestTextRange(start, len, 0.0, 0.0, Some(&mut buf), &mut count)
+                    .is_err()
+                {
+                    return Vec::new();
+                }
+            }
+            buf.truncate(count as usize);
+            buf.iter()
+                .map(|m| crate::Rect::new(m.left, m.top, m.width, m.height))
+                .collect()
         }
     }
 

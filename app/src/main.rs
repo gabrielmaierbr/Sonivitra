@@ -453,9 +453,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
         let romanization =
             sonivitra_widgets::media::Romanization::parse(&config.lyrics.romanization);
+        let word_sync = sonivitra_widgets::media::WordSync::parse(&config.lyrics.word_sync);
         for w in &mut widgets {
-            if w.romanization != romanization {
+            if w.romanization != romanization || w.word_sync != word_sync {
                 w.romanization = romanization;
+                w.word_sync = word_sync;
                 w.invalidate();
             }
         }

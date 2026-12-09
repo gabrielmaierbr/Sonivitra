@@ -190,3 +190,8 @@
 "roman.only" = "Romanization only"
 "about.data" = "Third-party data"
 "about.data_desc" = "Romanization uses data from UniDic (UniDic Consortium, BSD license), CC-CEDICT (MDBG, CC BY-SA 4.0) and pinyin-data (MIT). Lyrics come from LRCLIB when requested. Full notices are in the licenses folder."
+"words.title" = "Word highlight"
+"words.desc" = "Lights up each word of the line as it is sung. Few lyrics include the timing of each word; for the rest, it is estimated from the line length."
+"words.off" = "Off"
+"words.real" = "Only with lyric timings"
+"words.estimate" = "Timed or estimated"

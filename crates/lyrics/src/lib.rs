@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
-pub use lrc::{Line, Lyrics, Sync};
+pub use lrc::{Line, Lyrics, Sung, Sync, Word};
 
 /// O que se pergunta ao provedor.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

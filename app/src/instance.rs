@@ -10,6 +10,7 @@ use sonivitra_render::{Color, Graphics, Surface};
 use sonivitra_storage::{Design, WidgetConfig};
 use sonivitra_widgets::media::{
     BarOrder, Button, ControlsPlacement, ControlsView, LyricsFrame, MediaWidget, Romanization,
+    WordSync,
 };
 use sonivitra_widgets::palette::Palette;
 
@@ -77,6 +78,7 @@ pub struct Instance {
     taskbar: Option<(f32, f32, Align)>,
     /// Como mostrar a romanização das letras (opção geral).
     pub romanization: Romanization,
+    pub word_sync: WordSync,
     /// Rolagem da letra com a roda do mouse (DIP), quando rolou por último
     /// e de qual letra (outra letra zera a rolagem).
     lyrics_scroll: f32,
@@ -151,6 +153,7 @@ impl Instance {
             appearance: *appearance,
             taskbar,
             romanization: Romanization::Off,
+            word_sync: WordSync::default(),
             lyrics_scroll: 0.0,
             lyrics_scrolled_at: Instant::now(),
             lyrics_seen: 0,
@@ -514,6 +517,7 @@ impl Instance {
             position_ms: source.position_ms(),
             still,
             romanization: self.romanization,
+            words: self.word_sync,
             scroll: self.lyrics_scroll,
         });
         let frame = self.surface.begin(graphics, Color::TRANSPARENT);

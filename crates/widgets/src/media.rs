@@ -28,8 +28,31 @@ pub struct LyricsFrame {
     /// Sem efeitos de animação: a troca de linha é imediata.
     pub still: bool,
     pub romanization: Romanization,
+    pub words: WordSync,
     /// Rolagem feita com a roda do mouse, em DIP (0 = a automática).
     pub scroll: f32,
+}
+
+/// Destaque palavra por palavra na linha cantada.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum WordSync {
+    /// Só a linha inteira em destaque.
+    Off,
+    /// Só quando a letra traz o tempo de cada palavra.
+    Real,
+    /// Também com tempos estimados pela duração da linha.
+    #[default]
+    Estimated,
+}
+
+impl WordSync {
+    pub fn parse(s: &str) -> Self {
+        match s {
+            "off" => Self::Off,
+            "real" => Self::Real,
+            _ => Self::Estimated,
+        }
+    }
 }
 
 /// Como mostrar letras que têm romanização.
@@ -374,7 +397,8 @@ impl MediaWidget {
         // Índice "contínuo": durante a rolagem fica entre a linha anterior e
         // a atual, o que move o texto e o destaque juntos.
         let synced = lyrics.sync != sonivitra_lyrics::Sync::None;
-        let (focus, anchor_frac) = match lyrics.current(pos) {
+        let current = lyrics.current(pos);
+        let (focus, anchor_frac) = match current {
             Some(i) => {
                 let start = lyrics.lines[i].time_ms.unwrap_or(0);
                 let t = if at.still {
@@ -417,12 +441,34 @@ impl MediaWidget {
                 let color = fade(mix(palette.secondary, palette.text, alpha), alpha);
                 let (main, roman) = shown_text(line, mode);
                 let mh = self.lyrics.measure(main, area.w).1;
-                frame.text(
-                    main,
-                    &self.lyrics,
-                    Rect::new(area.x, y, area.w, mh + 2.0),
-                    color,
-                );
+                let main_rect = Rect::new(area.x, y, area.w, mh + 2.0);
+                // Linha cantada com tempos por palavra: o trecho já cantado
+                // acende por cima da linha atenuada.
+                let sung = (current == Some(i) && at.scroll == 0.0 && main == line.text)
+                    .then(|| match at.words {
+                        WordSync::Off => None,
+                        WordSync::Real if line.estimated => None,
+                        _ => lyrics.sung(i, pos),
+                    })
+                    .flatten();
+                match sung {
+                    Some(s) => {
+                        let lit = fade(palette.text, alpha);
+                        let dim = fade(mix(palette.secondary, palette.text, 0.35), alpha * 0.8);
+                        frame.text(main, &self.lyrics, main_rect, dim);
+                        for r in self.sung_rects(main, area.w, s, at.still) {
+                            frame.push_clip(Rect::new(
+                                main_rect.x + r.x,
+                                main_rect.y + r.y,
+                                r.w,
+                                r.h,
+                            ));
+                            frame.text(main, &self.lyrics, main_rect, lit);
+                            frame.pop_clip();
+                        }
+                    }
+                    None => frame.text(main, &self.lyrics, main_rect, color),
+                }
                 if let Some(r) = roman {
                     frame.text(
                         r,
@@ -443,6 +489,40 @@ impl MediaWidget {
                 fade(palette.secondary, 0.55),
             );
         }
+    }
+
+    /// Retângulos do trecho já cantado: as palavras anteriores inteiras e a
+    /// atual até a fração cantada (inteira, sem animações).
+    fn sung_rects(
+        &self,
+        text: &str,
+        width: f32,
+        s: sonivitra_lyrics::Sung,
+        still: bool,
+    ) -> Vec<Rect> {
+        let u16_at = |b: usize| text[..b.min(text.len())].encode_utf16().count() as u32;
+        let done = u16_at(s.done);
+        let mut rects = self.lyrics.range_rects(text, width, 0, done);
+        let (a, b) = (u16_at(s.word.0), u16_at(s.word.1));
+        let frac = if still {
+            if s.frac > 0.0 { 1.0 } else { 0.0 }
+        } else {
+            s.frac
+        };
+        if frac > 0.0 && b > a {
+            let word = self.lyrics.range_rects(text, width, a, b - a);
+            let total: f32 = word.iter().map(|r| r.w).sum();
+            let mut left = total * frac;
+            for r in word {
+                if left <= 0.0 {
+                    break;
+                }
+                let w = r.w.min(left);
+                left -= w;
+                rects.push(Rect::new(r.x, r.y, w, r.h));
+            }
+        }
+        rects
     }
 
     /// Alturas das linhas (com a romanização, se for o caso), medidas uma vez

@@ -644,12 +644,12 @@ mod tests {
             Line {
                 time_ms: None,
                 text: "永遠".into(),
-                roman: None,
+                ..Default::default()
             },
             Line {
                 time_ms: None,
                 text: "愛してる".into(),
-                roman: None,
+                ..Default::default()
             },
         ];
         fill(&mut lines);
@@ -657,7 +657,7 @@ mod tests {
         let mut zh = vec![Line {
             time_ms: None,
             text: "永远".into(),
-            roman: None,
+            ..Default::default()
         }];
         fill(&mut zh);
         assert_eq!(zh[0].roman.as_deref(), Some("yǒngyuǎn"));

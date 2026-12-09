@@ -1325,6 +1325,28 @@ fn page_general(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
             model.config.lyrics.romanization = modes[i].into();
             p.changed();
         }
+        let modes = ["off", "real", "estimate"];
+        let options: Vec<String> = ["words.off", "words.real", "words.estimate"]
+            .iter()
+            .map(|k| s.get(k).to_string())
+            .collect();
+        let sel = modes
+            .iter()
+            .position(|m| *m == model.config.lyrics.word_sync)
+            .unwrap_or(2);
+        if let Some(i) = combo_setting(
+            ui,
+            p,
+            "word_sync",
+            icon::LYRICS,
+            s.get("words.title"),
+            s.get("words.desc"),
+            &options,
+            sel,
+        ) {
+            model.config.lyrics.word_sync = modes[i].into();
+            p.changed();
+        }
     }
 }
 
