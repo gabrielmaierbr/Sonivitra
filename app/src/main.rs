@@ -6,7 +6,8 @@
 //! ele abre de novo.
 //!
 //! Opções: `--app <id>` (padrão `Spotify.exe`), `--fps <n>` (padrão 60; 0 = frequência
-//! do monitor), `--seconds <s>` encerra depois de N segundos.
+//! do monitor), `--bars low-high|high-low` (graves à esquerda ou à direita),
+//! `--seconds <s>` encerra depois de N segundos.
 
 mod host;
 mod source;
@@ -16,7 +17,7 @@ use std::time::{Duration, Instant};
 use host::Host;
 use sonivitra_media::{MediaWatcher, PlaybackState};
 use sonivitra_render::{Color, Graphics};
-use sonivitra_widgets::media::{self, MediaWidget, NowPlaying};
+use sonivitra_widgets::media::{self, BarOrder, MediaWidget, NowPlaying};
 use source::{Change, Source};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
 use windows::Win32::UI::HiDpi::{
@@ -64,7 +65,10 @@ fn run() -> windows::core::Result<()> {
     }
     let mut host = Host::create(media::SIZE)?;
     let (mut surface, _) = new_surface(&graphics, &host)?;
-    let widget = MediaWidget::new(&graphics)?;
+    let mut widget = MediaWidget::new(&graphics)?;
+    if let Some(order) = value("--bars").and_then(|s| BarOrder::parse(s)) {
+        widget.bar_order = order;
+    }
     let watcher = MediaWatcher::start()?;
     let mut source = Source::new(&app_id);
     let mut now = NowPlaying::default();

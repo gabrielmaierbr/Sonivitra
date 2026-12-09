@@ -25,10 +25,31 @@ pub struct NowPlaying {
     pub cover: Option<Image>,
 }
 
-/// Recursos de desenho do widget (estilos de texto).
+/// Ordem das frequências no espectro, da esquerda para a direita.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum BarOrder {
+    /// Graves à esquerda, agudos à direita (como um equalizador).
+    #[default]
+    LowToHigh,
+    /// Agudos à esquerda, graves à direita.
+    HighToLow,
+}
+
+impl BarOrder {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "low-high" => Some(Self::LowToHigh),
+            "high-low" => Some(Self::HighToLow),
+            _ => None,
+        }
+    }
+}
+
+/// Recursos de desenho do widget (estilos de texto) e opções de aparência.
 pub struct MediaWidget {
     title: TextStyle,
     artist: TextStyle,
+    pub bar_order: BarOrder,
 }
 
 impl MediaWidget {
@@ -36,6 +57,7 @@ impl MediaWidget {
         Ok(Self {
             title: graphics.text_style("Segoe UI Variable Display", FontWeight::Semibold, 18.0)?,
             artist: graphics.text_style("Segoe UI Variable Text", FontWeight::Regular, 14.0)?,
+            bar_order: BarOrder::default(),
         })
     }
 
@@ -81,19 +103,31 @@ impl MediaWidget {
         }
 
         let area = Rect::new(x, 70.0, text_w, h - PADDING - 70.0);
-        paint_bars(frame, area, levels, peaks, opacity);
+        paint_bars(frame, area, levels, peaks, self.bar_order, opacity);
     }
 }
 
 /// Barras de baixo para cima, com a cor da marca clareando nas mais altas.
-fn paint_bars(frame: &Frame<'_>, area: Rect, levels: &[f32], peaks: &[f32], opacity: f32) {
+fn paint_bars(
+    frame: &Frame<'_>,
+    area: Rect,
+    levels: &[f32],
+    peaks: &[f32],
+    order: BarOrder,
+    opacity: f32,
+) {
     let n = levels.len();
     if n == 0 {
         return;
     }
     let bar_w = ((area.w - BAR_GAP * (n - 1) as f32) / n as f32).max(1.0);
     for (i, &level) in levels.iter().enumerate() {
-        let x = area.x + i as f32 * (bar_w + BAR_GAP);
+        // A banda 0 é a mais grave.
+        let slot = match order {
+            BarOrder::LowToHigh => i,
+            BarOrder::HighToLow => n - 1 - i,
+        };
+        let x = area.x + slot as f32 * (bar_w + BAR_GAP);
         // Um traço mínimo mantém o espectro visível no silêncio.
         let bar_h = (level.clamp(0.0, 1.0) * area.h).max(2.0);
         let color = mix(BRAND, BRAND_LIGHT, level);
