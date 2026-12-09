@@ -152,6 +152,7 @@ impl Host {
     pub fn set_visible(&mut self, visible: bool) {
         if self.visible != visible {
             self.visible = visible;
+            println!("widget {}", if visible { "visível" } else { "oculto" });
             unsafe {
                 let _ = ShowWindow(self.hwnd, if visible { SW_SHOWNOACTIVATE } else { SW_HIDE });
             }

@@ -112,7 +112,8 @@ fn run() -> windows::core::Result<()> {
                 Change::Track { session, thumbnail } => {
                     apply_track(&graphics, &surface, &mut now, session, thumbnail)
                 }
-                Change::Gone | Change::None => {}
+                Change::Gone => println!("sessão de {app_id} encerrada: sumindo"),
+                Change::None => {}
             }
         }
         if last_capture_check.elapsed() >= Duration::from_secs(1) {
