@@ -4,6 +4,7 @@
 //! em módulos substituíveis (ver [`desktop`]).
 
 pub mod desktop;
+pub mod fullscreen;
 pub mod monitor;
 pub mod process;
 pub mod taskbar;

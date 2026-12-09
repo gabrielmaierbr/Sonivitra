@@ -20,6 +20,11 @@ pub const MAX_WIDGETS: usize = 4;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Config {
     pub version: u32,
+    /// Com um jogo ou vídeo em tela cheia, os widgets param de desenhar e de
+    /// analisar o áudio (o player continua tocando): `monitor` (só os do
+    /// monitor ocupado), `all` (todos) ou `off` (nunca).
+    #[serde(default = "default_fullscreen")]
+    pub fullscreen_pause: String,
     #[serde(default, rename = "widget")]
     pub widgets: Vec<WidgetConfig>,
 }
@@ -29,9 +34,14 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             version: VERSION,
+            fullscreen_pause: default_fullscreen(),
             widgets: vec![WidgetConfig::new(1, "Spotify", "Spotify.exe")],
         }
     }
+}
+
+fn default_fullscreen() -> String {
+    "monitor".into()
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -272,6 +282,7 @@ mod tests {
         assert_eq!(w.id, 7);
         assert_eq!(w.fps, 60);
         assert_eq!(w.placement, Placement::default());
+        assert_eq!(c.fullscreen_pause, "monitor");
     }
 
     #[test]

@@ -179,6 +179,12 @@ impl Host {
         monitor::by_device_or_primary(self.placement.monitor.as_deref())
     }
 
+    /// Monitor em que a janela está agora.
+    pub fn monitor_handle(&self) -> windows::Win32::Graphics::Gdi::HMONITOR {
+        use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromWindow};
+        unsafe { MonitorFromWindow(self.hwnd, MONITOR_DEFAULTTONEAREST) }
+    }
+
     /// Posição desejada em pixels físicos.
     pub fn target_rect(&self) -> RECT {
         let p = &self.placement;

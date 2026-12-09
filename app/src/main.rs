@@ -91,6 +91,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let nothing = Source::new("");
     let mut windows_current: Option<String> = None;
     let mut reselect = true;
+    let fullscreen_pause = match config.fullscreen_pause.as_str() {
+        "off" => FullscreenPause::Off,
+        "all" => FullscreenPause::All,
+        _ => FullscreenPause::Monitor,
+    };
+    let mut last_fullscreen_check = Instant::now();
 
     let watcher = MediaWatcher::start()?;
     let mut last = Instant::now();
@@ -194,6 +200,32 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 Change::None => {}
             }
         }
+        if fullscreen_pause != FullscreenPause::Off
+            && last_fullscreen_check.elapsed() >= Duration::from_millis(500)
+        {
+            last_fullscreen_check = Instant::now();
+            let occupied = sonivitra_platform::fullscreen::occupied_monitor();
+            let mut changed = 0;
+            for w in &mut widgets {
+                let pause = match (fullscreen_pause, occupied) {
+                    (_, None) => false,
+                    (FullscreenPause::All, Some(_)) => true,
+                    (_, Some(m)) => w.monitor() == m,
+                };
+                if w.set_paused(pause) {
+                    changed += 1;
+                }
+            }
+            if changed > 0 {
+                let paused = occupied.is_some();
+                println!(
+                    "tela cheia {}: {changed} widget(s) {}",
+                    if paused { "detectada" } else { "encerrada" },
+                    if paused { "pausado(s)" } else { "retomado(s)" }
+                );
+                reselect = true;
+            }
+        }
         if reselect {
             reselect = false;
             pick_sources(&mut widgets, &mut sources, windows_current.as_deref());
@@ -250,6 +282,17 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// O que pausar quando um jogo ou vídeo ocupa a tela inteira.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FullscreenPause {
+    /// Só os widgets do monitor ocupado.
+    Monitor,
+    /// Todos.
+    All,
+    /// Nunca pausa.
+    Off,
+}
+
 /// Escolhe a fonte de cada widget e liga a captura só das fontes seguidas.
 fn pick_sources(
     widgets: &mut [Instance],
@@ -291,7 +334,11 @@ fn pick_sources(
         }
     }
     for (key, s) in sources.iter_mut() {
-        s.set_wanted(widgets.iter().any(|w| w.source_key.as_ref() == Some(key)));
+        s.set_wanted(
+            widgets
+                .iter()
+                .any(|w| w.consumes() && w.source_key.as_ref() == Some(key)),
+        );
     }
 }
 

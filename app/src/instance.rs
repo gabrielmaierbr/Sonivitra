@@ -38,6 +38,8 @@ pub struct Instance {
     /// `None` = nenhuma sessão permitida.
     pub source_key: Option<String>,
     hidden: bool,
+    /// Pausado por tela cheia: não desenha nem pede análise.
+    paused: bool,
     /// Posição travada: sem arraste.
     locked: bool,
     host: Host,
@@ -81,6 +83,7 @@ impl Instance {
             mode: Mode::from_config(&config.source),
             source_key: None,
             hidden: config.hidden,
+            paused: false,
             locked: config.placement.locked,
             host,
             surface,
@@ -104,6 +107,26 @@ impl Instance {
         self.drawn_settled = false;
         self.surface
             .resize((r.right - r.left) as u32, (r.bottom - r.top) as u32, dpi)
+    }
+
+    pub fn monitor(&self) -> windows::Win32::Graphics::Gdi::HMONITOR {
+        self.host.monitor_handle()
+    }
+
+    /// Pausa ou retoma; devolve `true` se mudou.
+    pub fn set_paused(&mut self, paused: bool) -> bool {
+        let changed = paused != self.paused;
+        self.paused = paused;
+        if changed {
+            self.drawn_settled = false;
+            self.next_frame = Instant::now();
+        }
+        changed
+    }
+
+    /// Precisa do áudio da fonte (visível e não pausado).
+    pub fn consumes(&self) -> bool {
+        !self.hidden && !self.paused
     }
 
     pub fn hwnd(&self) -> isize {
@@ -203,6 +226,10 @@ impl Instance {
         dt: f32,
         now: Instant,
     ) -> windows::core::Result<Option<Instant>> {
+        if self.paused {
+            // Coberto pela tela cheia: o último quadro fica como está.
+            return Ok(None);
+        }
         let target = if source.present && !self.hidden {
             1.0
         } else {
