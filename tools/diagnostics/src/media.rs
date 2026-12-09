@@ -110,10 +110,11 @@ fn watch(secs: u64) -> windows::core::Result<()> {
             MediaEvent::State {
                 app_id,
                 state,
+                controls,
                 position_ms,
             } => {
                 println!(
-                    "[{t:6.2}s] estado {app_id}: {state:?} em {:.1} s",
+                    "[{t:6.2}s] estado {app_id}: {state:?} em {:.1} s · comandos {controls:?}",
                     position_ms as f32 / 1000.0
                 )
             }

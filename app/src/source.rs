@@ -6,7 +6,7 @@
 use std::sync::{Arc, Mutex};
 
 use sonivitra_audio::Capture;
-use sonivitra_media::{MediaEvent, PlaybackState, SessionSnapshot};
+use sonivitra_media::{Controls, MediaEvent, PlaybackState, SessionSnapshot};
 use sonivitra_platform::process::{list_processes, roots_for_aumid};
 use sonivitra_spectrum::{Analyzer, Config};
 
@@ -26,6 +26,8 @@ pub struct Source {
     /// Identificador do aplicativo (ex.: `Spotify.exe`).
     app_id: String,
     pub state: PlaybackState,
+    /// Comandos que o player aceita agora.
+    pub controls: Controls,
     pub present: bool,
     capture: Option<Capture>,
     analyzer: Arc<Mutex<Analyzer>>,
@@ -42,6 +44,7 @@ impl Source {
         Self {
             app_id: app_id.to_string(),
             state: PlaybackState::Unknown,
+            controls: Controls::default(),
             present: false,
             capture: None,
             analyzer: Arc::new(Mutex::new(Analyzer::new(
@@ -78,15 +81,20 @@ impl Source {
             MediaEvent::Added(s) => {
                 self.present = true;
                 self.state = s.state;
+                self.controls = s.controls;
                 self.start_capture();
                 Change::None
             }
             MediaEvent::Track { session, thumbnail } => {
                 self.state = session.state;
+                self.controls = session.controls;
                 Change::Track { session, thumbnail }
             }
-            MediaEvent::State { state, .. } => {
+            MediaEvent::State {
+                state, controls, ..
+            } => {
                 self.state = state;
+                self.controls = controls;
                 Change::None
             }
             MediaEvent::Removed { .. } => {

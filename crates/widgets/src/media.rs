@@ -45,6 +45,62 @@ impl BarOrder {
     }
 }
 
+/// Botões de reprodução, mostrados sobre a capa ao passar o mouse.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Button {
+    Previous,
+    PlayPause,
+    Next,
+}
+
+impl Button {
+    const ALL: [Button; 3] = [Self::Previous, Self::PlayPause, Self::Next];
+
+    /// Centro e raio do botão, em DIP.
+    fn circle(self) -> (f32, f32, f32) {
+        let c = PADDING + (SIZE.1 - 2.0 * PADDING) / 2.0;
+        match self {
+            Self::Previous => (c - 36.0, c, 15.0),
+            Self::PlayPause => (c, c, 20.0),
+            Self::Next => (c + 36.0, c, 15.0),
+        }
+    }
+}
+
+/// Botão sob o ponto `(x, y)` em DIP, se houver.
+pub fn hit_test(x: f32, y: f32) -> Option<Button> {
+    Button::ALL.into_iter().find(|b| {
+        let (cx, cy, r) = b.circle();
+        // Alvo um pouco maior que o desenho, para facilitar o clique.
+        (x - cx).powi(2) + (y - cy).powi(2) <= (r + 3.0).powi(2)
+    })
+}
+
+/// Estado dos botões num quadro.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ControlsView {
+    /// 0 = escondidos, 1 = visíveis.
+    pub reveal: f32,
+    /// Tocando: o botão central mostra "pausar".
+    pub playing: bool,
+    /// Comandos aceitos pelo player agora.
+    pub previous: bool,
+    pub play_pause: bool,
+    pub next: bool,
+    pub hover: Option<Button>,
+    pub pressed: Option<Button>,
+}
+
+impl ControlsView {
+    pub fn enabled(&self, b: Button) -> bool {
+        match b {
+            Button::Previous => self.previous,
+            Button::PlayPause => self.play_pause,
+            Button::Next => self.next,
+        }
+    }
+}
+
 /// Recursos de desenho do widget (estilos de texto) e opções de aparência.
 pub struct MediaWidget {
     title: TextStyle,
@@ -68,6 +124,7 @@ impl MediaWidget {
         now: &NowPlaying,
         levels: &[f32],
         peaks: &[f32],
+        controls: &ControlsView,
         opacity: f32,
     ) {
         let fade = |c: Color| c.with_alpha(c.a * opacity);
@@ -79,6 +136,10 @@ impl MediaWidget {
         match &now.cover {
             Some(image) => frame.image(image, cover, COVER_RADIUS, opacity),
             None => frame.fill_round_rect(cover, COVER_RADIUS, fade(BRAND.with_alpha(0.35))),
+        }
+
+        if controls.reveal > 0.0 {
+            paint_controls(frame, cover, controls, opacity);
         }
 
         let x = cover.right() + PADDING;
@@ -104,6 +165,66 @@ impl MediaWidget {
 
         let area = Rect::new(x, 70.0, text_w, h - PADDING - 70.0);
         paint_bars(frame, area, levels, peaks, self.bar_order, opacity);
+    }
+}
+
+fn paint_controls(frame: &Frame<'_>, cover: Rect, view: &ControlsView, opacity: f32) {
+    let a = view.reveal * opacity;
+    frame.fill_round_rect(cover, COVER_RADIUS, Color::rgba(0, 0, 0, 0.5 * a));
+    for b in Button::ALL {
+        let (cx, cy, mut r) = b.circle();
+        if view.pressed == Some(b) {
+            r *= 0.9;
+        }
+        let alpha = if view.enabled(b) { a } else { a * 0.35 };
+        let hovered = view.hover == Some(b) && view.enabled(b);
+        let icon_color = if b == Button::PlayPause {
+            let bg = if hovered { 1.0 } else { 0.9 };
+            frame.fill_circle(cx, cy, r, Color::WHITE.with_alpha(bg * alpha));
+            BACKGROUND.with_alpha(alpha)
+        } else {
+            if hovered {
+                frame.fill_circle(cx, cy, r, Color::WHITE.with_alpha(0.2 * alpha));
+            }
+            Color::WHITE.with_alpha(alpha)
+        };
+        let s = r * 0.8;
+        match b {
+            Button::PlayPause if view.playing => {
+                let (bw, bh) = (s * 0.26, s * 0.9);
+                for dx in [-s * 0.22, s * 0.22] {
+                    let rect = Rect::new(cx + dx - bw / 2.0, cy - bh / 2.0, bw, bh);
+                    frame.fill_round_rect(rect, 1.0, icon_color);
+                }
+            }
+            Button::PlayPause => {
+                // Deslocado para a direita para parecer centrado.
+                let x = cx + s * 0.08;
+                frame.fill_polygon(
+                    &[
+                        (x - s * 0.38, cy - s * 0.48),
+                        (x - s * 0.38, cy + s * 0.48),
+                        (x + s * 0.45, cy),
+                    ],
+                    icon_color,
+                );
+            }
+            Button::Next | Button::Previous => {
+                // Desenhado como "próxima"; "anterior" é o espelho.
+                let d = if b == Button::Next { 1.0 } else { -1.0 };
+                frame.fill_polygon(
+                    &[
+                        (cx - d * s * 0.42, cy - s * 0.45),
+                        (cx - d * s * 0.42, cy + s * 0.45),
+                        (cx + d * s * 0.28, cy),
+                    ],
+                    icon_color,
+                );
+                let bw = s * 0.16;
+                let bx = cx + d * (s * 0.28 + bw / 2.0) - bw / 2.0;
+                frame.fill_round_rect(Rect::new(bx, cy - s * 0.45, bw, s * 0.9), 1.0, icon_color);
+            }
+        }
     }
 }
 

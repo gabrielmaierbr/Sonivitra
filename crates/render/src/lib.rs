@@ -15,11 +15,12 @@ pub use text::{FontWeight, TextStyle};
 
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Direct2D::Common::{
-    D2D_RECT_F, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_PIXEL_FORMAT,
+    D2D_RECT_F, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_FIGURE_BEGIN_FILLED,
+    D2D1_FIGURE_END_CLOSED, D2D1_PIXEL_FORMAT,
 };
 use windows::Win32::Graphics::Direct2D::{
     D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1_BITMAP_OPTIONS_TARGET,
-    D2D1_BITMAP_PROPERTIES1, D2D1_DEBUG_LEVEL_NONE, D2D1_DEVICE_CONTEXT_OPTIONS_NONE,
+    D2D1_BITMAP_PROPERTIES1, D2D1_DEBUG_LEVEL_NONE, D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_ELLIPSE,
     D2D1_FACTORY_OPTIONS, D2D1_FACTORY_TYPE_SINGLE_THREADED,
     D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, D2D1_LAYER_OPTIONS1_NONE, D2D1_LAYER_PARAMETERS1,
     D2D1_ROUNDED_RECT, D2D1CreateFactory, ID2D1Bitmap1, ID2D1Device, ID2D1DeviceContext,
@@ -52,6 +53,7 @@ use windows::Win32::Graphics::Imaging::{
 };
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::core::{Interface, Result};
+use windows_numerics::Vector2;
 
 /// Retângulo em DIP.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -372,6 +374,43 @@ impl Frame<'_> {
             self.brush.SetColor(&color.d2d());
             self.dc
                 .FillRoundedRectangle(&rounded(rect, radius), self.brush);
+        }
+    }
+
+    /// Círculo preenchido com centro `(cx, cy)`.
+    pub fn fill_circle(&self, cx: f32, cy: f32, radius: f32, color: Color) {
+        let ellipse = D2D1_ELLIPSE {
+            point: Vector2 { x: cx, y: cy },
+            radiusX: radius,
+            radiusY: radius,
+        };
+        unsafe {
+            self.brush.SetColor(&color.d2d());
+            self.dc.FillEllipse(&ellipse, self.brush);
+        }
+    }
+
+    /// Polígono convexo ou não, preenchido (ícones simples como triângulos).
+    pub fn fill_polygon(&self, points: &[(f32, f32)], color: Color) {
+        let Some((&first, rest)) = points.split_first() else {
+            return;
+        };
+        let point = |(x, y): (f32, f32)| Vector2 { x, y };
+        unsafe {
+            let Ok(path) = self.factory.CreatePathGeometry() else {
+                return;
+            };
+            let Ok(sink) = path.Open() else {
+                return;
+            };
+            sink.BeginFigure(point(first), D2D1_FIGURE_BEGIN_FILLED);
+            let rest: Vec<Vector2> = rest.iter().copied().map(point).collect();
+            sink.AddLines(&rest);
+            sink.EndFigure(D2D1_FIGURE_END_CLOSED);
+            if sink.Close().is_ok() {
+                self.brush.SetColor(&color.d2d());
+                self.dc.FillGeometry(&path, self.brush, None);
+            }
         }
     }
 

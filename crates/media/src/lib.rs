@@ -40,6 +40,15 @@ pub enum Control {
     Previous,
 }
 
+/// Comandos que o player aceita agora (variam por player e por faixa).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Controls {
+    pub play: bool,
+    pub pause: bool,
+    pub next: bool,
+    pub previous: bool,
+}
+
 /// Retrato de uma sessão de mídia num instante.
 #[derive(Debug, Clone)]
 pub struct SessionSnapshot {
@@ -50,6 +59,7 @@ pub struct SessionSnapshot {
     pub album: String,
     pub has_thumbnail: bool,
     pub state: PlaybackState,
+    pub controls: Controls,
     pub position_ms: i64,
     pub duration_ms: i64,
     /// Sessão que o Windows considera atual (modo "automática geral").
@@ -114,11 +124,22 @@ fn read_session(s: &Session, current_id: Option<&str>) -> windows::core::Result<
             // Metadados ausentes não derrubam a sessão (estado "Sem metadados").
             Err(_) => Default::default(),
         };
-    let state = s
-        .GetPlaybackInfo()
-        .and_then(|i| i.PlaybackStatus())
+    let info = s.GetPlaybackInfo().ok();
+    let state = info
+        .as_ref()
+        .and_then(|i| i.PlaybackStatus().ok())
         .map(PlaybackState::from)
         .unwrap_or(PlaybackState::Unknown);
+    let controls = info
+        .as_ref()
+        .and_then(|i| i.Controls().ok())
+        .map(|c| Controls {
+            play: c.IsPlayEnabled().unwrap_or(false),
+            pause: c.IsPauseEnabled().unwrap_or(false),
+            next: c.IsNextEnabled().unwrap_or(false),
+            previous: c.IsPreviousEnabled().unwrap_or(false),
+        })
+        .unwrap_or_default();
     let (position_ms, duration_ms) = s
         .GetTimelineProperties()
         .map(|t| {
@@ -135,6 +156,7 @@ fn read_session(s: &Session, current_id: Option<&str>) -> windows::core::Result<
         album,
         has_thumbnail,
         state,
+        controls,
         position_ms,
         duration_ms,
     })
@@ -188,10 +210,11 @@ pub enum MediaEvent {
         session: SessionSnapshot,
         thumbnail: Option<Vec<u8>>,
     },
-    /// Reproduzindo, pausado etc.
+    /// Reproduzindo, pausado etc., ou mudaram os comandos aceitos.
     State {
         app_id: String,
         state: PlaybackState,
+        controls: Controls,
         position_ms: i64,
     },
 }
@@ -202,6 +225,7 @@ pub enum MediaEvent {
 /// Ao iniciar, emite `Added` e `Track` para as sessões já abertas.
 pub struct MediaWatcher {
     events: std::sync::mpsc::Receiver<MediaEvent>,
+    commands: std::sync::mpsc::Sender<(String, Control)>,
     stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
     wake: std::sync::mpsc::Sender<()>,
     thread: Option<std::thread::JoinHandle<()>>,
@@ -213,6 +237,7 @@ impl MediaWatcher {
         use std::sync::{Arc, mpsc};
         let (tx, events) = mpsc::channel();
         let (wake, wake_rx) = mpsc::channel::<()>();
+        let (commands, commands_rx) = mpsc::channel::<(String, Control)>();
         let (ready_tx, ready_rx) = mpsc::channel();
         let stop = Arc::new(AtomicBool::new(false));
         let flag = stop.clone();
@@ -222,7 +247,7 @@ impl MediaWatcher {
             .spawn(move || match MediaSessions::new() {
                 Ok(sessions) => {
                     let _ = ready_tx.send(Ok(()));
-                    watch(sessions, tx, wake_rx, waker, flag);
+                    watch(sessions, tx, wake_rx, commands_rx, waker, flag);
                 }
                 Err(e) => {
                     let _ = ready_tx.send(Err(e));
@@ -237,10 +262,18 @@ impl MediaWatcher {
         })?;
         Ok(Self {
             events,
+            commands,
             stop,
             wake,
             thread: Some(thread),
         })
+    }
+
+    /// Envia um comando ao player sem bloquear quem chama; o resultado aparece
+    /// como evento quando o player reagir.
+    pub fn control(&self, app_id: &str, action: Control) {
+        let _ = self.commands.send((app_id.to_string(), action));
+        let _ = self.wake.send(());
     }
 
     /// Próximo evento, sem bloquear.
@@ -268,6 +301,7 @@ impl Drop for MediaWatcher {
 struct Known {
     track: (String, String, String, bool),
     state: PlaybackState,
+    controls: Controls,
 }
 
 fn track_key(s: &SessionSnapshot) -> (String, String, String, bool) {
@@ -283,6 +317,7 @@ fn watch(
     sessions: MediaSessions,
     tx: std::sync::mpsc::Sender<MediaEvent>,
     wake_rx: std::sync::mpsc::Receiver<()>,
+    commands: std::sync::mpsc::Receiver<(String, Control)>,
     waker: std::sync::mpsc::Sender<()>,
     stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
 ) {
@@ -311,6 +346,11 @@ fn watch(
     // Sessões cujos eventos já assinamos (as assinaturas vivem enquanto a sessão existir).
     let mut subscribed: HashSet<String> = HashSet::new();
     while !stop.load(Ordering::Relaxed) {
+        while let Ok((app_id, action)) = commands.try_recv() {
+            if let Err(e) = sessions.control(&app_id, action) {
+                eprintln!("comando {action:?} para {app_id} falhou: {e}");
+            }
+        }
         if let Ok(list) = sessions.manager.GetSessions() {
             let current_id = sessions
                 .manager
@@ -346,6 +386,7 @@ fn watch(
                             Known {
                                 track: key,
                                 state: snap.state,
+                                controls: snap.controls,
                             },
                         );
                         let _ = tx.send(MediaEvent::Added(snap.clone()));
@@ -363,11 +404,13 @@ fn watch(
                                 thumbnail,
                             });
                         }
-                        if k.state != snap.state {
+                        if k.state != snap.state || k.controls != snap.controls {
                             k.state = snap.state;
+                            k.controls = snap.controls;
                             let _ = tx.send(MediaEvent::State {
                                 app_id: id,
                                 state: snap.state,
+                                controls: snap.controls,
                                 position_ms: snap.position_ms,
                             });
                         }

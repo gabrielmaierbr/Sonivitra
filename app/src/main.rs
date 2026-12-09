@@ -110,6 +110,18 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
 
+        // Mouse: botões de reprodução. O comando vai para a thread de mídia e o
+        // resultado volta como evento quando o player reagir.
+        for (hwnd, event) in host::take_mouse() {
+            if let Some(w) = widgets.iter_mut().find(|w| w.hwnd() == hwnd) {
+                let source = &sources[&w.source_key];
+                if let Some(action) = w.on_mouse(event, source) {
+                    println!("{}: {action:?}", source.app_id());
+                    watcher.control(source.app_id(), action);
+                }
+            }
+        }
+
         // Eventos de mídia: cada um vai para a fonte do aplicativo e, se mudou a
         // faixa, para todos os widgets dessa fonte (a capa é decodificada uma vez).
         while let Some(event) = watcher.try_next() {
