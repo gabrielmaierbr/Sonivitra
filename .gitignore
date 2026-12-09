@@ -1,1 +1,5 @@
 /target
+
+# Documentos de planejamento ficam fora do repositório (o README é a exceção)
+*.md
+!README.md
