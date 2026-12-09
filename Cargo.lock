@@ -79,6 +79,15 @@ dependencies = [
 [[package]]
 name = "sonivitra"
 version = "0.0.1"
+dependencies = [
+ "sonivitra-audio",
+ "sonivitra-media",
+ "sonivitra-platform",
+ "sonivitra-render",
+ "sonivitra-spectrum",
+ "sonivitra-widgets",
+ "windows",
+]
 
 [[package]]
 name = "sonivitra-audio"
@@ -124,6 +133,10 @@ dependencies = [
 [[package]]
 name = "sonivitra-render"
 version = "0.0.1"
+dependencies = [
+ "windows",
+ "windows-numerics",
+]
 
 [[package]]
 name = "sonivitra-spectrum"
@@ -139,6 +152,10 @@ version = "0.0.1"
 [[package]]
 name = "sonivitra-widgets"
 version = "0.0.1"
+dependencies = [
+ "sonivitra-render",
+ "windows",
+]
 
 [[package]]
 name = "strength_reduce"

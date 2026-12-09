@@ -11,9 +11,8 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, FindWindowExW, FindWindowW, GWL_STYLE, GWLP_HWNDPARENT, GetWindowLongPtrW,
-    HWND_BOTTOM, SMTO_NORMAL, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    SWP_SHOWWINDOW, SendMessageTimeoutW, SetParent, SetWindowLongPtrW, SetWindowPos, WS_CHILD,
-    WS_POPUP,
+    HWND_BOTTOM, SMTO_NORMAL, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_SHOWWINDOW,
+    SendMessageTimeoutW, SetParent, SetWindowLongPtrW, SetWindowPos, WS_CHILD, WS_POPUP,
 };
 use windows::core::w;
 
@@ -176,11 +175,11 @@ pub fn attach(
                 SetWindowPos(
                     hwnd,
                     Some(HWND_BOTTOM),
-                    0,
-                    0,
-                    0,
-                    0,
-                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                    screen_rect.left,
+                    screen_rect.top,
+                    w,
+                    h,
+                    SWP_NOACTIVATE,
                 )?;
             }
         }

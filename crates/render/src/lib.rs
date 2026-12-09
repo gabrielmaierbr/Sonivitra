@@ -1,3 +1,439 @@
-//! Direct2D, DirectWrite, DirectComposition.
+//! Renderização: Direct3D 11 + Direct2D + DirectWrite, apresentada por
+//! DirectComposition numa janela com fundo transparente.
 //!
-//! Ainda sem implementação.
+//! - [`Graphics`]: dispositivos e fábricas, um por processo.
+//! - [`Surface`]: o que é desenhado numa janela (cadeia de troca + alvo).
+//! - [`Frame`]: um quadro em andamento; todas as medidas em DIP.
+//! - [`Image`] e [`TextStyle`]: recursos reaproveitáveis entre quadros.
+//!
+//! A janela precisa do estilo `WS_EX_NOREDIRECTIONBITMAP` para que a
+//! transparência funcione.
+
+mod text;
+
+pub use text::{FontWeight, TextStyle};
+
+use windows::Win32::Foundation::HWND;
+use windows::Win32::Graphics::Direct2D::Common::{
+    D2D_RECT_F, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_PIXEL_FORMAT,
+};
+use windows::Win32::Graphics::Direct2D::{
+    D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1_BITMAP_OPTIONS_TARGET,
+    D2D1_BITMAP_PROPERTIES1, D2D1_DEBUG_LEVEL_NONE, D2D1_DEVICE_CONTEXT_OPTIONS_NONE,
+    D2D1_FACTORY_OPTIONS, D2D1_FACTORY_TYPE_SINGLE_THREADED,
+    D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, D2D1_LAYER_OPTIONS1_NONE, D2D1_LAYER_PARAMETERS1,
+    D2D1_ROUNDED_RECT, D2D1CreateFactory, ID2D1Bitmap1, ID2D1Device, ID2D1DeviceContext,
+    ID2D1Factory1, ID2D1SolidColorBrush,
+};
+use windows::Win32::Graphics::Direct3D::{
+    D3D_DRIVER_TYPE, D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP,
+};
+use windows::Win32::Graphics::Direct3D11::{
+    D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION, D3D11CreateDevice, ID3D11Device,
+};
+use windows::Win32::Graphics::DirectComposition::{
+    DCompositionCreateDevice, IDCompositionDevice, IDCompositionTarget, IDCompositionVisual,
+};
+use windows::Win32::Graphics::DirectWrite::{
+    DWRITE_FACTORY_TYPE_SHARED, DWriteCreateFactory, IDWriteFactory,
+};
+use windows::Win32::Graphics::Dxgi::Common::{
+    DXGI_ALPHA_MODE_PREMULTIPLIED, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_UNKNOWN,
+    DXGI_SAMPLE_DESC,
+};
+use windows::Win32::Graphics::Dxgi::{
+    CreateDXGIFactory2, DXGI_CREATE_FACTORY_FLAGS, DXGI_PRESENT, DXGI_SCALING_STRETCH,
+    DXGI_SWAP_CHAIN_DESC1, DXGI_SWAP_CHAIN_FLAG, DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
+    DXGI_USAGE_RENDER_TARGET_OUTPUT, IDXGIDevice, IDXGIFactory2, IDXGISurface, IDXGISwapChain1,
+};
+use windows::Win32::Graphics::Imaging::{
+    CLSID_WICImagingFactory, GUID_WICPixelFormat32bppPBGRA, IWICImagingFactory,
+    WICBitmapDitherTypeNone, WICBitmapPaletteTypeMedianCut, WICDecodeMetadataCacheOnDemand,
+};
+use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
+use windows::core::{Interface, Result};
+
+/// Retângulo em DIP.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Rect {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+impl Rect {
+    pub const fn new(x: f32, y: f32, w: f32, h: f32) -> Self {
+        Self { x, y, w, h }
+    }
+    pub fn right(&self) -> f32 {
+        self.x + self.w
+    }
+    pub fn bottom(&self) -> f32 {
+        self.y + self.h
+    }
+    fn d2d(&self) -> D2D_RECT_F {
+        D2D_RECT_F {
+            left: self.x,
+            top: self.y,
+            right: self.right(),
+            bottom: self.bottom(),
+        }
+    }
+}
+
+/// Cor RGBA (0..1), não pré-multiplicada.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Color {
+    pub r: f32,
+    pub g: f32,
+    pub b: f32,
+    pub a: f32,
+}
+
+impl Color {
+    pub const TRANSPARENT: Color = Color::rgba(0, 0, 0, 0.0);
+    pub const WHITE: Color = Color::rgba(255, 255, 255, 1.0);
+
+    pub const fn rgba(r: u8, g: u8, b: u8, a: f32) -> Self {
+        Self {
+            r: r as f32 / 255.0,
+            g: g as f32 / 255.0,
+            b: b as f32 / 255.0,
+            a,
+        }
+    }
+    pub fn with_alpha(self, a: f32) -> Self {
+        Self { a, ..self }
+    }
+    fn d2d(self) -> D2D1_COLOR_F {
+        D2D1_COLOR_F {
+            r: self.r,
+            g: self.g,
+            b: self.b,
+            a: self.a,
+        }
+    }
+}
+
+/// Dispositivos e fábricas compartilhados por todas as superfícies do processo.
+///
+/// Requer COM inicializado na thread que cria e usa (as fábricas são de thread única).
+pub struct Graphics {
+    dxgi: IDXGIDevice,
+    dxgi_factory: IDXGIFactory2,
+    d2d_factory: ID2D1Factory1,
+    d2d_device: ID2D1Device,
+    dwrite: IDWriteFactory,
+    wic: IWICImagingFactory,
+    dcomp: IDCompositionDevice,
+    /// Usando o rasterizador por software (sem GPU compatível).
+    pub software: bool,
+}
+
+impl Graphics {
+    pub fn new() -> Result<Self> {
+        let (d3d, software) = match create_d3d(D3D_DRIVER_TYPE_HARDWARE) {
+            Ok(d) => (d, false),
+            Err(_) => (create_d3d(D3D_DRIVER_TYPE_WARP)?, true),
+        };
+        let dxgi: IDXGIDevice = d3d.cast()?;
+        unsafe {
+            let d2d_factory: ID2D1Factory1 = D2D1CreateFactory(
+                D2D1_FACTORY_TYPE_SINGLE_THREADED,
+                Some(&D2D1_FACTORY_OPTIONS {
+                    debugLevel: D2D1_DEBUG_LEVEL_NONE,
+                }),
+            )?;
+            let d2d_device = d2d_factory.CreateDevice(&dxgi)?;
+            Ok(Self {
+                dxgi_factory: CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0))?,
+                dcomp: DCompositionCreateDevice(&dxgi)?,
+                dwrite: DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?,
+                wic: CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?,
+                d2d_factory,
+                d2d_device,
+                dxgi,
+                software,
+            })
+        }
+    }
+
+    /// Cria a superfície de desenho de uma janela, em pixels físicos, no `dpi` dado.
+    pub fn surface(&self, hwnd: HWND, width: u32, height: u32, dpi: f32) -> Result<Surface> {
+        unsafe {
+            let dc = self
+                .d2d_device
+                .CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)?;
+            let desc = DXGI_SWAP_CHAIN_DESC1 {
+                Width: width.max(1),
+                Height: height.max(1),
+                Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                SampleDesc: DXGI_SAMPLE_DESC {
+                    Count: 1,
+                    Quality: 0,
+                },
+                BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
+                BufferCount: 2,
+                Scaling: DXGI_SCALING_STRETCH,
+                SwapEffect: DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
+                AlphaMode: DXGI_ALPHA_MODE_PREMULTIPLIED,
+                ..Default::default()
+            };
+            let swapchain = self
+                .dxgi_factory
+                .CreateSwapChainForComposition(&self.dxgi, &desc, None)?;
+            let target = self.dcomp.CreateTargetForHwnd(hwnd, true)?;
+            let visual = self.dcomp.CreateVisual()?;
+            visual.SetContent(&swapchain)?;
+            target.SetRoot(&visual)?;
+            self.dcomp.Commit()?;
+            let brush = dc.CreateSolidColorBrush(&Color::WHITE.d2d(), None)?;
+            let mut surface = Surface {
+                swapchain,
+                dc,
+                brush,
+                _target: target,
+                _visual: visual,
+                width: width.max(1),
+                height: height.max(1),
+                dpi,
+            };
+            surface.bind_target()?;
+            Ok(surface)
+        }
+    }
+
+    /// Decodifica PNG, JPEG ou outro formato suportado pelo Windows.
+    pub fn image(&self, surface: &Surface, bytes: &[u8]) -> Result<Image> {
+        unsafe {
+            let stream = self.wic.CreateStream()?;
+            stream.InitializeFromMemory(bytes)?;
+            let decoder = self.wic.CreateDecoderFromStream(
+                &stream,
+                std::ptr::null(),
+                WICDecodeMetadataCacheOnDemand,
+            )?;
+            let frame = decoder.GetFrame(0)?;
+            let converter = self.wic.CreateFormatConverter()?;
+            converter.Initialize(
+                &frame,
+                &GUID_WICPixelFormat32bppPBGRA,
+                WICBitmapDitherTypeNone,
+                None,
+                0.0,
+                WICBitmapPaletteTypeMedianCut,
+            )?;
+            let bitmap = surface.dc.CreateBitmapFromWicBitmap(&converter, None)?;
+            let size = bitmap.GetPixelSize();
+            Ok(Image {
+                bitmap,
+                width: size.width,
+                height: size.height,
+            })
+        }
+    }
+
+    /// Estilo de texto com reticências quando não couber numa linha.
+    pub fn text_style(&self, family: &str, weight: FontWeight, size_dip: f32) -> Result<TextStyle> {
+        TextStyle::new(&self.dwrite, family, weight, size_dip)
+    }
+}
+
+fn create_d3d(kind: D3D_DRIVER_TYPE) -> Result<ID3D11Device> {
+    let mut device = None;
+    unsafe {
+        D3D11CreateDevice(
+            None,
+            kind,
+            windows::Win32::Foundation::HMODULE::default(),
+            D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+            None,
+            D3D11_SDK_VERSION,
+            Some(&mut device),
+            None,
+            None,
+        )?;
+    }
+    device.ok_or_else(|| windows::core::Error::from_hresult(windows::core::HRESULT(-1)))
+}
+
+/// Imagem decodificada, pronta para desenhar na superfície que a criou.
+pub struct Image {
+    bitmap: ID2D1Bitmap1,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// O que é desenhado numa janela.
+pub struct Surface {
+    swapchain: IDXGISwapChain1,
+    dc: ID2D1DeviceContext,
+    brush: ID2D1SolidColorBrush,
+    // Mantêm a composição viva enquanto a superfície existir.
+    _target: IDCompositionTarget,
+    _visual: IDCompositionVisual,
+    width: u32,
+    height: u32,
+    dpi: f32,
+}
+
+impl Surface {
+    /// Tamanho em pixels físicos.
+    pub fn size(&self) -> (u32, u32) {
+        (self.width, self.height)
+    }
+
+    pub fn dpi(&self) -> f32 {
+        self.dpi
+    }
+
+    /// Ajusta ao novo tamanho da janela (px) e DPI.
+    pub fn resize(&mut self, width: u32, height: u32, dpi: f32) -> Result<()> {
+        let (width, height) = (width.max(1), height.max(1));
+        if (width, height, dpi) == (self.width, self.height, self.dpi) {
+            return Ok(());
+        }
+        unsafe {
+            self.dc.SetTarget(None);
+            self.swapchain.ResizeBuffers(
+                0,
+                width,
+                height,
+                DXGI_FORMAT_UNKNOWN,
+                DXGI_SWAP_CHAIN_FLAG(0),
+            )?;
+        }
+        self.width = width;
+        self.height = height;
+        self.dpi = dpi;
+        self.bind_target()
+    }
+
+    fn bind_target(&mut self) -> Result<()> {
+        unsafe {
+            let buffer: IDXGISurface = self.swapchain.GetBuffer(0)?;
+            let props = D2D1_BITMAP_PROPERTIES1 {
+                pixelFormat: D2D1_PIXEL_FORMAT {
+                    format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                    alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+                },
+                dpiX: self.dpi,
+                dpiY: self.dpi,
+                bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
+                ..Default::default()
+            };
+            let bitmap = self.dc.CreateBitmapFromDxgiSurface(&buffer, Some(&props))?;
+            self.dc.SetTarget(&bitmap);
+            self.dc.SetDpi(self.dpi, self.dpi);
+        }
+        Ok(())
+    }
+
+    /// Começa um quadro, limpo com `clear`.
+    pub fn begin<'a>(&'a mut self, graphics: &'a Graphics, clear: Color) -> Frame<'a> {
+        unsafe {
+            self.dc.BeginDraw();
+            self.dc.Clear(Some(&clear.d2d()));
+        }
+        Frame {
+            dc: &self.dc,
+            brush: &self.brush,
+            factory: &graphics.d2d_factory,
+            swapchain: &self.swapchain,
+        }
+    }
+}
+
+/// Um quadro em andamento. Termine com [`Frame::present`].
+pub struct Frame<'a> {
+    dc: &'a ID2D1DeviceContext,
+    brush: &'a ID2D1SolidColorBrush,
+    factory: &'a ID2D1Factory1,
+    swapchain: &'a IDXGISwapChain1,
+}
+
+impl Frame<'_> {
+    pub fn fill_rect(&self, rect: Rect, color: Color) {
+        unsafe {
+            self.brush.SetColor(&color.d2d());
+            self.dc.FillRectangle(&rect.d2d(), self.brush);
+        }
+    }
+
+    pub fn fill_round_rect(&self, rect: Rect, radius: f32, color: Color) {
+        unsafe {
+            self.brush.SetColor(&color.d2d());
+            self.dc
+                .FillRoundedRectangle(&rounded(rect, radius), self.brush);
+        }
+    }
+
+    /// Desenha a imagem cobrindo `rect` (corta o excesso, sem distorcer) com cantos arredondados.
+    pub fn image(&self, image: &Image, rect: Rect, radius: f32, opacity: f32) {
+        let (iw, ih) = (image.width as f32, image.height as f32);
+        let scale = (rect.w / iw).max(rect.h / ih);
+        let (sw, sh) = (rect.w / scale, rect.h / scale);
+        let source = D2D_RECT_F {
+            left: (iw - sw) / 2.0,
+            top: (ih - sh) / 2.0,
+            right: (iw + sw) / 2.0,
+            bottom: (ih + sh) / 2.0,
+        };
+        unsafe {
+            let mask = self
+                .factory
+                .CreateRoundedRectangleGeometry(&rounded(rect, radius))
+                .ok();
+            if let Some(mask) = &mask {
+                let mut params = D2D1_LAYER_PARAMETERS1 {
+                    contentBounds: rect.d2d(),
+                    geometricMask: std::mem::ManuallyDrop::new(mask.cast().ok()),
+                    maskAntialiasMode: D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+                    maskTransform: windows_numerics::Matrix3x2::identity(),
+                    opacity: 1.0,
+                    opacityBrush: std::mem::ManuallyDrop::new(None),
+                    layerOptions: D2D1_LAYER_OPTIONS1_NONE,
+                };
+                self.dc.PushLayer(&params, None);
+                // O Direct2D guarda a própria referência; liberamos a nossa.
+                std::mem::ManuallyDrop::drop(&mut params.geometricMask);
+            }
+            self.dc.DrawBitmap(
+                &image.bitmap,
+                Some(&rect.d2d()),
+                opacity,
+                D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC,
+                Some(&source),
+                None,
+            );
+            if mask.is_some() {
+                self.dc.PopLayer();
+            }
+        }
+    }
+
+    /// Texto numa linha dentro de `rect`; o que não couber vira reticências.
+    pub fn text(&self, text: &str, style: &TextStyle, rect: Rect, color: Color) {
+        unsafe {
+            self.brush.SetColor(&color.d2d());
+        }
+        style.draw(self.dc, self.brush, text, rect.d2d());
+    }
+
+    /// Termina o quadro e apresenta, esperando a próxima atualização da tela.
+    pub fn present(self) -> Result<()> {
+        unsafe {
+            self.dc.EndDraw(None, None)?;
+            self.swapchain.Present(1, DXGI_PRESENT(0)).ok()
+        }
+    }
+}
+
+fn rounded(rect: Rect, radius: f32) -> D2D1_ROUNDED_RECT {
+    D2D1_ROUNDED_RECT {
+        rect: rect.d2d(),
+        radiusX: radius,
+        radiusY: radius,
+    }
+}

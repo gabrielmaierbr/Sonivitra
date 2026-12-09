@@ -28,6 +28,16 @@ Rust nativo com `windows-rs`, sem navegador nem WebView. Licença GPLv3.
 cargo build --workspace
 ```
 
+## Executar
+
+```powershell
+cargo run --release -p sonivitra                       # widget do Spotify no desktop
+cargo run --release -p sonivitra -- --app Chrome --fps 30
+```
+
+O widget aparece à direita da tela, atrás das janelas, quando o aplicativo tem
+uma sessão de mídia aberta, e some suavemente quando ela termina.
+
 ## Diagnóstico
 
 `sonivitra-diag` verifica no Windows real as integrações das quais o Sonivitra depende.

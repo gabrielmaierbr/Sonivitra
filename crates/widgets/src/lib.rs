@@ -1,3 +1,6 @@
-//! Instâncias, associação sessão↔processo, estados e recursos compartilhados.
+//! Widgets: layout e desenho, a partir do estado da faixa e do espectro.
 //!
-//! Ainda sem implementação.
+//! Este crate não fala com o Windows diretamente: recebe os dados prontos
+//! (texto, capa decodificada, barras) e desenha num [`Frame`].
+
+pub mod media;
