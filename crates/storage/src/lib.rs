@@ -43,7 +43,7 @@ pub struct Config {
 }
 
 impl Default for Config {
-    /// Primeira execução: um widget do Spotify à direita da tela.
+    /// Primeira execução: nenhum widget; a central abre para criar o primeiro.
     fn default() -> Self {
         Self {
             version: VERSION,
@@ -51,7 +51,7 @@ impl Default for Config {
             fullscreen_pause: default_fullscreen(),
             lyrics: LyricsConfig::default(),
             updates: UpdatesConfig::default(),
-            widgets: vec![WidgetConfig::new(1, "Spotify", "Spotify.exe")],
+            widgets: Vec::new(),
         }
     }
 }
@@ -358,20 +358,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn padrao_tem_um_widget_do_spotify() {
-        let c = Config::default();
-        assert_eq!(c.widgets.len(), 1);
-        assert_eq!(
-            c.widgets[0].source,
-            Source::Fixed {
-                app: "Spotify.exe".into()
-            }
-        );
+    fn padrao_sem_widgets() {
+        assert!(Config::default().widgets.is_empty());
     }
 
     #[test]
     fn grava_e_le_o_mesmo_conteudo() {
         let mut c = Config::default();
+        c.add(WidgetConfig::new(0, "Spotify", "Spotify.exe"))
+            .unwrap();
         c.add(WidgetConfig::new(0, "Navegador", "Chrome")).unwrap();
         c.widgets[1].appearance.bar_order = "high-low".into();
         let text = toml::to_string_pretty(&c).unwrap();
@@ -382,7 +377,7 @@ mod tests {
     #[test]
     fn limite_de_quatro_widgets() {
         let mut c = Config::default();
-        for i in 0..3 {
+        for i in 0..4 {
             c.add(WidgetConfig::new(0, &format!("w{i}"), "Spotify.exe"))
                 .unwrap();
         }

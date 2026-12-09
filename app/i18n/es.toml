@@ -219,3 +219,5 @@
 "update.skip" = "Omitir esta versión"
 "update.page" = "Abrir página"
 "tray.update" = "Actualizar a la versión {version}…"
+"startup.title" = "Iniciar con Windows"
+"startup.desc" = "Abre Sonivitra al iniciar sesión. Se registra solo para tu usuario y apunta a esta carpeta; si la carpeta cambia de lugar, el programa lo corrige la próxima vez que se abra."

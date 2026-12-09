@@ -386,8 +386,9 @@ impl MediaWidget {
             }
             return;
         };
-        // O rodapé fica para a atribuição do provedor.
-        let credit = full.h >= 40.0;
+        // O rodapé só existe para o crédito que a fonte exige (Unison); o
+        // nome do provedor fica na página Sobre.
+        let credit = full.h >= 40.0 && now.lyrics_credit.is_some() && lyrics.credit.is_some();
         let area = if credit {
             Rect::new(full.x, full.y, full.w, full.h - 12.0)
         } else {
@@ -521,7 +522,7 @@ impl MediaWidget {
                         x += pw;
                     }
                 }
-                _ => frame.text(lyrics.provider, &self.credit, row, dim),
+                _ => {}
             }
         }
     }

@@ -83,7 +83,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let mut config = Config::load(&config_path)?;
-    if !config_path.exists() {
+    let first_run = !config_path.exists();
+    refresh_startup(&config_path);
+    if first_run {
         config.save(&config_path)?;
         println!("configuração inicial criada em {}", config_path.display());
     }
@@ -139,7 +141,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     println!("idioma da interface: {}", strings.lang.code());
     let tray = Tray::create(&config_key, "Sonivitra")?;
     let mut settings: Option<Settings> = None;
-    if args.iter().any(|a| a == "--settings") {
+    // Na primeira execução não há widget: a central abre para criar um.
+    if first_run || args.iter().any(|a| a == "--settings") {
         settings = Some(Settings::open(&graphics, &strings, &appearance)?);
     }
 
@@ -569,6 +572,25 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         updater::restart();
     }
     Ok(())
+}
+
+/// Linha de comando para abrir junto com o Windows (esta cópia, esta configuração).
+pub(crate) fn startup_command(config_path: &std::path::Path) -> String {
+    let exe = std::env::current_exe().unwrap_or_default();
+    let config = std::path::absolute(config_path).unwrap_or_else(|_| config_path.to_path_buf());
+    format!("\"{}\" --config \"{}\"", exe.display(), config.display())
+}
+
+/// Se a pasta do programa mudou de lugar, o registro de inicialização aponta
+/// para um executável que não existe mais: passa a apontar para esta cópia.
+fn refresh_startup(config_path: &std::path::Path) {
+    let Some(cmd) = sonivitra_platform::autostart::command() else {
+        return;
+    };
+    let old_exe = cmd.trim_start_matches('"').split('"').next().unwrap_or("");
+    if !std::path::Path::new(old_exe).exists() {
+        let _ = sonivitra_platform::autostart::set(Some(&startup_command(config_path)));
+    }
 }
 
 /// Aplicativos com sessão de mídia agora, em ordem alfabética.

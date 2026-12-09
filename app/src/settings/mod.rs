@@ -1103,6 +1103,7 @@ fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
         p.changed();
     }
     let wc = &model.config.widgets[index];
+    let on_bar = wc.placement.on_taskbar();
     let controls = ["cover", "inline", "none"];
     let options: Vec<String> = ["controls.cover", "controls.inline", "controls.none"]
         .iter()
@@ -1112,16 +1113,18 @@ fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
         .iter()
         .position(|c| *c == wc.appearance.controls)
         .unwrap_or(0);
-    if let Some(i) = combo_setting(
-        ui,
-        p,
-        "controls",
-        icon::PLAY,
-        s.get("controls.title"),
-        "",
-        &options,
-        sel,
-    ) {
+    if !on_bar
+        && let Some(i) = combo_setting(
+            ui,
+            p,
+            "controls",
+            icon::PLAY,
+            s.get("controls.title"),
+            "",
+            &options,
+            sel,
+        )
+    {
         model.config.widgets[index].appearance.controls = controls[i].into();
         p.changed();
     }
@@ -1205,16 +1208,18 @@ fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
         model.config.widgets[index].placement.locked = v;
         p.changed();
     }
-    if let Some(v) = toggle_setting(
-        ui,
-        p,
-        "clickthrough",
-        icon::MOUSE,
-        s.get("clickthrough.title"),
-        s.get("clickthrough.desc"),
-        through,
-        s,
-    ) {
+    if !on_bar
+        && let Some(v) = toggle_setting(
+            ui,
+            p,
+            "clickthrough",
+            icon::MOUSE,
+            s.get("clickthrough.title"),
+            s.get("clickthrough.desc"),
+            through,
+            s,
+        )
+    {
         model.config.widgets[index].placement.click_through = v;
         p.changed();
     }
@@ -1299,6 +1304,23 @@ fn page_general(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
     ) {
         model.config.fullscreen_pause = modes[i].into();
         p.changed();
+    }
+
+    let startup = sonivitra_platform::autostart::command().is_some();
+    if let Some(v) = toggle_setting(
+        ui,
+        p,
+        "startup",
+        icon::POWER,
+        s.get("startup.title"),
+        s.get("startup.desc"),
+        startup,
+        s,
+    ) {
+        let cmd = v.then(|| crate::startup_command(model.config_path));
+        if let Err(e) = sonivitra_platform::autostart::set(cmd.as_deref()) {
+            eprintln!("não foi possível mudar a inicialização com o Windows: {e}");
+        }
     }
 
     // Letras: desligadas até o usuário ler o que é enviado e ligar.
