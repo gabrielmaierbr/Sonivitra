@@ -12,6 +12,8 @@ publish = false
 windows = "0.101"
 windows-core = "0.101"
 rustfft = "6"
+serde = { version = "1", features = ["derive"] }
+toml = "0.9"
 sonivitra-platform = { path = "crates/platform" }
 sonivitra-media = { path = "crates/media" }
 sonivitra-audio = { path = "crates/audio" }

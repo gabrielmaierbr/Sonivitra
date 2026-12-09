@@ -101,3 +101,69 @@ pub fn anchored_right_center(
         bottom: cy - h / 2 + h,
     }
 }
+
+/// Ponto de referência do widget na área útil do monitor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Anchor {
+    TopLeft,
+    Top,
+    TopRight,
+    Left,
+    Center,
+    #[default]
+    Right,
+    BottomLeft,
+    Bottom,
+    BottomRight,
+}
+
+impl Anchor {
+    pub const ALL: [Anchor; 9] = [
+        Self::TopLeft,
+        Self::Top,
+        Self::TopRight,
+        Self::Left,
+        Self::Center,
+        Self::Right,
+        Self::BottomLeft,
+        Self::Bottom,
+        Self::BottomRight,
+    ];
+
+    /// Posição relativa: 0 = início, 1 = meio, 2 = fim (horizontal, vertical).
+    fn grid(self) -> (i32, i32) {
+        let i = Self::ALL.iter().position(|&a| a == self).unwrap_or(5) as i32;
+        (i % 3, i / 3)
+    }
+}
+
+/// Retângulo em pixels físicos com tamanho em DIP, preso a `anchor` na área útil
+/// e deslocado por `offset_dip` (positivo afasta da borda da âncora; nas posições
+/// centrais, desloca para a direita/baixo).
+pub fn anchored(
+    m: &MonitorInfo,
+    size_dip: (f32, f32),
+    anchor: Anchor,
+    offset_dip: (f32, f32),
+) -> RECT {
+    let (w, h) = (m.px(size_dip.0), m.px(size_dip.1));
+    let (dx, dy) = (m.px(offset_dip.0), m.px(offset_dip.1));
+    let work = m.work;
+    let (gx, gy) = anchor.grid();
+    let left = match gx {
+        0 => work.left + dx,
+        1 => (work.left + work.right - w) / 2 + dx,
+        _ => work.right - w - dx,
+    };
+    let top = match gy {
+        0 => work.top + dy,
+        1 => (work.top + work.bottom - h) / 2 + dy,
+        _ => work.bottom - h - dy,
+    };
+    RECT {
+        left,
+        top,
+        right: left + w,
+        bottom: top + h,
+    }
+}

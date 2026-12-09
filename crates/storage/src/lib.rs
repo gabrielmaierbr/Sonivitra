@@ -1,3 +1,280 @@
-//! Configuração versionada, migração, temas, cache e credenciais.
+//! Configuração versionada dos widgets.
 //!
-//! Ainda sem implementação.
+//! Fica num arquivo TOML legível (`config.toml`), por padrão na pasta
+//! `dados` ao lado do executável — assim a distribuição em ZIP é portátil.
+//! Nenhum segredo é gravado aqui.
+//!
+//! O campo `version` permite migrar arquivos antigos; um arquivo de uma versão
+//! mais nova que a do programa não é sobrescrito.
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+/// Versão atual do formato do arquivo.
+pub const VERSION: u32 = 1;
+
+/// Número máximo de widgets salvos (ocultos também contam).
+pub const MAX_WIDGETS: usize = 4;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Config {
+    pub version: u32,
+    #[serde(default, rename = "widget")]
+    pub widgets: Vec<WidgetConfig>,
+}
+
+impl Default for Config {
+    /// Primeira execução: um widget do Spotify à direita da tela.
+    fn default() -> Self {
+        Self {
+            version: VERSION,
+            widgets: vec![WidgetConfig::new(1, "Spotify", "Spotify.exe")],
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WidgetConfig {
+    /// Identificador estável (não muda ao renomear).
+    pub id: u32,
+    pub name: String,
+    /// Oculto: não aparece, mas continua ocupando uma vaga.
+    pub hidden: bool,
+    pub source: Source,
+    pub placement: Placement,
+    pub appearance: Appearance,
+    /// Quadros por segundo; 0 = frequência do monitor.
+    pub fps: u32,
+}
+
+impl Default for WidgetConfig {
+    fn default() -> Self {
+        Self::new(0, "Widget", "Spotify.exe")
+    }
+}
+
+impl WidgetConfig {
+    pub fn new(id: u32, name: &str, app_id: &str) -> Self {
+        Self {
+            id,
+            name: name.into(),
+            hidden: false,
+            source: Source::Fixed { app: app_id.into() },
+            placement: Placement::default(),
+            appearance: Appearance::default(),
+            fps: 60,
+        }
+    }
+}
+
+/// De onde o widget tira mídia e áudio.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "mode", rename_all = "kebab-case")]
+pub enum Source {
+    /// Só este aplicativo (ex.: `Spotify.exe`).
+    Fixed { app: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Placement {
+    /// Monitor (ex.: `\\.\DISPLAY1`); ausente = principal.
+    pub monitor: Option<String>,
+    /// `top-left`, `top`, `top-right`, `left`, `center`, `right`,
+    /// `bottom-left`, `bottom`, `bottom-right`.
+    pub anchor: String,
+    /// Distância da âncora, em DIP.
+    pub offset: [f32; 2],
+}
+
+impl Default for Placement {
+    fn default() -> Self {
+        Self {
+            monitor: None,
+            anchor: "right".into(),
+            offset: [48.0, 0.0],
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Appearance {
+    /// `low-high` (graves à esquerda) ou `high-low`.
+    pub bar_order: String,
+}
+
+impl Default for Appearance {
+    fn default() -> Self {
+        Self {
+            bar_order: "low-high".into(),
+        }
+    }
+}
+
+#[derive(Debug)]
+pub enum Error {
+    Io(std::io::Error),
+    Parse(String),
+    /// O arquivo é de uma versão mais nova do programa.
+    NewerVersion(u32),
+    /// Já há [`MAX_WIDGETS`] widgets.
+    LimitReached,
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Io(e) => write!(f, "erro de arquivo: {e}"),
+            Self::Parse(e) => write!(f, "configuração inválida: {e}"),
+            Self::NewerVersion(v) => write!(
+                f,
+                "a configuração é da versão {v}, mais nova que a suportada ({VERSION})"
+            ),
+            Self::LimitReached => write!(f, "limite de {MAX_WIDGETS} widgets atingido"),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+impl From<std::io::Error> for Error {
+    fn from(e: std::io::Error) -> Self {
+        Self::Io(e)
+    }
+}
+
+/// Caminho padrão: `dados\config.toml` ao lado do executável.
+pub fn default_path() -> PathBuf {
+    let dir = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(Path::to_path_buf))
+        .unwrap_or_else(|| PathBuf::from("."));
+    dir.join("dados").join("config.toml")
+}
+
+impl Config {
+    /// Lê o arquivo; se não existir, devolve a configuração inicial.
+    pub fn load(path: &Path) -> Result<Self, Error> {
+        let text = match std::fs::read_to_string(path) {
+            Ok(t) => t,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Self::default()),
+            Err(e) => return Err(e.into()),
+        };
+        Self::parse(&text)
+    }
+
+    pub fn parse(text: &str) -> Result<Self, Error> {
+        let mut config: Config = toml::from_str(text).map_err(|e| Error::Parse(e.to_string()))?;
+        if config.version > VERSION {
+            return Err(Error::NewerVersion(config.version));
+        }
+        config.migrate();
+        config.widgets.truncate(MAX_WIDGETS);
+        Ok(config)
+    }
+
+    /// Atualiza arquivos de versões anteriores para a atual.
+    fn migrate(&mut self) {
+        // Versão 1 é a primeira; migrações futuras entram aqui, uma por versão.
+        self.version = VERSION;
+    }
+
+    /// Grava de forma atômica (arquivo temporário + troca), criando a pasta se preciso.
+    pub fn save(&self, path: &Path) -> Result<(), Error> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let text = toml::to_string_pretty(self).map_err(|e| Error::Parse(e.to_string()))?;
+        let tmp = path.with_extension("toml.tmp");
+        std::fs::write(&tmp, text)?;
+        std::fs::rename(&tmp, path)?;
+        Ok(())
+    }
+
+    /// Acrescenta um widget, respeitando o limite de vagas.
+    pub fn add(&mut self, mut widget: WidgetConfig) -> Result<u32, Error> {
+        if self.widgets.len() >= MAX_WIDGETS {
+            return Err(Error::LimitReached);
+        }
+        widget.id = self.widgets.iter().map(|w| w.id).max().unwrap_or(0) + 1;
+        let id = widget.id;
+        self.widgets.push(widget);
+        Ok(id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn padrao_tem_um_widget_do_spotify() {
+        let c = Config::default();
+        assert_eq!(c.widgets.len(), 1);
+        assert_eq!(
+            c.widgets[0].source,
+            Source::Fixed {
+                app: "Spotify.exe".into()
+            }
+        );
+    }
+
+    #[test]
+    fn grava_e_le_o_mesmo_conteudo() {
+        let mut c = Config::default();
+        c.add(WidgetConfig::new(0, "Navegador", "Chrome")).unwrap();
+        c.widgets[1].appearance.bar_order = "high-low".into();
+        let text = toml::to_string_pretty(&c).unwrap();
+        assert_eq!(Config::parse(&text).unwrap(), c);
+        assert!(text.contains("[[widget]]"));
+    }
+
+    #[test]
+    fn limite_de_quatro_widgets() {
+        let mut c = Config::default();
+        for i in 0..3 {
+            c.add(WidgetConfig::new(0, &format!("w{i}"), "Spotify.exe"))
+                .unwrap();
+        }
+        assert!(matches!(
+            c.add(WidgetConfig::new(0, "quinto", "x")),
+            Err(Error::LimitReached)
+        ));
+        let ids: Vec<u32> = c.widgets.iter().map(|w| w.id).collect();
+        assert_eq!(ids, vec![1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn campos_ausentes_usam_o_padrao() {
+        let c = Config::parse(
+            "version = 1\n[[widget]]\nid = 7\nname = \"Só fonte\"\n[widget.source]\nmode = \"fixed\"\napp = \"Chrome\"\n",
+        )
+        .unwrap();
+        let w = &c.widgets[0];
+        assert_eq!(w.id, 7);
+        assert_eq!(w.fps, 60);
+        assert_eq!(w.placement, Placement::default());
+    }
+
+    #[test]
+    fn recusa_versao_mais_nova() {
+        assert!(matches!(
+            Config::parse("version = 99\n"),
+            Err(Error::NewerVersion(99))
+        ));
+    }
+
+    #[test]
+    fn salva_de_forma_atomica() {
+        let dir = std::env::temp_dir().join(format!("sonivitra-teste-{}", std::process::id()));
+        let path = dir.join("dados").join("config.toml");
+        let c = Config::default();
+        c.save(&path).unwrap();
+        assert_eq!(Config::load(&path).unwrap(), c);
+        assert!(!path.with_extension("toml.tmp").exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
