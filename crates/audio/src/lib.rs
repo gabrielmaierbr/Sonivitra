@@ -2,7 +2,9 @@
 //!
 //! Privacidade: o áudio nunca é gravado em disco nem enviado; é analisado só em memória.
 
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
@@ -50,16 +52,24 @@ impl IActivateAudioInterfaceCompletionHandler_Impl for Completion_Impl {
     }
 }
 
-/// Captura o áudio de `pid` e de seus processos filhos por `duration`,
-/// chamando `on_block` a cada pacote. Não grava nada.
-pub fn capture_process<F>(
-    pid: u32,
-    duration: Duration,
-    mut on_block: F,
-) -> windows::core::Result<()>
-where
-    F: FnMut(AudioBlock<'_>),
-{
+/// Cliente de captura ativo de um processo.
+struct Session {
+    client: IAudioClient,
+    capture: IAudioCaptureClient,
+    event: HANDLE,
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = self.client.Stop();
+            let _ = CloseHandle(self.event);
+        }
+    }
+}
+
+/// Ativa a captura por processo (o processo e seus filhos) e inicia o fluxo.
+fn open(pid: u32) -> windows::core::Result<Session> {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
 
@@ -137,12 +147,25 @@ where
         client.SetEventHandle(event)?;
         let capture: IAudioCaptureClient = client.GetService()?;
         client.Start()?;
+        Ok(Session {
+            client,
+            capture,
+            event,
+        })
+    }
+}
 
-        let end = Instant::now() + duration;
-        let mut scratch: Vec<f32> = Vec::with_capacity(4096);
-        while Instant::now() < end {
-            if WaitForSingleObject(event, 100) != WAIT_OBJECT_0 {
-                // Sem pacotes: o processo não está emitindo som.
+/// Lê pacotes enquanto `keep_going()` for verdadeiro, chamando `on_block` a cada um.
+/// Sem pacotes por 100 ms (o processo não está emitindo som), entrega um bloco vazio.
+fn pump(
+    session: &Session,
+    mut keep_going: impl FnMut() -> bool,
+    on_block: &mut dyn FnMut(AudioBlock<'_>),
+) -> windows::core::Result<()> {
+    let mut scratch: Vec<f32> = Vec::with_capacity(4096);
+    while keep_going() {
+        unsafe {
+            if WaitForSingleObject(session.event, 100) != WAIT_OBJECT_0 {
                 on_block(AudioBlock {
                     samples: &[],
                     silent: true,
@@ -150,14 +173,16 @@ where
                 continue;
             }
             loop {
-                let next = capture.GetNextPacketSize()?;
+                let next = session.capture.GetNextPacketSize()?;
                 if next == 0 {
                     break;
                 }
                 let mut data = std::ptr::null_mut();
                 let mut frames = 0u32;
                 let mut flags = 0u32;
-                capture.GetBuffer(&mut data, &mut frames, &mut flags, None, None)?;
+                session
+                    .capture
+                    .GetBuffer(&mut data, &mut frames, &mut flags, None, None)?;
                 let n = frames as usize * CHANNELS as usize;
                 let silent = flags & 0x2 != 0; // AUDCLNT_BUFFERFLAGS_SILENT
                 scratch.clear();
@@ -166,15 +191,118 @@ where
                 } else {
                     scratch.extend_from_slice(std::slice::from_raw_parts(data as *const f32, n));
                 }
-                capture.ReleaseBuffer(frames)?;
+                session.capture.ReleaseBuffer(frames)?;
                 on_block(AudioBlock {
                     samples: &scratch,
                     silent,
                 });
             }
         }
-        client.Stop()?;
-        let _ = CloseHandle(event);
-        Ok(())
+    }
+    Ok(())
+}
+
+/// Captura o áudio de `pid` e de seus processos filhos por `duration`,
+/// chamando `on_block` a cada pacote. Não grava nada.
+pub fn capture_process<F>(
+    pid: u32,
+    duration: Duration,
+    mut on_block: F,
+) -> windows::core::Result<()>
+where
+    F: FnMut(AudioBlock<'_>),
+{
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+    }
+    let session = open(pid)?;
+    let end = Instant::now() + duration;
+    pump(&session, || Instant::now() < end, &mut on_block)
+}
+
+/// Captura contínua em uma thread própria, até [`Capture::stop`] ou o `Drop`.
+///
+/// Para trocar de processo, pare a captura atual e inicie outra.
+pub struct Capture {
+    pid: u32,
+    stop: Arc<AtomicBool>,
+    thread: Option<JoinHandle<windows::core::Result<()>>>,
+}
+
+impl Capture {
+    /// Inicia a captura de `pid`. Retorna depois que o Windows aceitou a ativação
+    /// (ou com o erro dela); `on_block` roda na thread de captura.
+    pub fn start<F>(pid: u32, mut on_block: F) -> windows::core::Result<Self>
+    where
+        F: FnMut(AudioBlock<'_>) + Send + 'static,
+    {
+        let stop = Arc::new(AtomicBool::new(false));
+        let flag = stop.clone();
+        let (ready_tx, ready_rx) = mpsc::channel();
+        let thread = std::thread::Builder::new()
+            .name(format!("captura-{pid}"))
+            .spawn(move || {
+                unsafe {
+                    let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+                }
+                let session = match open(pid) {
+                    Ok(s) => {
+                        let _ = ready_tx.send(Ok(()));
+                        s
+                    }
+                    Err(e) => {
+                        let _ = ready_tx.send(Err(e.clone()));
+                        return Err(e);
+                    }
+                };
+                pump(&session, || !flag.load(Ordering::Relaxed), &mut on_block)
+            })
+            .map_err(|e| windows::core::Error::new(windows::core::HRESULT(-1), e.to_string()))?;
+        match ready_rx.recv_timeout(Duration::from_secs(6)) {
+            Ok(Ok(())) => Ok(Self {
+                pid,
+                stop,
+                thread: Some(thread),
+            }),
+            Ok(Err(e)) => {
+                let _ = thread.join();
+                Err(e)
+            }
+            Err(_) => {
+                stop.store(true, Ordering::Relaxed);
+                Err(windows::core::Error::new(
+                    windows::core::HRESULT(0x8000_000Eu32 as i32),
+                    "timeout na ativação",
+                ))
+            }
+        }
+    }
+
+    pub fn pid(&self) -> u32 {
+        self.pid
+    }
+
+    /// A thread de captura ainda está rodando (falso se terminou por erro).
+    pub fn is_running(&self) -> bool {
+        self.thread.as_ref().is_some_and(|t| !t.is_finished())
+    }
+
+    /// Para a captura e devolve o erro que a encerrou, se houve.
+    pub fn stop(mut self) -> windows::core::Result<()> {
+        self.finish()
+    }
+
+    fn finish(&mut self) -> windows::core::Result<()> {
+        self.stop.store(true, Ordering::Relaxed);
+        match self.thread.take() {
+            Some(t) => t.join().unwrap_or(Ok(())),
+            None => Ok(()),
+        }
+    }
+}
+
+impl Drop for Capture {
+    fn drop(&mut self) {
+        let _ = self.finish();
     }
 }
