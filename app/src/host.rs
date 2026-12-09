@@ -6,22 +6,24 @@
 //! principal reage.
 
 use std::cell::RefCell;
-use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU8, AtomicU32, Ordering};
 
 use sonivitra_platform::desktop::{self, Strategy};
 use sonivitra_platform::monitor::{self, Anchor, MonitorInfo};
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, HTCLIENT, HWND_BOTTOM, IDC_ARROW, IDC_HAND, LoadCursorW,
-    MA_NOACTIVATE, RegisterClassW, RegisterWindowMessageW, SPI_SETWORKAREA, SW_HIDE,
-    SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOZORDER, SetCursor, SetWindowPos, ShowWindow,
-    WINDOWPOS, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE,
-    WM_MOUSEMOVE, WM_SETCURSOR, WM_SETTINGCHANGE, WM_WINDOWPOSCHANGING, WNDCLASSW,
-    WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_POPUP,
+    CreateWindowExW, DefWindowProcW, GWL_EXSTYLE, GetCursorPos, GetWindowLongPtrW, GetWindowRect,
+    HTCLIENT, HWND_BOTTOM, IDC_ARROW, IDC_HAND, IDC_SIZEALL, LWA_ALPHA, LoadCursorW, MA_NOACTIVATE,
+    RegisterClassW, RegisterWindowMessageW, SPI_SETWORKAREA, SW_HIDE, SW_SHOWNOACTIVATE,
+    SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetCursor, SetLayeredWindowAttributes,
+    SetWindowLongPtrW, SetWindowPos, ShowWindow, WINDOWPOS, WM_DISPLAYCHANGE, WM_DPICHANGED,
+    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_SETCURSOR, WM_SETTINGCHANGE,
+    WM_WINDOWPOSCHANGING, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP,
+    WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_POPUP,
 };
 use windows::core::{Result, w};
 
@@ -35,8 +37,35 @@ static LAYOUT_CHANGED: AtomicBool = AtomicBool::new(false);
 /// O Explorer reiniciou: é preciso prender as janelas de novo.
 static SHELL_RESTARTED: AtomicBool = AtomicBool::new(false);
 
-/// Janela cujo cursor deve ser a mão (há um botão sob o mouse).
-static HAND_CURSOR: AtomicIsize = AtomicIsize::new(0);
+/// Janela sob o mouse com cursor próprio, e qual ([`Cursor`]).
+static CURSOR_HWND: AtomicIsize = AtomicIsize::new(0);
+static CURSOR_KIND: AtomicU8 = AtomicU8::new(0);
+
+/// Cursor sobre o widget.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cursor {
+    Arrow = 0,
+    /// Sobre um botão.
+    Hand = 1,
+    /// Widget destravado: pode ser arrastado.
+    Move = 2,
+}
+
+fn load_cursor(kind: u8) -> Option<windows::Win32::UI::WindowsAndMessaging::HCURSOR> {
+    let id = match kind {
+        1 => IDC_HAND,
+        2 => IDC_SIZEALL,
+        _ => IDC_ARROW,
+    };
+    unsafe { LoadCursorW(None, id).ok() }
+}
+
+/// Arraste em andamento: onde o cursor e a janela estavam ao começar.
+#[derive(Debug, Clone, Copy)]
+struct Drag {
+    cursor: POINT,
+    window: RECT,
+}
 
 /// Mouse sobre uma janela de widget, em pixels físicos relativos à janela.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -100,6 +129,7 @@ pub struct Host {
     size_dip: (f32, f32),
     placement: Placement,
     visible: bool,
+    drag: Option<Drag>,
 }
 
 impl Host {
@@ -138,6 +168,7 @@ impl Host {
                 size_dip,
                 placement,
                 visible: false,
+                drag: None,
             };
             host.attach()?;
             Ok(host)
@@ -191,18 +222,84 @@ impl Host {
         }
     }
 
-    /// Cursor de mão enquanto há um botão sob o mouse.
-    pub fn set_hand_cursor(&self, hand: bool) {
-        let me = self.hwnd.0 as isize;
-        if hand {
-            HAND_CURSOR.store(me, Ordering::Relaxed);
-        } else {
-            let _ = HAND_CURSOR.compare_exchange(me, 0, Ordering::Relaxed, Ordering::Relaxed);
-        }
-        unsafe {
-            let cursor = if hand { IDC_HAND } else { IDC_ARROW };
-            if let Ok(c) = LoadCursorW(None, cursor) {
+    /// Cursor enquanto o mouse está sobre esta janela.
+    pub fn set_cursor(&self, kind: Cursor) {
+        CURSOR_HWND.store(self.hwnd.0 as isize, Ordering::Relaxed);
+        CURSOR_KIND.store(kind as u8, Ordering::Relaxed);
+        if let Some(c) = load_cursor(kind as u8) {
+            unsafe {
                 SetCursor(Some(c));
+            }
+        }
+    }
+
+    /// Começa a arrastar a janela a partir da posição atual do cursor.
+    pub fn begin_drag(&mut self) {
+        unsafe {
+            let (mut cursor, mut window) = (POINT::default(), RECT::default());
+            if GetCursorPos(&mut cursor).is_ok() && GetWindowRect(self.hwnd, &mut window).is_ok() {
+                self.drag = Some(Drag { cursor, window });
+            }
+        }
+    }
+
+    pub fn is_dragging(&self) -> bool {
+        self.drag.is_some()
+    }
+
+    /// Acompanha o cursor durante o arraste.
+    pub fn drag_to_cursor(&self) {
+        let Some(d) = self.drag else { return };
+        unsafe {
+            let mut p = POINT::default();
+            if GetCursorPos(&mut p).is_ok() {
+                let _ = SetWindowPos(
+                    self.hwnd,
+                    None,
+                    d.window.left + p.x - d.cursor.x,
+                    d.window.top + p.y - d.cursor.y,
+                    0,
+                    0,
+                    SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+                );
+            }
+        }
+    }
+
+    /// Termina o arraste e devolve a nova posição (âncora mais próxima, no
+    /// monitor em que o widget ficou), ou `None` se ele não saiu do lugar.
+    pub fn end_drag(&mut self) -> Option<Placement> {
+        let d = self.drag.take()?;
+        let mut r = RECT::default();
+        unsafe { GetWindowRect(self.hwnd, &mut r).ok()? };
+        if (r.left, r.top) == (d.window.left, d.window.top) {
+            return None;
+        }
+        let m = monitor::at_point((r.left + r.right) / 2, (r.top + r.bottom) / 2)?;
+        let (anchor, offset_dip) = monitor::placement_of(&m, r);
+        self.placement = Placement {
+            monitor: (!m.primary).then(|| m.device.clone()),
+            anchor,
+            offset_dip,
+        };
+        // Ajuste fino (arredondamento, DPI de outro monitor).
+        self.apply(Changes {
+            layout: true,
+            ..Default::default()
+        });
+        Some(self.placement.clone())
+    }
+
+    /// Cliques atravessam o widget até a área de trabalho (sem botões nem arraste).
+    pub fn set_click_through(&self, on: bool) {
+        unsafe {
+            let style = GetWindowLongPtrW(self.hwnd, GWL_EXSTYLE);
+            let flags = (WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0) as isize;
+            let style = if on { style | flags } else { style & !flags };
+            SetWindowLongPtrW(self.hwnd, GWL_EXSTYLE, style);
+            if on {
+                // Janela em camadas precisa de opacidade definida para continuar visível.
+                let _ = SetLayeredWindowAttributes(self.hwnd, COLORREF(0), 255, LWA_ALPHA);
             }
         }
     }
@@ -267,9 +364,9 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
             }
             WM_SETCURSOR
                 if (lp.0 & 0xFFFF) as u32 == HTCLIENT
-                    && HAND_CURSOR.load(Ordering::Relaxed) == hwnd.0 as isize =>
+                    && CURSOR_HWND.load(Ordering::Relaxed) == hwnd.0 as isize =>
             {
-                if let Ok(c) = LoadCursorW(None, IDC_HAND) {
+                if let Some(c) = load_cursor(CURSOR_KIND.load(Ordering::Relaxed)) {
                     SetCursor(Some(c));
                 }
                 LRESULT(1)

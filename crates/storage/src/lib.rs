@@ -87,6 +87,10 @@ pub struct Placement {
     pub anchor: String,
     /// Distância da âncora, em DIP.
     pub offset: [f32; 2],
+    /// Posição travada: o widget não pode ser arrastado.
+    pub locked: bool,
+    /// Cliques atravessam o widget até a área de trabalho (sem botões nem arraste).
+    pub click_through: bool,
 }
 
 impl Default for Placement {
@@ -95,6 +99,8 @@ impl Default for Placement {
             monitor: None,
             anchor: "right".into(),
             offset: [48.0, 0.0],
+            locked: false,
+            click_through: false,
         }
     }
 }

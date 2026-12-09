@@ -1,12 +1,12 @@
 //! Monitores, área de trabalho útil e DPI por monitor.
 //!
 //! Medidas do widget são em DIP (unidades independentes de DPI) e convertidas
-//! para pixels físicos do monitor em que ele está (plano §4).
+//! para pixels físicos do monitor em que ele está.
 
 use windows::Win32::Foundation::{LPARAM, POINT, RECT};
 use windows::Win32::Graphics::Gdi::{
-    EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITOR_DEFAULTTOPRIMARY, MONITORINFOEXW,
-    MonitorFromPoint,
+    EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITOR_DEFAULTTONEAREST,
+    MONITOR_DEFAULTTOPRIMARY, MONITORINFOEXW, MonitorFromPoint,
 };
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::core::BOOL;
@@ -185,5 +185,112 @@ pub fn anchored(
         top,
         right: left + w,
         bottom: top + h,
+    }
+}
+
+/// Monitor que contém o ponto (em pixels físicos), ou o mais próximo dele.
+pub fn at_point(x: i32, y: i32) -> Option<MonitorInfo> {
+    info(unsafe { MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST) })
+}
+
+/// Inverso de [`anchored`]: a âncora do terço da área útil em que fica o centro
+/// de `rect` e o deslocamento em DIP que reproduz `rect` a partir dela.
+///
+/// Ancorar no ponto mais próximo mantém o widget junto da mesma borda quando a
+/// resolução ou a barra de tarefas mudam.
+pub fn placement_of(m: &MonitorInfo, rect: RECT) -> (Anchor, (f32, f32)) {
+    let work = m.work;
+    let (w, h) = (rect.right - rect.left, rect.bottom - rect.top);
+    let third = |pos: i32, start: i32, end: i32| {
+        let t = (pos - start) as f32 / (end - start).max(1) as f32;
+        if t < 1.0 / 3.0 {
+            0
+        } else if t < 2.0 / 3.0 {
+            1
+        } else {
+            2
+        }
+    };
+    let gx = third((rect.left + rect.right) / 2, work.left, work.right);
+    let gy = third((rect.top + rect.bottom) / 2, work.top, work.bottom);
+    let dx = match gx {
+        0 => rect.left - work.left,
+        1 => rect.left - (work.left + work.right - w) / 2,
+        _ => work.right - w - rect.left,
+    };
+    let dy = match gy {
+        0 => rect.top - work.top,
+        1 => rect.top - (work.top + work.bottom - h) / 2,
+        _ => work.bottom - h - rect.top,
+    };
+    let s = m.scale();
+    (
+        Anchor::ALL[(gy * 3 + gx) as usize],
+        (dx as f32 / s, dy as f32 / s),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn monitor(dpi: u32) -> MonitorInfo {
+        let work = RECT {
+            left: 0,
+            top: 0,
+            right: 2560,
+            bottom: 1392,
+        };
+        MonitorInfo {
+            handle: HMONITOR::default(),
+            device: "teste".into(),
+            bounds: work,
+            work,
+            dpi,
+            primary: true,
+        }
+    }
+
+    #[test]
+    fn posicao_salva_reproduz_o_retangulo() {
+        for dpi in [96, 120, 144] {
+            let m = monitor(dpi);
+            for (x, y) in [(40, 30), (1200, 600), (2000, 1100), (2100, 20), (5, 700)] {
+                let r = RECT {
+                    left: x,
+                    top: y,
+                    right: x + m.px(360.0),
+                    bottom: y + m.px(136.0),
+                };
+                let (anchor, offset) = placement_of(&m, r);
+                let back = anchored(&m, (360.0, 136.0), anchor, offset);
+                assert_eq!(
+                    (back.left, back.top, back.right, back.bottom),
+                    (r.left, r.top, r.right, r.bottom),
+                    "dpi {dpi}, {anchor:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn ancora_pelo_terco_da_tela() {
+        let m = monitor(96);
+        let at = |x, y| {
+            placement_of(
+                &m,
+                RECT {
+                    left: x,
+                    top: y,
+                    right: x + 360,
+                    bottom: y + 136,
+                },
+            )
+            .0
+        };
+        assert_eq!(at(10, 10), Anchor::TopLeft);
+        assert_eq!(at(1100, 620), Anchor::Center);
+        assert_eq!(at(2150, 620), Anchor::Right);
+        assert_eq!(at(2150, 1200), Anchor::BottomRight);
     }
 }

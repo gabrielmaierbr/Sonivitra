@@ -10,7 +10,7 @@ use sonivitra_widgets::media::{
     self, BarOrder, Button, ControlsPlacement, ControlsView, MediaWidget, NowPlaying,
 };
 
-use crate::host::{Changes, Host, Mouse, Placement};
+use crate::host::{Changes, Cursor, Host, Mouse, Placement};
 use crate::source::Source;
 
 /// Duração do aparecer/sumir (ver estados visuais).
@@ -20,11 +20,22 @@ const FADE: Duration = Duration::from_millis(400);
 const CONTROLS_TAU: f32 = 0.06;
 const MORPH_TAU: f32 = 0.09;
 
+/// Resultado de um evento de mouse.
+pub enum MouseOutcome {
+    None,
+    /// Comando para o player.
+    Command(Control),
+    /// O widget foi arrastado para uma nova posição (a salvar).
+    Moved(Placement),
+}
+
 pub struct Instance {
     pub name: String,
     /// Chave da fonte (identificador do aplicativo em minúsculas).
     pub source_key: String,
     hidden: bool,
+    /// Posição travada: sem arraste.
+    locked: bool,
     host: Host,
     surface: Surface,
     view: MediaWidget,
@@ -55,6 +66,7 @@ impl Instance {
             offset_dip: (config.placement.offset[0], config.placement.offset[1]),
         };
         let host = Host::create(media::SIZE, placement)?;
+        host.set_click_through(config.placement.click_through);
         let r = host.target_rect();
         let surface = graphics.surface(
             host.hwnd,
@@ -69,6 +81,7 @@ impl Instance {
             name: config.name.clone(),
             source_key: app_id.to_lowercase(),
             hidden: config.hidden,
+            locked: config.placement.locked,
             host,
             surface,
             view,
@@ -98,30 +111,46 @@ impl Instance {
         self.host.hwnd.0 as isize
     }
 
-    /// Trata o mouse; devolve o comando a enviar ao player ao soltar sobre um botão.
-    pub fn on_mouse(&mut self, event: Mouse, source: &Source) -> Option<Control> {
+    /// Trata o mouse: botões de reprodução e, com a posição destravada, arraste.
+    pub fn on_mouse(&mut self, event: Mouse, source: &Source) -> MouseOutcome {
         let scale = 96.0 / self.surface.dpi();
         let view = &self.view;
         let at = |x: i32, y: i32| view.hit_test(x as f32 * scale, y as f32 * scale);
-        let mut action = None;
+        let mut outcome = MouseOutcome::None;
         match event {
             Mouse::Move(x, y) => {
                 self.mouse_inside = true;
-                self.hover = at(x, y);
+                if self.host.is_dragging() {
+                    self.host.drag_to_cursor();
+                } else {
+                    self.hover = at(x, y);
+                }
             }
             Mouse::Leave => {
-                self.mouse_inside = false;
-                self.hover = None;
+                if !self.host.is_dragging() {
+                    self.mouse_inside = false;
+                    self.hover = None;
+                }
             }
-            Mouse::Down(x, y) => {
-                self.pressed = at(x, y).filter(|&b| enabled(source, b));
-            }
+            Mouse::Down(x, y) => match at(x, y) {
+                Some(b) => self.pressed = Some(b).filter(|&b| enabled(source, b)),
+                None if !self.locked => {
+                    self.hover = None;
+                    self.host.begin_drag();
+                }
+                None => {}
+            },
             Mouse::Up(x, y) => {
-                if let Some(b) = self.pressed.take()
+                if self.host.is_dragging() {
+                    if let Some(p) = self.host.end_drag() {
+                        outcome = MouseOutcome::Moved(p);
+                    }
+                    self.hover = at(x, y);
+                } else if let Some(b) = self.pressed.take()
                     && at(x, y) == Some(b)
                     && enabled(source, b)
                 {
-                    action = Some(match b {
+                    outcome = MouseOutcome::Command(match b {
                         Button::Previous => Control::Previous,
                         Button::Next => Control::Next,
                         Button::PlayPause if playing(source) => Control::Pause,
@@ -130,10 +159,15 @@ impl Instance {
                 }
             }
         }
-        self.host
-            .set_hand_cursor(self.hover.is_some_and(|b| enabled(source, b)));
+        let cursor = match self.hover {
+            Some(b) if enabled(source, b) => Cursor::Hand,
+            Some(_) => Cursor::Arrow,
+            None if !self.locked => Cursor::Move,
+            None => Cursor::Arrow,
+        };
+        self.host.set_cursor(cursor);
         self.drawn_settled = false;
-        action
+        outcome
     }
 
     /// Como os botões devem ficar agora (o desenho chega lá aos poucos).

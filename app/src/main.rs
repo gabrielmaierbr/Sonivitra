@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use instance::Instance;
+use instance::{Instance, MouseOutcome};
 use sonivitra_media::MediaWatcher;
 use sonivitra_render::Graphics;
 use sonivitra_storage::{Config, Source as SourceConfig};
@@ -49,7 +49,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         .and_then(|s| s.parse().ok())
         .map(|s| Instant::now() + Duration::from_secs(s));
 
-    let config = Config::load(&config_path)?;
+    let mut config = Config::load(&config_path)?;
     if !config_path.exists() {
         config.save(&config_path)?;
         println!("configuração inicial criada em {}", config_path.display());
@@ -113,12 +113,29 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         // Mouse: botões de reprodução. O comando vai para a thread de mídia e o
         // resultado volta como evento quando o player reagir.
         for (hwnd, event) in host::take_mouse() {
-            if let Some(w) = widgets.iter_mut().find(|w| w.hwnd() == hwnd) {
-                let source = &sources[&w.source_key];
-                if let Some(action) = w.on_mouse(event, source) {
+            let Some(i) = widgets.iter().position(|w| w.hwnd() == hwnd) else {
+                continue;
+            };
+            let w = &mut widgets[i];
+            let source = &sources[&w.source_key];
+            match w.on_mouse(event, source) {
+                MouseOutcome::Command(action) => {
                     println!("{}: {action:?}", source.app_id());
                     watcher.control(source.app_id(), action);
                 }
+                MouseOutcome::Moved(p) => {
+                    // A posição de cada widget é salva assim que ele é solto.
+                    let saved = &mut config.widgets[i].placement;
+                    saved.monitor = p.monitor;
+                    saved.anchor = p.anchor.name().to_string();
+                    saved.offset = [p.offset_dip.0.round(), p.offset_dip.1.round()];
+                    let summary = format!("{} {:?}", saved.anchor, saved.offset);
+                    match config.save(&config_path) {
+                        Ok(()) => println!("\"{}\" movido: {summary}", w.name),
+                        Err(e) => eprintln!("não foi possível salvar a posição: {e}"),
+                    }
+                }
+                MouseOutcome::None => {}
             }
         }
 
