@@ -415,13 +415,18 @@ impl Settings {
         }
         self.scroll_target = self.scroll_target.clamp(0.0, max_scroll);
         self.scroll = ui.anim(id("scroll"), self.scroll_target, 0.06);
+        // Deslocamento em pixels inteiros da tela: o DirectWrite encaixa o
+        // texto no pixel e os cartões não; com deslocamento fracionário o
+        // texto parecia pular dentro dos cartões durante a rolagem.
+        let px = self.window.dpi() / 96.0;
+        let scroll = (self.scroll * px).round() / px;
 
         ui.frame.push_clip(view);
         ui.set_clip(Some(view));
         let mut page = PageCtx {
             x: col_x,
             w: col_w,
-            y: view.y + 24.0 - self.scroll,
+            y: view.y + 24.0 - scroll,
             outcome: &mut outcome,
             confirm_remove: &mut self.confirm_remove,
             target: &mut target,
@@ -439,7 +444,7 @@ impl Settings {
             Page::General => page_general(&mut ui, &mut page, model),
             Page::About => page_about(&mut ui, &mut page, model, self.logo.as_ref()),
         }
-        let bottom = page.y + self.scroll;
+        let bottom = page.y + scroll;
         ui.set_clip(None);
         ui.frame.pop_clip();
         self.content_height = bottom - view.y + 32.0;

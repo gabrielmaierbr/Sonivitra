@@ -4,10 +4,14 @@
 //! Basta olhar a janela em primeiro plano: quem ocupa a tela inteira é ela.
 //! Janelas maximizadas não contam (deixam a barra de tarefas visível).
 
-use windows::Win32::Foundation::{HWND, RECT};
+use windows::Win32::Foundation::{CloseHandle, HWND, RECT};
 use windows::Win32::Graphics::Gdi::{HMONITOR, MONITOR_DEFAULTTONULL, MonitorFromWindow};
+use windows::Win32::System::Threading::{
+    OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetClassNameW, GetForegroundWindow, GetWindowRect, IsIconic, IsWindowVisible,
+    GetClassNameW, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId, IsIconic,
+    IsWindowVisible,
 };
 
 use crate::monitor;
@@ -21,6 +25,11 @@ const SHELL_CLASSES: [&str; 4] = [
     "Shell_SecondaryTrayWnd",
 ];
 
+/// Ferramentas de captura de tela que cobrem o monitor por um instante
+/// (Win + Shift + S, Print Screen): não são tela cheia, e tratar como tal fazia
+/// o widget da barra sumir e voltar, piscando.
+const CAPTURE_TOOLS: [&str; 3] = ["screenclippinghost.exe", "snippingtool.exe", "screensketch.exe"];
+
 /// Monitor ocupado por uma janela em tela cheia, se houver.
 pub fn occupied_monitor() -> Option<HMONITOR> {
     unsafe {
@@ -31,6 +40,9 @@ pub fn occupied_monitor() -> Option<HMONITOR> {
         if SHELL_CLASSES.contains(&class_name(hwnd).as_str()) {
             return None;
         }
+        if process_name(hwnd).is_some_and(|n| CAPTURE_TOOLS.contains(&n.as_str())) {
+            return None;
+        }
         let mut r = RECT::default();
         GetWindowRect(hwnd, &mut r).ok()?;
         let handle = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL);
@@ -38,6 +50,27 @@ pub fn occupied_monitor() -> Option<HMONITOR> {
             return None;
         }
         covers(r, monitor::info(handle)?.bounds).then_some(handle)
+    }
+}
+
+/// Nome do executável dono da janela, em minúsculas.
+fn process_name(hwnd: HWND) -> Option<String> {
+    unsafe {
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut buf = [0u16; 512];
+        let mut len = buf.len() as u32;
+        let ok = QueryFullProcessImageNameW(
+            h,
+            PROCESS_NAME_WIN32,
+            windows::core::PWSTR(buf.as_mut_ptr()),
+            &mut len,
+        );
+        let _ = CloseHandle(h);
+        ok.ok()?;
+        let path = String::from_utf16_lossy(&buf[..len as usize]);
+        Some(path.rsplit('\\').next()?.to_lowercase())
     }
 }
 

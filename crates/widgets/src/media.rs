@@ -493,8 +493,8 @@ impl MediaWidget {
         if credit {
             let row = Rect::new(full.x, full.bottom() - 12.0, full.w, 12.0);
             let dim = fade(palette.secondary, 0.55);
-            match (&now.lyrics_credit, &lyrics.credit) {
-                (Some((from, by)), Some(c)) => {
+            if let (Some((from, by)), Some(c)) = (&now.lyrics_credit, &lyrics.credit) {
+                {
                     // Da direita para a esquerda: "Letra do X · enviada por Y",
                     // cada parte com o seu link.
                     let link = fade(palette.secondary, 0.8);
@@ -522,7 +522,6 @@ impl MediaWidget {
                         x += pw;
                     }
                 }
-                _ => {}
             }
         }
     }
@@ -626,7 +625,11 @@ impl MediaWidget {
         let bg_radius = d.background.radius;
         // Fundo: a transparência vem do desenho, salvo quando a paleta pede
         // fundo sólido (alto contraste, transparência desligada).
-        let bg = if palette.background.a >= 1.0 {
+        let bg = if d.preset == "taskbar" && palette.outline.a == 0.0 {
+            // Na barra, sem fundo: o widget deve parecer parte dela. Um
+            // alfa mínimo mantém o mouse chegando à janela.
+            palette.background.with_alpha(1.0 / 255.0)
+        } else if palette.background.a >= 1.0 {
             palette.background
         } else {
             palette.background.with_alpha(d.background.opacity)
