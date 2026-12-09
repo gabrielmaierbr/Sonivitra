@@ -1,0 +1,109 @@
+//! Prévias dos widgets dentro da central, desenhadas pelo mesmo código que
+//! desenha o widget na área de trabalho.
+
+use sonivitra_render::{Frame, Graphics, Rect};
+use sonivitra_storage::{Design, WidgetConfig, design::PRESETS};
+use sonivitra_widgets::media::{
+    BarOrder, ControlsPlacement, ControlsView, MediaWidget, NowPlaying,
+};
+use sonivitra_widgets::palette::Palette;
+
+pub struct Previews {
+    /// Um por preset, na ordem de [`PRESETS`].
+    pub presets: Vec<MediaWidget>,
+    /// O desenho do widget aberto na central.
+    current: Option<MediaWidget>,
+    levels: Vec<f32>,
+}
+
+impl Previews {
+    pub fn new(graphics: &Graphics) -> windows::core::Result<Self> {
+        let presets = PRESETS
+            .iter()
+            .map(|p| MediaWidget::new(graphics, &Design::preset(p).unwrap_or_default()))
+            .collect::<windows::core::Result<Vec<_>>>()?;
+        // Um espectro parado, com cara de música: graves mais fortes.
+        let levels = (0..32)
+            .map(|i| {
+                let x = i as f32 / 31.0;
+                (0.85 - 0.55 * x + 0.18 * (x * 19.0).sin()).clamp(0.08, 1.0)
+            })
+            .collect();
+        Ok(Self {
+            presets,
+            current: None,
+            levels,
+        })
+    }
+
+    /// Desenha o widget como está configurado agora (mesma regra de [`Self::draw`]).
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_current(
+        &mut self,
+        graphics: &Graphics,
+        frame: &Frame<'_>,
+        config: &WidgetConfig,
+        area: Rect,
+        title: &str,
+        artist: &str,
+        max_scale: f32,
+    ) -> windows::core::Result<(f32, f32, f32)> {
+        let mut view = match self.current.take() {
+            Some(mut v) => {
+                v.set_design(graphics, &config.design)?;
+                v
+            }
+            None => MediaWidget::new(graphics, &config.design)?,
+        };
+        view.bar_order = BarOrder::parse(&config.appearance.bar_order).unwrap_or_default();
+        view.controls = ControlsPlacement::parse(&config.appearance.controls).unwrap_or_default();
+        let result = self.draw(frame, &view, area, title, artist, max_scale);
+        self.current = Some(view);
+        Ok(result)
+    }
+
+    /// Desenha `view` em `area`, na maior escala que couber, centralizado.
+    /// Devolve a escala e a origem (para converter o mouse).
+    pub fn draw(
+        &self,
+        frame: &Frame<'_>,
+        view: &MediaWidget,
+        area: Rect,
+        title: &str,
+        artist: &str,
+        max_scale: f32,
+    ) -> (f32, f32, f32) {
+        let (w, h) = view.size();
+        let scale = (area.w / w).min(area.h / h).min(max_scale);
+        let ox = area.x + (area.w - w * scale) / 2.0;
+        let oy = area.y + (area.h - h * scale) / 2.0;
+        let now = NowPlaying {
+            title: title.into(),
+            artist: artist.into(),
+            ..Default::default()
+        };
+        let peaks: Vec<f32> = self.levels.iter().map(|l| (l + 0.08).min(1.0)).collect();
+        // Botões fixos aparecem; os sobre a capa só com o mouse (escondidos).
+        let controls = ControlsView {
+            reveal: if view.controls == ControlsPlacement::Inline {
+                1.0
+            } else {
+                0.0
+            },
+            enabled: [1.0; 3],
+            ..Default::default()
+        };
+        frame.set_transform(scale, ox, oy);
+        view.paint(
+            frame,
+            &Palette::brand(),
+            &now,
+            &self.levels,
+            &peaks,
+            &controls,
+            1.0,
+        );
+        frame.reset_transform();
+        (scale, ox, oy)
+    }
+}

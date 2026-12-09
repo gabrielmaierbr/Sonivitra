@@ -517,7 +517,7 @@ fn sync_widgets(
                 .or_insert_with(|| Source::new(app));
         }
         match widgets.iter_mut().find(|w| w.id == c.id) {
-            Some(w) => w.reconfigure(c),
+            Some(w) => w.reconfigure(graphics, c)?,
             None => {
                 println!("widget \"{}\" criado", c.name);
                 widgets.push(Instance::new(graphics, c, appearance)?);

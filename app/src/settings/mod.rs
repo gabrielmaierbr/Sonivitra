@@ -4,6 +4,10 @@
 //! está aberta). As mudanças valem na hora: a central altera a configuração e
 //! o laço principal salva e aplica aos widgets.
 
+mod editor;
+mod files;
+mod preview;
+mod style;
 mod ui;
 mod window;
 
@@ -43,6 +47,8 @@ pub struct Outcome {
 enum Page {
     Widgets,
     Widget(u32),
+    /// Editor avançado do desenho de um widget.
+    Editor(u32),
     General,
     About,
 }
@@ -74,6 +80,12 @@ pub struct Settings {
     symbol: Option<Image>,
     /// Primeiro clique em "Remover" de um widget; o segundo confirma.
     confirm_remove: Option<u32>,
+    /// Primeiro clique numa ação que pede confirmação (trocar um desenho editado).
+    confirm: Option<String>,
+    /// Aviso da última importação/exportação.
+    notice: Option<String>,
+    previews: preview::Previews,
+    editor: editor::EditorState,
     needs_frame: bool,
     last: Instant,
 }
@@ -138,6 +150,10 @@ impl Settings {
             symbol: ico_frame(include_bytes!("../../../assets/Sonivitra.ico"), 48)
                 .and_then(|png| graphics.image(png).ok()),
             confirm_remove: None,
+            confirm: None,
+            notice: None,
+            previews: preview::Previews::new(graphics)?,
+            editor: editor::EditorState::default(),
             needs_frame: true,
             last: Instant::now(),
         };
@@ -194,6 +210,8 @@ impl Settings {
             self.scroll = 0.0;
             self.scroll_target = 0.0;
             self.confirm_remove = None;
+            self.confirm = None;
+            self.notice = None;
             self.state.close_popup();
         }
         self.needs_frame = true;
@@ -226,8 +244,12 @@ impl Settings {
                 Event::Wheel(clicks) => self.input.wheel += clicks,
                 Event::Char(c) => self.input.chars.push(c),
                 Event::Key { vk, shift, ctrl } => {
+                    self.input.shift = shift;
                     let key = match vk {
                         0x41 if ctrl => Some(Key::SelectAll),
+                        0x5A if ctrl && shift => Some(Key::Redo),
+                        0x5A if ctrl => Some(Key::Undo),
+                        0x59 if ctrl => Some(Key::Redo),
                         0x56 if ctrl => {
                             if let Some(text) = window::clipboard_text(self.window.hwnd) {
                                 self.input
@@ -391,10 +413,17 @@ impl Settings {
             outcome: &mut outcome,
             confirm_remove: &mut self.confirm_remove,
             target: &mut target,
+            confirm: &mut self.confirm,
+            notice: &mut self.notice,
+            previews: &mut self.previews,
+            editor: &mut self.editor,
+            graphics,
+            hwnd: self.window.hwnd,
         };
         match self.page {
             Page::Widgets => page_widgets(&mut ui, &mut page, model),
             Page::Widget(wid) => page_widget(&mut ui, &mut page, model, wid),
+            Page::Editor(wid) => editor::page_editor(&mut ui, &mut page, model, wid),
             Page::General => page_general(&mut ui, &mut page, model),
             Page::About => page_about(&mut ui, &mut page, model, self.logo.as_ref()),
         }
@@ -404,11 +433,12 @@ impl Settings {
         self.content_height = bottom - view.y + 32.0;
 
         // Voltar à lista (fora de um campo de texto, onde essas teclas editam).
-        if !ui.editing()
-            && matches!(self.page, Page::Widget(_))
-            && (ui.key(Key::Back) || ui.key(Key::Escape))
-        {
-            target = Some(Page::Widgets);
+        if !ui.editing() && (ui.key(Key::Back) || ui.key(Key::Escape)) {
+            match self.page {
+                Page::Widget(_) => target = Some(Page::Widgets),
+                Page::Editor(wid) => target = Some(Page::Widget(wid)),
+                _ => {}
+            }
         }
         let animating = ui.finish(bounds);
         frame.present()?;
@@ -444,6 +474,13 @@ struct PageCtx<'a> {
     outcome: &'a mut Outcome,
     confirm_remove: &'a mut Option<u32>,
     target: &'a mut Option<Page>,
+    confirm: &'a mut Option<String>,
+    notice: &'a mut Option<String>,
+    previews: &'a mut preview::Previews,
+    editor: &'a mut editor::EditorState,
+    graphics: &'a Graphics,
+    /// Janela da central (dona das caixas de diálogo).
+    hwnd: windows::Win32::Foundation::HWND,
 }
 
 impl PageCtx<'_> {
@@ -742,6 +779,35 @@ fn page_widgets(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
     }
 }
 
+/// Título em trilha "pai > atual"; devolve `true` ao clicar no pai.
+fn crumb(ui: &mut Ui, p: &mut PageCtx, parent: &str, current: &str) -> bool {
+    let title_h = 40.0 * ui.st.k;
+    let pw = ui.st.title.measure(parent, 2000.0).0.min(p.w * 0.6);
+    let pr = Rect::new(p.x, p.y, pw, title_h);
+    let r = ui.interact(id(&format!("crumb.{parent}")), pr, true);
+    let color = if r.hovered {
+        ui.theme.text
+    } else {
+        ui.theme.text2
+    };
+    ui.text(parent, &ui.st.title, pr, color);
+    ui.focus_ring(r, pr, 4.0);
+    ui.text(
+        icon::CHEVRON_RIGHT,
+        &ui.st.icon,
+        Rect::new(p.x + pw + 8.0, p.y, 24.0, title_h),
+        ui.theme.text2,
+    );
+    ui.text(
+        current,
+        &ui.st.title,
+        Rect::new(p.x + pw + 40.0, p.y, p.w - pw - 40.0, title_h),
+        ui.theme.text,
+    );
+    p.y += 24.0 + title_h;
+    r.clicked
+}
+
 fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
     let s = model.strings;
     let Some(index) = model.config.widgets.iter().position(|w| w.id == wid) else {
@@ -750,35 +816,10 @@ fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
     };
 
     // Trilha: "Widgets > nome"; o primeiro item volta à lista.
-    let parent = s.get("widgets.title");
-    let pw = ui.st.title.measure(parent, 2000.0).0;
-    let title_h = 40.0 * ui.st.k;
-    let pr = Rect::new(p.x, p.y, pw, title_h);
-    let r = ui.interact(id("crumb.widgets"), pr, true);
-    let color = if r.hovered {
-        ui.theme.text
-    } else {
-        ui.theme.text2
-    };
-    ui.text(parent, &ui.st.title, pr, color);
-    ui.focus_ring(r, pr, 4.0);
-    if r.clicked {
+    let name = model.config.widgets[index].name.clone();
+    if crumb(ui, p, s.get("widgets.title"), &name) {
         *p.target = Some(Page::Widgets);
     }
-    ui.text(
-        icon::CHEVRON_RIGHT,
-        &ui.st.icon,
-        Rect::new(p.x + pw + 8.0, p.y, 24.0, title_h),
-        ui.theme.text2,
-    );
-    let name = model.config.widgets[index].name.clone();
-    ui.text(
-        &name,
-        &ui.st.title,
-        Rect::new(p.x + pw + 40.0, p.y, p.w - pw - 40.0, title_h),
-        ui.theme.text,
-    );
-    p.y += 24.0 + title_h;
 
     // Nome.
     let (_, c) = setting_card(
@@ -794,6 +835,8 @@ fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
         model.config.widgets[index].name = new_name;
         p.changed();
     }
+
+    style::section_style(ui, p, model, index);
 
     // Fonte.
     section(ui, p, s.get("section.source"));

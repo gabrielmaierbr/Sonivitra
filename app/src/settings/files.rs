@@ -1,0 +1,61 @@
+//! Caixas de diálogo do Windows para escolher onde salvar ou o que abrir
+//! (presets). Modais: enquanto abertas, o laço principal espera.
+
+use std::path::PathBuf;
+
+use windows::Win32::Foundation::HWND;
+use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree};
+use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
+use windows::Win32::UI::Shell::{
+    FileOpenDialog, FileSaveDialog, IFileDialog, IFileOpenDialog, IFileSaveDialog,
+    SIGDN_FILESYSPATH,
+};
+use windows::core::{HSTRING, Interface, PCWSTR, w};
+
+fn prepare(dialog: &IFileDialog, title: &str, kind: &str) -> windows::core::Result<()> {
+    let kind = HSTRING::from(kind);
+    unsafe {
+        dialog.SetTitle(&HSTRING::from(title))?;
+        dialog.SetFileTypes(&[COMDLG_FILTERSPEC {
+            pszName: PCWSTR(kind.as_ptr()),
+            pszSpec: w!("*.sonivitra-preset"),
+        }])?;
+        dialog.SetDefaultExtension(w!("sonivitra-preset"))?;
+    }
+    Ok(())
+}
+
+/// Mostra o diálogo e devolve o caminho escolhido (`None` se cancelado).
+fn run(dialog: &IFileDialog, owner: HWND) -> Option<PathBuf> {
+    unsafe {
+        dialog.Show(Some(owner)).ok()?;
+        let item = dialog.GetResult().ok()?;
+        let name = item.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+        let path = name.to_string().ok();
+        CoTaskMemFree(Some(name.0 as *const _));
+        path.map(PathBuf::from)
+    }
+}
+
+/// "Salvar como", sugerindo `file_name`.
+pub fn save(owner: HWND, title: &str, kind: &str, file_name: &str) -> Option<PathBuf> {
+    unsafe {
+        let dialog: IFileSaveDialog =
+            CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+        let base: IFileDialog = dialog.cast().ok()?;
+        prepare(&base, title, kind).ok()?;
+        let _ = base.SetFileName(&HSTRING::from(file_name));
+        run(&base, owner)
+    }
+}
+
+/// "Abrir" um preset.
+pub fn open(owner: HWND, title: &str, kind: &str) -> Option<PathBuf> {
+    unsafe {
+        let dialog: IFileOpenDialog =
+            CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+        let base: IFileDialog = dialog.cast().ok()?;
+        prepare(&base, title, kind).ok()?;
+        run(&base, owner)
+    }
+}

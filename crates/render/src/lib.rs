@@ -539,6 +539,29 @@ impl Frame<'_> {
         }
     }
 
+    /// Escala e desloca tudo o que for desenhado depois (prévias em miniatura):
+    /// um ponto `(x, y)` vai para `(dx + x·scale, dy + y·scale)`.
+    pub fn set_transform(&self, scale: f32, dx: f32, dy: f32) {
+        unsafe {
+            self.dc.SetTransform(&windows_numerics::Matrix3x2 {
+                m11: scale,
+                m12: 0.0,
+                m21: 0.0,
+                m22: scale,
+                m31: dx,
+                m32: dy,
+            });
+        }
+    }
+
+    /// Volta ao desenho sem escala nem deslocamento.
+    pub fn reset_transform(&self) {
+        unsafe {
+            self.dc
+                .SetTransform(&windows_numerics::Matrix3x2::identity());
+        }
+    }
+
     /// Daqui até [`Frame::pop_clip`], só o que cair em `rect` aparece.
     pub fn push_clip(&self, rect: Rect) {
         unsafe {

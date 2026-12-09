@@ -41,6 +41,18 @@ pub mod icon {
     pub const DOCUMENT: &str = "\u{E8A5}";
     pub const RENAME: &str = "\u{E8AC}";
     pub const COLOR: &str = "\u{E790}";
+    pub const PHOTO: &str = "\u{EB9F}";
+    pub const BARS: &str = "\u{E9D2}";
+    pub const PEAK: &str = "\u{E9D9}";
+    pub const BACKGROUND: &str = "\u{E91B}";
+    pub const RESIZE: &str = "\u{E740}";
+    pub const EDIT: &str = "\u{E70F}";
+    pub const SHARE: &str = "\u{E72D}";
+    pub const HIDE: &str = "\u{ED1A}";
+    pub const UNLOCK: &str = "\u{E785}";
+    pub const FONT: &str = "\u{E8D2}";
+    pub const ALIGN: &str = "\u{E8E4}";
+    pub const BOLD: &str = "\u{E8DD}";
 }
 
 /// Cores do tema claro ou escuro (valores de referência do Fluent 2).
@@ -216,6 +228,8 @@ pub enum Key {
     Right,
     Delete,
     SelectAll,
+    Undo,
+    Redo,
 }
 
 /// Entrada de um quadro, em DIP.
@@ -230,6 +244,8 @@ pub struct Input {
     pub keys: Vec<Key>,
     /// Texto digitado (ou colado) neste quadro.
     pub chars: Vec<char>,
+    /// Shift apertado na última tecla.
+    pub shift: bool,
 }
 
 impl Input {
@@ -349,6 +365,19 @@ impl<'f, 'a> Ui<'f, 'a> {
 
     pub fn popup_open(&self) -> bool {
         self.state.popup.is_some()
+    }
+
+    pub fn input(&self) -> &Input {
+        self.input
+    }
+
+    pub fn shift(&self) -> bool {
+        self.input.shift
+    }
+
+    /// Pede outro quadro (algo está sendo arrastado).
+    pub fn request_frame(&mut self) {
+        self.animating = true;
     }
 
     /// Algum campo de texto está recebendo o teclado.

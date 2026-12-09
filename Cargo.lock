@@ -291,6 +291,7 @@ name = "sonivitra-widgets"
 version = "0.0.1"
 dependencies = [
  "sonivitra-render",
+ "sonivitra-storage",
  "windows",
 ]
 

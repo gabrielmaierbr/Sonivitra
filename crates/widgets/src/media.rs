@@ -1,17 +1,10 @@
-//! Widget de mídia padrão: capa arredondada à esquerda, título e artista à
-//! direita e o espectro embaixo deles.
+//! Widget de mídia: capa, título, artista, espectro e botões, cada um onde o
+//! desenho ([`Design`]) mandar. Os presets e o editor só mudam o desenho.
 
-use sonivitra_render::{Color, FontWeight, Frame, Graphics, Image, Rect, TextStyle};
+use sonivitra_render::{Align, Color, FontWeight, Frame, Graphics, Image, Rect, TextStyle};
+use sonivitra_storage::design::{self, Design};
 
 use crate::palette::{Palette, mix};
-
-/// Tamanho do widget, em DIP.
-pub const SIZE: (f32, f32) = (360.0, 136.0);
-
-const RADIUS: f32 = 12.0;
-const PADDING: f32 = 12.0;
-const COVER_RADIUS: f32 = 8.0;
-const BAR_GAP: f32 = 2.0;
 
 /// O que o widget mostra.
 #[derive(Default)]
@@ -88,9 +81,6 @@ impl ControlsPlacement {
     }
 }
 
-/// Largura reservada aos botões fixos, à direita do texto.
-const INLINE_WIDTH: f32 = 100.0;
-
 /// Estado dos botões num quadro. Os valores são contínuos (0..1) para que quem
 /// chama possa animar cada transição.
 #[derive(Debug, Clone, Copy, Default)]
@@ -111,35 +101,100 @@ pub struct ControlsView {
 pub struct MediaWidget {
     title: TextStyle,
     artist: TextStyle,
+    /// Posição e estilo de cada elemento.
+    design: Design,
     pub bar_order: BarOrder,
     pub controls: ControlsPlacement,
 }
 
+fn rect([x, y, w, h]: [f32; 4]) -> Rect {
+    Rect::new(x, y, w, h)
+}
+
+fn text_style(
+    graphics: &Graphics,
+    t: &design::Text,
+    display: bool,
+) -> windows::core::Result<TextStyle> {
+    let family = if display {
+        "Segoe UI Variable Display"
+    } else {
+        "Segoe UI Variable Text"
+    };
+    let weight = if t.bold {
+        FontWeight::Semibold
+    } else {
+        FontWeight::Regular
+    };
+    let align = match t.align.as_str() {
+        "center" => Align::Center,
+        "right" => Align::Trailing,
+        _ => Align::Leading,
+    };
+    graphics.text_style_with(family, weight, t.size, align, false)
+}
+
 impl MediaWidget {
-    pub fn new(graphics: &Graphics) -> windows::core::Result<Self> {
+    pub fn new(graphics: &Graphics, design: &Design) -> windows::core::Result<Self> {
         Ok(Self {
-            title: graphics.text_style("Segoe UI Variable Display", FontWeight::Semibold, 18.0)?,
-            artist: graphics.text_style("Segoe UI Variable Text", FontWeight::Regular, 14.0)?,
+            title: text_style(graphics, &design.title, true)?,
+            artist: text_style(graphics, &design.artist, false)?,
+            design: design.clone(),
             bar_order: BarOrder::default(),
             controls: ControlsPlacement::default(),
         })
     }
 
+    /// Troca o desenho; os estilos de texto só são refeitos se mudaram.
+    pub fn set_design(
+        &mut self,
+        graphics: &Graphics,
+        design: &Design,
+    ) -> windows::core::Result<()> {
+        if design.title != self.design.title {
+            self.title = text_style(graphics, &design.title, true)?;
+        }
+        if design.artist != self.design.artist {
+            self.artist = text_style(graphics, &design.artist, false)?;
+        }
+        self.design = design.clone();
+        Ok(())
+    }
+
+    pub fn design(&self) -> &Design {
+        &self.design
+    }
+
+    /// Tamanho do widget, em DIP.
+    pub fn size(&self) -> (f32, f32) {
+        (self.design.size[0], self.design.size[1])
+    }
+
+    /// Os botões ficam sobre a capa? (Sem capa visível, ficam no lugar fixo.)
+    fn on_cover(&self) -> bool {
+        self.controls == ControlsPlacement::Cover && self.design.cover.visible
+    }
+
     /// Centro e raio de cada botão, em DIP; `None` sem botões.
     fn button_circle(&self, b: Button) -> Option<(f32, f32, f32)> {
         let i = b.index() as f32 - 1.0;
-        match self.controls {
-            ControlsPlacement::Cover => {
-                let c = PADDING + (SIZE.1 - 2.0 * PADDING) / 2.0;
-                let r = if b == Button::PlayPause { 20.0 } else { 15.0 };
-                Some((c + i * 36.0, c, r))
-            }
-            ControlsPlacement::Inline => {
-                let cx = SIZE.0 - PADDING - INLINE_WIDTH / 2.0;
-                let r = if b == Button::PlayPause { 16.0 } else { 13.0 };
-                Some((cx + i * 34.0, 36.0, r))
-            }
-            ControlsPlacement::None => None,
+        let play = b == Button::PlayPause;
+        let area = match self.controls {
+            ControlsPlacement::None => return None,
+            _ if self.on_cover() => rect(self.design.cover.rect),
+            _ => rect(self.design.controls.rect),
+        };
+        let (cx, cy) = (area.x + area.w / 2.0, area.y + area.h / 2.0);
+        if self.on_cover() {
+            // Proporcional à capa, como no desenho original (capa de 112).
+            let k = (area.w.min(area.h) / 112.0).clamp(0.4, 2.0);
+            let r = if play { 20.0 } else { 15.0 } * k;
+            Some((cx + i * 36.0 * k, cy, r))
+        } else {
+            let step = area.w / 3.0;
+            let max = (area.h / 2.0).min(step / 2.0);
+            let r = if play { max } else { max * 0.8 };
+            Some((cx + i * step, cy, r))
         }
     }
 
@@ -151,6 +206,31 @@ impl MediaWidget {
                 (x - cx).powi(2) + (y - cy).powi(2) <= (r + 3.0).powi(2)
             })
         })
+    }
+
+    /// Raio dos cantos da capa conforme o formato.
+    fn cover_radius(&self) -> f32 {
+        let c = &self.design.cover;
+        match c.shape.as_str() {
+            "square" => 0.0,
+            "circle" => c.rect[2].min(c.rect[3]) / 2.0,
+            _ => c.radius,
+        }
+    }
+
+    /// Texto que não passa por baixo dos botões fixos à direita dele.
+    fn text_rect(&self, t: &design::Text) -> Rect {
+        let mut r = rect(t.rect);
+        if self.controls == ControlsPlacement::Inline
+            || (self.controls == ControlsPlacement::Cover && !self.design.cover.visible)
+        {
+            let c = rect(self.design.controls.rect);
+            let overlaps = c.y < r.bottom() && r.y < c.bottom();
+            if overlaps && c.x > r.x && c.x < r.right() {
+                r.w = c.x - 4.0 - r.x;
+            }
+        }
+        r
     }
 
     /// Desenha o widget inteiro. `opacity` (0..1) permite aparecer e sumir suavemente.
@@ -165,58 +245,106 @@ impl MediaWidget {
         controls: &ControlsView,
         opacity: f32,
     ) {
+        let d = &self.design;
         let fade = |c: Color| c.with_alpha(c.a * opacity);
-        let (w, h) = SIZE;
-        frame.fill_round_rect(Rect::new(0.0, 0.0, w, h), RADIUS, fade(palette.background));
+        let (w, h) = self.size();
+        let bg_radius = d.background.radius;
+        // Fundo: a transparência vem do desenho, salvo quando a paleta pede
+        // fundo sólido (alto contraste, transparência desligada).
+        let bg = if palette.background.a >= 1.0 {
+            palette.background
+        } else {
+            palette.background.with_alpha(d.background.opacity)
+        };
+        frame.fill_round_rect(Rect::new(0.0, 0.0, w, h), bg_radius, fade(bg));
         if palette.outline.a > 0.0 {
             frame.stroke_round_rect(
                 Rect::new(1.0, 1.0, w - 2.0, h - 2.0),
-                RADIUS - 1.0,
+                (bg_radius - 1.0).max(0.0),
                 2.0,
                 fade(palette.outline),
             );
         }
 
-        let cover_size = h - 2.0 * PADDING;
-        let cover = Rect::new(PADDING, PADDING, cover_size, cover_size);
-        match &now.cover {
-            Some(image) => frame.image(image, cover, COVER_RADIUS, opacity),
-            None => frame.fill_round_rect(cover, COVER_RADIUS, fade(palette.placeholder)),
+        let cover = rect(d.cover.rect);
+        let cover_radius = self.cover_radius();
+        if d.cover.visible {
+            if d.cover.glow {
+                // Brilho: camadas cada vez maiores e mais fracas na cor da capa.
+                for i in (1..=6).rev() {
+                    let g = i as f32 * 3.0;
+                    let r = Rect::new(
+                        cover.x - g,
+                        cover.y - g,
+                        cover.w + 2.0 * g,
+                        cover.h + 2.0 * g,
+                    );
+                    frame.fill_round_rect(
+                        r,
+                        cover_radius + g,
+                        fade(palette.bar_low.with_alpha(0.07)),
+                    );
+                }
+            }
+            match &now.cover {
+                Some(image) => frame.image(image, cover, cover_radius, opacity),
+                None => frame.fill_round_rect(cover, cover_radius, fade(palette.placeholder)),
+            }
         }
 
-        let x = cover.right() + PADDING;
-        let full_w = w - x - PADDING;
-        let text_w = if self.controls == ControlsPlacement::Inline {
-            full_w - INLINE_WIDTH - 4.0
-        } else {
-            full_w
-        };
-        let has_title = !now.title.is_empty();
-        if has_title {
+        if d.title.visible && !now.title.is_empty() {
             frame.text(
                 &now.title,
                 &self.title,
-                Rect::new(x, 14.0, text_w, 26.0),
+                self.text_rect(&d.title),
                 fade(palette.text),
             );
         }
-        if !now.artist.is_empty() {
-            let y = if has_title { 40.0 } else { 14.0 };
-            frame.text(
-                &now.artist,
-                &self.artist,
-                Rect::new(x, y, text_w, 20.0),
-                fade(palette.secondary),
-            );
+        if d.artist.visible && !now.artist.is_empty() {
+            let mut r = self.text_rect(&d.artist);
+            // Sem título, o artista sobe para o lugar dele.
+            if d.title.visible && now.title.is_empty() {
+                r.y = d.title.rect[1];
+            }
+            frame.text(&now.artist, &self.artist, r, fade(palette.secondary));
         }
 
-        let area = Rect::new(x, 70.0, full_w, h - PADDING - 70.0);
-        paint_bars(frame, palette, area, levels, peaks, self.bar_order, opacity);
+        if d.spectrum.visible {
+            let shown = regroup(levels, d.spectrum.bands as usize);
+            let shown_peaks = if d.spectrum.peaks {
+                regroup(peaks, d.spectrum.bands as usize)
+            } else {
+                Vec::new()
+            };
+            let area = rect(d.spectrum.rect);
+            match d.spectrum.style.as_str() {
+                "mirrored" => paint_mirrored(
+                    frame,
+                    palette,
+                    area,
+                    &shown,
+                    d.spectrum.gap,
+                    self.bar_order,
+                    opacity,
+                ),
+                "curve" => paint_curve(frame, palette, area, &shown, self.bar_order, opacity),
+                _ => paint_bars(
+                    frame,
+                    palette,
+                    area,
+                    &shown,
+                    &shown_peaks,
+                    d.spectrum.gap,
+                    self.bar_order,
+                    opacity,
+                ),
+            }
+        }
 
         if controls.reveal > 0.0 {
-            if self.controls == ControlsPlacement::Cover {
+            if self.on_cover() {
                 let a = controls.reveal * opacity;
-                frame.fill_round_rect(cover, COVER_RADIUS, Color::rgba(0, 0, 0, 0.5 * a));
+                frame.fill_round_rect(cover, cover_radius, Color::rgba(0, 0, 0, 0.5 * a));
             }
             for b in Button::ALL {
                 if let Some(circle) = self.button_circle(b) {
@@ -225,6 +353,22 @@ impl MediaWidget {
             }
         }
     }
+}
+
+/// Reagrupa as bandas da análise em `n` barras (o máximo de cada grupo; com
+/// mais barras que bandas, repete as vizinhas).
+fn regroup(levels: &[f32], n: usize) -> Vec<f32> {
+    let m = levels.len();
+    if m == 0 || n == 0 {
+        return Vec::new();
+    }
+    (0..n)
+        .map(|j| {
+            let a = j * m / n;
+            let b = ((j + 1) * m / n).max(a + 1).min(m);
+            levels[a..b].iter().copied().fold(0.0, f32::max)
+        })
+        .collect()
 }
 
 fn paint_button(
@@ -313,13 +457,23 @@ fn smoothstep(t: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
-/// Barras de baixo para cima, com a cor da marca clareando nas mais altas.
+/// Posição da barra `i` (banda 0 = a mais grave) conforme a ordem.
+fn slot(i: usize, n: usize, order: BarOrder) -> usize {
+    match order {
+        BarOrder::LowToHigh => i,
+        BarOrder::HighToLow => n - 1 - i,
+    }
+}
+
+/// Barras de baixo para cima, clareando nas mais altas.
+#[allow(clippy::too_many_arguments)]
 fn paint_bars(
     frame: &Frame<'_>,
     palette: &Palette,
     area: Rect,
     levels: &[f32],
     peaks: &[f32],
+    gap: f32,
     order: BarOrder,
     opacity: f32,
 ) {
@@ -327,14 +481,9 @@ fn paint_bars(
     if n == 0 {
         return;
     }
-    let bar_w = ((area.w - BAR_GAP * (n - 1) as f32) / n as f32).max(1.0);
+    let bar_w = ((area.w - gap * (n - 1) as f32) / n as f32).max(1.0);
     for (i, &level) in levels.iter().enumerate() {
-        // A banda 0 é a mais grave.
-        let slot = match order {
-            BarOrder::LowToHigh => i,
-            BarOrder::HighToLow => n - 1 - i,
-        };
-        let x = area.x + slot as f32 * (bar_w + BAR_GAP);
+        let x = area.x + slot(i, n, order) as f32 * (bar_w + gap);
         // Um traço mínimo mantém o espectro visível no silêncio.
         let bar_h = (level.clamp(0.0, 1.0) * area.h).max(2.0);
         let color = mix(palette.bar_low, palette.bar_high, level);
@@ -352,5 +501,94 @@ fn paint_bars(
                 palette.peak.with_alpha(palette.peak.a * opacity),
             );
         }
+    }
+}
+
+/// Barras espelhadas, crescendo do meio para cima e para baixo.
+fn paint_mirrored(
+    frame: &Frame<'_>,
+    palette: &Palette,
+    area: Rect,
+    levels: &[f32],
+    gap: f32,
+    order: BarOrder,
+    opacity: f32,
+) {
+    let n = levels.len();
+    if n == 0 {
+        return;
+    }
+    let bar_w = ((area.w - gap * (n - 1) as f32) / n as f32).max(1.0);
+    let mid = area.y + area.h / 2.0;
+    for (i, &level) in levels.iter().enumerate() {
+        let x = area.x + slot(i, n, order) as f32 * (bar_w + gap);
+        let bar_h = (level.clamp(0.0, 1.0) * area.h).max(2.0);
+        let color = mix(palette.bar_low, palette.bar_high, level);
+        frame.fill_round_rect(
+            Rect::new(x, mid - bar_h / 2.0, bar_w, bar_h),
+            (bar_w / 2.0).min(2.0),
+            color.with_alpha(opacity),
+        );
+    }
+}
+
+/// Curva suave sobre as bandas, preenchida até a base.
+fn paint_curve(
+    frame: &Frame<'_>,
+    palette: &Palette,
+    area: Rect,
+    levels: &[f32],
+    order: BarOrder,
+    opacity: f32,
+) {
+    let n = levels.len();
+    if n < 2 {
+        return;
+    }
+    let mut ordered = vec![0.0; n];
+    for (i, &l) in levels.iter().enumerate() {
+        ordered[slot(i, n, order)] = l.clamp(0.0, 1.0);
+    }
+    // Catmull-Rom entre os pontos, 4 segmentos por intervalo.
+    let at = |i: isize| ordered[i.clamp(0, n as isize - 1) as usize];
+    let y = |v: f32| area.bottom() - (v * area.h).max(1.5);
+    let step = area.w / (n - 1) as f32;
+    let mut top = Vec::with_capacity(n * 4 + 1);
+    for i in 0..n as isize - 1 {
+        let (p0, p1, p2, p3) = (at(i - 1), at(i), at(i + 1), at(i + 2));
+        for k in 0..4 {
+            let t = k as f32 / 4.0;
+            let (t2, t3) = (t * t, t * t * t);
+            let v = 0.5
+                * (2.0 * p1
+                    + (-p0 + p2) * t
+                    + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
+                    + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3);
+            top.push((area.x + (i as f32 + t) * step, y(v.clamp(0.0, 1.0))));
+        }
+    }
+    top.push((area.right(), y(at(n as isize - 1))));
+    let mut shape = top.clone();
+    shape.push((area.right(), area.bottom()));
+    shape.push((area.x, area.bottom()));
+    frame.fill_polygon(&shape, palette.bar_low.with_alpha(0.55 * opacity));
+    for pair in top.windows(2) {
+        frame.line(pair[0], pair[1], 2.0, palette.bar_high.with_alpha(opacity));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reagrupa_bandas() {
+        let l: Vec<f32> = (0..32).map(|i| i as f32 / 31.0).collect();
+        let g = regroup(&l, 8);
+        assert_eq!(g.len(), 8);
+        assert_eq!(g[7], 1.0);
+        assert!(g.windows(2).all(|p| p[0] <= p[1]));
+        assert_eq!(regroup(&l, 64).len(), 64);
+        assert!(regroup(&[], 8).is_empty());
     }
 }

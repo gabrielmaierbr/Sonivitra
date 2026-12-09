@@ -7,9 +7,7 @@ use sonivitra_platform::appearance::Appearance;
 use sonivitra_platform::monitor::Anchor;
 use sonivitra_render::{Color, Graphics, Surface};
 use sonivitra_storage::WidgetConfig;
-use sonivitra_widgets::media::{
-    self, BarOrder, Button, ControlsPlacement, ControlsView, MediaWidget,
-};
+use sonivitra_widgets::media::{BarOrder, Button, ControlsPlacement, ControlsView, MediaWidget};
 use sonivitra_widgets::palette::Palette;
 
 use crate::host::{Changes, Cursor, Host, Mouse, Placement};
@@ -82,7 +80,8 @@ impl Instance {
             anchor: Anchor::parse(&config.placement.anchor).unwrap_or_default(),
             offset_dip: (config.placement.offset[0], config.placement.offset[1]),
         };
-        let host = Host::create(scaled(media::SIZE, appearance), placement)?;
+        let mut view = MediaWidget::new(graphics, &config.design)?;
+        let host = Host::create(scaled(view.size(), appearance), placement)?;
         host.set_click_through(config.placement.click_through);
         let r = host.target_rect();
         let surface = graphics.surface(
@@ -91,7 +90,6 @@ impl Instance {
             (r.bottom - r.top) as u32,
             host.monitor().dpi as f32 * appearance.text_scale,
         )?;
-        let mut view = MediaWidget::new(graphics)?;
         view.bar_order = BarOrder::parse(&config.appearance.bar_order).unwrap_or_default();
         view.controls = ControlsPlacement::parse(&config.appearance.controls).unwrap_or_default();
         Ok(Self {
@@ -128,7 +126,7 @@ impl Instance {
         self.next_frame = Instant::now();
         if rescale {
             // O widget inteiro cresce com o texto, mantendo as proporções.
-            self.host.set_size_dip(scaled(media::SIZE, appearance));
+            self.host.set_size_dip(scaled(self.view.size(), appearance));
             self.apply_changes(Changes::default())?;
         }
         Ok(())
@@ -151,7 +149,20 @@ impl Instance {
     }
 
     /// Aplica a configuração alterada na central, sem recriar a janela.
-    pub fn reconfigure(&mut self, config: &WidgetConfig) {
+    pub fn reconfigure(
+        &mut self,
+        graphics: &Graphics,
+        config: &WidgetConfig,
+    ) -> windows::core::Result<()> {
+        if config.design != *self.view.design() {
+            let resize = config.design.size != self.view.design().size;
+            self.view.set_design(graphics, &config.design)?;
+            if resize {
+                self.host
+                    .set_size_dip(scaled(self.view.size(), &self.appearance));
+                self.apply_changes(Changes::default())?;
+            }
+        }
         self.name = config.name.clone();
         let mode = Mode::from_config(&config.source);
         if mode != self.mode {
@@ -168,6 +179,7 @@ impl Instance {
         self.cover_colors = config.appearance.colors != "brand";
         self.next_frame = Instant::now();
         self.drawn_settled = false;
+        Ok(())
     }
 
     pub fn apply_changes(&mut self, changes: Changes) -> windows::core::Result<()> {

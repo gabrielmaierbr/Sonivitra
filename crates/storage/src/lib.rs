@@ -11,6 +11,9 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+pub mod design;
+pub use design::{Design, PartId, PresetFile};
+
 /// Versão atual do formato do arquivo.
 pub const VERSION: u32 = 1;
 
@@ -59,6 +62,8 @@ pub struct WidgetConfig {
     pub source: Source,
     pub placement: Placement,
     pub appearance: Appearance,
+    /// Tamanho e posição dos elementos (preset ou editado).
+    pub design: Design,
     /// Quadros por segundo; 0 = frequência do monitor.
     pub fps: u32,
 }
@@ -78,6 +83,7 @@ impl WidgetConfig {
             source: Source::Fixed { app: app_id.into() },
             placement: Placement::default(),
             appearance: Appearance::default(),
+            design: Design::default(),
             fps: 60,
         }
     }
@@ -134,6 +140,22 @@ pub struct Appearance {
     pub controls: String,
     /// Cores: `cover` (tiradas da capa do álbum) ou `brand` (da marca).
     pub colors: String,
+}
+
+impl Appearance {
+    /// Valores desconhecidos voltam ao padrão (preset importado).
+    pub fn sanitize(&mut self) {
+        let d = Self::default();
+        if !["low-high", "high-low"].contains(&self.bar_order.as_str()) {
+            self.bar_order = d.bar_order;
+        }
+        if !["cover", "inline", "none"].contains(&self.controls.as_str()) {
+            self.controls = d.controls;
+        }
+        if !["cover", "brand"].contains(&self.colors.as_str()) {
+            self.colors = d.colors;
+        }
+    }
 }
 
 impl Default for Appearance {
@@ -205,6 +227,10 @@ impl Config {
         }
         config.migrate();
         config.widgets.truncate(MAX_WIDGETS);
+        for w in &mut config.widgets {
+            w.design.sanitize();
+            w.appearance.sanitize();
+        }
         Ok(config)
     }
 
