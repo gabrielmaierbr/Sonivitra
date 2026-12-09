@@ -12,6 +12,7 @@ sonivitra-audio = { workspace = true }
 sonivitra-spectrum = { workspace = true }
 sonivitra-render = { workspace = true }
 sonivitra-widgets = { workspace = true }
+sonivitra-storage = { workspace = true }
 windows = { workspace = true, features = [
   "Win32_Foundation",
   "Win32_Graphics_Gdi",

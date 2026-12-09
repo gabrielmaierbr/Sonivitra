@@ -130,6 +130,26 @@ impl Anchor {
         Self::BottomRight,
     ];
 
+    /// Nome usado na configuração: `top-left`, `top`, …, `bottom-right`.
+    pub fn name(self) -> &'static str {
+        const NAMES: [&str; 9] = [
+            "top-left",
+            "top",
+            "top-right",
+            "left",
+            "center",
+            "right",
+            "bottom-left",
+            "bottom",
+            "bottom-right",
+        ];
+        NAMES[Self::ALL.iter().position(|&a| a == self).unwrap_or(5)]
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|a| a.name() == s)
+    }
+
     /// Posição relativa: 0 = início, 1 = meio, 2 = fim (horizontal, vertical).
     fn grid(self) -> (i32, i32) {
         let i = Self::ALL.iter().position(|&a| a == self).unwrap_or(5) as i32;

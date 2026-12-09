@@ -146,6 +146,7 @@ dependencies = [
  "sonivitra-platform",
  "sonivitra-render",
  "sonivitra-spectrum",
+ "sonivitra-storage",
  "sonivitra-widgets",
  "windows",
 ]

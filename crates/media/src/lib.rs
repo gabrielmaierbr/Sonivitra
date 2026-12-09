@@ -390,3 +390,14 @@ fn watch(
         }
     }
 }
+
+impl MediaEvent {
+    /// Aplicativo a que o evento se refere.
+    pub fn app_id(&self) -> &str {
+        match self {
+            Self::Added(s) => &s.app_id,
+            Self::Removed { app_id } | Self::State { app_id, .. } => app_id,
+            Self::Track { session, .. } => &session.app_id,
+        }
+    }
+}

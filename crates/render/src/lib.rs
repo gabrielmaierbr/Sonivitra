@@ -127,6 +127,8 @@ pub struct Graphics {
     dwrite: IDWriteFactory,
     wic: IWICImagingFactory,
     dcomp: IDCompositionDevice,
+    /// Contexto só para criar recursos (imagens) compartilhados entre superfícies.
+    resources: ID2D1DeviceContext,
     /// Usando o rasterizador por software (sem GPU compatível).
     pub software: bool,
 }
@@ -146,7 +148,9 @@ impl Graphics {
                 }),
             )?;
             let d2d_device = d2d_factory.CreateDevice(&dxgi)?;
+            let resources = d2d_device.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)?;
             Ok(Self {
+                resources,
                 dxgi_factory: CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0))?,
                 dcomp: DCompositionCreateDevice(&dxgi)?,
                 dwrite: DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?,
@@ -205,7 +209,7 @@ impl Graphics {
     }
 
     /// Decodifica PNG, JPEG ou outro formato suportado pelo Windows.
-    pub fn image(&self, surface: &Surface, bytes: &[u8]) -> Result<Image> {
+    pub fn image(&self, bytes: &[u8]) -> Result<Image> {
         unsafe {
             let stream = self.wic.CreateStream()?;
             stream.InitializeFromMemory(bytes)?;
@@ -224,7 +228,7 @@ impl Graphics {
                 0.0,
                 WICBitmapPaletteTypeMedianCut,
             )?;
-            let bitmap = surface.dc.CreateBitmapFromWicBitmap(&converter, None)?;
+            let bitmap = self.resources.CreateBitmapFromWicBitmap(&converter, None)?;
             let size = bitmap.GetPixelSize();
             Ok(Image {
                 bitmap,
@@ -258,7 +262,9 @@ fn create_d3d(kind: D3D_DRIVER_TYPE) -> Result<ID3D11Device> {
     device.ok_or_else(|| windows::core::Error::from_hresult(windows::core::HRESULT(-1)))
 }
 
-/// Imagem decodificada, pronta para desenhar na superfície que a criou.
+/// Imagem decodificada. Pode ser desenhada em qualquer superfície do mesmo
+/// [`Graphics`]; clonar só incrementa a referência.
+#[derive(Clone)]
 pub struct Image {
     bitmap: ID2D1Bitmap1,
     pub width: u32,
