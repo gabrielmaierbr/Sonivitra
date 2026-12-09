@@ -13,6 +13,7 @@ path = "src/main.rs"
 sonivitra-platform = { workspace = true }
 sonivitra-media = { workspace = true }
 sonivitra-audio = { workspace = true }
+sonivitra-spectrum = { workspace = true }
 windows = { workspace = true, features = [
   "Win32_Foundation",
   "Win32_Graphics_Gdi",

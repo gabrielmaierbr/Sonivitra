@@ -11,6 +11,7 @@ publish = false
 [workspace.dependencies]
 windows = "0.101"
 windows-core = "0.101"
+rustfft = "6"
 sonivitra-platform = { path = "crates/platform" }
 sonivitra-media = { path = "crates/media" }
 sonivitra-audio = { path = "crates/audio" }
