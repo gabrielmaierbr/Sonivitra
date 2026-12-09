@@ -1,0 +1,333 @@
+//! Cores do widget: as da marca, as tiradas da capa do álbum ou as do tema de
+//! alto contraste.
+//!
+//! A paleta da capa é calculada uma vez quando a capa muda (nada de trabalho
+//! contínuo com imagem parada) e sempre passa pelas mesmas garantias de
+//! contraste: texto ≥ 4,5:1 e barras ≥ 3:1 sobre o fundo.
+
+use sonivitra_render::Color;
+
+pub type Rgb = (u8, u8, u8);
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Palette {
+    pub background: Color,
+    pub text: Color,
+    pub secondary: Color,
+    /// Barras baixas e altas do espectro (interpoladas pela altura).
+    pub bar_low: Color,
+    pub bar_high: Color,
+    pub peak: Color,
+    /// Círculo do botão tocar/pausar e o ícone sobre ele.
+    pub button: Color,
+    pub on_button: Color,
+    /// Fundo da capa quando ainda não há imagem.
+    pub placeholder: Color,
+    /// Contorno do widget (alto contraste: separa-o do papel de parede).
+    pub outline: Color,
+}
+
+const BACKGROUND_ALPHA: f32 = 0.86;
+
+impl Palette {
+    /// Cores da marca Sonivitra.
+    pub fn brand() -> Self {
+        let background = Color::rgba(0x1C, 0x1C, 0x22, BACKGROUND_ALPHA);
+        Self {
+            background,
+            text: Color::WHITE,
+            secondary: Color::rgba(0xFF, 0xFF, 0xFF, 0.68),
+            bar_low: Color::rgba(0x5B, 0x3C, 0xF0, 1.0),
+            bar_high: Color::rgba(0x9A, 0x86, 0xFF, 1.0),
+            peak: Color::rgba(0xFF, 0xFF, 0xFF, 0.55),
+            button: Color::WHITE,
+            on_button: background.with_alpha(1.0),
+            placeholder: Color::rgba(0x5B, 0x3C, 0xF0, 0.35),
+            outline: Color::TRANSPARENT,
+        }
+    }
+
+    /// Cores do tema de alto contraste: opacas, sem tons intermediários.
+    pub fn high_contrast(window: Rgb, text: Rgb, highlight: Rgb) -> Self {
+        let c = |(r, g, b): Rgb| Color::rgba(r, g, b, 1.0);
+        Self {
+            background: c(window),
+            text: c(text),
+            secondary: c(text),
+            bar_low: c(highlight),
+            bar_high: c(highlight),
+            peak: c(text),
+            button: c(text),
+            on_button: c(window),
+            placeholder: c(highlight),
+            outline: c(text),
+        }
+    }
+
+    /// Paleta tirada dos pixels da capa (uma miniatura basta). `None` quando a
+    /// capa não tem cor marcante (preto e branco, cinzas): fica a da marca.
+    pub fn from_cover(pixels: &[Rgb]) -> Option<Self> {
+        let (h, s) = dominant_hue(pixels)?;
+        // Fundo escuro levemente tingido; o texto branco precisa de 4,5:1.
+        let mut bg = hsl(h, s.min(0.35), 0.13);
+        while contrast(bg, (1.0, 1.0, 1.0)) < 4.5 {
+            bg = darken(bg, 0.9);
+        }
+        // Barras: a cor da capa, clareada até 3:1 sobre o fundo.
+        let sat = s.clamp(0.45, 0.9);
+        let mut l = 0.5;
+        let mut low = hsl(h, sat, l);
+        while contrast(low, bg) < 3.0 && l < 0.95 {
+            l += 0.03;
+            low = hsl(h, sat, l);
+        }
+        let high = hsl(h, sat * 0.75, (l + 0.2).min(0.9));
+        let color = |(r, g, b): (f32, f32, f32), a: f32| Color { r, g, b, a };
+        let background = color(bg, BACKGROUND_ALPHA);
+        Some(Self {
+            background,
+            text: Color::WHITE,
+            secondary: Color::rgba(0xFF, 0xFF, 0xFF, 0.7),
+            bar_low: color(low, 1.0),
+            bar_high: color(high, 1.0),
+            peak: Color::rgba(0xFF, 0xFF, 0xFF, 0.55),
+            button: Color::WHITE,
+            on_button: color(bg, 1.0),
+            placeholder: color(low, 0.35),
+            outline: Color::TRANSPARENT,
+        })
+    }
+
+    /// Fundo sem transparência (efeitos de transparência desligados).
+    pub fn opaque(mut self) -> Self {
+        let bg = self.background;
+        // Como ficaria sobre um papel de parede escuro, mas sólido.
+        self.background = Color {
+            r: bg.r * bg.a,
+            g: bg.g * bg.a,
+            b: bg.b * bg.a,
+            a: 1.0,
+        };
+        self
+    }
+
+    /// Passo de `self` em direção a `to` (0 = nada, 1 = chega).
+    pub fn mix(&self, to: &Self, t: f32) -> Self {
+        let m = |a: Color, b: Color| mix(a, b, t);
+        Self {
+            background: m(self.background, to.background),
+            text: m(self.text, to.text),
+            secondary: m(self.secondary, to.secondary),
+            bar_low: m(self.bar_low, to.bar_low),
+            bar_high: m(self.bar_high, to.bar_high),
+            peak: m(self.peak, to.peak),
+            button: m(self.button, to.button),
+            on_button: m(self.on_button, to.on_button),
+            placeholder: m(self.placeholder, to.placeholder),
+            outline: m(self.outline, to.outline),
+        }
+    }
+
+    /// Diferença máxima entre componentes (para saber se a transição acabou).
+    pub fn distance(&self, other: &Self) -> f32 {
+        let d = |a: Color, b: Color| {
+            (a.r - b.r)
+                .abs()
+                .max((a.g - b.g).abs())
+                .max((a.b - b.b).abs())
+                .max((a.a - b.a).abs())
+        };
+        [
+            d(self.background, other.background),
+            d(self.text, other.text),
+            d(self.secondary, other.secondary),
+            d(self.bar_low, other.bar_low),
+            d(self.bar_high, other.bar_high),
+            d(self.peak, other.peak),
+            d(self.button, other.button),
+            d(self.on_button, other.on_button),
+            d(self.placeholder, other.placeholder),
+            d(self.outline, other.outline),
+        ]
+        .into_iter()
+        .fold(0.0, f32::max)
+    }
+}
+
+pub fn mix(a: Color, b: Color, t: f32) -> Color {
+    let t = t.clamp(0.0, 1.0);
+    Color {
+        r: a.r + (b.r - a.r) * t,
+        g: a.g + (b.g - a.g) * t,
+        b: a.b + (b.b - a.b) * t,
+        a: a.a + (b.a - a.a) * t,
+    }
+}
+
+/// Matiz (0..1) e saturação da cor mais marcante. As cores são agrupadas em
+/// 24 faixas de matiz, pesadas pelo croma (quão colorido é o pixel: cinzas,
+/// quase pretos e quase brancos pesam pouco); cada faixa soma as vizinhas,
+/// para um tom na divisa entre duas não se dividir.
+fn dominant_hue(pixels: &[Rgb]) -> Option<(f32, f32)> {
+    const BUCKETS: usize = 24;
+    let mut weight = [0.0f32; BUCKETS];
+    let mut sum = [(0.0f32, 0.0f32, 0.0f32); BUCKETS];
+    for &(r, g, b) in pixels {
+        let rgb = (r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0);
+        let chroma = rgb.0.max(rgb.1).max(rgb.2) - rgb.0.min(rgb.1).min(rgb.2);
+        if chroma < 0.1 {
+            continue;
+        }
+        let (h, _, _) = to_hsl(rgb);
+        let i = ((h * BUCKETS as f32) as usize).min(BUCKETS - 1);
+        weight[i] += chroma;
+        sum[i].0 += rgb.0 * chroma;
+        sum[i].1 += rgb.1 * chroma;
+        sum[i].2 += rgb.2 * chroma;
+    }
+    let around = |i: usize| [(i + BUCKETS - 1) % BUCKETS, i, (i + 1) % BUCKETS];
+    let best = (0..BUCKETS).max_by(|&a, &b| {
+        let w = |i| around(i).iter().map(|&j| weight[j]).sum::<f32>();
+        w(a).total_cmp(&w(b))
+    })?;
+    let (mut w, mut c) = (0.0, (0.0, 0.0, 0.0));
+    for j in around(best) {
+        w += weight[j];
+        c.0 += sum[j].0;
+        c.1 += sum[j].1;
+        c.2 += sum[j].2;
+    }
+    // Pouca cor no total: capa praticamente neutra.
+    if pixels.is_empty() || w / (pixels.len() as f32) < 0.02 {
+        return None;
+    }
+    let (h, s, _) = to_hsl((c.0 / w, c.1 / w, c.2 / w));
+    Some((h, s))
+}
+
+fn to_hsl((r, g, b): (f32, f32, f32)) -> (f32, f32, f32) {
+    let max = r.max(g).max(b);
+    let min = r.min(g).min(b);
+    let l = (max + min) / 2.0;
+    let d = max - min;
+    if d < 1e-6 {
+        return (0.0, 0.0, l);
+    }
+    let s = d / (1.0 - (2.0 * l - 1.0).abs());
+    let h = if max == r {
+        ((g - b) / d).rem_euclid(6.0)
+    } else if max == g {
+        (b - r) / d + 2.0
+    } else {
+        (r - g) / d + 4.0
+    } / 6.0;
+    (h, s.min(1.0), l)
+}
+
+fn hsl(h: f32, s: f32, l: f32) -> (f32, f32, f32) {
+    let c = (1.0 - (2.0 * l - 1.0).abs()) * s;
+    let hp = h * 6.0;
+    let x = c * (1.0 - (hp.rem_euclid(2.0) - 1.0).abs());
+    let (r, g, b) = match hp as u32 {
+        0 => (c, x, 0.0),
+        1 => (x, c, 0.0),
+        2 => (0.0, c, x),
+        3 => (0.0, x, c),
+        4 => (x, 0.0, c),
+        _ => (c, 0.0, x),
+    };
+    let m = l - c / 2.0;
+    (r + m, g + m, b + m)
+}
+
+fn darken((r, g, b): (f32, f32, f32), k: f32) -> (f32, f32, f32) {
+    (r * k, g * k, b * k)
+}
+
+/// Luminância relativa (WCAG).
+fn luminance((r, g, b): (f32, f32, f32)) -> f32 {
+    let lin = |c: f32| {
+        if c <= 0.03928 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+}
+
+/// Razão de contraste WCAG entre duas cores (1..21).
+pub fn contrast(a: (f32, f32, f32), b: (f32, f32, f32)) -> f32 {
+    let (la, lb) = (luminance(a), luminance(b));
+    (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rgb(c: Color) -> (f32, f32, f32) {
+        (c.r, c.g, c.b)
+    }
+
+    #[test]
+    fn capa_neutra_fica_com_a_marca() {
+        let gray: Vec<Rgb> = (0..=255u8).map(|v| (v, v, v)).collect();
+        assert!(Palette::from_cover(&gray).is_none());
+        assert!(Palette::from_cover(&[]).is_none());
+    }
+
+    #[test]
+    fn matiz_da_cor_dominante() {
+        // Muito vermelho, um pouco de azul, fundo preto.
+        let mut px = vec![(200u8, 30u8, 40u8); 300];
+        px.extend(vec![(30, 40, 200); 60]);
+        px.extend(vec![(0, 0, 0); 400]);
+        let p = Palette::from_cover(&px).unwrap();
+        let (h, _, _) = to_hsl(rgb(p.bar_low));
+        assert!(!(0.05..0.95).contains(&h), "matiz {h}");
+    }
+
+    #[test]
+    fn contraste_garantido_em_todas_as_cores() {
+        for i in 0..72 {
+            for (s, l) in [(1.0, 0.5), (0.6, 0.3), (0.5, 0.8), (0.9, 0.15)] {
+                let (r, g, b) = hsl(i as f32 / 72.0, s, l);
+                let px = vec![((r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8); 50];
+                let Some(p) = Palette::from_cover(&px) else {
+                    continue;
+                };
+                let bg = rgb(p.background);
+                assert!(contrast(rgb(p.text), bg) >= 4.5, "texto em {i}/{s}/{l}");
+                assert!(contrast(rgb(p.bar_low), bg) >= 3.0, "barra em {i}/{s}/{l}");
+                assert!(
+                    contrast(rgb(p.bar_high), bg) >= 3.0,
+                    "barra alta em {i}/{s}/{l}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn hsl_ida_e_volta() {
+        for &(r, g, b) in &[
+            (0.8, 0.2, 0.1),
+            (0.1, 0.7, 0.3),
+            (0.2, 0.3, 0.9),
+            (0.5, 0.5, 0.5),
+        ] {
+            let (h, s, l) = to_hsl((r, g, b));
+            let (r2, g2, b2) = hsl(h, s, l);
+            assert!((r - r2).abs() + (g - g2).abs() + (b - b2).abs() < 0.01);
+        }
+    }
+
+    #[test]
+    fn transicao_chega_ao_destino() {
+        let a = Palette::brand();
+        let b = Palette::high_contrast((0, 0, 0), (255, 255, 255), (0, 255, 255));
+        assert_eq!(a.mix(&b, 1.0).distance(&b), 0.0);
+        assert!(a.mix(&b, 0.5).distance(&b) > 0.1);
+        assert_eq!(a.opaque().background.a, 1.0);
+    }
+}

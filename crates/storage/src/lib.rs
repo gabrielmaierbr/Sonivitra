@@ -132,6 +132,8 @@ pub struct Appearance {
     /// Botões de reprodução: `cover` (sobre a capa, ao passar o mouse),
     /// `inline` (fixos, à direita do título) ou `none`.
     pub controls: String,
+    /// Cores: `cover` (tiradas da capa do álbum) ou `brand` (da marca).
+    pub colors: String,
 }
 
 impl Default for Appearance {
@@ -139,6 +141,7 @@ impl Default for Appearance {
         Self {
             bar_order: "low-high".into(),
             controls: "cover".into(),
+            colors: "cover".into(),
         }
     }
 }

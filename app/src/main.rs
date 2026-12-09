@@ -34,6 +34,7 @@ use settings::{Model, Settings};
 use sonivitra_media::MediaWatcher;
 use sonivitra_render::Graphics;
 use sonivitra_storage::Config;
+use sonivitra_widgets::palette::Palette;
 use source::{Change, Source};
 use tray::{MenuItem, Tray, TrayEvent};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
@@ -94,8 +95,20 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     // aparece; as fontes fixas existem desde o início, à espera do aplicativo.
     let mut sources: HashMap<String, Source> = HashMap::new();
     let mut widgets = Vec::new();
+    // Preferências visuais do Windows; lidas de novo quando o Windows avisa.
+    // `--preview-appearance` simula preferências sem mexer no Windows, para
+    // conferir a interface (ex.: `contrast,text=1.5,still,opaque,light`).
+    let preview = value("--preview-appearance").cloned();
+    let read_appearance = || {
+        let a = sonivitra_platform::appearance::read();
+        match &preview {
+            Some(spec) => preview_appearance(a, spec),
+            None => a,
+        }
+    };
+    let mut appearance = read_appearance();
     for w in &config.widgets {
-        let instance = Instance::new(&graphics, w)?;
+        let instance = Instance::new(&graphics, w, &appearance)?;
         if let sonivitra_storage::Source::Fixed { app } = &w.source {
             sources
                 .entry(app.to_lowercase())
@@ -121,7 +134,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let tray = Tray::create(&config_key, "Sonivitra")?;
     let mut settings: Option<Settings> = None;
     if args.iter().any(|a| a == "--settings") {
-        settings = Some(Settings::open(&graphics, &strings)?);
+        settings = Some(Settings::open(&graphics, &strings, &appearance)?);
     }
 
     let watcher = MediaWatcher::start()?;
@@ -150,7 +163,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             match event {
                 TrayEvent::OpenSettings => match &settings {
                     Some(s) => s.show(),
-                    None => match Settings::open(&graphics, &strings) {
+                    None => match Settings::open(&graphics, &strings, &appearance) {
                         Ok(s) => settings = Some(s),
                         Err(e) => eprintln!("não foi possível abrir a central: {e}"),
                     },
@@ -190,6 +203,26 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
                 TrayEvent::Recreate => tray.add(),
+                TrayEvent::Appearance => {
+                    let now = read_appearance();
+                    if now != appearance {
+                        appearance = now;
+                        println!(
+                            "aparência: escuro {}, alto contraste {}, transparência {}, texto {:.2}, sem animações {}",
+                            now.dark,
+                            now.high_contrast.is_some(),
+                            now.transparency,
+                            now.text_scale,
+                            now.reduce_motion
+                        );
+                        for w in &mut widgets {
+                            w.set_appearance(&appearance)?;
+                        }
+                        if let Some(s) = &mut settings {
+                            s.set_appearance(&graphics, &appearance)?;
+                        }
+                    }
+                }
             }
         }
 
@@ -219,7 +252,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 Ok(()) => println!("configuração salva"),
                 Err(e) => eprintln!("não foi possível salvar a configuração: {e}"),
             }
-            sync_widgets(&mut widgets, &config, &graphics, &mut sources)?;
+            sync_widgets(&mut widgets, &config, &graphics, &mut sources, &appearance)?;
             reselect = true;
             if let Some(s) = &mut settings {
                 s.invalidate();
@@ -287,7 +320,19 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 Change::Track { session, thumbnail } => {
                     if let Some(b) = thumbnail {
                         match graphics.image(&b) {
-                            Ok(i) => source.now.cover = Some(i),
+                            Ok(i) => {
+                                source.now.cover = Some(i);
+                                // Cores da capa: uma miniatura basta.
+                                let px = graphics.thumbnail_pixels(&b, 32);
+                                if let Err(e) = &px {
+                                    eprintln!("cores da capa ilegíveis: {e}");
+                                }
+                                source.now.palette =
+                                    px.ok().and_then(|px| Palette::from_cover(&px));
+                                if source.now.palette.is_none() {
+                                    println!("capa sem cor marcante: cores da marca");
+                                }
+                            }
                             Err(e) => eprintln!("capa ilegível: {e}"),
                         }
                     }
@@ -424,11 +469,45 @@ fn known_apps(sources: &HashMap<String, Source>) -> Vec<String> {
 
 /// Deixa os widgets em execução iguais à configuração: cria os novos, remove
 /// os excluídos e aplica o resto sem recriar janelas.
+/// Aplica uma simulação de preferências (lista separada por vírgulas).
+fn preview_appearance(
+    mut a: sonivitra_platform::appearance::Appearance,
+    spec: &str,
+) -> sonivitra_platform::appearance::Appearance {
+    use sonivitra_platform::appearance::HighContrast;
+    for item in spec.split(',').map(str::trim) {
+        match item.split_once('=') {
+            Some(("text", v)) => a.text_scale = v.parse().unwrap_or(1.0f32).clamp(1.0, 2.25),
+            _ => match item {
+                "contrast" => {
+                    // Cores do tema "Noite" de alto contraste do Windows 11.
+                    a.high_contrast = Some(HighContrast {
+                        window: (0x20, 0x20, 0x20),
+                        text: (0xFF, 0xFF, 0xFF),
+                        highlight: (0x8E, 0xE3, 0xF0),
+                        highlight_text: (0x26, 0x3B, 0x50),
+                        gray_text: (0xA6, 0xA6, 0xA6),
+                        hot: (0x75, 0xE9, 0xFC),
+                        button: (0x20, 0x20, 0x20),
+                    })
+                }
+                "still" => a.reduce_motion = true,
+                "opaque" => a.transparency = false,
+                "light" => a.dark = false,
+                "dark" => a.dark = true,
+                _ => eprintln!("--preview-appearance: \"{item}\" desconhecido"),
+            },
+        }
+    }
+    a
+}
+
 fn sync_widgets(
     widgets: &mut Vec<Instance>,
     config: &Config,
     graphics: &Graphics,
     sources: &mut HashMap<String, Source>,
+    appearance: &sonivitra_platform::appearance::Appearance,
 ) -> windows::core::Result<()> {
     widgets.retain(|w| config.widgets.iter().any(|c| c.id == w.id));
     for c in &config.widgets {
@@ -441,7 +520,7 @@ fn sync_widgets(
             Some(w) => w.reconfigure(c),
             None => {
                 println!("widget \"{}\" criado", c.name);
-                widgets.push(Instance::new(graphics, c)?);
+                widgets.push(Instance::new(graphics, c, appearance)?);
             }
         }
     }

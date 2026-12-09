@@ -27,7 +27,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SWP_NOZORDER, SendMessageW, SetForegroundWindow, SetWindowPos, ShowWindow, WINDOW_EX_STYLE,
     WM_CHAR, WM_CLOSE, WM_DPICHANGED, WM_ERASEBKGND, WM_GETMINMAXINFO, WM_KEYDOWN, WM_LBUTTONDOWN,
     WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WM_SETICON, WM_SETTINGCHANGE, WM_SIZE,
-    WNDCLASSW, WS_EX_NOREDIRECTIONBITMAP, WS_OVERLAPPEDWINDOW,
+    WM_SYSCOLORCHANGE, WNDCLASSW, WS_EX_NOREDIRECTIONBITMAP, WS_OVERLAPPEDWINDOW,
 };
 use windows::core::{HSTRING, Result, w};
 
@@ -333,7 +333,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
                 info.ptMinTrackSize.y = (MIN_SIZE.1 * scale) as i32;
                 LRESULT(0)
             }
-            WM_SETTINGCHANGE => {
+            WM_SETTINGCHANGE | WM_SYSCOLORCHANGE => {
                 push(Event::Theme);
                 DefWindowProcW(hwnd, msg, wp, lp)
             }

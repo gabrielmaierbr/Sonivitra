@@ -48,8 +48,9 @@ use windows::Win32::Graphics::Dxgi::{
     DXGI_USAGE_RENDER_TARGET_OUTPUT, IDXGIDevice, IDXGIFactory2, IDXGISurface, IDXGISwapChain1,
 };
 use windows::Win32::Graphics::Imaging::{
-    CLSID_WICImagingFactory, GUID_WICPixelFormat32bppPBGRA, IWICImagingFactory,
-    WICBitmapDitherTypeNone, WICBitmapPaletteTypeMedianCut, WICDecodeMetadataCacheOnDemand,
+    CLSID_WICImagingFactory, GUID_WICPixelFormat32bppBGRA, GUID_WICPixelFormat32bppPBGRA,
+    IWICImagingFactory, WICBitmapDitherTypeNone, WICBitmapInterpolationModeFant,
+    WICBitmapPaletteTypeMedianCut, WICDecodeMetadataCacheOnDemand,
 };
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::core::{Interface, Result};
@@ -237,6 +238,41 @@ impl Graphics {
                 width: size.width,
                 height: size.height,
             })
+        }
+    }
+
+    /// Pixels RGB de uma miniatura `side`×`side` da imagem (para tirar cores).
+    /// Pixels quase transparentes ficam de fora.
+    pub fn thumbnail_pixels(&self, bytes: &[u8], side: u32) -> Result<Vec<(u8, u8, u8)>> {
+        unsafe {
+            let stream = self.wic.CreateStream()?;
+            stream.InitializeFromMemory(bytes)?;
+            let decoder = self.wic.CreateDecoderFromStream(
+                &stream,
+                std::ptr::null(),
+                WICDecodeMetadataCacheOnDemand,
+            )?;
+            let frame = decoder.GetFrame(0)?;
+            let scaler = self.wic.CreateBitmapScaler()?;
+            scaler.Initialize(&frame, side, side, WICBitmapInterpolationModeFant)?;
+            let converter = self.wic.CreateFormatConverter()?;
+            converter.Initialize(
+                &scaler,
+                &GUID_WICPixelFormat32bppBGRA,
+                WICBitmapDitherTypeNone,
+                None,
+                0.0,
+                WICBitmapPaletteTypeMedianCut,
+            )?;
+            let mut buf = vec![0u8; (side * side * 4) as usize];
+            converter.CopyPixels(std::ptr::null(), side * 4, &mut buf)?;
+            Ok(buf
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .filter(|p| p[3] > 128)
+                .map(|p| (p[2], p[1], p[0]))
+                .collect())
         }
     }
 

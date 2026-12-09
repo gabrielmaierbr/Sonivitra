@@ -208,6 +208,15 @@ impl Host {
         Ok(())
     }
 
+    /// Novo tamanho em DIP (ex.: o tamanho do texto do Windows mudou).
+    pub fn set_size_dip(&mut self, size_dip: (f32, f32)) {
+        self.size_dip = size_dip;
+        self.apply(Changes {
+            layout: true,
+            ..Default::default()
+        });
+    }
+
     /// Reage a mudanças de tela e ao reinício do Explorer ([`take_changes`]).
     pub fn apply(&self, changes: Changes) {
         if changes.shell_restarted {

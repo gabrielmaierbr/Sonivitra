@@ -18,7 +18,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     DestroyWindow, FindWindowW, GetCursorPos, HICON, IMAGE_ICON, LR_DEFAULTCOLOR, LoadImageW,
     MF_SEPARATOR, MF_STRING, PostMessageW, RegisterClassW, RegisterWindowMessageW, SM_CXICON,
     SM_CXSMICON, SetForegroundWindow, SetMenuDefaultItem, TPM_RETURNCMD, TPM_RIGHTBUTTON,
-    TrackPopupMenuEx, WM_APP, WM_CONTEXTMENU, WM_NULL, WM_USER, WNDCLASSW, WS_OVERLAPPED,
+    TrackPopupMenuEx, WM_APP, WM_CONTEXTMENU, WM_NULL, WM_SETTINGCHANGE, WM_SYSCOLORCHANGE,
+    WM_USER, WNDCLASSW, WS_OVERLAPPED,
 };
 use windows::core::{HSTRING, PCWSTR, Result, w};
 
@@ -40,6 +41,8 @@ pub enum TrayEvent {
     Menu,
     /// O Explorer reiniciou: o ícone precisa ser recolocado.
     Recreate,
+    /// Alguma preferência do Windows mudou (tema, contraste, texto, animações).
+    Appearance,
 }
 
 thread_local! {
@@ -257,6 +260,10 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
         WM_SHOW_SETTINGS => {
             push(TrayEvent::OpenSettings);
             LRESULT(0)
+        }
+        WM_SETTINGCHANGE | WM_SYSCOLORCHANGE => {
+            push(TrayEvent::Appearance);
+            unsafe { DefWindowProcW(hwnd, msg, wp, lp) }
         }
         _ if msg != 0 && msg == TASKBAR_CREATED.load(Ordering::Relaxed) => {
             push(TrayEvent::Recreate);

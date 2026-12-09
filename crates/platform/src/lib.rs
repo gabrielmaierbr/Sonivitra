@@ -3,6 +3,7 @@
 //! Todo comportamento interno ou não documentado do Windows fica isolado aqui,
 //! em módulos substituíveis (ver [`desktop`]).
 
+pub mod appearance;
 pub mod desktop;
 pub mod fullscreen;
 pub mod monitor;

@@ -4,3 +4,4 @@
 //! (texto, capa decodificada, barras) e desenha num [`Frame`].
 
 pub mod media;
+pub mod palette;

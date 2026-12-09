@@ -3,12 +3,14 @@
 use std::time::{Duration, Instant};
 
 use sonivitra_media::{Control, PlaybackState};
+use sonivitra_platform::appearance::Appearance;
 use sonivitra_platform::monitor::Anchor;
 use sonivitra_render::{Color, Graphics, Surface};
 use sonivitra_storage::WidgetConfig;
 use sonivitra_widgets::media::{
     self, BarOrder, Button, ControlsPlacement, ControlsView, MediaWidget,
 };
+use sonivitra_widgets::palette::Palette;
 
 use crate::host::{Changes, Cursor, Host, Mouse, Placement};
 use crate::select::Mode;
@@ -20,6 +22,8 @@ const FADE: Duration = Duration::from_millis(400);
 /// tocar↔pausar): ~95% do caminho em 3×.
 const CONTROLS_TAU: f32 = 0.06;
 const MORPH_TAU: f32 = 0.09;
+/// Troca de cores entre faixas.
+const PALETTE_TAU: f32 = 0.25;
 
 /// Resultado de um evento de mouse.
 pub enum MouseOutcome {
@@ -59,23 +63,33 @@ pub struct Instance {
     pressed: Option<Button>,
     /// Estado dos botões como está na tela, aproximando-se do alvo a cada quadro.
     shown: ControlsView,
+    /// Cores da capa (`true`) ou da marca.
+    cover_colors: bool,
+    /// Cores na tela, aproximando-se das da faixa atual.
+    palette: Palette,
+    /// Preferências do Windows (contraste, transparência, texto, animações).
+    appearance: Appearance,
 }
 
 impl Instance {
-    pub fn new(graphics: &Graphics, config: &WidgetConfig) -> windows::core::Result<Self> {
+    pub fn new(
+        graphics: &Graphics,
+        config: &WidgetConfig,
+        appearance: &Appearance,
+    ) -> windows::core::Result<Self> {
         let placement = Placement {
             monitor: config.placement.monitor.clone(),
             anchor: Anchor::parse(&config.placement.anchor).unwrap_or_default(),
             offset_dip: (config.placement.offset[0], config.placement.offset[1]),
         };
-        let host = Host::create(media::SIZE, placement)?;
+        let host = Host::create(scaled(media::SIZE, appearance), placement)?;
         host.set_click_through(config.placement.click_through);
         let r = host.target_rect();
         let surface = graphics.surface(
             host.hwnd,
             (r.right - r.left) as u32,
             (r.bottom - r.top) as u32,
-            host.monitor().dpi as f32,
+            host.monitor().dpi as f32 * appearance.text_scale,
         )?;
         let mut view = MediaWidget::new(graphics)?;
         view.bar_order = BarOrder::parse(&config.appearance.bar_order).unwrap_or_default();
@@ -100,7 +114,40 @@ impl Instance {
             hover: None,
             pressed: None,
             shown: ControlsView::default(),
+            cover_colors: config.appearance.colors != "brand",
+            palette: Palette::brand(),
+            appearance: *appearance,
         })
+    }
+
+    /// Preferências do Windows mudaram.
+    pub fn set_appearance(&mut self, appearance: &Appearance) -> windows::core::Result<()> {
+        let rescale = appearance.text_scale != self.appearance.text_scale;
+        self.appearance = *appearance;
+        self.drawn_settled = false;
+        self.next_frame = Instant::now();
+        if rescale {
+            // O widget inteiro cresce com o texto, mantendo as proporções.
+            self.host.set_size_dip(scaled(media::SIZE, appearance));
+            self.apply_changes(Changes::default())?;
+        }
+        Ok(())
+    }
+
+    /// Cores que o widget deve ter agora.
+    fn target_palette(&self, source: &Source) -> Palette {
+        if let Some(hc) = self.appearance.high_contrast {
+            return Palette::high_contrast(hc.window, hc.text, hc.highlight);
+        }
+        let p = match source.now.palette {
+            Some(p) if self.cover_colors => p,
+            _ => Palette::brand(),
+        };
+        if self.appearance.transparency {
+            p
+        } else {
+            p.opaque()
+        }
     }
 
     /// Aplica a configuração alterada na central, sem recriar a janela.
@@ -118,6 +165,7 @@ impl Instance {
         self.view.controls =
             ControlsPlacement::parse(&config.appearance.controls).unwrap_or_default();
         self.interval = (config.fps > 0).then(|| Duration::from_secs_f64(1.0 / config.fps as f64));
+        self.cover_colors = config.appearance.colors != "brand";
         self.next_frame = Instant::now();
         self.drawn_settled = false;
     }
@@ -125,7 +173,7 @@ impl Instance {
     pub fn apply_changes(&mut self, changes: Changes) -> windows::core::Result<()> {
         self.host.apply(changes);
         let r = self.host.target_rect();
-        let dpi = self.host.monitor().dpi as f32;
+        let dpi = self.host.monitor().dpi as f32 * self.appearance.text_scale;
         self.drawn_settled = false;
         self.surface
             .resize((r.right - r.left) as u32, (r.bottom - r.top) as u32, dpi)
@@ -257,7 +305,9 @@ impl Instance {
         } else {
             0.0
         };
-        let step = dt / FADE.as_secs_f32();
+        // Sem efeitos de animação: os estados trocam de uma vez.
+        let still = self.appearance.reduce_motion;
+        let step = if still { 1.0 } else { dt / FADE.as_secs_f32() };
         self.opacity = if self.opacity < target {
             (self.opacity + step).min(target)
         } else {
@@ -265,7 +315,23 @@ impl Instance {
         };
 
         let wanted = self.controls_target(source);
-        let controls_settled = animate(&mut self.shown, &wanted, dt);
+        let controls_settled = if still {
+            self.shown = wanted;
+            true
+        } else {
+            animate(&mut self.shown, &wanted, dt)
+        };
+        let colors = self.target_palette(source);
+        let k = if still {
+            1.0
+        } else {
+            1.0 - (-dt / PALETTE_TAU).exp()
+        };
+        self.palette = self.palette.mix(&colors, k);
+        let palette_settled = self.palette.distance(&colors) < 0.004;
+        if palette_settled {
+            self.palette = colors;
+        }
 
         if self.opacity <= 0.0 {
             // Sem fonte: nada na tela, nada desenhado.
@@ -274,6 +340,7 @@ impl Instance {
             return Ok(None);
         }
         let settled = controls_settled
+            && palette_settled
             && self.opacity == target
             && source.idle
             && source.state != PlaybackState::Playing;
@@ -287,6 +354,7 @@ impl Instance {
         let frame = self.surface.begin(graphics, Color::TRANSPARENT);
         self.view.paint(
             &frame,
+            &self.palette,
             &source.now,
             &source.levels,
             &source.peaks,
@@ -303,6 +371,11 @@ impl Instance {
         };
         Ok(Some(self.next_frame))
     }
+}
+
+/// Tamanho do widget com o tamanho do texto do Windows aplicado.
+fn scaled((w, h): (f32, f32), appearance: &Appearance) -> (f32, f32) {
+    (w * appearance.text_scale, h * appearance.text_scale)
 }
 
 fn playing(source: &Source) -> bool {

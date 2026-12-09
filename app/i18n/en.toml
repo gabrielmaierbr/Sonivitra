@@ -41,6 +41,11 @@
 "source.none_open" = "No app with media is open. Play something and it will show up here."
 "source.not_open" = "{app} (not open)"
 
+"colors.title" = "Colors"
+"colors.desc" = "Taken from the album cover, with readable contrast guaranteed. High contrast themes always use their own colors."
+"colors.cover" = "From the album cover"
+"colors.brand" = "Sonivitra colors"
+
 "controls.title" = "Playback buttons"
 "controls.cover" = "Over the cover, on hover"
 "controls.inline" = "Always visible, next to the title"

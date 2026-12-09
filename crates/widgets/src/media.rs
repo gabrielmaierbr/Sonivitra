@@ -3,6 +3,8 @@
 
 use sonivitra_render::{Color, FontWeight, Frame, Graphics, Image, Rect, TextStyle};
 
+use crate::palette::{Palette, mix};
+
 /// Tamanho do widget, em DIP.
 pub const SIZE: (f32, f32) = (360.0, 136.0);
 
@@ -11,18 +13,14 @@ const PADDING: f32 = 12.0;
 const COVER_RADIUS: f32 = 8.0;
 const BAR_GAP: f32 = 2.0;
 
-const BACKGROUND: Color = Color::rgba(0x1C, 0x1C, 0x22, 0.86);
-const SECONDARY: Color = Color::rgba(0xFF, 0xFF, 0xFF, 0.68);
-const BRAND: Color = Color::rgba(0x5B, 0x3C, 0xF0, 1.0);
-const BRAND_LIGHT: Color = Color::rgba(0x9A, 0x86, 0xFF, 1.0);
-const PEAK: Color = Color::rgba(0xFF, 0xFF, 0xFF, 0.55);
-
 /// O que o widget mostra.
 #[derive(Default)]
 pub struct NowPlaying {
     pub title: String,
     pub artist: String,
     pub cover: Option<Image>,
+    /// Cores tiradas da capa; `None` sem capa ou com capa sem cor marcante.
+    pub palette: Option<Palette>,
 }
 
 /// Ordem das frequências no espectro, da esquerda para a direita.
@@ -156,9 +154,11 @@ impl MediaWidget {
     }
 
     /// Desenha o widget inteiro. `opacity` (0..1) permite aparecer e sumir suavemente.
+    #[allow(clippy::too_many_arguments)]
     pub fn paint(
         &self,
         frame: &Frame<'_>,
+        palette: &Palette,
         now: &NowPlaying,
         levels: &[f32],
         peaks: &[f32],
@@ -167,13 +167,21 @@ impl MediaWidget {
     ) {
         let fade = |c: Color| c.with_alpha(c.a * opacity);
         let (w, h) = SIZE;
-        frame.fill_round_rect(Rect::new(0.0, 0.0, w, h), RADIUS, fade(BACKGROUND));
+        frame.fill_round_rect(Rect::new(0.0, 0.0, w, h), RADIUS, fade(palette.background));
+        if palette.outline.a > 0.0 {
+            frame.stroke_round_rect(
+                Rect::new(1.0, 1.0, w - 2.0, h - 2.0),
+                RADIUS - 1.0,
+                2.0,
+                fade(palette.outline),
+            );
+        }
 
         let cover_size = h - 2.0 * PADDING;
         let cover = Rect::new(PADDING, PADDING, cover_size, cover_size);
         match &now.cover {
             Some(image) => frame.image(image, cover, COVER_RADIUS, opacity),
-            None => frame.fill_round_rect(cover, COVER_RADIUS, fade(BRAND.with_alpha(0.35))),
+            None => frame.fill_round_rect(cover, COVER_RADIUS, fade(palette.placeholder)),
         }
 
         let x = cover.right() + PADDING;
@@ -189,7 +197,7 @@ impl MediaWidget {
                 &now.title,
                 &self.title,
                 Rect::new(x, 14.0, text_w, 26.0),
-                fade(Color::WHITE),
+                fade(palette.text),
             );
         }
         if !now.artist.is_empty() {
@@ -198,12 +206,12 @@ impl MediaWidget {
                 &now.artist,
                 &self.artist,
                 Rect::new(x, y, text_w, 20.0),
-                fade(SECONDARY),
+                fade(palette.secondary),
             );
         }
 
         let area = Rect::new(x, 70.0, full_w, h - PADDING - 70.0);
-        paint_bars(frame, area, levels, peaks, self.bar_order, opacity);
+        paint_bars(frame, palette, area, levels, peaks, self.bar_order, opacity);
 
         if controls.reveal > 0.0 {
             if self.controls == ControlsPlacement::Cover {
@@ -212,7 +220,7 @@ impl MediaWidget {
             }
             for b in Button::ALL {
                 if let Some(circle) = self.button_circle(b) {
-                    paint_button(frame, b, circle, controls, opacity);
+                    paint_button(frame, palette, b, circle, controls, opacity);
                 }
             }
         }
@@ -221,6 +229,7 @@ impl MediaWidget {
 
 fn paint_button(
     frame: &Frame<'_>,
+    palette: &Palette,
     b: Button,
     (cx, cy, r): (f32, f32, f32),
     view: &ControlsView,
@@ -237,14 +246,14 @@ fn paint_button(
             cx,
             cy,
             r,
-            Color::WHITE.with_alpha((0.88 + 0.12 * hover) * alpha),
+            palette.button.with_alpha((0.88 + 0.12 * hover) * alpha),
         );
-        BACKGROUND.with_alpha(alpha)
+        palette.on_button.with_alpha(alpha)
     } else {
         if hover > 0.0 {
-            frame.fill_circle(cx, cy, r, Color::WHITE.with_alpha(0.2 * hover * alpha));
+            frame.fill_circle(cx, cy, r, palette.button.with_alpha(0.2 * hover * alpha));
         }
-        Color::WHITE.with_alpha(alpha)
+        palette.button.with_alpha(alpha)
     };
     let s = r * 0.8;
     match b {
@@ -307,6 +316,7 @@ fn smoothstep(t: f32) -> f32 {
 /// Barras de baixo para cima, com a cor da marca clareando nas mais altas.
 fn paint_bars(
     frame: &Frame<'_>,
+    palette: &Palette,
     area: Rect,
     levels: &[f32],
     peaks: &[f32],
@@ -327,7 +337,7 @@ fn paint_bars(
         let x = area.x + slot as f32 * (bar_w + BAR_GAP);
         // Um traço mínimo mantém o espectro visível no silêncio.
         let bar_h = (level.clamp(0.0, 1.0) * area.h).max(2.0);
-        let color = mix(BRAND, BRAND_LIGHT, level);
+        let color = mix(palette.bar_low, palette.bar_high, level);
         frame.fill_round_rect(
             Rect::new(x, area.bottom() - bar_h, bar_w, bar_h),
             (bar_w / 2.0).min(2.0),
@@ -339,18 +349,8 @@ fn paint_bars(
             let y = area.bottom() - peak.clamp(0.0, 1.0) * area.h - 2.0;
             frame.fill_rect(
                 Rect::new(x, y.max(area.y), bar_w, 1.5),
-                PEAK.with_alpha(PEAK.a * opacity),
+                palette.peak.with_alpha(palette.peak.a * opacity),
             );
         }
-    }
-}
-
-fn mix(a: Color, b: Color, t: f32) -> Color {
-    let t = t.clamp(0.0, 1.0);
-    Color {
-        r: a.r + (b.r - a.r) * t,
-        g: a.g + (b.g - a.g) * t,
-        b: a.b + (b.b - a.b) * t,
-        a: a.a + (b.a - a.a) * t,
     }
 }

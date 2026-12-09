@@ -10,11 +10,10 @@ mod window;
 use std::path::Path;
 use std::time::Instant;
 
+use sonivitra_platform::appearance::Appearance;
 use sonivitra_platform::monitor::Anchor;
 use sonivitra_render::{Color, Graphics, Image, Rect, Surface};
 use sonivitra_storage::{Config, MAX_WIDGETS, Source as SourceConfig, WidgetConfig};
-use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
-use windows::core::w;
 
 use crate::i18n::{Lang, Strings};
 use ui::{Input, Key, Response, Styles, Theme, Ui, UiState, icon, id};
@@ -79,24 +78,6 @@ pub struct Settings {
     last: Instant,
 }
 
-/// Tema de aplicativos do Windows: escuro, a menos que esteja em claro.
-fn windows_dark() -> bool {
-    let mut value = 1u32;
-    let mut size = 4u32;
-    let ok = unsafe {
-        RegGetValueW(
-            HKEY_CURRENT_USER,
-            w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"),
-            w!("AppsUseLightTheme"),
-            RRF_RT_REG_DWORD,
-            None,
-            Some(&mut value as *mut _ as *mut _),
-            Some(&mut size),
-        )
-    };
-    ok.is_ok() && value == 0
-}
-
 /// Imagem PNG de um quadro do arquivo `.ico` (o menor com pelo menos `size` px).
 fn ico_frame(ico: &[u8], size: u32) -> Option<&[u8]> {
     let count = u16::from_le_bytes(ico.get(4..6)?.try_into().ok()?) as usize;
@@ -132,16 +113,20 @@ pub fn app_label(app_id: &str) -> String {
 }
 
 impl Settings {
-    pub fn open(graphics: &Graphics, strings: &Strings) -> windows::core::Result<Self> {
-        let dark = windows_dark();
-        let window = Window::create(strings.get("window.title"), dark)?;
+    pub fn open(
+        graphics: &Graphics,
+        strings: &Strings,
+        appearance: &Appearance,
+    ) -> windows::core::Result<Self> {
+        let theme = Theme::new(appearance);
+        let window = Window::create(strings.get("window.title"), theme.dark)?;
         let (w, h) = window.client_size();
         let surface = graphics.surface(window.hwnd, w, h, window.dpi())?;
         let mut settings = Self {
             window,
             surface,
-            styles: Styles::new(graphics)?,
-            theme: Theme::new(dark),
+            styles: Styles::new(graphics, appearance.text_scale)?,
+            theme,
             state: UiState::default(),
             input: Input::default(),
             page: Page::Widgets,
@@ -156,6 +141,7 @@ impl Settings {
             needs_frame: true,
             last: Instant::now(),
         };
+        settings.state.still = appearance.reduce_motion;
         settings.load_logo(graphics);
         settings.window.show();
         Ok(settings)
@@ -168,6 +154,23 @@ impl Settings {
             include_bytes!("../../../assets/logo-fundo-claro.png")
         };
         self.logo = graphics.image(bytes).ok();
+    }
+
+    /// Preferências do Windows mudaram: cores, tamanho do texto, animações.
+    pub fn set_appearance(
+        &mut self,
+        graphics: &Graphics,
+        appearance: &Appearance,
+    ) -> windows::core::Result<()> {
+        self.theme = Theme::new(appearance);
+        self.window.set_dark(self.theme.dark);
+        self.load_logo(graphics);
+        if appearance.text_scale != self.styles.k {
+            self.styles = Styles::new(graphics, appearance.text_scale)?;
+        }
+        self.state.still = appearance.reduce_motion;
+        self.invalidate();
+        Ok(())
     }
 
     /// Traz a janela para a frente.
@@ -197,7 +200,7 @@ impl Settings {
     }
 
     /// Lê a entrada da janela. Devolve `true` se o usuário fechou a janela.
-    fn read_events(&mut self, graphics: &Graphics) -> windows::core::Result<bool> {
+    fn read_events(&mut self) -> windows::core::Result<bool> {
         let scale = 96.0 / self.window.dpi();
         let mut closed = false;
         for event in window::take_events() {
@@ -254,14 +257,9 @@ impl Settings {
                     let (w, h) = self.window.client_size();
                     self.surface.resize(w, h, self.window.dpi())?;
                 }
-                Event::Theme => {
-                    let dark = windows_dark();
-                    if dark != self.theme.dark {
-                        self.theme = Theme::new(dark);
-                        self.window.set_dark(dark);
-                        self.load_logo(graphics);
-                    }
-                }
+                // Quem relê as preferências é o laço principal (vale também
+                // para os widgets): ver `set_appearance`.
+                Event::Theme => {}
                 Event::Close => closed = true,
                 Event::Paint => {}
             }
@@ -276,7 +274,7 @@ impl Settings {
         model: &mut Model,
     ) -> windows::core::Result<Outcome> {
         let mut outcome = Outcome {
-            closed: self.read_events(graphics)?,
+            closed: self.read_events()?,
             ..Default::default()
         };
         if outcome.closed || !self.needs_frame {
@@ -293,7 +291,10 @@ impl Settings {
         let bounds = Rect::new(0.0, 0.0, w, h);
 
         let nav_open = self.nav_open.unwrap_or(w >= NAV_AUTO);
-        let frame = self.surface.begin(graphics, Color::TRANSPARENT);
+        let frame = self.surface.begin(
+            graphics,
+            self.theme.background.unwrap_or(Color::TRANSPARENT),
+        );
         let mut ui = Ui::new(
             &frame,
             &self.theme,
@@ -364,14 +365,7 @@ impl Settings {
 
         // Área de conteúdo: camada com o canto superior esquerdo arredondado.
         let layer = Rect::new(nav_w, 0.0, w - nav_w + 16.0, h + 16.0);
-        let (fill, stroke) = if self.theme.dark {
-            (Color::rgba(58, 58, 58, 0.3), Color::rgba(0, 0, 0, 0.1))
-        } else {
-            (
-                Color::rgba(255, 255, 255, 0.5),
-                Color::rgba(0, 0, 0, 0.0578),
-            )
-        };
+        let (fill, stroke) = (self.theme.layer, self.theme.layer_stroke);
         ui.frame.fill_round_rect(layer, 8.0, fill);
         ui.frame
             .stroke_round_rect(ui::inset(layer, 0.5), 8.0, 1.0, stroke);
@@ -462,10 +456,10 @@ fn page_title(ui: &mut Ui, p: &mut PageCtx, title: &str) {
     ui.text(
         title,
         &ui.st.title,
-        Rect::new(p.x, p.y, p.w, 40.0),
+        Rect::new(p.x, p.y, p.w, 40.0 * ui.st.k),
         ui.theme.text,
     );
-    p.y += 64.0;
+    p.y += 24.0 + 40.0 * ui.st.k;
 }
 
 fn section(ui: &mut Ui, p: &mut PageCtx, title: &str) {
@@ -473,10 +467,10 @@ fn section(ui: &mut Ui, p: &mut PageCtx, title: &str) {
     ui.text(
         title,
         &ui.st.body_strong,
-        Rect::new(p.x, p.y, p.w, 20.0),
+        Rect::new(p.x, p.y, p.w, 20.0 * ui.st.k),
         ui.theme.text,
     );
-    p.y += 30.0;
+    p.y += 10.0 + 20.0 * ui.st.k;
 }
 
 /// Altura de um cartão de opção e largura do texto, conforme a descrição.
@@ -487,7 +481,7 @@ fn card_height(ui: &Ui, w: f32, desc: &str, control_w: f32) -> (f32, f32) {
     } else {
         ui.st.caption_wrap.measure(desc, text_w).1
     };
-    ((20.0 + desc_h + 26.0).max(68.0), text_w)
+    ((20.0 * ui.st.k + desc_h + 26.0).max(68.0), text_w)
 }
 
 /// Ícone, título e descrição de um cartão, centralizados na altura de `rect`.
@@ -504,18 +498,19 @@ fn card_text(ui: &Ui, rect: Rect, glyph: &str, title: &str, desc: &str, text_w: 
         Rect::new(rect.x + 16.0, rect.y, 24.0, rect.h),
         ui.theme.text,
     );
-    let top = rect.y + (rect.h - 20.0 - desc_h) / 2.0;
+    let line = 20.0 * ui.st.k;
+    let top = rect.y + (rect.h - line - desc_h) / 2.0;
     ui.text(
         title,
         &ui.st.body,
-        Rect::new(text_x, top, text_w, 20.0),
+        Rect::new(text_x, top, text_w, line),
         ui.theme.text,
     );
     if !desc.is_empty() {
         ui.text(
             desc,
             &ui.st.caption_wrap,
-            Rect::new(text_x, top + 20.0, text_w, desc_h + 2.0),
+            Rect::new(text_x, top + line, text_w, desc_h + 2.0),
             ui.theme.text2,
         );
     }
@@ -757,7 +752,8 @@ fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
     // Trilha: "Widgets > nome"; o primeiro item volta à lista.
     let parent = s.get("widgets.title");
     let pw = ui.st.title.measure(parent, 2000.0).0;
-    let pr = Rect::new(p.x, p.y, pw, 40.0);
+    let title_h = 40.0 * ui.st.k;
+    let pr = Rect::new(p.x, p.y, pw, title_h);
     let r = ui.interact(id("crumb.widgets"), pr, true);
     let color = if r.hovered {
         ui.theme.text
@@ -772,17 +768,17 @@ fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
     ui.text(
         icon::CHEVRON_RIGHT,
         &ui.st.icon,
-        Rect::new(p.x + pw + 8.0, p.y, 24.0, 40.0),
+        Rect::new(p.x + pw + 8.0, p.y, 24.0, title_h),
         ui.theme.text2,
     );
     let name = model.config.widgets[index].name.clone();
     ui.text(
         &name,
         &ui.st.title,
-        Rect::new(p.x + pw + 40.0, p.y, p.w - pw - 40.0, 40.0),
+        Rect::new(p.x + pw + 40.0, p.y, p.w - pw - 40.0, title_h),
         ui.theme.text,
     );
-    p.y += 64.0;
+    p.y += 24.0 + title_h;
 
     // Nome.
     let (_, c) = setting_card(
@@ -939,6 +935,29 @@ fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
 
     // Aparência.
     section(ui, p, s.get("section.appearance"));
+    let wc = &model.config.widgets[index];
+    let schemes = ["cover", "brand"];
+    let options: Vec<String> = ["colors.cover", "colors.brand"]
+        .iter()
+        .map(|k| s.get(k).to_string())
+        .collect();
+    let sel = schemes
+        .iter()
+        .position(|c| *c == wc.appearance.colors)
+        .unwrap_or(0);
+    if let Some(i) = combo_setting(
+        ui,
+        p,
+        "colors",
+        icon::COLOR,
+        s.get("colors.title"),
+        s.get("colors.desc"),
+        &options,
+        sel,
+    ) {
+        model.config.widgets[index].appearance.colors = schemes[i].into();
+        p.changed();
+    }
     let wc = &model.config.widgets[index];
     let controls = ["cover", "inline", "none"];
     let options: Vec<String> = ["controls.cover", "controls.inline", "controls.none"]

@@ -6,6 +6,7 @@
 
 use std::collections::HashMap;
 
+use sonivitra_platform::appearance::Appearance;
 use sonivitra_render::{Align, Color, FontWeight, Frame, Graphics, Rect, TextStyle};
 
 pub type Id = u64;
@@ -39,6 +40,7 @@ pub mod icon {
     pub const APPS: &str = "\u{E71D}";
     pub const DOCUMENT: &str = "\u{E8A5}";
     pub const RENAME: &str = "\u{E8AC}";
+    pub const COLOR: &str = "\u{E790}";
 }
 
 /// Cores do tema claro ou escuro (valores de referência do Fluent 2).
@@ -61,12 +63,53 @@ pub struct Theme {
     pub popup: Color,
     pub popup_stroke: Color,
     pub divider: Color,
+    /// Camada da área de conteúdo, sobre o Mica.
+    pub layer: Color,
+    pub layer_stroke: Color,
+    /// Fundo sólido da janela (alto contraste); `None` deixa o Mica aparecer.
+    pub background: Option<Color>,
+    /// Item selecionado (navegação, opção sob o mouse na lista) e o texto
+    /// sobre ele; em alto contraste, as cores de realce do tema.
+    pub selection: Color,
+    pub on_selection: Color,
 }
 
 impl Theme {
-    pub fn new(dark: bool) -> Self {
+    pub fn new(appearance: &Appearance) -> Self {
+        let dark = appearance.dark;
         let w = |a: f32| Color::rgba(255, 255, 255, a);
         let b = |a: f32| Color::rgba(0, 0, 0, a);
+        if let Some(hc) = appearance.high_contrast {
+            // Só as cores do tema escolhido, opacas.
+            let c = |(r, g, b): (u8, u8, u8)| Color::rgba(r, g, b, 1.0);
+            let (window, text) = (c(hc.window), c(hc.text));
+            let (r, g, b) = hc.window;
+            return Self {
+                // Logotipo e barra de título pelo fundo do tema de contraste.
+                dark: (r as u32 + g as u32 + b as u32) < 384,
+                text,
+                text2: text,
+                card: window,
+                card_stroke: text,
+                control: c(hc.button),
+                control_hover: window,
+                control_pressed: window,
+                control_stroke: text,
+                subtle_hover: window,
+                subtle_pressed: window,
+                accent: c(hc.highlight),
+                accent_hover: c(hc.hot),
+                on_accent: c(hc.highlight_text),
+                popup: window,
+                popup_stroke: text,
+                divider: text,
+                layer: window,
+                layer_stroke: text,
+                background: Some(window),
+                selection: c(hc.highlight),
+                on_selection: c(hc.highlight_text),
+            };
+        }
         if dark {
             Self {
                 dark,
@@ -86,6 +129,11 @@ impl Theme {
                 popup: Color::rgba(0x2C, 0x2C, 0x2C, 1.0),
                 popup_stroke: b(0.2),
                 divider: w(0.0837),
+                layer: Color::rgba(58, 58, 58, 0.3),
+                layer_stroke: b(0.1),
+                background: None,
+                selection: w(0.0605),
+                on_selection: w(1.0),
             }
         } else {
             Self {
@@ -106,6 +154,11 @@ impl Theme {
                 popup: Color::rgba(0xF9, 0xF9, 0xF9, 1.0),
                 popup_stroke: b(0.0578),
                 divider: b(0.0803),
+                layer: w(0.5),
+                layer_stroke: b(0.0578),
+                background: None,
+                selection: b(0.0373),
+                on_selection: b(0.896),
             }
         }
     }
@@ -121,10 +174,12 @@ pub struct Styles {
     pub caption_wrap: TextStyle,
     pub icon: TextStyle,
     pub icon_small: TextStyle,
+    /// Tamanho do texto do Windows (1.0 a 2.25): as alturas crescem junto.
+    pub k: f32,
 }
 
 impl Styles {
-    pub fn new(g: &Graphics) -> windows::core::Result<Self> {
+    pub fn new(g: &Graphics, k: f32) -> windows::core::Result<Self> {
         const DISPLAY: &str = "Segoe UI Variable Display";
         const TEXT: &str = "Segoe UI Variable Text";
         const SMALL: &str = "Segoe UI Variable Small";
@@ -132,14 +187,15 @@ impl Styles {
         use Align::*;
         use FontWeight::*;
         Ok(Self {
-            title: g.text_style_with(DISPLAY, Semibold, 28.0, Leading, false)?,
-            body: g.text_style_with(TEXT, Regular, 14.0, Leading, false)?,
-            body_strong: g.text_style_with(TEXT, Semibold, 14.0, Leading, false)?,
-            body_center: g.text_style_with(TEXT, Regular, 14.0, Center, false)?,
-            caption: g.text_style_with(SMALL, Regular, 12.0, Leading, false)?,
-            caption_wrap: g.text_style_with(SMALL, Regular, 12.0, Leading, true)?,
+            title: g.text_style_with(DISPLAY, Semibold, 28.0 * k, Leading, false)?,
+            body: g.text_style_with(TEXT, Regular, 14.0 * k, Leading, false)?,
+            body_strong: g.text_style_with(TEXT, Semibold, 14.0 * k, Leading, false)?,
+            body_center: g.text_style_with(TEXT, Regular, 14.0 * k, Center, false)?,
+            caption: g.text_style_with(SMALL, Regular, 12.0 * k, Leading, false)?,
+            caption_wrap: g.text_style_with(SMALL, Regular, 12.0 * k, Leading, true)?,
             icon: g.text_style_with(ICONS, Regular, 16.0, Center, false)?,
             icon_small: g.text_style_with(ICONS, Regular, 12.0, Center, false)?,
+            k,
         })
     }
 }
@@ -227,6 +283,8 @@ pub struct UiState {
     pub scroll_to_focus: bool,
     /// Campo de texto em edição.
     edit: Option<Edit>,
+    /// Efeitos de animação desligados no Windows: tudo chega na hora.
+    pub still: bool,
 }
 
 impl UiState {
@@ -510,8 +568,14 @@ impl<'f, 'a> Ui<'f, 'a> {
 
     /// Valor animado que se aproxima de `target` (decaimento exponencial).
     pub fn anim(&mut self, id: Id, target: f32, tau: f32) -> f32 {
+        let still = self.state.still;
         let v = self.state.anims.entry(id).or_insert(target);
-        *v += (target - *v) * (1.0 - (-self.dt / tau).exp());
+        *v += (target - *v)
+            * if still {
+                1.0
+            } else {
+                1.0 - (-self.dt / tau).exp()
+            };
         if (target - *v).abs() < 0.002 {
             *v = target;
         } else {
@@ -596,9 +660,11 @@ impl<'f, 'a> Ui<'f, 'a> {
     ) -> bool {
         let r = self.interact(id, rect, true);
         let t = self.theme;
-        let fill = if r.held {
+        let fill = if selected {
+            t.selection
+        } else if r.held {
             t.subtle_pressed
-        } else if selected || r.hovered {
+        } else if r.hovered {
             t.subtle_hover
         } else {
             Color::TRANSPARENT
@@ -613,15 +679,16 @@ impl<'f, 'a> Ui<'f, 'a> {
                 t.accent,
             );
         }
+        let ink = if selected { t.on_selection } else { t.text };
         self.text(
             glyph,
             &self.st.icon,
             Rect::new(rect.x + 4.0, rect.y, 40.0, rect.h),
-            t.text,
+            ink,
         );
         if rect.w > 60.0 {
             let lr = Rect::new(rect.x + 48.0, rect.y, rect.w - 56.0, rect.h);
-            self.text(label, &self.st.body, lr, t.text);
+            self.text(label, &self.st.body, lr, ink);
         }
         self.focus_ring(r, rect, 4.0);
         r.clicked
@@ -869,8 +936,9 @@ impl<'f, 'a> Ui<'f, 'a> {
                 p.rect.w - 8.0,
                 ROW,
             );
+            let ink = if i == p.hover { t.on_selection } else { t.text };
             if i == p.hover {
-                self.frame.fill_round_rect(row, 4.0, t.subtle_hover);
+                self.frame.fill_round_rect(row, 4.0, t.selection);
                 self.frame.fill_round_rect(
                     Rect::new(row.x, row.y + 10.0, 3.0, ROW - 20.0),
                     1.5,
@@ -881,7 +949,7 @@ impl<'f, 'a> Ui<'f, 'a> {
                 option,
                 &self.st.body,
                 Rect::new(row.x + 12.0, row.y, row.w - 20.0, row.h),
-                t.text.with_alpha(t.text.a * reveal),
+                ink.with_alpha(ink.a * reveal),
             );
         }
         if let Some(i) = chosen {

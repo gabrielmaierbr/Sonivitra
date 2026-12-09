@@ -41,6 +41,11 @@
 "source.none_open" = "No hay ninguna aplicación con contenido multimedia abierta. Reproduce algo y aparecerá aquí."
 "source.not_open" = "{app} (no abierta)"
 
+"colors.title" = "Colores"
+"colors.desc" = "Tomados de la portada del álbum, con contraste legible garantizado. Los temas de contraste alto siempre usan sus propios colores."
+"colors.cover" = "De la portada del álbum"
+"colors.brand" = "Colores de Sonivitra"
+
 "controls.title" = "Botones de reproducción"
 "controls.cover" = "Sobre la portada, al pasar el mouse"
 "controls.inline" = "Siempre visibles, junto al título"
