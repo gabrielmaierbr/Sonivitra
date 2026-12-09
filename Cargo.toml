@@ -1,0 +1,26 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "app", "tools/*"]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+publish = false
+# Licença: GPLv3 (variante only / or-later ainda a definir antes da publicação).
+
+[workspace.dependencies]
+windows = "0.101"
+windows-core = "0.101"
+sonivitra-platform = { path = "crates/platform" }
+sonivitra-media = { path = "crates/media" }
+sonivitra-audio = { path = "crates/audio" }
+sonivitra-spectrum = { path = "crates/spectrum" }
+sonivitra-widgets = { path = "crates/widgets" }
+sonivitra-render = { path = "crates/render" }
+sonivitra-editor = { path = "crates/editor" }
+sonivitra-lyrics = { path = "crates/lyrics" }
+sonivitra-storage = { path = "crates/storage" }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

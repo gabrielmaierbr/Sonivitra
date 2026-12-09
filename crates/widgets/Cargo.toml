@@ -1,0 +1,8 @@
+[package]
+name = "sonivitra-widgets"
+description = "Instâncias, associação sessão↔processo, estados e recursos compartilhados."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]

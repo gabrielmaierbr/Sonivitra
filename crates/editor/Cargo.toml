@@ -1,0 +1,8 @@
+[package]
+name = "sonivitra-editor"
+description = "Configurações, prévia, layout, histórico e acessibilidade."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]

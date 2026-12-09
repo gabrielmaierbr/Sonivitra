@@ -1,0 +1,8 @@
+[package]
+name = "sonivitra-storage"
+description = "Configuração versionada, migração, temas, cache e credenciais."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]

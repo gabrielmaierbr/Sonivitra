@@ -1,0 +1,8 @@
+[package]
+name = "sonivitra"
+description = "Sonivitra — widgets de música para o Windows 11."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
