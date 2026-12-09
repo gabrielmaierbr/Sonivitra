@@ -2,11 +2,16 @@
 //!
 //! - `media [segundos]` lista as sessões a cada segundo (padrão: uma leitura).
 //! - `media <play|pause|next|prev> <app_id>` envia um comando à sessão.
+//! - `media watch [segundos]` mostra os eventos (sessão, faixa, capa, estado) conforme acontecem.
 
 use sonivitra_media::{Control, MediaSessions};
 use sonivitra_platform::process::{list_processes, roots_for_aumid};
 
 pub fn run(args: &[String]) -> windows::core::Result<()> {
+    if args.first().map(String::as_str) == Some("watch") {
+        let secs = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(20);
+        return watch(secs);
+    }
     let media = MediaSessions::new()?;
     let action = match args.first().map(String::as_str) {
         Some("play") => Some(Control::Play),
@@ -76,4 +81,51 @@ pub fn run(args: &[String]) -> windows::core::Result<()> {
 
 fn fmt_ms(ms: i64) -> String {
     format!("{}:{:02}", ms / 60_000, (ms / 1000) % 60)
+}
+
+fn watch(secs: u64) -> windows::core::Result<()> {
+    use sonivitra_media::{MediaEvent, MediaWatcher};
+    use std::time::{Duration, Instant};
+    let t0 = Instant::now();
+    let watcher = MediaWatcher::start()?;
+    let end = t0 + Duration::from_secs(secs);
+    while Instant::now() < end {
+        let Some(event) = watcher.next_timeout(Duration::from_millis(200)) else {
+            continue;
+        };
+        let t = t0.elapsed().as_secs_f32();
+        match event {
+            MediaEvent::Added(s) => println!("[{t:6.2}s] + sessão {} ({:?})", s.app_id, s.state),
+            MediaEvent::Removed { app_id } => println!("[{t:6.2}s] - sessão {app_id}"),
+            MediaEvent::Track { session, thumbnail } => println!(
+                "[{t:6.2}s] faixa {}: \"{}\" — {} · capa {}",
+                session.app_id,
+                session.title,
+                session.artist,
+                match &thumbnail {
+                    Some(b) => format!("{} bytes ({})", b.len(), image_kind(b)),
+                    None => "ausente".into(),
+                }
+            ),
+            MediaEvent::State {
+                app_id,
+                state,
+                position_ms,
+            } => {
+                println!(
+                    "[{t:6.2}s] estado {app_id}: {state:?} em {:.1} s",
+                    position_ms as f32 / 1000.0
+                )
+            }
+        }
+    }
+    Ok(())
+}
+
+fn image_kind(bytes: &[u8]) -> &'static str {
+    match bytes {
+        [0x89, b'P', b'N', b'G', ..] => "PNG",
+        [0xFF, 0xD8, ..] => "JPEG",
+        _ => "formato desconhecido",
+    }
 }

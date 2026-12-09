@@ -143,3 +143,250 @@ fn read_session(s: &Session, current_id: Option<&str>) -> windows::core::Result<
 fn hs(h: &windows::core::HSTRING) -> String {
     String::from_utf16_lossy(h)
 }
+
+impl MediaSessions {
+    /// Imagem da capa da faixa atual (PNG ou JPEG, como o player entregou).
+    pub fn thumbnail(&self, app_id: &str) -> windows::core::Result<Option<Vec<u8>>> {
+        for s in self.manager.GetSessions()? {
+            if hs(&s.SourceAppUserModelId()?).eq_ignore_ascii_case(app_id) {
+                return read_thumbnail(&s);
+            }
+        }
+        Ok(None)
+    }
+}
+
+fn read_thumbnail(s: &Session) -> windows::core::Result<Option<Vec<u8>>> {
+    use windows::Storage::Streams::DataReader;
+    let Ok(props) = s.TryGetMediaPropertiesAsync().and_then(|op| op.join()) else {
+        return Ok(None);
+    };
+    let Ok(reference) = props.Thumbnail() else {
+        return Ok(None);
+    };
+    let stream = reference.OpenReadAsync()?.join()?;
+    let size = stream.Size()? as u32;
+    if size == 0 {
+        return Ok(None);
+    }
+    let reader = DataReader::CreateDataReader(&stream)?;
+    reader.LoadAsync(size)?.join()?;
+    let mut bytes = vec![0u8; size as usize];
+    reader.ReadBytes(&mut bytes)?;
+    Ok(Some(bytes))
+}
+
+/// Mudança observada nas sessões de mídia.
+#[derive(Debug, Clone)]
+pub enum MediaEvent {
+    /// Um player abriu uma sessão.
+    Added(SessionSnapshot),
+    /// A sessão terminou (player fechado ou parou de publicar).
+    Removed { app_id: String },
+    /// Título, artista, álbum ou capa mudaram. `thumbnail` traz a capa, se houver.
+    Track {
+        session: SessionSnapshot,
+        thumbnail: Option<Vec<u8>>,
+    },
+    /// Reproduzindo, pausado etc.
+    State {
+        app_id: String,
+        state: PlaybackState,
+        position_ms: i64,
+    },
+}
+
+/// Observa as sessões de mídia numa thread própria e entrega [`MediaEvent`]s.
+///
+/// Reage aos eventos do Windows e, como segurança, relê tudo a cada 2 s.
+/// Ao iniciar, emite `Added` e `Track` para as sessões já abertas.
+pub struct MediaWatcher {
+    events: std::sync::mpsc::Receiver<MediaEvent>,
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    wake: std::sync::mpsc::Sender<()>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl MediaWatcher {
+    pub fn start() -> windows::core::Result<Self> {
+        use std::sync::atomic::AtomicBool;
+        use std::sync::{Arc, mpsc};
+        let (tx, events) = mpsc::channel();
+        let (wake, wake_rx) = mpsc::channel::<()>();
+        let (ready_tx, ready_rx) = mpsc::channel();
+        let stop = Arc::new(AtomicBool::new(false));
+        let flag = stop.clone();
+        let waker = wake.clone();
+        let thread = std::thread::Builder::new()
+            .name("sessoes-de-midia".into())
+            .spawn(move || match MediaSessions::new() {
+                Ok(sessions) => {
+                    let _ = ready_tx.send(Ok(()));
+                    watch(sessions, tx, wake_rx, waker, flag);
+                }
+                Err(e) => {
+                    let _ = ready_tx.send(Err(e));
+                }
+            })
+            .map_err(|e| windows::core::Error::new(windows::core::HRESULT(-1), e.to_string()))?;
+        ready_rx.recv().unwrap_or_else(|_| {
+            Err(windows::core::Error::new(
+                windows::core::HRESULT(-1),
+                "thread de mídia encerrou",
+            ))
+        })?;
+        Ok(Self {
+            events,
+            stop,
+            wake,
+            thread: Some(thread),
+        })
+    }
+
+    /// Próximo evento, sem bloquear.
+    pub fn try_next(&self) -> Option<MediaEvent> {
+        self.events.try_recv().ok()
+    }
+
+    /// Próximo evento, esperando até `timeout`.
+    pub fn next_timeout(&self, timeout: std::time::Duration) -> Option<MediaEvent> {
+        self.events.recv_timeout(timeout).ok()
+    }
+}
+
+impl Drop for MediaWatcher {
+    fn drop(&mut self) {
+        self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        let _ = self.wake.send(());
+        if let Some(t) = self.thread.take() {
+            let _ = t.join();
+        }
+    }
+}
+
+/// Estado conhecido de uma sessão, para detectar o que mudou.
+struct Known {
+    track: (String, String, String, bool),
+    state: PlaybackState,
+}
+
+fn track_key(s: &SessionSnapshot) -> (String, String, String, bool) {
+    (
+        s.title.clone(),
+        s.artist.clone(),
+        s.album.clone(),
+        s.has_thumbnail,
+    )
+}
+
+fn watch(
+    sessions: MediaSessions,
+    tx: std::sync::mpsc::Sender<MediaEvent>,
+    wake_rx: std::sync::mpsc::Receiver<()>,
+    waker: std::sync::mpsc::Sender<()>,
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+) {
+    use std::collections::{HashMap, HashSet};
+    use std::sync::atomic::Ordering;
+    use std::time::Duration;
+    use windows::Foundation::TypedEventHandler;
+
+    let ping = {
+        let w = waker.clone();
+        move || {
+            let _ = w.send(());
+        }
+    };
+    {
+        let p = ping.clone();
+        let _ = sessions
+            .manager
+            .SessionsChanged(&TypedEventHandler::new(move |_, _| {
+                p();
+                Ok(())
+            }));
+    }
+
+    let mut known: HashMap<String, Known> = HashMap::new();
+    // Sessões cujos eventos já assinamos (as assinaturas vivem enquanto a sessão existir).
+    let mut subscribed: HashSet<String> = HashSet::new();
+    while !stop.load(Ordering::Relaxed) {
+        if let Ok(list) = sessions.manager.GetSessions() {
+            let current_id = sessions
+                .manager
+                .GetCurrentSession()
+                .and_then(|s| s.SourceAppUserModelId())
+                .map(|h| hs(&h))
+                .ok();
+            let mut seen = HashSet::new();
+            for s in list {
+                let Ok(snap) = read_session(&s, current_id.as_deref()) else {
+                    continue;
+                };
+                let id = snap.app_id.clone();
+                seen.insert(id.clone());
+                if subscribed.insert(id.clone()) {
+                    let p1 = ping.clone();
+                    let p2 = ping.clone();
+                    let _ = s.MediaPropertiesChanged(&TypedEventHandler::new(move |_, _| {
+                        p1();
+                        Ok(())
+                    }));
+                    let _ = s.PlaybackInfoChanged(&TypedEventHandler::new(move |_, _| {
+                        p2();
+                        Ok(())
+                    }));
+                }
+                let key = track_key(&snap);
+                match known.get_mut(&id) {
+                    None => {
+                        let thumbnail = read_thumbnail(&s).ok().flatten();
+                        known.insert(
+                            id.clone(),
+                            Known {
+                                track: key,
+                                state: snap.state,
+                            },
+                        );
+                        let _ = tx.send(MediaEvent::Added(snap.clone()));
+                        let _ = tx.send(MediaEvent::Track {
+                            session: snap,
+                            thumbnail,
+                        });
+                    }
+                    Some(k) => {
+                        if k.track != key {
+                            k.track = key;
+                            let thumbnail = read_thumbnail(&s).ok().flatten();
+                            let _ = tx.send(MediaEvent::Track {
+                                session: snap.clone(),
+                                thumbnail,
+                            });
+                        }
+                        if k.state != snap.state {
+                            k.state = snap.state;
+                            let _ = tx.send(MediaEvent::State {
+                                app_id: id,
+                                state: snap.state,
+                                position_ms: snap.position_ms,
+                            });
+                        }
+                    }
+                }
+            }
+            known.retain(|id, _| {
+                let alive = seen.contains(id);
+                if !alive {
+                    let _ = tx.send(MediaEvent::Removed { app_id: id.clone() });
+                }
+                alive
+            });
+            subscribed.retain(|id| seen.contains(id));
+        }
+        // Espera um evento do Windows ou 2 s; agrupa rajadas de eventos.
+        if wake_rx.recv_timeout(Duration::from_secs(2)).is_ok() {
+            std::thread::sleep(Duration::from_millis(30));
+            while wake_rx.try_recv().is_ok() {}
+        }
+    }
+}

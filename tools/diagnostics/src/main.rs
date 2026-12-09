@@ -17,6 +17,7 @@ uso: sonivitra-diag <comando> [argumentos]
 comandos:
   media [segundos]                      lista sessões de mídia e o processo associado
   media <play|pause|next|prev> <app>    envia um comando à sessão do aplicativo
+  media watch [segundos]                eventos de sessão, faixa, capa e estado
   audio <pid> [segundos]                mostra o nível do áudio de um processo
   desktop <behind|above|owned> [...]    widget de teste no desktop e verificações
                                         (detalhes: sonivitra-diag desktop)
