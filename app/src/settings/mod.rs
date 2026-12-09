@@ -1368,6 +1368,41 @@ fn page_general(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
             model.config.lyrics.word_sync = modes[i].into();
             p.changed();
         }
+        let modes = ["note", "hide", "off"];
+        let options: Vec<String> = ["gaps.note", "gaps.hide", "gaps.off"]
+            .iter()
+            .map(|k| s.get(k).to_string())
+            .collect();
+        let sel = modes
+            .iter()
+            .position(|m| *m == model.config.lyrics.gaps)
+            .unwrap_or(0);
+        if let Some(i) = combo_setting(
+            ui,
+            p,
+            "gaps",
+            icon::MUSIC,
+            s.get("gaps.title"),
+            s.get("gaps.desc"),
+            &options,
+            sel,
+        ) {
+            model.config.lyrics.gaps = modes[i].into();
+            p.changed();
+        }
+        if let Some(v) = toggle_setting(
+            ui,
+            p,
+            "blur_neighbors",
+            icon::LYRICS,
+            s.get("lyrics_blur.title"),
+            s.get("lyrics_blur.desc"),
+            model.config.lyrics.blur_neighbors,
+            s,
+        ) {
+            model.config.lyrics.blur_neighbors = v;
+            p.changed();
+        }
     }
 
     section(ui, p, s.get("section.updates"));
@@ -1499,10 +1534,10 @@ fn element_colors(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize)
         }
         x += 8.0;
         let field = Rect::new(x, cy - 16.0, field_w, 32.0);
-        if let Some(t) = ui.text_box(id(&format!("hex.{key}")), field, &value, 7) {
-            if let Some((r, g, b)) = parse_hex(&t) {
-                chosen = Some(format!("#{r:02X}{g:02X}{b:02X}"));
-            }
+        if let Some(t) = ui.text_box(id(&format!("hex.{key}")), field, &value, 7)
+            && let Some((r, g, b)) = parse_hex(&t)
+        {
+            chosen = Some(format!("#{r:02X}{g:02X}{b:02X}"));
         }
         x += field_w + 8.0;
         if ui.button(

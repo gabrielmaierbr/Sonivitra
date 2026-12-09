@@ -68,6 +68,11 @@ pub struct LyricsConfig {
     /// Destaque por palavra: `off`, `real` (só com tempos da letra) ou
     /// `estimate` (também estimando pela duração da linha).
     pub word_sync: String,
+    /// Trechos sem canto: `note` (símbolo musical), `hide` (a letra some) ou
+    /// `off` (a letra fica como está).
+    pub gaps: String,
+    /// Desfoca as linhas anterior e seguinte à cantada.
+    pub blur_neighbors: bool,
 }
 
 impl Default for LyricsConfig {
@@ -77,6 +82,8 @@ impl Default for LyricsConfig {
             provider: "lrclib".into(),
             romanization: "off".into(),
             word_sync: "estimate".into(),
+            gaps: "note".into(),
+            blur_neighbors: false,
         }
     }
 }

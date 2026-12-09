@@ -34,6 +34,31 @@ pub struct LyricsFrame {
     pub words: WordSync,
     /// Rolagem feita com a roda do mouse, em DIP (0 = a automática).
     pub scroll: f32,
+    pub gaps: Gaps,
+    /// Desfoca as linhas que não estão sendo cantadas.
+    pub blur: bool,
+}
+
+/// O que fazer nos trechos sem canto.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Gaps {
+    /// A letra dá lugar a um símbolo musical.
+    #[default]
+    Note,
+    /// A letra some até a próxima linha.
+    Hide,
+    /// A letra fica como está.
+    Off,
+}
+
+impl Gaps {
+    pub fn parse(s: &str) -> Self {
+        match s {
+            "hide" => Self::Hide,
+            "off" => Self::Off,
+            _ => Self::Note,
+        }
+    }
 }
 
 /// Destaque palavra por palavra na linha cantada.
@@ -463,6 +488,17 @@ impl MediaWidget {
             top = area.y - scrolled;
         }
 
+        // Intervalo sem canto: a letra esmaece (e o símbolo aparece).
+        let mut gap_k = if at.gaps == Gaps::Off || at.scroll != 0.0 {
+            0.0
+        } else {
+            lyrics.gap(pos)
+        };
+        if at.still {
+            gap_k = gap_k.round();
+        }
+        let shown = 1.0 - gap_k;
+
         frame.push_clip(area);
         let mut y = top;
         for (i, line) in lyrics.lines.iter().enumerate() {
@@ -471,10 +507,21 @@ impl MediaWidget {
                 break;
             }
             if y + h > area.y {
-                let alpha = if synced && at.scroll == 0.0 {
-                    1.0 - (i as f32 - focus).abs().min(1.0) * (1.0 - LYRICS_DIM)
+                let distance = (i as f32 - focus).abs();
+                let alpha = shown
+                    * if synced && at.scroll == 0.0 {
+                        1.0 - distance.min(1.0) * (1.0 - LYRICS_DIM)
+                    } else {
+                        0.9
+                    };
+                // Desfoque das vizinhas: cresce com a distância da cantada.
+                let blur = if at.blur && synced && at.scroll == 0.0 {
+                    1.3 * distance.min(1.5)
                 } else {
-                    0.9
+                    0.0
+                };
+                let text = |t: &str, style: &TextStyle, r: Rect, c: Color| {
+                    blurred_text(frame, t, style, r, c, blur)
                 };
                 let color = fade(mix(palette.lyrics_dim, palette.lyrics, alpha), alpha);
                 let (main, roman) = shown_text(line, mode);
@@ -494,7 +541,8 @@ impl MediaWidget {
                         let lit = fade(palette.lyrics, alpha);
                         let dim = fade(mix(palette.lyrics_dim, palette.lyrics, 0.35), alpha * 0.8);
                         frame.text(main, &self.lyrics, main_rect, dim);
-                        for r in self.sung_rects(main, area.w, s, at.still) {
+                        let rects = self.sung_rects(main, area.w, s, at.still);
+                        for r in &rects {
                             frame.push_clip(Rect::new(
                                 main_rect.x + r.x,
                                 main_rect.y + r.y,
@@ -504,11 +552,29 @@ impl MediaWidget {
                             frame.text(main, &self.lyrics, main_rect, lit);
                             frame.pop_clip();
                         }
+                        // Borda suave na frente do destaque, em vez de um corte.
+                        if let Some(r) = rects.last().filter(|_| !at.still && s.frac < 1.0) {
+                            for (k, a) in [0.55, 0.3, 0.12].into_iter().enumerate() {
+                                frame.push_clip(Rect::new(
+                                    main_rect.x + r.right() + k as f32 * 2.5,
+                                    main_rect.y + r.y,
+                                    2.5,
+                                    r.h,
+                                ));
+                                frame.text(
+                                    main,
+                                    &self.lyrics,
+                                    main_rect,
+                                    lit.with_alpha(lit.a * a),
+                                );
+                                frame.pop_clip();
+                            }
+                        }
                     }
-                    None => frame.text(main, &self.lyrics, main_rect, color),
+                    None => text(main, &self.lyrics, main_rect, color),
                 }
                 if let Some(r) = roman {
-                    frame.text(
+                    text(
                         r,
                         &self.roman,
                         Rect::new(area.x, y + mh + 1.0, area.w, h - mh),
@@ -517,6 +583,9 @@ impl MediaWidget {
                 }
             }
             y += h + gap;
+        }
+        if at.gaps == Gaps::Note && gap_k > 0.0 {
+            self.paint_gap_note(frame, palette, area, pos, gap_k * opacity, at.still);
         }
         frame.pop_clip();
         let mut links = self.credit_links.borrow_mut();
@@ -554,6 +623,53 @@ impl MediaWidget {
                     }
                 }
             }
+        }
+    }
+
+    /// Símbolo dos intervalos: ♪ e três pontos que pulsam, onde ficaria a
+    /// linha cantada, com o alinhamento da letra.
+    fn paint_gap_note(
+        &self,
+        frame: &Frame<'_>,
+        palette: &Palette,
+        area: Rect,
+        pos: i64,
+        alpha: f32,
+        still: bool,
+    ) {
+        let size = self.design.lyrics.size;
+        let note = "\u{266A}";
+        let (nw, nh) = self.lyrics.measure(note, 1_000.0);
+        let r = size * 0.13;
+        let step = r * 3.2;
+        let total = nw + 6.0 + 3.0 * step;
+        let x0 = match self.design.lyrics.align.as_str() {
+            "center" => area.x + (area.w - total) / 2.0,
+            "right" => area.right() - total,
+            _ => area.x,
+        };
+        let y = area.y + (area.h * 0.3).max(0.0);
+        let color = palette.lyrics;
+        frame.text(
+            note,
+            &self.lyrics,
+            Rect::new(x0, y, nw + 2.0, nh + 2.0),
+            color.with_alpha(color.a * alpha),
+        );
+        let cy = y + nh * 0.58;
+        let t = pos as f32 / 1000.0;
+        for j in 0..3 {
+            let pulse = if still {
+                0.8
+            } else {
+                0.35 + 0.65 * (0.5 + 0.5 * (t * std::f32::consts::TAU / 1.4 - j as f32 * 0.9).sin())
+            };
+            frame.fill_circle(
+                x0 + nw + 6.0 + r + j as f32 * step,
+                cy,
+                r,
+                color.with_alpha(color.a * alpha * pulse),
+            );
         }
     }
 
@@ -778,6 +894,22 @@ impl MediaWidget {
                 }
             }
         }
+    }
+}
+
+/// Texto com um desfoque simples: cópias deslocadas em círculo, mais fracas.
+/// Sem camadas nem efeitos, então funciona dentro de recortes e prévias.
+fn blurred_text(frame: &Frame<'_>, text: &str, style: &TextStyle, r: Rect, c: Color, radius: f32) {
+    if radius < 0.3 {
+        frame.text(text, style, r, c);
+        return;
+    }
+    const N: usize = 8;
+    let each = c.with_alpha(c.a * 0.24);
+    for k in 0..N {
+        let a = k as f32 * std::f32::consts::TAU / N as f32;
+        let (dx, dy) = (a.cos() * radius, a.sin() * radius);
+        frame.text(text, style, Rect::new(r.x + dx, r.y + dy, r.w, r.h), each);
     }
 }
 

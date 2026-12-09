@@ -87,6 +87,7 @@ impl Previews {
 
     /// Desenha `view` em `area`, na maior escala que couber, centralizado.
     /// Devolve a escala e a origem (para converter o mouse).
+    #[allow(clippy::too_many_arguments)]
     pub fn draw(
         &self,
         frame: &Frame<'_>,

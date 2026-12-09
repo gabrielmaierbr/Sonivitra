@@ -499,10 +499,18 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         let romanization =
             sonivitra_widgets::media::Romanization::parse(&config.lyrics.romanization);
         let word_sync = sonivitra_widgets::media::WordSync::parse(&config.lyrics.word_sync);
+        let gaps = sonivitra_widgets::media::Gaps::parse(&config.lyrics.gaps);
+        let blur = config.lyrics.blur_neighbors;
         for w in &mut widgets {
-            if w.romanization != romanization || w.word_sync != word_sync {
+            if w.romanization != romanization
+                || w.word_sync != word_sync
+                || w.gaps != gaps
+                || w.blur_lyrics != blur
+            {
                 w.romanization = romanization;
                 w.word_sync = word_sync;
+                w.gaps = gaps;
+                w.blur_lyrics = blur;
                 w.invalidate();
             }
         }

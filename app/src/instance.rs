@@ -85,6 +85,8 @@ pub struct Instance {
     /// Como mostrar a romanização das letras (opção geral).
     pub romanization: Romanization,
     pub word_sync: WordSync,
+    pub gaps: sonivitra_widgets::media::Gaps,
+    pub blur_lyrics: bool,
     /// Rolagem da letra com a roda do mouse (DIP), quando rolou por último
     /// e de qual letra (outra letra zera a rolagem).
     lyrics_scroll: f32,
@@ -167,6 +169,8 @@ impl Instance {
             taskbar,
             romanization: Romanization::Off,
             word_sync: WordSync::default(),
+            gaps: Default::default(),
+            blur_lyrics: false,
             lyrics_scroll: 0.0,
             lyrics_scrolled_at: Instant::now(),
             lyrics_seen: 0,
@@ -557,6 +561,8 @@ impl Instance {
             still,
             romanization: self.romanization,
             words: self.word_sync,
+            gaps: self.gaps,
+            blur: self.blur_lyrics,
             scroll: self.lyrics_scroll,
         });
         let frame = self.surface.begin(graphics, Color::TRANSPARENT);

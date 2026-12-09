@@ -189,6 +189,53 @@ impl Lyrics {
     }
 }
 
+impl Lyrics {
+    /// Quanto o momento `pos_ms` está num trecho sem canto (introdução,
+    /// linha vazia, solo depois de uma linha): 0 = cantando, 1 = intervalo.
+    /// Sobe e desce aos poucos e volta a 0 um pouco antes da próxima linha,
+    /// para dar tempo de ler.
+    pub fn gap(&self, pos_ms: i64) -> f32 {
+        if self.sync == Sync::None {
+            return 0.0;
+        }
+        const MIN: i64 = 3_000;
+        const IN: f32 = 400.0;
+        const OUT: f32 = 600.0;
+        const EARLY: i64 = 700;
+        let interval = match self.current(pos_ms) {
+            None => {
+                let first = self.lines.iter().find_map(|l| l.time_ms);
+                first.map(|f| (0, f))
+            }
+            Some(i) => {
+                let line = &self.lines[i];
+                let next = self.lines[i + 1..].iter().find_map(|l| l.time_ms);
+                let start = line.time_ms.unwrap_or(0);
+                match next {
+                    _ if line.text.trim().is_empty() => next.map(|n| (start, n)),
+                    Some(n) => {
+                        // Depois do fim cantado: com tempos reais, logo; com
+                        // fim estimado, só em pausas bem longas.
+                        let end = line.end_ms.unwrap_or(n);
+                        let slack = if line.estimated { 3_000 } else { 600 };
+                        (n - end >= MIN + slack).then_some((end + slack, n))
+                    }
+                    None => line.end_ms.map(|e| (e + 1_500, i64::MAX / 4)),
+                }
+            }
+        };
+        let Some((a, b)) = interval else { return 0.0 };
+        let b = b - EARLY;
+        if b - a < MIN || pos_ms < a || pos_ms >= b {
+            return 0.0;
+        }
+        let up = ((pos_ms - a) as f32 / IN).min(1.0);
+        let down = ((b - pos_ms) as f32 / OUT).min(1.0);
+        let k = up.min(down);
+        k * k * (3.0 - 2.0 * k)
+    }
+}
+
 /// Fim (em bytes) da palavra `k`, sem o espaço que a separa da próxima.
 fn word_end(line: &Line, k: usize) -> usize {
     let end = line.words.get(k + 1).map_or(line.text.len(), |n| n.start);
@@ -268,11 +315,119 @@ fn cjk(c: char) -> bool {
     matches!(c as u32, 0x3040..=0x30FF | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xAC00..=0xD7A3)
 }
 
+/// Sílabas aproximadas de uma palavra: grupos de vogais (em CJK, cada
+/// caractere é uma sílaba). Canto acompanha sílabas, não letras.
+fn syllables(word: &str) -> f32 {
+    let mut n = 0u32;
+    let mut in_vowel = false;
+    for c in word.chars() {
+        if cjk(c) {
+            n += 1;
+            in_vowel = false;
+            continue;
+        }
+        let v = matches!(
+            c.to_lowercase().next().unwrap_or(c),
+            'a' | 'e'
+                | 'i'
+                | 'o'
+                | 'u'
+                | 'y'
+                | 'á'
+                | 'à'
+                | 'â'
+                | 'ã'
+                | 'ä'
+                | 'é'
+                | 'è'
+                | 'ê'
+                | 'ë'
+                | 'í'
+                | 'ì'
+                | 'î'
+                | 'ï'
+                | 'ó'
+                | 'ò'
+                | 'ô'
+                | 'õ'
+                | 'ö'
+                | 'ú'
+                | 'ù'
+                | 'û'
+                | 'ü'
+                | 'å'
+                | 'æ'
+                | 'ø'
+                | 'œ'
+        );
+        if v && !in_vowel {
+            n += 1;
+        }
+        in_vowel = v;
+    }
+    // "come", "these": o "e" final quase nunca é sílaba em inglês.
+    let lower = word.to_lowercase();
+    let alpha: String = lower.chars().filter(|c| c.is_alphabetic()).collect();
+    if n > 1 && alpha.ends_with('e') && !alpha.ends_with("le") && !alpha.ends_with("ee") {
+        let before = alpha.chars().rev().nth(1);
+        if before.is_some_and(|c| !"aeiouy".contains(c)) {
+            n -= 1;
+        }
+    }
+    n.max(1) as f32
+}
+
+/// Palavras (ou caracteres CJK) da linha com o início em bytes e as sílabas.
+fn units(text: &str) -> Vec<(usize, f32)> {
+    let mut out: Vec<(usize, usize)> = Vec::new();
+    let mut in_word = false;
+    for (b, c) in text.char_indices() {
+        if c.is_whitespace() {
+            in_word = false;
+        } else if cjk(c) {
+            out.push((b, b + c.len_utf8()));
+            in_word = false;
+        } else if in_word {
+            if let Some(u) = out.last_mut() {
+                u.1 = b + c.len_utf8();
+            }
+        } else {
+            out.push((b, b + c.len_utf8()));
+            in_word = true;
+        }
+    }
+    out.into_iter()
+        .map(|(a, z)| (a, syllables(&text[a..z])))
+        .collect()
+}
+
+/// Ritmo da música em ms por sílaba: a mediana entre as linhas, pela
+/// distância até a próxima (pausas longas ficam de fora). Baladas e rap
+/// ficam cada um no seu andamento.
+fn tempo(lines: &[Line]) -> f32 {
+    let mut rates: Vec<f32> = lines
+        .windows(2)
+        .filter_map(|w| {
+            let (t0, t1) = (w[0].time_ms?, w[1].time_ms?);
+            let syl: f32 = units(&w[0].text).iter().map(|u| u.1).sum();
+            let gap = (t1 - t0) as f32;
+            (syl >= 3.0 && gap > 0.0 && gap < 10_000.0).then_some(gap / syl)
+        })
+        .collect();
+    if rates.len() < 3 {
+        return 260.0;
+    }
+    rates.sort_by(|a, b| a.total_cmp(b));
+    // Um pouco abaixo da mediana: entre linhas há respiros.
+    (rates[rates.len() / 2] * 0.85).clamp(120.0, 600.0)
+}
+
 /// Para linhas só com o tempo da linha, estima o tempo de cada palavra
-/// repartindo a duração pelo tamanho das palavras. A duração cantada é a
-/// distância até a próxima linha, limitada pelo tamanho do texto (uma
-/// linha curta seguida de pausa longa não se arrasta).
+/// repartindo a duração pelas sílabas. A duração cantada vem do ritmo da
+/// música, limitada pela distância até a próxima linha (uma linha curta
+/// seguida de pausa longa não se arrasta).
 fn estimate_words(lines: &mut [Line]) {
+    let rate = tempo(lines);
     for i in 0..lines.len() {
         let next = lines.get(i + 1).and_then(|n| n.time_ms);
         let line = &mut lines[i];
@@ -280,28 +435,12 @@ fn estimate_words(lines: &mut [Line]) {
         if !line.words.is_empty() || line.text.is_empty() {
             continue;
         }
-        // Unidades: palavras separadas por espaço; em CJK, cada caractere.
-        let mut units: Vec<(usize, f32)> = Vec::new();
-        let mut in_word = false;
-        for (b, c) in line.text.char_indices() {
-            if c.is_whitespace() {
-                in_word = false;
-            } else if cjk(c) {
-                units.push((b, 1.6));
-                in_word = false;
-            } else if in_word {
-                if let Some(u) = units.last_mut() {
-                    u.1 += 1.0;
-                }
-            } else {
-                units.push((b, 1.0));
-                in_word = true;
-            }
-        }
-        let weight: f32 = units.iter().map(|u| u.1 + 2.0).sum();
-        let by_text = (weight * 75.0) as i64 + 300;
+        let units = units(&line.text);
+        // Cada palavra pesa as sílabas e um pequeno ataque.
+        let weight: f32 = units.iter().map(|u| u.1 + 0.25).sum();
+        let by_text = (weight * rate) as i64 + 150;
         let dur = match next {
-            Some(n) if n > t0 => by_text.min((n - t0) * 9 / 10),
+            Some(n) if n > t0 => by_text.min((n - t0) * 92 / 100),
             _ => by_text,
         }
         .max(300);
@@ -310,7 +449,7 @@ fn estimate_words(lines: &mut [Line]) {
             .iter()
             .map(|&(start, w)| {
                 let t = t0 + (acc / weight * dur as f32) as i64;
-                acc += w + 2.0;
+                acc += w + 0.25;
                 Word { time_ms: t, start }
             })
             .collect();
@@ -414,5 +553,44 @@ mod tests {
         assert!(a.words.windows(2).all(|w| w[0].time_ms < w[1].time_ms));
         assert!(a.end_ms.unwrap() < 20_000);
         assert_eq!(l.lines[1].words.len(), 3);
+    }
+
+    #[test]
+    fn silabas() {
+        assert_eq!(syllables("fantasies"), 3.0);
+        assert_eq!(syllables("come"), 1.0);
+        assert_eq!(syllables("what"), 1.0);
+        assert_eq!(syllables("religion"), 3.0);
+        assert_eq!(syllables("coração"), 3.0);
+        assert_eq!(syllables("我爱你"), 3.0);
+    }
+
+    #[test]
+    fn ritmo_da_musica() {
+        // Linhas de 6 sílabas a cada 3 s: 500 ms por sílaba, menos respiro.
+        let lrc: String = (0..6)
+            .map(|i| format!("[00:{:02}.00]la la la la la la\n", i * 3))
+            .collect();
+        let l = Lyrics::parse_lrc(&lrc, "t").unwrap();
+        let line = &l.lines[0];
+        let dur = line.end_ms.unwrap() - line.time_ms.unwrap();
+        assert!((2_400..=2_800).contains(&dur), "{dur}");
+    }
+
+    #[test]
+    fn intervalos_sem_canto() {
+        let l = Lyrics::parse_lrc(
+            "[00:08.00]Primeira linha\n[00:11.00]\n[00:20.00]Volta\n[00:22.00]Fim",
+            "t",
+        )
+        .unwrap();
+        // Introdução de 8 s: intervalo no meio, cantando na linha.
+        assert_eq!(l.gap(4_000), 1.0);
+        assert_eq!(l.gap(8_500), 0.0);
+        // Linha vazia de 11 a 20 s: some, e volta antes da linha seguinte.
+        assert_eq!(l.gap(15_000), 1.0);
+        assert_eq!(l.gap(19_500), 0.0);
+        // Linhas seguidas: nunca.
+        assert_eq!(l.gap(20_500), 0.0);
     }
 }

@@ -311,7 +311,11 @@ impl Host {
             };
             let set: SetWca = std::mem::transmute(f);
             let mut accent = Accent {
-                state: if on { ACCENT_ENABLE_ACRYLICBLURBEHIND } else { ACCENT_DISABLED },
+                state: if on {
+                    ACCENT_ENABLE_ACRYLICBLURBEHIND
+                } else {
+                    ACCENT_DISABLED
+                },
                 flags: 0,
                 gradient: 0x0100_0000,
                 animation: 0,
