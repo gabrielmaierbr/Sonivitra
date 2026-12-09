@@ -26,7 +26,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetCursor,
     SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindow, WINDOWPOS,
     WM_DISPLAYCHANGE, WM_DPICHANGED, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE,
-    WM_SETCURSOR, WM_SETTINGCHANGE, WM_WINDOWPOSCHANGING, WNDCLASSW, WS_EX_LAYERED,
+    WM_MOUSEWHEEL, WM_SETCURSOR, WM_SETTINGCHANGE, WM_WINDOWPOSCHANGING, WNDCLASSW, WS_EX_LAYERED,
     WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
     WS_EX_TRANSPARENT, WS_POPUP,
 };
@@ -79,6 +79,8 @@ pub enum Mouse {
     Leave,
     Down(i32, i32),
     Up(i32, i32),
+    /// Roda do mouse, em "dentes" (positivo = para cima).
+    Wheel(f32),
 }
 
 thread_local! {
@@ -535,6 +537,11 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
                 let _ = ReleaseCapture();
                 let (x, y) = mouse_point(lp);
                 push_mouse(hwnd, Mouse::Up(x, y));
+                LRESULT(0)
+            }
+            WM_MOUSEWHEEL => {
+                let delta = ((wp.0 >> 16) & 0xFFFF) as u16 as i16;
+                push_mouse(hwnd, Mouse::Wheel(delta as f32 / 120.0));
                 LRESULT(0)
             }
             WM_SETCURSOR

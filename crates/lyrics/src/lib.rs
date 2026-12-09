@@ -7,6 +7,7 @@
 mod http;
 pub mod lrc;
 pub mod lrclib;
+pub mod romanize;
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;

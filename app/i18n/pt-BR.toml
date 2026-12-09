@@ -183,3 +183,8 @@
 "part.lyrics" = "Letra"
 "preset.lyrics" = "Letras"
 "preview.lyrics" = "Primeira linha da letra|A linha cantada agora|E a próxima vem logo depois|Mais uma linha"
+"roman.title" = "Romanização"
+"roman.desc" = "Para letras em coreano e em japonês escrito só em kana. Linhas com kanji ou em chinês ainda ficam só no original."
+"roman.off" = "Desligada"
+"roman.both" = "Original e romanização"
+"roman.only" = "Só a romanização"

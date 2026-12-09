@@ -8,7 +8,9 @@ use sonivitra_platform::monitor::Anchor;
 use sonivitra_platform::taskbar::{Align, OverlayPlacement, OverlayRequest, Snapshot};
 use sonivitra_render::{Color, Graphics, Surface};
 use sonivitra_storage::{Design, WidgetConfig};
-use sonivitra_widgets::media::{BarOrder, Button, ControlsPlacement, ControlsView, MediaWidget};
+use sonivitra_widgets::media::{
+    BarOrder, Button, ControlsPlacement, ControlsView, LyricsFrame, MediaWidget, Romanization,
+};
 use sonivitra_widgets::palette::Palette;
 
 use crate::host::{Changes, Cursor, Host, Mouse, Placement};
@@ -21,6 +23,9 @@ const FADE: Duration = Duration::from_millis(400);
 /// tocar↔pausar): ~95% do caminho em 3×.
 const CONTROLS_TAU: f32 = 0.06;
 const MORPH_TAU: f32 = 0.09;
+/// Depois de rolar a letra sincronizada à mão, quanto tempo até ela voltar
+/// a acompanhar a música.
+const LYRICS_RETURN: Duration = Duration::from_secs(4);
 /// Troca de cores entre faixas.
 const PALETTE_TAU: f32 = 0.25;
 
@@ -70,6 +75,13 @@ pub struct Instance {
     appearance: Appearance,
     /// Na barra de tarefas: largura pedida e mínima (DIP) e alinhamento.
     taskbar: Option<(f32, f32, Align)>,
+    /// Como mostrar a romanização das letras (opção geral).
+    pub romanization: Romanization,
+    /// Rolagem da letra com a roda do mouse (DIP), quando rolou por último
+    /// e de qual letra (outra letra zera a rolagem).
+    lyrics_scroll: f32,
+    lyrics_scrolled_at: Instant,
+    lyrics_seen: usize,
 }
 
 impl Instance {
@@ -138,6 +150,10 @@ impl Instance {
             palette: Palette::brand(),
             appearance: *appearance,
             taskbar,
+            romanization: Romanization::Off,
+            lyrics_scroll: 0.0,
+            lyrics_scrolled_at: Instant::now(),
+            lyrics_seen: 0,
         })
     }
 
@@ -332,6 +348,15 @@ impl Instance {
                 }
                 None => {}
             },
+            Mouse::Wheel(notches) => {
+                // Só rola se há letra no widget; cada dente, ~2 linhas.
+                if self.view.design().lyrics.visible && source.now.lyrics.is_some() {
+                    let step = self.view.design().lyrics.size * 2.6;
+                    self.lyrics_scroll -= notches * step;
+                    self.lyrics_scrolled_at = Instant::now();
+                    self.next_frame = Instant::now();
+                }
+            }
             Mouse::Up(x, y) => {
                 if self.host.is_dragging() {
                     if let Some(p) = self.host.end_drag() {
@@ -444,11 +469,20 @@ impl Instance {
             self.drawn_settled = false;
             return Ok(None);
         }
+        // Letra sincronizada rolada à mão: continua desenhando até ela
+        // voltar a acompanhar a música, mesmo com o player pausado.
+        let lyrics_returning = self.lyrics_scroll != 0.0
+            && source
+                .now
+                .lyrics
+                .as_ref()
+                .is_some_and(|l| l.sync != sonivitra_lyrics::Sync::None);
         let settled = controls_settled
             && palette_settled
             && self.opacity == target
             && source.idle
-            && source.state != PlaybackState::Playing;
+            && source.state != PlaybackState::Playing
+            && !lyrics_returning;
         if settled && self.drawn_settled {
             return Ok(None);
         }
@@ -456,12 +490,32 @@ impl Instance {
             return Ok(Some(self.next_frame));
         }
 
-        self.view
-            .lyrics_at
-            .set(sonivitra_widgets::media::LyricsFrame {
-                position_ms: source.position_ms(),
-                still,
-            });
+        // Outra letra: volta à rolagem automática. Com tempos, a rolagem
+        // manual também volta sozinha depois de alguns segundos parada.
+        let seen = source
+            .now
+            .lyrics
+            .as_ref()
+            .map_or(0, |l| std::sync::Arc::as_ptr(l) as usize);
+        if seen != self.lyrics_seen {
+            self.lyrics_seen = seen;
+            self.lyrics_scroll = 0.0;
+        }
+        let synced = source
+            .now
+            .lyrics
+            .as_ref()
+            .is_some_and(|l| l.sync != sonivitra_lyrics::Sync::None);
+        if synced && self.lyrics_scroll != 0.0 && self.lyrics_scrolled_at.elapsed() > LYRICS_RETURN
+        {
+            self.lyrics_scroll = 0.0;
+        }
+        self.view.lyrics_at.set(LyricsFrame {
+            position_ms: source.position_ms(),
+            still,
+            romanization: self.romanization,
+            scroll: self.lyrics_scroll,
+        });
         let frame = self.surface.begin(graphics, Color::TRANSPARENT);
         self.view.paint(
             &frame,

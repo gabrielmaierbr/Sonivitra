@@ -109,6 +109,7 @@ impl Previews {
         view.lyrics_at.set(sonivitra_widgets::media::LyricsFrame {
             position_ms: 1500,
             still: true,
+            ..Default::default()
         });
         let peaks: Vec<f32> = self.levels.iter().map(|l| (l + 0.08).min(1.0)).collect();
         // Botões fixos aparecem; os sobre a capa só com o mouse (escondidos).

@@ -58,6 +58,9 @@ pub struct LyricsConfig {
     pub enabled: bool,
     /// Provedor usado (hoje só `lrclib`).
     pub provider: String,
+    /// Letras em coreano ou japonês (kana): `off`, `both` (original e
+    /// romanização embaixo) ou `only` (só a romanização).
+    pub romanization: String,
 }
 
 impl Default for LyricsConfig {
@@ -65,6 +68,7 @@ impl Default for LyricsConfig {
         Self {
             enabled: false,
             provider: "lrclib".into(),
+            romanization: "off".into(),
         }
     }
 }

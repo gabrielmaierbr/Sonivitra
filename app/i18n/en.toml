@@ -183,3 +183,8 @@
 "part.lyrics" = "Lyrics"
 "preset.lyrics" = "Lyrics"
 "preview.lyrics" = "First line of the lyrics|The line being sung now|And the next one comes right after|One more line"
+"roman.title" = "Romanization"
+"roman.desc" = "For lyrics in Korean and in Japanese written in kana only. Lines with kanji or in Chinese still show only the original."
+"roman.off" = "Off"
+"roman.both" = "Original and romanization"
+"roman.only" = "Romanization only"

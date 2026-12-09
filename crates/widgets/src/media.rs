@@ -27,6 +27,45 @@ pub struct LyricsFrame {
     pub position_ms: i64,
     /// Sem efeitos de animação: a troca de linha é imediata.
     pub still: bool,
+    pub romanization: Romanization,
+    /// Rolagem feita com a roda do mouse, em DIP (0 = a automática).
+    pub scroll: f32,
+}
+
+/// Como mostrar letras que têm romanização.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Romanization {
+    #[default]
+    Off,
+    /// Original e, embaixo, a romanização menor.
+    Both,
+    /// Só a romanização.
+    Only,
+}
+
+impl Romanization {
+    pub fn parse(s: &str) -> Self {
+        match s {
+            "both" => Self::Both,
+            "only" => Self::Only,
+            _ => Self::Off,
+        }
+    }
+}
+
+/// Texto principal e, abaixo dele, a romanização (conforme o modo).
+fn shown_text(line: &sonivitra_lyrics::Line, mode: Romanization) -> (&str, Option<&str>) {
+    // Linha vazia (pausa instrumental) vira uma nota.
+    let text = if line.text.is_empty() {
+        "♪"
+    } else {
+        line.text.as_str()
+    };
+    match (mode, line.roman.as_deref()) {
+        (Romanization::Both, Some(r)) => (text, Some(r)),
+        (Romanization::Only, Some(r)) => (r, None),
+        _ => (text, None),
+    }
 }
 
 /// Duração da rolagem para a próxima linha.
@@ -120,6 +159,11 @@ pub struct MediaWidget {
     title: TextStyle,
     artist: TextStyle,
     lyrics: TextStyle,
+    /// Romanização embaixo da linha original, menor.
+    roman: TextStyle,
+    /// Altura de cada linha da letra já medida (para não medir a cada quadro):
+    /// letra, largura, tamanho do texto, modo e alturas.
+    heights: std::cell::RefCell<(usize, f32, f32, Romanization, Vec<f32>)>,
     /// Atribuição do provedor, pequena, no canto da letra.
     credit: TextStyle,
     /// Posição e estilo de cada elemento.
@@ -157,6 +201,21 @@ fn text_style(
     graphics.text_style_with(family, weight, t.size, align, false)
 }
 
+fn roman_style(graphics: &Graphics, t: &design::Text) -> windows::core::Result<TextStyle> {
+    let align = match t.align.as_str() {
+        "center" => Align::Center,
+        "right" => Align::Trailing,
+        _ => Align::Leading,
+    };
+    graphics.text_style_with(
+        "Segoe UI Variable Text",
+        FontWeight::Regular,
+        (t.size * 0.72).max(8.0),
+        align,
+        true,
+    )
+}
+
 fn lyrics_style(graphics: &Graphics, t: &design::Text) -> windows::core::Result<TextStyle> {
     let weight = if t.bold {
         FontWeight::Semibold
@@ -178,6 +237,8 @@ impl MediaWidget {
             title: text_style(graphics, &design.title, true)?,
             artist: text_style(graphics, &design.artist, false)?,
             lyrics: lyrics_style(graphics, &design.lyrics)?,
+            roman: roman_style(graphics, &design.lyrics)?,
+            heights: Default::default(),
             credit: graphics.text_style_with(
                 "Segoe UI Variable Text",
                 FontWeight::Regular,
@@ -206,6 +267,7 @@ impl MediaWidget {
         }
         if design.lyrics != self.design.lyrics {
             self.lyrics = lyrics_style(graphics, &design.lyrics)?;
+            self.roman = roman_style(graphics, &design.lyrics)?;
         }
         self.design = design.clone();
         Ok(())
@@ -285,16 +347,16 @@ impl MediaWidget {
 
     /// Letra: a linha cantada em foco, as vizinhas atenuadas, rolando
     /// suavemente para a próxima. Sem tempos, o texto fica parado do começo.
+    /// A roda do mouse rola por cima disso ([`LyricsFrame::scroll`]).
     fn paint_lyrics(&self, frame: &Frame<'_>, palette: &Palette, now: &NowPlaying, opacity: f32) {
-        let area = rect(self.design.lyrics.rect);
+        let full = rect(self.design.lyrics.rect);
         let fade = |c: Color, a: f32| c.with_alpha(c.a * opacity * a);
         let Some(lyrics) = now.lyrics.as_deref().filter(|l| !l.lines.is_empty()) else {
             if let Some(note) = &now.lyrics_note {
-                frame.text(note, &self.artist, area, fade(palette.secondary, 0.8));
+                frame.text(note, &self.artist, full, fade(palette.secondary, 0.8));
             }
             return;
         };
-        let full = area;
         // O rodapé fica para a atribuição do provedor.
         let credit = full.h >= 40.0;
         let area = if credit {
@@ -302,18 +364,16 @@ impl MediaWidget {
         } else {
             full
         };
-        frame.push_clip(area);
-        let gap = (self.design.lyrics.size * 0.45).max(4.0);
-        let height = |i: usize| {
-            let t = lyrics.lines[i].text.as_str();
-            // Linha vazia (pausa instrumental) ocupa meia altura.
-            let t = if t.is_empty() { "♪" } else { t };
-            self.lyrics.measure(t, area.w).1
-        };
         let at = self.lyrics_at.get();
+        let mode = at.romanization;
+        let gap = (self.design.lyrics.size * 0.45).max(4.0);
+        let heights = self.line_heights(lyrics, area.w, mode);
+        let block = |i: usize| heights[i] + gap;
+
         let pos = at.position_ms;
         // Índice "contínuo": durante a rolagem fica entre a linha anterior e
         // a atual, o que move o texto e o destaque juntos.
+        let synced = lyrics.sync != sonivitra_lyrics::Sync::None;
         let (focus, anchor_frac) = match lyrics.current(pos) {
             Some(i) => {
                 let start = lyrics.lines[i].time_ms.unwrap_or(0);
@@ -325,44 +385,56 @@ impl MediaWidget {
                 let eased = 1.0 - (1.0 - t).powi(3);
                 (i as f32 - 1.0 + eased, 0.3)
             }
-            // Antes da primeira linha (ou sem tempos): do começo, parado.
+            // Antes da primeira linha (ou sem tempos): do começo.
             None => (0.0, 0.0),
         };
-        let synced = lyrics.sync != sonivitra_lyrics::Sync::None;
+        // Topo da primeira linha, sem a rolagem manual.
         let base = focus.floor().max(0.0) as usize;
         let frac = focus - base as f32;
-        // A linha em foco fica a 30% da altura; acima dela, as anteriores.
-        let mut y = area.y + area.h * anchor_frac - frac * (height(base) + gap);
-        // Linhas anteriores, subindo.
-        let mut i = base;
-        let mut above = y;
-        while i > 0 && above > area.y {
-            i -= 1;
-            above -= height(i) + gap;
+        let before: f32 = (0..base).map(block).sum();
+        let mut top = area.y + area.h * anchor_frac - frac * block(base) - before;
+        // Rolagem manual, limitada ao começo e ao fim do texto.
+        let total: f32 = (0..lyrics.lines.len()).map(block).sum();
+        let auto = area.y - top;
+        let scrolled = (auto + at.scroll).clamp(0.0, (total - area.h).max(0.0));
+        if at.scroll != 0.0 {
+            top = area.y - scrolled;
         }
-        y = above;
-        while i < lyrics.lines.len() && y < area.bottom() {
-            let h = height(i);
+
+        frame.push_clip(area);
+        let mut y = top;
+        for (i, line) in lyrics.lines.iter().enumerate() {
+            let h = heights[i];
+            if y > area.bottom() {
+                break;
+            }
             if y + h > area.y {
-                let alpha = if synced {
+                let alpha = if synced && at.scroll == 0.0 {
                     1.0 - (i as f32 - focus).abs().min(1.0) * (1.0 - LYRICS_DIM)
                 } else {
                     0.9
                 };
-                let t = lyrics.lines[i].text.as_str();
-                let t = if t.is_empty() { "♪" } else { t };
+                let color = fade(mix(palette.secondary, palette.text, alpha), alpha);
+                let (main, roman) = shown_text(line, mode);
+                let mh = self.lyrics.measure(main, area.w).1;
                 frame.text(
-                    t,
+                    main,
                     &self.lyrics,
-                    Rect::new(area.x, y, area.w, h + 2.0),
-                    fade(mix(palette.secondary, palette.text, alpha), alpha),
+                    Rect::new(area.x, y, area.w, mh + 2.0),
+                    color,
                 );
+                if let Some(r) = roman {
+                    frame.text(
+                        r,
+                        &self.roman,
+                        Rect::new(area.x, y + mh + 1.0, area.w, h - mh),
+                        fade(palette.secondary, alpha),
+                    );
+                }
             }
             y += h + gap;
-            i += 1;
         }
         frame.pop_clip();
-        // Atribuição do provedor, sempre visível.
         if credit {
             frame.text(
                 lyrics.provider,
@@ -371,6 +443,42 @@ impl MediaWidget {
                 fade(palette.secondary, 0.55),
             );
         }
+    }
+
+    /// Alturas das linhas (com a romanização, se for o caso), medidas uma vez
+    /// por letra, largura e modo.
+    fn line_heights(
+        &self,
+        lyrics: &sonivitra_lyrics::Lyrics,
+        width: f32,
+        mode: Romanization,
+    ) -> std::cell::Ref<'_, Vec<f32>> {
+        let key = lyrics as *const _ as usize;
+        let size = self.design.lyrics.size;
+        let stale = {
+            let c = self.heights.borrow();
+            c.0 != key
+                || c.1 != width
+                || c.2 != size
+                || c.3 != mode
+                || c.4.len() != lyrics.lines.len()
+        };
+        if stale {
+            let hs = lyrics
+                .lines
+                .iter()
+                .map(|line| {
+                    let (main, roman) = shown_text(line, mode);
+                    let mut h = self.lyrics.measure(main, width).1;
+                    if let Some(r) = roman {
+                        h += 1.0 + self.roman.measure(r, width).1;
+                    }
+                    h
+                })
+                .collect();
+            *self.heights.borrow_mut() = (key, width, size, mode, hs);
+        }
+        std::cell::Ref::map(self.heights.borrow(), |c| &c.4)
     }
 
     /// Desenha o widget inteiro. `opacity` (0..1) permite aparecer e sumir suavemente.

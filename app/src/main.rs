@@ -451,6 +451,14 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 s.invalidate();
             }
         }
+        let romanization =
+            sonivitra_widgets::media::Romanization::parse(&config.lyrics.romanization);
+        for w in &mut widgets {
+            if w.romanization != romanization {
+                w.romanization = romanization;
+                w.invalidate();
+            }
+        }
         update_lyrics(&mut lyrics, &config, &strings, &mut sources, &mut widgets);
         if last_capture_check.elapsed() >= Duration::from_secs(1) {
             last_capture_check = Instant::now();

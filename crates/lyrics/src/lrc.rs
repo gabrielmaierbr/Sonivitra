@@ -5,6 +5,8 @@
 pub struct Line {
     pub time_ms: Option<i64>,
     pub text: String,
+    /// Romanização (coreano, japonês em kana), quando dá para fazer.
+    pub roman: Option<String>,
 }
 
 /// Precisão do tempo que o provedor entregou.
@@ -45,6 +47,7 @@ impl Lyrics {
                 .lines()
                 .map(|l| Line {
                     time_ms: None,
+                    roman: crate::romanize::romanize(l.trim()),
                     text: l.trim().to_string(),
                 })
                 .collect(),
@@ -77,10 +80,12 @@ impl Lyrics {
                 continue;
             }
             let text = strip_word_times(rest).trim().to_string();
+            let roman = crate::romanize::romanize(&text);
             for t in times {
                 lines.push(Line {
                     time_ms: Some(t),
                     text: text.clone(),
+                    roman: roman.clone(),
                 });
             }
         }

@@ -1302,6 +1302,30 @@ fn page_general(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         model.config.lyrics.enabled = v;
         p.changed();
     }
+    if model.config.lyrics.enabled {
+        let modes = ["off", "both", "only"];
+        let options: Vec<String> = ["roman.off", "roman.both", "roman.only"]
+            .iter()
+            .map(|k| s.get(k).to_string())
+            .collect();
+        let sel = modes
+            .iter()
+            .position(|m| *m == model.config.lyrics.romanization)
+            .unwrap_or(0);
+        if let Some(i) = combo_setting(
+            ui,
+            p,
+            "romanization",
+            icon::GLOBE,
+            s.get("roman.title"),
+            s.get("roman.desc"),
+            &options,
+            sel,
+        ) {
+            model.config.lyrics.romanization = modes[i].into();
+            p.changed();
+        }
+    }
 }
 
 fn page_about(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, logo: Option<&Image>) {
