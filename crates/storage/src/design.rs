@@ -171,7 +171,7 @@ impl Default for Spectrum {
 impl Default for Part {
     fn default() -> Self {
         Self {
-            rect: [248.0, 16.0, 100.0, 40.0],
+            rect: [228.0, 12.0, 120.0, 44.0],
             locked: false,
         }
     }
@@ -337,8 +337,9 @@ impl Design {
                 peaks: false,
                 ..Spectrum::default()
             },
+            // Canto superior direito, grandes o bastante para o clique.
             controls: Part {
-                rect: [248.0, 20.0, 100.0, 40.0],
+                rect: [216.0, 12.0, 132.0, 48.0],
                 locked: false,
             },
             lyrics: text([12.0, 80.0, 336.0, 124.0], 17.0, "left", true),

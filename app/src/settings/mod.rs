@@ -1107,30 +1107,9 @@ fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
         model.config.widgets[index].appearance.colors = schemes[i].into();
         p.changed();
     }
-    let wc = &model.config.widgets[index];
-    let on_bar = wc.placement.on_taskbar();
-    let controls = ["cover", "inline", "none"];
-    let options: Vec<String> = ["controls.cover", "controls.inline", "controls.none"]
-        .iter()
-        .map(|k| s.get(k).to_string())
-        .collect();
-    let sel = controls
-        .iter()
-        .position(|c| *c == wc.appearance.controls)
-        .unwrap_or(0);
-    if !on_bar
-        && let Some(i) = combo_setting(
-            ui,
-            p,
-            "controls",
-            icon::PLAY,
-            s.get("controls.title"),
-            "",
-            &options,
-            sel,
-        )
-    {
-        model.config.widgets[index].appearance.controls = controls[i].into();
+    let on_bar = model.config.widgets[index].placement.on_taskbar();
+    if !on_bar && let Some(c) = controls_combo(ui, p, model, index) {
+        model.config.widgets[index].appearance.controls = c.into();
         p.changed();
     }
     let wc = &model.config.widgets[index];
@@ -1456,6 +1435,36 @@ fn page_about(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, logo: Option<&Ima
         s.get("about.data_desc"),
         0.0,
     );
+}
+
+/// Onde ficam os botões de reprodução (na página do widget e no editor).
+fn controls_combo(
+    ui: &mut Ui,
+    p: &mut PageCtx,
+    model: &Model,
+    index: usize,
+) -> Option<&'static str> {
+    let s = model.strings;
+    const CONTROLS: [&str; 4] = ["cover", "hover", "inline", "none"];
+    let options: Vec<String> = CONTROLS
+        .iter()
+        .map(|c| s.get(&format!("controls.{c}")).to_string())
+        .collect();
+    let sel = CONTROLS
+        .iter()
+        .position(|c| *c == model.config.widgets[index].appearance.controls)
+        .unwrap_or(0);
+    combo_setting(
+        ui,
+        p,
+        "controls",
+        icon::PLAY,
+        s.get("controls.title"),
+        s.get("controls.desc"),
+        &options,
+        sel,
+    )
+    .map(|i| CONTROLS[i])
 }
 
 /// Primeira linha útil das notas da versão (sem marcação Markdown).

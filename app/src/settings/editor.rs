@@ -88,10 +88,10 @@ fn part_name(part: PartId) -> &'static str {
     }
 }
 
-/// Os botões fixos só aparecem (e só se editam) quando não ficam sobre a capa.
+/// Os botões só se editam quando ficam no lugar do próprio elemento.
 fn controls_shown(model: &Model, index: usize, d: &Design) -> bool {
     match model.config.widgets[index].appearance.controls.as_str() {
-        "inline" => true,
+        "inline" | "hover" => true,
         "cover" => !d.cover.visible,
         _ => false,
     }
@@ -546,8 +546,13 @@ fn keyboard(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
             r[1] += dy;
         });
     }
-    if ui.key(Key::Delete) && part != PartId::Controls {
-        change(p, model, index, |d| d.set_visible(part, false));
+    if ui.key(Key::Delete) {
+        if part == PartId::Controls {
+            model.config.widgets[index].appearance.controls = "none".into();
+            p.changed();
+        } else {
+            change(p, model, index, |d| d.set_visible(part, false));
+        }
         p.editor.selected = None;
     }
 }
@@ -557,10 +562,8 @@ fn elements(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let s = model.strings;
     section(ui, p, s.get("editor.elements"));
     let d = model.config.widgets[index].design.clone();
-    let parts: Vec<PartId> = PartId::ALL
-        .into_iter()
-        .filter(|&part| part != PartId::Controls || controls_shown(model, index, &d))
-        .collect();
+    let parts: Vec<PartId> = PartId::ALL.into_iter().collect();
+    let controls_on = model.config.widgets[index].appearance.controls != "none";
     let row_h = (36.0 * ui.st.k).max(40.0);
     let card = Rect::new(p.x, p.y, p.w, parts.len() as f32 * row_h + 8.0);
     ui.card(card);
@@ -572,7 +575,11 @@ fn elements(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
             row_h,
         );
         let key = part_name(part);
-        let visible = d.visible(part);
+        let visible = if part == PartId::Controls {
+            controls_on
+        } else {
+            d.visible(part)
+        };
         let locked = d.locked(part);
         // Botões à direita: mostrar e travar.
         let lock_r = Rect::new(row.right() - 40.0, row.y + (row_h - 32.0) / 2.0, 36.0, 32.0);
@@ -588,9 +595,14 @@ fn elements(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
         ) {
             p.editor.selected = Some(part);
         }
-        if part != PartId::Controls {
-            let g = if visible { icon::VIEW } else { icon::HIDE };
-            if ui.icon_button(id(&format!("eye.{key}")), eye_r, g) {
+        let g = if visible { icon::VIEW } else { icon::HIDE };
+        if ui.icon_button(id(&format!("eye.{key}")), eye_r, g) {
+            if part == PartId::Controls {
+                // Ao mostrar de novo, ficam no próprio lugar, com o mouse.
+                model.config.widgets[index].appearance.controls =
+                    if visible { "none" } else { "hover" }.into();
+                p.changed();
+            } else {
                 change(p, model, index, |d| d.set_visible(part, !visible));
             }
         }
@@ -663,6 +675,14 @@ fn position(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
 /// Propriedades do elemento selecionado (por enquanto, os textos).
 fn properties(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let s = model.strings;
+    if p.editor.selected == Some(PartId::Controls) {
+        section(ui, p, s.get("part.controls"));
+        if let Some(c) = super::controls_combo(ui, p, model, index) {
+            model.config.widgets[index].appearance.controls = c.into();
+            p.changed();
+        }
+        return;
+    }
     let Some(part @ (PartId::Title | PartId::Artist | PartId::Lyrics)) = p.editor.selected else {
         return;
     };

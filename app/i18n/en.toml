@@ -48,7 +48,7 @@
 
 "controls.title" = "Playback buttons"
 "controls.cover" = "Over the cover, on hover"
-"controls.inline" = "Always visible, next to the title"
+"controls.inline" = "In the buttons area, always visible"
 "controls.none" = "Hidden"
 
 "bars.title" = "Spectrum order"
@@ -221,3 +221,5 @@
 "tray.update" = "Update to version {version}…"
 "startup.title" = "Start with Windows"
 "startup.desc" = "Opens Sonivitra when you sign in. It is registered for your account only and points to this folder; if the folder moves, the app fixes it the next time it opens."
+"controls.hover" = "In the buttons area, on hover"
+"controls.desc" = "Move and resize the buttons in the editor, in the Playback buttons element."

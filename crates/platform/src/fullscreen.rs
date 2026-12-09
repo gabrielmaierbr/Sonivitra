@@ -28,7 +28,11 @@ const SHELL_CLASSES: [&str; 4] = [
 /// Ferramentas de captura de tela que cobrem o monitor por um instante
 /// (Win + Shift + S, Print Screen): não são tela cheia, e tratar como tal fazia
 /// o widget da barra sumir e voltar, piscando.
-const CAPTURE_TOOLS: [&str; 3] = ["screenclippinghost.exe", "snippingtool.exe", "screensketch.exe"];
+const CAPTURE_TOOLS: [&str; 3] = [
+    "screenclippinghost.exe",
+    "snippingtool.exe",
+    "screensketch.exe",
+];
 
 /// Monitor ocupado por uma janela em tela cheia, se houver.
 pub fn occupied_monitor() -> Option<HMONITOR> {

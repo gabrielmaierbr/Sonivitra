@@ -142,8 +142,10 @@ pub enum ControlsPlacement {
     /// Sobre a capa, aparecendo ao passar o mouse.
     #[default]
     Cover,
-    /// Sempre visíveis, à direita do título.
+    /// Sempre visíveis, no lugar do elemento Botões.
     Inline,
+    /// No lugar do elemento Botões, aparecendo ao passar o mouse.
+    Hover,
     /// Sem botões.
     None,
 }
@@ -153,6 +155,7 @@ impl ControlsPlacement {
         match s {
             "cover" => Some(Self::Cover),
             "inline" => Some(Self::Inline),
+            "hover" => Some(Self::Hover),
             "none" => Some(Self::None),
             _ => None,
         }
@@ -160,7 +163,7 @@ impl ControlsPlacement {
 
     /// Os botões só aparecem com o mouse sobre o widget?
     pub fn on_hover(self) -> bool {
-        self == Self::Cover
+        matches!(self, Self::Cover | Self::Hover)
     }
 }
 
@@ -192,6 +195,8 @@ pub struct MediaWidget {
     heights: std::cell::RefCell<(usize, f32, f32, Romanization, Vec<f32>)>,
     /// Partes clicáveis do crédito no último quadro (DIP) e o link de cada.
     credit_links: std::cell::RefCell<Vec<(Rect, String)>>,
+    /// Quanto os botões estão à vista no quadro em desenho (0..1).
+    reveal: std::cell::Cell<f32>,
     /// Atribuição do provedor, pequena, no canto da letra.
     credit: TextStyle,
     /// Posição e estilo de cada elemento.
@@ -268,6 +273,7 @@ impl MediaWidget {
             roman: roman_style(graphics, &design.lyrics)?,
             heights: Default::default(),
             credit_links: Default::default(),
+            reveal: Default::default(),
             credit: graphics.text_style_with(
                 "Segoe UI Variable Text",
                 FontWeight::Regular,
@@ -362,9 +368,15 @@ impl MediaWidget {
     /// Texto que não passa por baixo dos botões fixos à direita dele.
     fn text_rect(&self, t: &design::Text) -> Rect {
         let mut r = rect(t.rect);
-        if self.controls == ControlsPlacement::Inline
-            || (self.controls == ControlsPlacement::Cover && !self.design.cover.visible)
-        {
+        // Os que só aparecem com o mouse só tiram lugar do texto enquanto
+        // estão à vista.
+        let in_place = match self.controls {
+            ControlsPlacement::Inline => true,
+            ControlsPlacement::Hover => self.reveal.get() > 0.0,
+            ControlsPlacement::Cover => !self.design.cover.visible && self.reveal.get() > 0.0,
+            ControlsPlacement::None => false,
+        };
+        if in_place {
             let c = rect(self.design.controls.rect);
             let overlaps = c.y < r.bottom() && r.y < c.bottom();
             if overlaps && c.x > r.x && c.x < r.right() {
@@ -619,6 +631,7 @@ impl MediaWidget {
         controls: &ControlsView,
         opacity: f32,
     ) {
+        self.reveal.set(controls.reveal);
         let d = &self.design;
         let fade = |c: Color| c.with_alpha(c.a * opacity);
         let (w, h) = self.size();

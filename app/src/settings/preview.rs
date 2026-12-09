@@ -114,7 +114,10 @@ impl Previews {
         let peaks: Vec<f32> = self.levels.iter().map(|l| (l + 0.08).min(1.0)).collect();
         // Botões fixos aparecem; os sobre a capa só com o mouse (escondidos).
         let controls = ControlsView {
-            reveal: if view.controls == ControlsPlacement::Inline {
+            reveal: if matches!(
+                view.controls,
+                ControlsPlacement::Inline | ControlsPlacement::Hover
+            ) {
                 1.0
             } else {
                 0.0

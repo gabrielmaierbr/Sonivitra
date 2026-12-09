@@ -48,7 +48,7 @@
 
 "controls.title" = "Botões de reprodução"
 "controls.cover" = "Sobre a capa, ao passar o mouse"
-"controls.inline" = "Sempre visíveis, ao lado do título"
+"controls.inline" = "No lugar dos botões, sempre visíveis"
 "controls.none" = "Ocultos"
 
 "bars.title" = "Ordem do espectro"
@@ -221,3 +221,5 @@
 "tray.update" = "Atualizar para a versão {version}…"
 "startup.title" = "Iniciar com o Windows"
 "startup.desc" = "Abre o Sonivitra ao entrar na sua conta. Fica registrado só para o seu usuário e aponta para esta pasta; se ela mudar de lugar, o programa corrige na próxima abertura."
+"controls.hover" = "No lugar dos botões, ao passar o mouse"
+"controls.desc" = "O lugar e o tamanho dos botões se ajustam no editor, no elemento Botões de reprodução."

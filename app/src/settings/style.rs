@@ -338,7 +338,12 @@ fn gallery(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
             if current == "custom" && !confirming {
                 *p.confirm = Some(key.clone());
             } else {
-                model.config.widgets[index].design = Design::preset(name).unwrap_or_default();
+                let w = &mut model.config.widgets[index];
+                w.design = Design::preset(name).unwrap_or_default();
+                // No Letras a capa é pequena: os botões vão para o canto.
+                if *name == "lyrics" && w.appearance.controls == "cover" {
+                    w.appearance.controls = "hover".into();
+                }
                 *p.confirm = None;
                 p.changed();
             }
