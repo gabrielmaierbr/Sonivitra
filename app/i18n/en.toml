@@ -22,6 +22,9 @@
 "source.summary.filtered_empty" = "No app chosen"
 "source.summary.general" = "Follows what Windows is playing"
 
+"name.title" = "Name"
+"name.desc" = "Helps tell widgets apart in this window."
+
 "section.source" = "Source"
 "section.appearance" = "Appearance"
 "section.behavior" = "Behavior"

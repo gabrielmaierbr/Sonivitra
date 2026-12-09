@@ -215,8 +215,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         if config_changed {
-            if let Err(e) = config.save(&config_path) {
-                eprintln!("não foi possível salvar a configuração: {e}");
+            match config.save(&config_path) {
+                Ok(()) => println!("configuração salva"),
+                Err(e) => eprintln!("não foi possível salvar a configuração: {e}"),
             }
             sync_widgets(&mut widgets, &config, &graphics, &mut sources)?;
             reselect = true;

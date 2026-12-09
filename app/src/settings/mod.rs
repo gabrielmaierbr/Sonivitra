@@ -71,6 +71,8 @@ pub struct Settings {
     scroll_target: f32,
     content_height: f32,
     logo: Option<Image>,
+    /// Símbolo da marca, no alto da navegação.
+    symbol: Option<Image>,
     /// Primeiro clique em "Remover" de um widget; o segundo confirma.
     confirm_remove: Option<u32>,
     needs_frame: bool,
@@ -93,6 +95,23 @@ fn windows_dark() -> bool {
         )
     };
     ok.is_ok() && value == 0
+}
+
+/// Imagem PNG de um quadro do arquivo `.ico` (o menor com pelo menos `size` px).
+fn ico_frame(ico: &[u8], size: u32) -> Option<&[u8]> {
+    let count = u16::from_le_bytes(ico.get(4..6)?.try_into().ok()?) as usize;
+    let mut best: Option<(u32, &[u8])> = None;
+    for i in 0..count {
+        let e = ico.get(6 + 16 * i..22 + 16 * i)?;
+        let side = if e[0] == 0 { 256 } else { e[0] as u32 };
+        let len = u32::from_le_bytes(e[8..12].try_into().ok()?) as usize;
+        let off = u32::from_le_bytes(e[12..16].try_into().ok()?) as usize;
+        let data = ico.get(off..off + len)?;
+        if side >= size && best.is_none_or(|(s, _)| side < s) {
+            best = Some((side, data));
+        }
+    }
+    best.map(|(_, d)| d)
 }
 
 /// Nome curto de um aplicativo: `Spotify.exe` → `Spotify`;
@@ -131,6 +150,8 @@ impl Settings {
             scroll_target: 0.0,
             content_height: 0.0,
             logo: None,
+            symbol: ico_frame(include_bytes!("../../../assets/Sonivitra.ico"), 48)
+                .and_then(|png| graphics.image(png).ok()),
             confirm_remove: None,
             needs_frame: true,
             last: Instant::now(),
@@ -200,8 +221,21 @@ impl Settings {
                     self.input.down = false;
                 }
                 Event::Wheel(clicks) => self.input.wheel += clicks,
-                Event::Key { vk, shift } => {
+                Event::Char(c) => self.input.chars.push(c),
+                Event::Key { vk, shift, ctrl } => {
                     let key = match vk {
+                        0x41 if ctrl => Some(Key::SelectAll),
+                        0x56 if ctrl => {
+                            if let Some(text) = window::clipboard_text(self.window.hwnd) {
+                                self.input
+                                    .chars
+                                    .extend(text.chars().filter(|c| !c.is_control()));
+                            }
+                            None
+                        }
+                        0x25 => Some(Key::Left),
+                        0x27 => Some(Key::Right),
+                        0x2E => Some(Key::Delete),
                         0x09 if shift => Some(Key::BackTab),
                         0x09 => Some(Key::Tab),
                         0x0D => Some(Key::Enter),
@@ -283,6 +317,19 @@ impl Settings {
         ) {
             self.nav_open = Some(!nav_open);
         }
+        // Símbolo e nome do programa ao lado do botão da navegação (aberta).
+        if nav_w > 120.0 {
+            if let Some(symbol) = &self.symbol {
+                ui.frame
+                    .image(symbol, Rect::new(56.0, 12.0, 20.0, 20.0), 0.0, 1.0);
+            }
+            ui.text(
+                "Sonivitra",
+                &ui.st.body_strong,
+                Rect::new(86.0, 4.0, nav_w - 96.0, 36.0),
+                ui.theme.text,
+            );
+        }
         let item = |i: f32| Rect::new(4.0, 48.0 + i * 40.0, nav_w - 8.0, 36.0);
         let mut target = None;
         let on_widgets = matches!(self.page, Page::Widgets | Page::Widget(_));
@@ -330,7 +377,7 @@ impl Settings {
             .stroke_round_rect(ui::inset(layer, 0.5), 8.0, 1.0, stroke);
 
         let view = Rect::new(nav_w + 1.0, 1.0, w - nav_w - 1.0, h - 1.0);
-        let col_w = (view.w - 2.0 * PAD).min(CONTENT_MAX).max(200.0);
+        let col_w = (view.w - 2.0 * PAD).clamp(200.0, CONTENT_MAX);
         let col_x = view.x + PAD;
 
         // Rolagem: roda do mouse e foco do teclado fora da vista.
@@ -362,17 +409,19 @@ impl Settings {
         ui.frame.pop_clip();
         self.content_height = bottom - view.y + 32.0;
 
-        if ui.key(Key::Back) || (ui.key(Key::Escape) && matches!(self.page, Page::Widget(_))) {
-            if matches!(self.page, Page::Widget(_)) {
-                target = Some(Page::Widgets);
-            }
+        // Voltar à lista (fora de um campo de texto, onde essas teclas editam).
+        if !ui.editing()
+            && matches!(self.page, Page::Widget(_))
+            && (ui.key(Key::Back) || ui.key(Key::Escape))
+        {
+            target = Some(Page::Widgets);
         }
-        let animating = ui.animating;
-        ui.finish(bounds);
+        let animating = ui.finish(bounds);
         frame.present()?;
 
         // Controle focado pelo teclado fora da vista: rolar até ele.
-        if let Some(r) = self.state.focus_rect {
+        if let Some(r) = self.state.focus_rect.filter(|_| self.state.scroll_to_focus) {
+            self.state.scroll_to_focus = false;
             if r.y < view.y {
                 self.scroll_target -= view.y - r.y + 16.0;
             } else if r.bottom() > view.bottom() {
@@ -492,6 +541,7 @@ fn setting_card(
 }
 
 /// Opção com caixa de combinação; devolve a nova escolha.
+#[allow(clippy::too_many_arguments)]
 fn combo_setting(
     ui: &mut Ui,
     p: &mut PageCtx,
@@ -506,13 +556,14 @@ fn combo_setting(
         .iter()
         .map(|o| ui.st.body.measure(o, 2000.0).0)
         .fold(0.0, f32::max);
-    let control_w = (widest + 56.0).clamp(160.0, (p.w * 0.45).max(160.0));
+    let control_w = (widest + 56.0).clamp(160.0, (p.w - 56.0 - 32.0 - 200.0).max(160.0));
     let (_, c) = setting_card(ui, p, glyph, title, desc, control_w);
     let rect = Rect::new(c.x, c.y + (c.h - 32.0) / 2.0, c.w, 32.0);
     ui.combo(id(key), rect, options, selected)
 }
 
 /// Opção com interruptor; devolve o novo valor.
+#[allow(clippy::too_many_arguments)]
 fn toggle_setting(
     ui: &mut Ui,
     p: &mut PageCtx,
@@ -732,6 +783,21 @@ fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
         ui.theme.text,
     );
     p.y += 64.0;
+
+    // Nome.
+    let (_, c) = setting_card(
+        ui,
+        p,
+        icon::RENAME,
+        s.get("name.title"),
+        s.get("name.desc"),
+        260.0,
+    );
+    let r = Rect::new(c.x, c.y + (c.h - 32.0) / 2.0, c.w, 32.0);
+    if let Some(new_name) = ui.text_box(id("name"), r, &name, 40) {
+        model.config.widgets[index].name = new_name;
+        p.changed();
+    }
 
     // Fonte.
     section(ui, p, s.get("section.source"));
@@ -1110,4 +1176,32 @@ fn page_about(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, logo: Option<&Ima
     p.y += h + 4.0;
     let path = model.config_path.display().to_string();
     setting_card(ui, p, icon::DOCUMENT, s.get("about.config"), &path, 0.0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quadro_do_icone() {
+        let ico = include_bytes!("../../../assets/Sonivitra.ico");
+        let png = ico_frame(ico, 48).unwrap();
+        assert_eq!(&png[..4], &[0x89, b'P', b'N', b'G']);
+        // Largura no cabeçalho PNG.
+        assert_eq!(u32::from_be_bytes(png[16..20].try_into().unwrap()), 48);
+        assert_eq!(
+            u32::from_be_bytes(ico_frame(ico, 50).unwrap()[16..20].try_into().unwrap()),
+            60
+        );
+    }
+
+    #[test]
+    fn nome_curto_do_aplicativo() {
+        assert_eq!(app_label("Spotify.exe"), "Spotify");
+        assert_eq!(
+            app_label("AppleInc.AppleMusicWin_nzyj5cx40ttqa!App"),
+            "AppleMusicWin"
+        );
+        assert_eq!(app_label("Chrome"), "Chrome");
+    }
 }

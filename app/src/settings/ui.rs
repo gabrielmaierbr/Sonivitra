@@ -38,6 +38,7 @@ pub mod icon {
     pub const TILES: &str = "\u{ECA5}";
     pub const APPS: &str = "\u{E71D}";
     pub const DOCUMENT: &str = "\u{E8A5}";
+    pub const RENAME: &str = "\u{E8AC}";
 }
 
 /// Cores do tema claro ou escuro (valores de referência do Fluent 2).
@@ -155,6 +156,10 @@ pub enum Key {
     Home,
     End,
     Back,
+    Left,
+    Right,
+    Delete,
+    SelectAll,
 }
 
 /// Entrada de um quadro, em DIP.
@@ -167,6 +172,8 @@ pub struct Input {
     pub down: bool,
     pub wheel: f32,
     pub keys: Vec<Key>,
+    /// Texto digitado (ou colado) neste quadro.
+    pub chars: Vec<char>,
 }
 
 impl Input {
@@ -176,6 +183,7 @@ impl Input {
         self.released = false;
         self.wheel = 0.0;
         self.keys.clear();
+        self.chars.clear();
     }
 }
 
@@ -183,10 +191,24 @@ struct Popup {
     id: Id,
     anchor: Rect,
     options: Vec<String>,
+    /// Opção escolhida ao abrir: fica sobre o controle.
+    selected: usize,
     hover: usize,
     rect: Rect,
     /// Aberta neste quadro: o clique que a abriu não conta como escolha.
     fresh: bool,
+}
+
+/// Edição em andamento num campo de texto.
+struct Edit {
+    id: Id,
+    text: String,
+    /// Posição do cursor, em caracteres.
+    caret: usize,
+    /// Todo o texto selecionado (digitar substitui).
+    all: bool,
+    /// Começou com o botão do mouse ainda apertado: soltá-lo não move o cursor.
+    entered_by_press: bool,
 }
 
 /// O que dura entre quadros.
@@ -201,6 +223,10 @@ pub struct UiState {
     popup_result: Option<(Id, usize)>,
     /// Onde está o controle focado (para rolar até ele).
     pub focus_rect: Option<Rect>,
+    /// O foco acabou de mudar pelo teclado: rolar até ele uma vez.
+    pub scroll_to_focus: bool,
+    /// Campo de texto em edição.
+    edit: Option<Edit>,
 }
 
 impl UiState {
@@ -265,6 +291,171 @@ impl<'f, 'a> Ui<'f, 'a> {
 
     pub fn popup_open(&self) -> bool {
         self.state.popup.is_some()
+    }
+
+    /// Algum campo de texto está recebendo o teclado.
+    pub fn editing(&self) -> bool {
+        self.state.edit.is_some()
+    }
+
+    /// Campo de texto de uma linha. Devolve o novo valor ao confirmar (Enter
+    /// ou ao sair do campo); Esc desfaz.
+    pub fn text_box(
+        &mut self,
+        id: Id,
+        rect: Rect,
+        value: &str,
+        max_chars: usize,
+    ) -> Option<String> {
+        let r = self.interact(id, rect, true);
+        let mut result = None;
+        let mine = self.state.edit.as_ref().is_some_and(|e| e.id == id);
+        if r.focused && !mine {
+            let n = value.chars().count();
+            self.state.edit = Some(Edit {
+                id,
+                text: value.to_string(),
+                caret: n,
+                all: true,
+                entered_by_press: self.input.down,
+            });
+        } else if !r.focused && mine {
+            // Saiu do campo: confirma.
+            let e = self.state.edit.take().unwrap();
+            let t = e.text.trim();
+            if !t.is_empty() && t != value {
+                result = Some(t.to_string());
+            }
+        }
+        let t = self.theme;
+        let mut shown = value.to_string();
+        let mut caret = None;
+        let mut all = false;
+        if let Some(e) = self.state.edit.as_mut().filter(|e| e.id == id) {
+            // Clique num campo já em edição: cursor no fim (o clique que entra
+            // no campo mantém tudo selecionado).
+            let entered_by_press = e.entered_by_press;
+            if self.input.released {
+                e.entered_by_press = false;
+            }
+            if mine && r.clicked && !entered_by_press {
+                e.all = false;
+                e.caret = e.text.chars().count();
+            }
+            let byte =
+                |text: &str, i: usize| text.char_indices().nth(i).map_or(text.len(), |(b, _)| b);
+            for &c in &self.input.chars {
+                if c.is_control() || e.text.chars().count() >= max_chars && !e.all {
+                    continue;
+                }
+                if e.all {
+                    e.text.clear();
+                    e.caret = 0;
+                    e.all = false;
+                }
+                let at = byte(&e.text, e.caret);
+                e.text.insert(at, c);
+                e.caret += 1;
+            }
+            for k in &self.input.keys {
+                let len = e.text.chars().count();
+                match k {
+                    Key::Back if e.all => {
+                        e.text.clear();
+                        e.caret = 0;
+                        e.all = false;
+                    }
+                    Key::Back if e.caret > 0 => {
+                        let at = byte(&e.text, e.caret - 1);
+                        e.text.remove(at);
+                        e.caret -= 1;
+                    }
+                    Key::Delete if e.all => {
+                        e.text.clear();
+                        e.caret = 0;
+                        e.all = false;
+                    }
+                    Key::Delete if e.caret < len => {
+                        let at = byte(&e.text, e.caret);
+                        e.text.remove(at);
+                    }
+                    Key::Left => {
+                        e.caret = if e.all { 0 } else { e.caret.saturating_sub(1) };
+                        e.all = false;
+                    }
+                    Key::Right => {
+                        e.caret = if e.all { len } else { (e.caret + 1).min(len) };
+                        e.all = false;
+                    }
+                    Key::Home => {
+                        e.caret = 0;
+                        e.all = false;
+                    }
+                    Key::End => {
+                        e.caret = len;
+                        e.all = false;
+                    }
+                    Key::SelectAll => e.all = true,
+                    Key::Enter => {
+                        let v = e.text.trim();
+                        if !v.is_empty() && v != value {
+                            result = Some(v.to_string());
+                        }
+                        e.all = true;
+                    }
+                    Key::Escape => {
+                        e.text = value.to_string();
+                        e.caret = e.text.chars().count();
+                        e.all = true;
+                    }
+                    _ => {}
+                }
+            }
+            shown = e.text.clone();
+            all = e.all;
+            caret = Some(e.text.chars().take(e.caret).collect::<String>());
+        }
+
+        let editing = caret.is_some();
+        let fill = if editing {
+            if t.dark {
+                Color::rgba(30, 30, 30, 0.7)
+            } else {
+                Color::WHITE
+            }
+        } else {
+            self.control_fill(r)
+        };
+        self.frame.fill_round_rect(rect, 4.0, fill);
+        self.frame
+            .stroke_round_rect(inset(rect, 0.5), 4.0, 1.0, t.control_stroke);
+        let (line_w, line_c) = if editing {
+            (2.0, t.accent)
+        } else {
+            (1.0, t.text2.with_alpha(0.45))
+        };
+        self.frame.push_clip(rect);
+        self.frame.fill_rect(
+            Rect::new(rect.x, rect.bottom() - line_w, rect.w, line_w),
+            line_c,
+        );
+        let text_rect = Rect::new(rect.x + 11.0, rect.y, rect.w - 22.0, rect.h);
+        if all && !shown.is_empty() {
+            let w = self.st.body.measure(&shown, 4000.0).0;
+            self.frame.fill_rect(
+                Rect::new(text_rect.x, rect.y + 7.0, w.min(text_rect.w), rect.h - 14.0),
+                t.accent.with_alpha(0.45),
+            );
+        }
+        self.text(&shown, &self.st.body, text_rect, t.text);
+        if let Some(prefix) = caret.filter(|_| !all) {
+            let x = text_rect.x + self.st.body.measure(&prefix, 4000.0).0;
+            self.frame
+                .fill_rect(Rect::new(x, rect.y + 8.0, 1.0, rect.h - 16.0), t.text);
+        }
+        self.frame.pop_clip();
+        self.focus_ring(r, rect, 4.0);
+        result
     }
 
     pub fn key(&self, key: Key) -> bool {
@@ -459,13 +650,7 @@ impl<'f, 'a> Ui<'f, 'a> {
         let hit = Rect::new(track.x - label_w - 12.0, cy - 16.0, label_w + 52.0, 32.0);
         let r = self.interact(id, hit, true);
         let pos = self.anim(id, if value { 1.0 } else { 0.0 }, 0.07);
-        let knob = if r.held {
-            14.0
-        } else if r.hovered {
-            14.0
-        } else {
-            12.0
-        };
+        let knob = if r.held || r.hovered { 14.0 } else { 12.0 };
         if pos > 0.5 {
             let fill = if r.hovered { t.accent_hover } else { t.accent };
             self.frame.fill_round_rect(track, 10.0, fill);
@@ -560,6 +745,7 @@ impl<'f, 'a> Ui<'f, 'a> {
                 id,
                 anchor: rect,
                 options: options.to_vec(),
+                selected: selected.min(options.len().saturating_sub(1)),
                 hover: selected.min(options.len().saturating_sub(1)),
                 rect,
                 fresh: true,
@@ -571,7 +757,8 @@ impl<'f, 'a> Ui<'f, 'a> {
 
     /// Desenha a lista aberta (por cima de tudo) e trata o teclado do foco.
     /// `bounds` é a área da janela.
-    pub fn finish(mut self, bounds: Rect) {
+    /// Devolve `true` se ainda há animação (é preciso outro quadro).
+    pub fn finish(mut self, bounds: Rect) -> bool {
         self.finish_popup(bounds);
         if self.input.released {
             self.state.active = None;
@@ -597,6 +784,9 @@ impl<'f, 'a> Ui<'f, 'a> {
                 };
                 self.state.focus = Some(self.order[next as usize]);
                 self.state.focus_visible = true;
+                self.state.scroll_to_focus = true;
+                // A posição do novo foco só se sabe no próximo quadro.
+                self.state.focus_rect = None;
                 self.animating = true;
             }
         }
@@ -607,6 +797,7 @@ impl<'f, 'a> Ui<'f, 'a> {
         {
             self.state.focus = None;
         }
+        self.animating
     }
 
     fn finish_popup(&mut self, bounds: Rect) {
@@ -623,7 +814,7 @@ impl<'f, 'a> Ui<'f, 'a> {
         let w = (widest + 48.0).max(p.anchor.w).min(bounds.w - 16.0);
         let h = p.options.len() as f32 * ROW + 8.0;
         // A opção atual fica sobre o controle, como no Windows; sem espaço, encosta.
-        let mut y = p.anchor.y + (p.anchor.h - ROW) / 2.0 - 4.0 - p.hover as f32 * ROW;
+        let mut y = p.anchor.y + (p.anchor.h - ROW) / 2.0 - 4.0 - p.selected as f32 * ROW;
         y = y.clamp(
             bounds.y + 8.0,
             (bounds.bottom() - h - 8.0).max(bounds.y + 8.0),

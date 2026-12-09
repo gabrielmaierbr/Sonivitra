@@ -19,13 +19,13 @@ use windows::Win32::UI::Controls::MARGINS;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyState, ReleaseCapture, SetCapture, SetFocus, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
-    VK_SHIFT,
+    VK_CONTROL, VK_SHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, GetClientRect, ICON_BIG, ICON_SMALL, IDC_ARROW,
     IsIconic, LoadCursorW, MINMAXINFO, RegisterClassW, SW_RESTORE, SW_SHOW, SWP_NOACTIVATE,
     SWP_NOZORDER, SendMessageW, SetForegroundWindow, SetWindowPos, ShowWindow, WINDOW_EX_STYLE,
-    WM_CLOSE, WM_DPICHANGED, WM_ERASEBKGND, WM_GETMINMAXINFO, WM_KEYDOWN, WM_LBUTTONDOWN,
+    WM_CHAR, WM_CLOSE, WM_DPICHANGED, WM_ERASEBKGND, WM_GETMINMAXINFO, WM_KEYDOWN, WM_LBUTTONDOWN,
     WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WM_SETICON, WM_SETTINGCHANGE, WM_SIZE,
     WNDCLASSW, WS_EX_NOREDIRECTIONBITMAP, WS_OVERLAPPEDWINDOW,
 };
@@ -51,7 +51,10 @@ pub enum Event {
     Key {
         vk: u16,
         shift: bool,
+        ctrl: bool,
     },
+    /// Caractere digitado (já com o teclado e o IME aplicados).
+    Char(char),
     Resized,
     /// Tema claro/escuro ou contraste mudaram.
     Theme,
@@ -62,6 +65,36 @@ pub enum Event {
 
 thread_local! {
     static EVENTS: RefCell<Vec<Event>> = const { RefCell::new(Vec::new()) };
+    /// Primeira metade de um caractere fora do plano básico (ex.: emoji).
+    static HIGH_SURROGATE: std::cell::Cell<u16> = const { std::cell::Cell::new(0) };
+}
+
+/// Texto da área de transferência, se houver.
+pub fn clipboard_text(hwnd: HWND) -> Option<String> {
+    use windows::Win32::Foundation::{HANDLE, HGLOBAL};
+    use windows::Win32::System::DataExchange::{CloseClipboard, GetClipboardData, OpenClipboard};
+    use windows::Win32::System::Memory::{GlobalLock, GlobalUnlock};
+    use windows::Win32::System::Ole::CF_UNICODETEXT;
+    unsafe {
+        OpenClipboard(Some(hwnd)).ok()?;
+        let text = (|| {
+            let handle: HANDLE = GetClipboardData(CF_UNICODETEXT.0 as u32).ok()?;
+            let global = HGLOBAL(handle.0);
+            let ptr = GlobalLock(global) as *const u16;
+            if ptr.is_null() {
+                return None;
+            }
+            let mut len = 0;
+            while *ptr.add(len) != 0 {
+                len += 1;
+            }
+            let s = String::from_utf16_lossy(std::slice::from_raw_parts(ptr, len));
+            let _ = GlobalUnlock(global);
+            Some(s)
+        })();
+        let _ = CloseClipboard();
+        text
+    }
 }
 
 pub fn take_events() -> Vec<Event> {
@@ -249,9 +282,29 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
             }
             WM_KEYDOWN => {
                 let shift = GetKeyState(VK_SHIFT.0 as i32) < 0;
+                let ctrl = GetKeyState(VK_CONTROL.0 as i32) < 0;
                 push(Event::Key {
                     vk: wp.0 as u16,
                     shift,
+                    ctrl,
+                });
+                LRESULT(0)
+            }
+            WM_CHAR => {
+                let unit = wp.0 as u16;
+                HIGH_SURROGATE.with(|h| {
+                    if (0xD800..0xDC00).contains(&unit) {
+                        h.set(unit);
+                    } else {
+                        let units = if (0xDC00..0xE000).contains(&unit) {
+                            vec![h.replace(0), unit]
+                        } else {
+                            vec![unit]
+                        };
+                        for c in char::decode_utf16(units).flatten() {
+                            push(Event::Char(c));
+                        }
+                    }
                 });
                 LRESULT(0)
             }

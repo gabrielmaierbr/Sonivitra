@@ -22,6 +22,9 @@
 "source.summary.filtered_empty" = "Ninguna aplicación elegida"
 "source.summary.general" = "Sigue lo que Windows está reproduciendo"
 
+"name.title" = "Nombre"
+"name.desc" = "Ayuda a distinguir los widgets en esta ventana."
+
 "section.source" = "Origen"
 "section.appearance" = "Apariencia"
 "section.behavior" = "Comportamiento"

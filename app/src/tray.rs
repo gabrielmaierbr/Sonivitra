@@ -91,6 +91,8 @@ pub fn app_icon(size: i32) -> Option<HICON> {
         let instance = GetModuleHandleW(None).ok()?;
         LoadImageW(
             Some(instance.into()),
+            // MAKEINTRESOURCE(1): o número do recurso no lugar do ponteiro.
+            #[allow(clippy::manual_dangling_ptr)]
             PCWSTR(1 as *const u16),
             IMAGE_ICON,
             size,
