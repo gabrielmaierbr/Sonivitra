@@ -43,6 +43,8 @@ pub struct Background {
     /// 0 = invisível, 1 = sólido.
     pub opacity: f32,
     pub radius: f32,
+    /// Desfoca o que está atrás do widget (acrílico) em vez de cor sólida.
+    pub blur: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -129,6 +131,7 @@ impl Default for Background {
         Self {
             opacity: 0.86,
             radius: 12.0,
+            blur: false,
         }
     }
 }
@@ -244,6 +247,7 @@ impl Design {
             background: Background {
                 opacity: 0.86,
                 radius: 10.0,
+                blur: false,
             },
             cover: Cover {
                 rect: [10.0, 10.0, 52.0, 52.0],
@@ -302,6 +306,7 @@ impl Design {
             background: Background {
                 opacity: 0.35,
                 radius: 20.0,
+                blur: false,
             },
             cover: Cover {
                 rect: [40.0, 24.0, 180.0, 180.0],
@@ -396,6 +401,7 @@ impl Design {
             background: Background {
                 opacity: 0.86,
                 radius: (h * 0.18).clamp(4.0, 8.0),
+                blur: false,
             },
             cover: Cover {
                 rect: [pad, pad, cover, cover],

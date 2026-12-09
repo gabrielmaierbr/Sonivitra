@@ -228,6 +228,69 @@ pub struct Appearance {
     pub controls: String,
     /// Cores: `cover` (tiradas da capa do álbum) ou `brand` (da marca).
     pub colors: String,
+    /// Cor própria de cada elemento (`#RRGGBB`); vazio segue `colors`.
+    #[serde(default)]
+    pub custom: ElementColors,
+}
+
+/// Cores escolhidas pelo usuário, por elemento. Vazio = automática.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ElementColors {
+    pub background: String,
+    pub title: String,
+    pub artist: String,
+    pub lyrics: String,
+    pub spectrum: String,
+    pub buttons: String,
+}
+
+impl ElementColors {
+    pub const KEYS: [&str; 6] = [
+        "background",
+        "title",
+        "artist",
+        "lyrics",
+        "spectrum",
+        "buttons",
+    ];
+
+    pub fn get(&self, key: &str) -> &str {
+        match key {
+            "background" => &self.background,
+            "title" => &self.title,
+            "artist" => &self.artist,
+            "lyrics" => &self.lyrics,
+            "spectrum" => &self.spectrum,
+            "buttons" => &self.buttons,
+            _ => "",
+        }
+    }
+
+    pub fn set(&mut self, key: &str, value: String) {
+        let slot = match key {
+            "background" => &mut self.background,
+            "title" => &mut self.title,
+            "artist" => &mut self.artist,
+            "lyrics" => &mut self.lyrics,
+            "spectrum" => &mut self.spectrum,
+            "buttons" => &mut self.buttons,
+            _ => return,
+        };
+        *slot = value;
+    }
+}
+
+/// `#RRGGBB` (ou `RRGGBB`, `#RGB`) para componentes de 0 a 255.
+pub fn parse_hex(s: &str) -> Option<(u8, u8, u8)> {
+    let h = s.trim().trim_start_matches('#');
+    let full: String = match h.len() {
+        3 => h.chars().flat_map(|c| [c, c]).collect(),
+        6 => h.to_string(),
+        _ => return None,
+    };
+    let v = u32::from_str_radix(&full, 16).ok()?;
+    Some(((v >> 16) as u8, (v >> 8) as u8, v as u8))
 }
 
 impl Appearance {
@@ -237,11 +300,17 @@ impl Appearance {
         if !["low-high", "high-low"].contains(&self.bar_order.as_str()) {
             self.bar_order = d.bar_order;
         }
-        if !["cover", "inline", "none"].contains(&self.controls.as_str()) {
+        if !["cover", "hover", "inline", "none"].contains(&self.controls.as_str()) {
             self.controls = d.controls;
         }
         if !["cover", "brand"].contains(&self.colors.as_str()) {
             self.colors = d.colors;
+        }
+        for key in ElementColors::KEYS {
+            let v = self.custom.get(key);
+            if !v.is_empty() && parse_hex(v).is_none() {
+                self.custom.set(key, String::new());
+            }
         }
     }
 }
@@ -252,6 +321,7 @@ impl Default for Appearance {
             bar_order: "low-high".into(),
             controls: "cover".into(),
             colors: "cover".into(),
+            custom: ElementColors::default(),
         }
     }
 }

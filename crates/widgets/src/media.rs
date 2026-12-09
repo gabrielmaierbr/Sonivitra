@@ -214,7 +214,7 @@ fn rect([x, y, w, h]: [f32; 4]) -> Rect {
 }
 
 /// Família escolhida no desenho ou, sem escolha, a do Windows.
-fn family<'a>(font: &'a str, display: bool) -> &'a str {
+fn family(font: &str, display: bool) -> &str {
     match font {
         "" if display => "Segoe UI Variable Display",
         "" => "Segoe UI Variable Text",
@@ -476,7 +476,7 @@ impl MediaWidget {
                 } else {
                     0.9
                 };
-                let color = fade(mix(palette.secondary, palette.text, alpha), alpha);
+                let color = fade(mix(palette.lyrics_dim, palette.lyrics, alpha), alpha);
                 let (main, roman) = shown_text(line, mode);
                 let mh = self.lyrics.measure(main, area.w).1;
                 let main_rect = Rect::new(area.x, y, area.w, mh + 2.0);
@@ -491,8 +491,8 @@ impl MediaWidget {
                     .flatten();
                 match sung {
                     Some(s) => {
-                        let lit = fade(palette.text, alpha);
-                        let dim = fade(mix(palette.secondary, palette.text, 0.35), alpha * 0.8);
+                        let lit = fade(palette.lyrics, alpha);
+                        let dim = fade(mix(palette.lyrics_dim, palette.lyrics, 0.35), alpha * 0.8);
                         frame.text(main, &self.lyrics, main_rect, dim);
                         for r in self.sung_rects(main, area.w, s, at.still) {
                             frame.push_clip(Rect::new(
@@ -512,7 +512,7 @@ impl MediaWidget {
                         r,
                         &self.roman,
                         Rect::new(area.x, y + mh + 1.0, area.w, h - mh),
-                        fade(palette.secondary, alpha),
+                        fade(palette.lyrics_dim, alpha),
                     );
                 }
             }
@@ -654,7 +654,12 @@ impl MediaWidget {
         let d = &self.design;
         let fade = |c: Color| c.with_alpha(c.a * opacity);
         let (w, h) = self.size();
-        let bg_radius = d.background.radius;
+        // Com desfoque, o Windows arredonda a janela (8 px); o tom acompanha.
+        let bg_radius = if d.background.blur {
+            8.0
+        } else {
+            d.background.radius
+        };
         // Fundo: a transparência vem do desenho, salvo quando a paleta pede
         // fundo sólido (alto contraste, transparência desligada).
         let bg = if d.preset == "taskbar" && palette.outline.a == 0.0 {

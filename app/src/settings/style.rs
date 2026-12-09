@@ -209,6 +209,20 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
         });
         p.changed();
     }
+    let blur = model.config.widgets[index].design.background.blur;
+    if let Some(v) = toggle_setting(
+        ui,
+        p,
+        "blur",
+        icon::BACKGROUND,
+        s.get("blur.title"),
+        s.get("blur.desc"),
+        blur,
+        s,
+    ) {
+        edit(model, index, |d| d.background.blur = v);
+        p.changed();
+    }
 
     // Tamanho: o widget inteiro, nas mesmas proporções.
     let d = &model.config.widgets[index].design;
@@ -351,6 +365,7 @@ fn gallery(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
         p.previews.draw(
             ui.frame,
             &p.previews.presets[i],
+            &sonivitra_widgets::palette::Palette::brand(),
             area,
             s.get("preview.title"),
             s.get("preview.artist"),

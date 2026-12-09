@@ -73,6 +73,9 @@ pub struct Instance {
     shown: ControlsView,
     /// Cores da capa (`true`) ou da marca.
     cover_colors: bool,
+    custom_colors: sonivitra_storage::ElementColors,
+    /// Fundo desfocado aplicado à janela agora.
+    blur: bool,
     /// Cores na tela, aproximando-se das da faixa atual.
     palette: Palette,
     /// Preferências do Windows (contraste, transparência, texto, animações).
@@ -131,6 +134,9 @@ impl Instance {
         )?;
         view.bar_order = BarOrder::parse(&config.appearance.bar_order).unwrap_or_default();
         view.controls = controls;
+        if config.design.background.blur && taskbar.is_none() {
+            host.set_blur(true);
+        }
         Ok(Self {
             id: config.id,
             name: config.name.clone(),
@@ -154,6 +160,8 @@ impl Instance {
             link_hover: false,
             shown: ControlsView::default(),
             cover_colors: config.appearance.colors != "brand",
+            custom_colors: config.appearance.custom.clone(),
+            blur: config.design.background.blur && taskbar.is_none(),
             palette: Palette::brand(),
             appearance: *appearance,
             taskbar,
@@ -247,7 +255,8 @@ impl Instance {
         let p = match source.now.palette {
             Some(p) if self.cover_colors => p,
             _ => Palette::brand(),
-        };
+        }
+        .with_custom(&self.custom_colors);
         if self.appearance.transparency {
             p
         } else {
@@ -283,7 +292,13 @@ impl Instance {
         self.view.controls = controls_for(config);
         self.taskbar = taskbar_request(config);
         self.interval = (config.fps > 0).then(|| Duration::from_secs_f64(1.0 / config.fps as f64));
+        let blur = config.design.background.blur && self.taskbar.is_none();
+        if blur != self.blur {
+            self.blur = blur;
+            self.host.set_blur(blur);
+        }
         self.cover_colors = config.appearance.colors != "brand";
+        self.custom_colors = config.appearance.custom.clone();
         self.next_frame = Instant::now();
         self.drawn_settled = false;
         Ok(())

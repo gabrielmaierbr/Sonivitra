@@ -60,7 +60,8 @@ impl Previews {
         };
         view.bar_order = BarOrder::parse(&config.appearance.bar_order).unwrap_or_default();
         view.controls = ControlsPlacement::parse(&config.appearance.controls).unwrap_or_default();
-        let result = self.draw(frame, &view, area, title, artist, max_scale);
+        let palette = Palette::brand().with_custom(&config.appearance.custom);
+        let result = self.draw(frame, &view, &palette, area, title, artist, max_scale);
         self.current = Some(view);
         Ok(result)
     }
@@ -90,6 +91,7 @@ impl Previews {
         &self,
         frame: &Frame<'_>,
         view: &MediaWidget,
+        palette: &Palette,
         area: Rect,
         title: &str,
         artist: &str,
@@ -126,15 +128,7 @@ impl Previews {
             ..Default::default()
         };
         frame.set_transform(scale, ox, oy);
-        view.paint(
-            frame,
-            &Palette::brand(),
-            &now,
-            &self.levels,
-            &peaks,
-            &controls,
-            1.0,
-        );
+        view.paint(frame, palette, &now, &self.levels, &peaks, &controls, 1.0);
         frame.reset_transform();
         (scale, ox, oy)
     }

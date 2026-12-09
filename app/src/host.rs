@@ -272,6 +272,66 @@ impl Host {
         Ok(())
     }
 
+    /// Fundo desfocado (acrílico do compositor) atrás do conteúdo, com os
+    /// cantos arredondados pelo Windows; `false` volta ao fundo transparente.
+    pub fn set_blur(&self, on: bool) {
+        use windows::Win32::Graphics::Dwm::{
+            DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND, DWMWCP_ROUND, DwmSetWindowAttribute,
+        };
+        #[repr(C)]
+        struct Accent {
+            state: u32,
+            flags: u32,
+            /// ABGR do tom; quase transparente: o tom quem desenha é o widget.
+            gradient: u32,
+            animation: u32,
+        }
+        #[repr(C)]
+        struct Data {
+            attribute: u32,
+            data: *mut Accent,
+            size: usize,
+        }
+        // `SetWindowCompositionAttribute` não tem cabeçalho público, mas é o
+        // único caminho para acrílico numa janela que nunca fica ativa (o
+        // fundo do sistema, DWMWA_SYSTEMBACKDROP_TYPE, apaga-se sem foco).
+        type SetWca = unsafe extern "system" fn(HWND, *mut Data) -> i32;
+        const WCA_ACCENT_POLICY: u32 = 19;
+        const ACCENT_DISABLED: u32 = 0;
+        const ACCENT_ENABLE_ACRYLICBLURBEHIND: u32 = 4;
+        unsafe {
+            let Ok(user32) = GetModuleHandleW(w!("user32.dll")) else {
+                return;
+            };
+            let Some(f) = windows::Win32::System::LibraryLoader::GetProcAddress(
+                user32,
+                windows::core::s!("SetWindowCompositionAttribute"),
+            ) else {
+                return;
+            };
+            let set: SetWca = std::mem::transmute(f);
+            let mut accent = Accent {
+                state: if on { ACCENT_ENABLE_ACRYLICBLURBEHIND } else { ACCENT_DISABLED },
+                flags: 0,
+                gradient: 0x0100_0000,
+                animation: 0,
+            };
+            let mut data = Data {
+                attribute: WCA_ACCENT_POLICY,
+                data: &mut accent,
+                size: size_of::<Accent>(),
+            };
+            set(self.hwnd, &mut data);
+            let corner = if on { DWMWCP_ROUND } else { DWMWCP_DONOTROUND };
+            let _ = DwmSetWindowAttribute(
+                self.hwnd,
+                DWMWA_WINDOW_CORNER_PREFERENCE,
+                (&raw const corner).cast(),
+                size_of_val(&corner) as u32,
+            );
+        }
+    }
+
     /// Novo tamanho em DIP (ex.: o tamanho do texto do Windows mudou).
     pub fn set_size_dip(&mut self, size_dip: (f32, f32)) {
         self.size_dip = size_dip;

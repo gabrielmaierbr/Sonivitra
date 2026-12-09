@@ -1107,6 +1107,7 @@ fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
         model.config.widgets[index].appearance.colors = schemes[i].into();
         p.changed();
     }
+    element_colors(ui, p, model, index);
     let on_bar = model.config.widgets[index].placement.on_taskbar();
     if !on_bar && let Some(c) = controls_combo(ui, p, model, index) {
         model.config.widgets[index].appearance.controls = c.into();
@@ -1435,6 +1436,91 @@ fn page_about(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, logo: Option<&Ima
         s.get("about.data_desc"),
         0.0,
     );
+}
+
+/// Cores rápidas oferecidas em cada elemento.
+const SWATCHES: [&str; 8] = [
+    "#FFFFFF", "#1C1C22", "#7B61FF", "#FF5C8A", "#FFB547", "#4CD07D", "#3FA9F5", "#B0B0B8",
+];
+
+/// Cor própria de cada elemento: amostras rápidas, campo `#RRGGBB` e voltar
+/// à automática.
+fn element_colors(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    use sonivitra_storage::{ElementColors, parse_hex};
+    let s = model.strings;
+    section(ui, p, s.get("section.element_colors"));
+    for key in ElementColors::KEYS {
+        let value = model.config.widgets[index]
+            .appearance
+            .custom
+            .get(key)
+            .to_string();
+        let auto = value.is_empty();
+        let dot = 22.0;
+        let field_w = 96.0;
+        let reset = s.get("color.auto");
+        let reset_w = ui.st.body.measure(reset, 500.0).0 + 32.0;
+        let control_w = SWATCHES.len() as f32 * (dot + 6.0) + 8.0 + field_w + 8.0 + reset_w;
+        let desc = if auto { s.get("color.auto.desc") } else { "" };
+        let (_, c) = setting_card(
+            ui,
+            p,
+            icon::COLOR,
+            s.get(&format!("color.{key}")),
+            desc,
+            control_w,
+        );
+        let cy = c.y + c.h / 2.0;
+        let mut x = c.x;
+        let mut chosen: Option<String> = None;
+        for hex in SWATCHES {
+            let r = Rect::new(x, cy - dot / 2.0, dot, dot);
+            let (red, green, blue) = parse_hex(hex).unwrap_or_default();
+            let color = sonivitra_render::Color::rgba(red, green, blue, 1.0);
+            let resp = ui.interact(id(&format!("sw.{key}.{hex}")), r, true);
+            let selected = value.eq_ignore_ascii_case(hex);
+            ui.frame.fill_circle(r.x + dot / 2.0, cy, dot / 2.0, color);
+            if selected || resp.hovered {
+                ui.frame.stroke_round_rect(
+                    ui::inset(r, -3.0),
+                    dot / 2.0 + 3.0,
+                    2.0,
+                    ui.theme.accent,
+                );
+            } else {
+                ui.frame
+                    .stroke_round_rect(r, dot / 2.0, 1.0, ui.theme.card_stroke);
+            }
+            ui.focus_ring(resp, r, dot / 2.0);
+            if resp.clicked {
+                chosen = Some(hex.to_string());
+            }
+            x += dot + 6.0;
+        }
+        x += 8.0;
+        let field = Rect::new(x, cy - 16.0, field_w, 32.0);
+        if let Some(t) = ui.text_box(id(&format!("hex.{key}")), field, &value, 7) {
+            if let Some((r, g, b)) = parse_hex(&t) {
+                chosen = Some(format!("#{r:02X}{g:02X}{b:02X}"));
+            }
+        }
+        x += field_w + 8.0;
+        if ui.button(
+            id(&format!("auto.{key}")),
+            Rect::new(x, cy - 16.0, reset_w, 32.0),
+            reset,
+            false,
+        ) && !auto
+        {
+            chosen = Some(String::new());
+        }
+        if let Some(v) = chosen
+            && v != value
+        {
+            model.config.widgets[index].appearance.custom.set(key, v);
+            p.changed();
+        }
+    }
 }
 
 /// Onde ficam os botões de reprodução (na página do widget e no editor).

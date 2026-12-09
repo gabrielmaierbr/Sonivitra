@@ -25,6 +25,9 @@ pub struct Palette {
     pub placeholder: Color,
     /// Contorno do widget (alto contraste: separa-o do papel de parede).
     pub outline: Color,
+    /// Linha da letra em foco e as vizinhas.
+    pub lyrics: Color,
+    pub lyrics_dim: Color,
 }
 
 const BACKGROUND_ALPHA: f32 = 0.86;
@@ -44,6 +47,8 @@ impl Palette {
             on_button: background.with_alpha(1.0),
             placeholder: Color::rgba(0x5B, 0x3C, 0xF0, 0.35),
             outline: Color::TRANSPARENT,
+            lyrics: Color::WHITE,
+            lyrics_dim: Color::rgba(0xFF, 0xFF, 0xFF, 0.68),
         }
     }
 
@@ -61,6 +66,8 @@ impl Palette {
             on_button: c(window),
             placeholder: c(highlight),
             outline: c(text),
+            lyrics: c(text),
+            lyrics_dim: c(text),
         }
     }
 
@@ -95,6 +102,8 @@ impl Palette {
             on_button: color(bg, 1.0),
             placeholder: color(low, 0.35),
             outline: Color::TRANSPARENT,
+            lyrics: Color::WHITE,
+            lyrics_dim: Color::rgba(0xFF, 0xFF, 0xFF, 0.7),
         })
     }
 
@@ -108,6 +117,42 @@ impl Palette {
             b: bg.b * bg.a,
             a: 1.0,
         };
+        self
+    }
+
+    /// Troca as cores dos elementos que o usuário escolheu.
+    pub fn with_custom(mut self, c: &sonivitra_storage::ElementColors) -> Self {
+        let pick =
+            |v: &str| sonivitra_storage::parse_hex(v).map(|(r, g, b)| Color::rgba(r, g, b, 1.0));
+        if let Some(c) = pick(&c.background) {
+            self.background = c.with_alpha(self.background.a);
+            self.on_button = c;
+        }
+        if let Some(c) = pick(&c.title) {
+            self.text = c;
+        }
+        if let Some(c) = pick(&c.artist) {
+            self.secondary = c;
+        }
+        if let Some(c) = pick(&c.lyrics) {
+            self.lyrics = c;
+            self.lyrics_dim = c.with_alpha(0.6);
+        }
+        if let Some(c) = pick(&c.spectrum) {
+            self.bar_low = c;
+            self.bar_high = mix(c, Color::WHITE, 0.35);
+            self.placeholder = c.with_alpha(0.35);
+        }
+        if let Some(c) = pick(&c.buttons) {
+            self.button = c;
+            // Ícone sobre o botão: preto ou branco, o que contrastar mais.
+            let lum = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+            self.on_button = if lum > 0.55 {
+                Color::rgba(0, 0, 0, 1.0)
+            } else {
+                Color::WHITE
+            };
+        }
         self
     }
 
@@ -125,6 +170,8 @@ impl Palette {
             on_button: m(self.on_button, to.on_button),
             placeholder: m(self.placeholder, to.placeholder),
             outline: m(self.outline, to.outline),
+            lyrics: m(self.lyrics, to.lyrics),
+            lyrics_dim: m(self.lyrics_dim, to.lyrics_dim),
         }
     }
 
@@ -146,6 +193,8 @@ impl Palette {
             d(self.peak, other.peak),
             d(self.button, other.button),
             d(self.on_button, other.on_button),
+            d(self.lyrics, other.lyrics),
+            d(self.lyrics_dim, other.lyrics_dim),
             d(self.placeholder, other.placeholder),
             d(self.outline, other.outline),
         ]
