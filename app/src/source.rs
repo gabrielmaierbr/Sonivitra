@@ -1,23 +1,29 @@
 //! Fonte de mídia: a sessão de um aplicativo e o áudio do processo dele.
 //!
-//! Uma fonte é compartilhada por todos os widgets que seguem o mesmo
-//! aplicativo: uma captura e uma análise só.
+//! Há uma fonte para cada aplicativo com sessão de mídia. Os widgets que
+//! seguem o mesmo aplicativo compartilham uma captura e uma análise; uma fonte
+//! que nenhum widget segue não captura nada.
 
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use sonivitra_audio::Capture;
 use sonivitra_media::{Controls, MediaEvent, PlaybackState, SessionSnapshot};
 use sonivitra_platform::process::{list_processes, roots_for_aumid};
 use sonivitra_spectrum::{Analyzer, Config};
+use sonivitra_widgets::media::NowPlaying;
 
 /// O que mudou para os widgets depois de um evento de mídia.
 pub enum Change {
     None,
-    /// Nova faixa: título, artista e a capa ainda codificada.
+    /// Nova faixa; a capa vem ainda codificada (quem chama decodifica e põe em
+    /// `now.cover`).
     Track {
         session: SessionSnapshot,
         thumbnail: Option<Vec<u8>>,
     },
+    /// Começou ou parou de tocar.
+    Playing,
     /// A sessão do aplicativo terminou.
     Gone,
 }
@@ -29,6 +35,12 @@ pub struct Source {
     /// Comandos que o player aceita agora.
     pub controls: Controls,
     pub present: bool,
+    /// Faixa atual: título, artista e capa.
+    pub now: NowPlaying,
+    /// Quando começou a tocar pela última vez (escolha no modo filtrado).
+    pub started: Option<Instant>,
+    /// Algum widget segue esta fonte: só então há captura.
+    wanted: bool,
     capture: Option<Capture>,
     analyzer: Arc<Mutex<Analyzer>>,
     /// Barras e picos do quadro atual, copiados da análise em [`Source::tick`].
@@ -46,6 +58,9 @@ impl Source {
             state: PlaybackState::Unknown,
             controls: Controls::default(),
             present: false,
+            now: NowPlaying::default(),
+            started: None,
+            wanted: false,
             capture: None,
             analyzer: Arc::new(Mutex::new(Analyzer::new(
                 sonivitra_audio::SAMPLE_RATE,
@@ -80,38 +95,84 @@ impl Source {
         match event {
             MediaEvent::Added(s) => {
                 self.present = true;
-                self.state = s.state;
                 self.controls = s.controls;
-                self.start_capture();
-                Change::None
+                self.set_state(s.state);
+                if self.wanted {
+                    self.start_capture();
+                }
+                Change::Playing
             }
             MediaEvent::Track { session, thumbnail } => {
-                self.state = session.state;
                 self.controls = session.controls;
+                let was = self.set_state(session.state);
+                // Campos vazios durante a troca de faixa são ignorados para não
+                // piscar; a capa anterior fica até a nova chegar.
+                if session.title.is_empty() && thumbnail.is_none() {
+                    return if was { Change::Playing } else { Change::None };
+                }
+                if !session.title.is_empty() {
+                    self.now.title = session.title.clone();
+                    self.now.artist = session.artist.clone();
+                }
                 Change::Track { session, thumbnail }
             }
             MediaEvent::State {
                 state, controls, ..
             } => {
-                self.state = state;
                 self.controls = controls;
-                Change::None
+                if self.set_state(state) {
+                    Change::Playing
+                } else {
+                    Change::None
+                }
             }
             MediaEvent::Removed { .. } => {
                 self.present = false;
-                self.capture = None;
-                if let Ok(mut a) = self.analyzer.lock() {
-                    a.push_silence();
-                }
+                self.state = PlaybackState::Closed;
+                self.stop_capture();
                 Change::Gone
             }
+            MediaEvent::Current(_) => Change::None,
+        }
+    }
+
+    /// Atualiza o estado; devolve `true` se começou ou parou de tocar.
+    fn set_state(&mut self, state: PlaybackState) -> bool {
+        let was = self.state == PlaybackState::Playing;
+        let is = state == PlaybackState::Playing;
+        self.state = state;
+        if is && !was {
+            self.started = Some(Instant::now());
+        }
+        is != was
+    }
+
+    /// Liga ou desliga a captura conforme algum widget siga esta fonte.
+    pub fn set_wanted(&mut self, wanted: bool) {
+        if wanted == self.wanted {
+            return;
+        }
+        self.wanted = wanted;
+        if wanted && self.present {
+            self.start_capture();
+        } else if !wanted {
+            self.stop_capture();
         }
     }
 
     /// Reinicia a captura se ela terminou (o processo do player pode ter mudado).
     pub fn keep_capturing(&mut self) {
-        if self.present && !self.is_capturing() {
+        if self.present && self.wanted && !self.is_capturing() {
             self.start_capture();
+        }
+    }
+
+    fn stop_capture(&mut self) {
+        if self.capture.take().is_some() {
+            println!("captura de {} encerrada", self.app_id);
+        }
+        if let Ok(mut a) = self.analyzer.lock() {
+            a.push_silence();
         }
     }
 

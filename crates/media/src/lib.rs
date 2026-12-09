@@ -217,6 +217,8 @@ pub enum MediaEvent {
         controls: Controls,
         position_ms: i64,
     },
+    /// Mudou a sessão que o Windows considera atual (`None` = nenhuma).
+    Current(Option<String>),
 }
 
 /// Observa as sessões de mídia numa thread própria e entrega [`MediaEvent`]s.
@@ -345,6 +347,8 @@ fn watch(
     let mut known: HashMap<String, Known> = HashMap::new();
     // Sessões cujos eventos já assinamos (as assinaturas vivem enquanto a sessão existir).
     let mut subscribed: HashSet<String> = HashSet::new();
+    // Sessão atual já anunciada (`Some(None)` = anunciado que não há nenhuma).
+    let mut announced_current: Option<Option<String>> = None;
     while !stop.load(Ordering::Relaxed) {
         while let Ok((app_id, action)) = commands.try_recv() {
             if let Err(e) = sessions.control(&app_id, action) {
@@ -425,6 +429,11 @@ fn watch(
                 alive
             });
             subscribed.retain(|id| seen.contains(id));
+            // Depois de `Added`, para a sessão anunciada já existir para quem recebe.
+            if announced_current.as_ref() != Some(&current_id) {
+                announced_current = Some(current_id.clone());
+                let _ = tx.send(MediaEvent::Current(current_id));
+            }
         }
         // Espera um evento do Windows ou 2 s; agrupa rajadas de eventos.
         if wake_rx.recv_timeout(Duration::from_secs(2)).is_ok() {
@@ -435,12 +444,13 @@ fn watch(
 }
 
 impl MediaEvent {
-    /// Aplicativo a que o evento se refere.
-    pub fn app_id(&self) -> &str {
+    /// Aplicativo a que o evento se refere (`None` para [`MediaEvent::Current`]).
+    pub fn app_id(&self) -> Option<&str> {
         match self {
-            Self::Added(s) => &s.app_id,
-            Self::Removed { app_id } | Self::State { app_id, .. } => app_id,
-            Self::Track { session, .. } => &session.app_id,
+            Self::Added(s) => Some(&s.app_id),
+            Self::Removed { app_id } | Self::State { app_id, .. } => Some(app_id),
+            Self::Track { session, .. } => Some(&session.app_id),
+            Self::Current(_) => None,
         }
     }
 }

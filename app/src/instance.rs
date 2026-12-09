@@ -7,10 +7,11 @@ use sonivitra_platform::monitor::Anchor;
 use sonivitra_render::{Color, Graphics, Surface};
 use sonivitra_storage::WidgetConfig;
 use sonivitra_widgets::media::{
-    self, BarOrder, Button, ControlsPlacement, ControlsView, MediaWidget, NowPlaying,
+    self, BarOrder, Button, ControlsPlacement, ControlsView, MediaWidget,
 };
 
 use crate::host::{Changes, Cursor, Host, Mouse, Placement};
+use crate::select::Mode;
 use crate::source::Source;
 
 /// Duração do aparecer/sumir (ver estados visuais).
@@ -31,15 +32,17 @@ pub enum MouseOutcome {
 
 pub struct Instance {
     pub name: String,
-    /// Chave da fonte (identificador do aplicativo em minúsculas).
-    pub source_key: String,
+    /// Como a fonte é escolhida.
+    pub mode: Mode,
+    /// Fonte seguida agora (identificador do aplicativo em minúsculas);
+    /// `None` = nenhuma sessão permitida.
+    pub source_key: Option<String>,
     hidden: bool,
     /// Posição travada: sem arraste.
     locked: bool,
     host: Host,
     surface: Surface,
     view: MediaWidget,
-    pub now: NowPlaying,
     opacity: f32,
     interval: Option<Duration>,
     next_frame: Instant,
@@ -55,11 +58,7 @@ pub struct Instance {
 }
 
 impl Instance {
-    pub fn new(
-        graphics: &Graphics,
-        config: &WidgetConfig,
-        app_id: &str,
-    ) -> windows::core::Result<Self> {
+    pub fn new(graphics: &Graphics, config: &WidgetConfig) -> windows::core::Result<Self> {
         let placement = Placement {
             monitor: config.placement.monitor.clone(),
             anchor: Anchor::parse(&config.placement.anchor).unwrap_or_default(),
@@ -79,13 +78,13 @@ impl Instance {
         view.controls = ControlsPlacement::parse(&config.appearance.controls).unwrap_or_default();
         Ok(Self {
             name: config.name.clone(),
-            source_key: app_id.to_lowercase(),
+            mode: Mode::from_config(&config.source),
+            source_key: None,
             hidden: config.hidden,
             locked: config.placement.locked,
             host,
             surface,
             view,
-            now: NowPlaying::default(),
             opacity: 0.0,
             interval: (config.fps > 0).then(|| Duration::from_secs_f64(1.0 / config.fps as f64)),
             next_frame: Instant::now(),
@@ -239,7 +238,7 @@ impl Instance {
         let frame = self.surface.begin(graphics, Color::TRANSPARENT);
         self.view.paint(
             &frame,
-            &self.now,
+            &source.now,
             &source.levels,
             &source.peaks,
             &self.shown,

@@ -73,8 +73,13 @@ impl WidgetConfig {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "mode", rename_all = "kebab-case")]
 pub enum Source {
-    /// Só este aplicativo (ex.: `Spotify.exe`).
+    /// Só este aplicativo (ex.: `Spotify.exe`). Nunca é trocado por outro.
     Fixed { app: String },
+    /// Qualquer um destes aplicativos, sem ordem de prioridade: fica no atual
+    /// enquanto ele toca; se parar, passa ao que começou a tocar por último.
+    Filtered { apps: Vec<String> },
+    /// A sessão que o Windows indica como atual.
+    General,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -267,6 +272,27 @@ mod tests {
         assert_eq!(w.id, 7);
         assert_eq!(w.fps, 60);
         assert_eq!(w.placement, Placement::default());
+    }
+
+    #[test]
+    fn modos_de_fonte() {
+        let c = Config::parse(
+            "version = 1\n\
+             [[widget]]\nid = 1\nname = \"a\"\n[widget.source]\nmode = \"filtered\"\napps = [\"Spotify.exe\", \"Chrome\"]\n\
+             [[widget]]\nid = 2\nname = \"b\"\n[widget.source]\nmode = \"general\"\n",
+        )
+        .unwrap();
+        assert_eq!(
+            c.widgets[0].source,
+            Source::Filtered {
+                apps: vec!["Spotify.exe".into(), "Chrome".into()]
+            }
+        );
+        assert_eq!(c.widgets[1].source, Source::General);
+        assert_eq!(
+            Config::parse(&toml::to_string_pretty(&c).unwrap()).unwrap(),
+            c
+        );
     }
 
     #[test]

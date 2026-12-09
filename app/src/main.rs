@@ -2,12 +2,14 @@
 //!
 //! Lê `dados\config.toml` (ao lado do executável; criado na primeira execução)
 //! e abre até quatro widgets de mídia no desktop. Cada widget segue um
-//! aplicativo; widgets do mesmo aplicativo compartilham uma captura e uma análise.
+//! aplicativo (fixo, um de uma lista ou o atual do Windows); widgets do mesmo
+//! aplicativo compartilham uma captura e uma análise.
 //!
 //! Opções: `--config <arquivo>`, `--seconds <s>` encerra depois de N segundos.
 
 mod host;
 mod instance;
+mod select;
 mod source;
 
 use std::collections::HashMap;
@@ -15,9 +17,10 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use instance::{Instance, MouseOutcome};
+use select::{Candidate, Mode};
 use sonivitra_media::MediaWatcher;
 use sonivitra_render::Graphics;
-use sonivitra_storage::{Config, Source as SourceConfig};
+use sonivitra_storage::Config;
 use source::{Change, Source};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
 use windows::Win32::UI::HiDpi::{
@@ -64,24 +67,30 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         println!("sem GPU compatível: usando o rasterizador por software");
     }
 
+    // Uma fonte por aplicativo com sessão de mídia, criada quando a sessão
+    // aparece; as fontes fixas existem desde o início, à espera do aplicativo.
     let mut sources: HashMap<String, Source> = HashMap::new();
     let mut widgets = Vec::new();
     for w in &config.widgets {
-        let SourceConfig::Fixed { app } = &w.source;
-        let instance = Instance::new(&graphics, w, app)?;
-        sources
-            .entry(instance.source_key.clone())
-            .or_insert_with(|| Source::new(app));
-        println!("widget \"{}\" → {app}", w.name);
+        let instance = Instance::new(&graphics, w)?;
+        if let sonivitra_storage::Source::Fixed { app } = &w.source {
+            sources
+                .entry(app.to_lowercase())
+                .or_insert_with(|| Source::new(app));
+        }
+        println!("widget \"{}\" → {}", w.name, instance.mode.describe());
         widgets.push(instance);
     }
     println!(
-        "Sonivitra {} · {} widget(s), {} fonte(s) · {}",
+        "Sonivitra {} · {} widget(s) · {}",
         env!("CARGO_PKG_VERSION"),
         widgets.len(),
-        sources.len(),
         config_path.display()
     );
+    // Widget sem fonte permitida: some, como um aplicativo fechado.
+    let nothing = Source::new("");
+    let mut windows_current: Option<String> = None;
+    let mut reselect = true;
 
     let watcher = MediaWatcher::start()?;
     let mut last = Instant::now();
@@ -117,9 +126,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 continue;
             };
             let w = &mut widgets[i];
-            let source = &sources[&w.source_key];
+            let source = w
+                .source_key
+                .as_ref()
+                .and_then(|k| sources.get(k))
+                .unwrap_or(&nothing);
             match w.on_mouse(event, source) {
-                MouseOutcome::Command(action) => {
+                MouseOutcome::Command(action) if source.present => {
                     println!("{}: {action:?}", source.app_id());
                     watcher.control(source.app_id(), action);
                 }
@@ -135,48 +148,55 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                         Err(e) => eprintln!("não foi possível salvar a posição: {e}"),
                     }
                 }
-                MouseOutcome::None => {}
+                _ => {}
             }
         }
 
-        // Eventos de mídia: cada um vai para a fonte do aplicativo e, se mudou a
-        // faixa, para todos os widgets dessa fonte (a capa é decodificada uma vez).
+        // Eventos de mídia: cada um vai para a fonte do aplicativo (criada se for
+        // novo) e, se mudou a faixa, os widgets dessa fonte redesenham.
         while let Some(event) = watcher.try_next() {
-            let key = event.app_id().to_lowercase();
-            let Some(source) = sources.get_mut(&key) else {
+            let Some(app_id) = event.app_id() else {
+                if let sonivitra_media::MediaEvent::Current(id) = event {
+                    windows_current = id.map(|s| s.to_lowercase());
+                    reselect = true;
+                }
                 continue;
             };
+            let key = app_id.to_lowercase();
+            let source = sources
+                .entry(key.clone())
+                .or_insert_with(|| Source::new(app_id));
             match source.handle(event) {
                 Change::Track { session, thumbnail } => {
-                    let cover = thumbnail.and_then(|b| match graphics.image(&b) {
-                        Ok(i) => Some(i),
-                        Err(e) => {
-                            eprintln!("capa ilegível: {e}");
-                            None
+                    if let Some(b) = thumbnail {
+                        match graphics.image(&b) {
+                            Ok(i) => source.now.cover = Some(i),
+                            Err(e) => eprintln!("capa ilegível: {e}"),
                         }
-                    });
+                    }
                     println!(
                         "{}: {} — {}",
                         source.app_id(),
                         session.title,
                         session.artist
                     );
-                    for w in widgets.iter_mut().filter(|w| w.source_key == key) {
-                        // Campos vazios durante a troca de faixa são ignorados para não
-                        // piscar; a capa anterior fica até a nova chegar.
-                        if !session.title.is_empty() {
-                            w.now.title = session.title.clone();
-                            w.now.artist = session.artist.clone();
+                    for w in &mut widgets {
+                        if w.source_key.as_deref() == Some(key.as_str()) {
+                            w.invalidate();
                         }
-                        if cover.is_some() {
-                            w.now.cover = cover.clone();
-                        }
-                        w.invalidate();
                     }
                 }
-                Change::Gone => println!("sessão de {} encerrada", source.app_id()),
+                Change::Gone => {
+                    println!("sessão de {} encerrada", source.app_id());
+                    reselect = true;
+                }
+                Change::Playing => reselect = true,
                 Change::None => {}
             }
+        }
+        if reselect {
+            reselect = false;
+            pick_sources(&mut widgets, &mut sources, windows_current.as_deref());
         }
         if last_capture_check.elapsed() >= Duration::from_secs(1) {
             last_capture_check = Instant::now();
@@ -194,7 +214,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
 
         let mut next: Option<Instant> = None;
         for w in &mut widgets {
-            let source = &sources[&w.source_key];
+            let source = w
+                .source_key
+                .as_ref()
+                .and_then(|k| sources.get(k))
+                .unwrap_or(&nothing);
             if let Some(t) = w.step(&graphics, source, dt, now)? {
                 next = Some(next.map_or(t, |n| n.min(t)));
             }
@@ -224,6 +248,51 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     Ok(())
+}
+
+/// Escolhe a fonte de cada widget e liga a captura só das fontes seguidas.
+fn pick_sources(
+    widgets: &mut [Instance],
+    sources: &mut HashMap<String, Source>,
+    windows_current: Option<&str>,
+) {
+    let candidates: Vec<Candidate> = sources
+        .iter()
+        .map(|(key, s)| Candidate {
+            key,
+            present: s.present,
+            playing: s.state == sonivitra_media::PlaybackState::Playing,
+            started: s.started,
+        })
+        .collect();
+    let picks: Vec<Option<String>> = widgets
+        .iter()
+        .map(|w| {
+            select::choose(
+                &w.mode,
+                w.source_key.as_deref(),
+                &candidates,
+                windows_current,
+            )
+        })
+        .collect();
+    drop(candidates);
+    for (w, pick) in widgets.iter_mut().zip(picks) {
+        if w.source_key != pick {
+            if !matches!(w.mode, Mode::Fixed(_)) {
+                println!(
+                    "\"{}\" agora segue {}",
+                    w.name,
+                    pick.as_deref().unwrap_or("nenhuma fonte")
+                );
+            }
+            w.source_key = pick;
+            w.invalidate();
+        }
+    }
+    for (key, s) in sources.iter_mut() {
+        s.set_wanted(widgets.iter().any(|w| w.source_key.as_ref() == Some(key)));
+    }
 }
 
 /// Espera uma mensagem da janela ou o tempo acabar, sem gastar CPU.
