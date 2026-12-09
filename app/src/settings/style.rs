@@ -51,6 +51,52 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
         p.changed();
     }
 
+    let d = &model.config.widgets[index].design;
+    if d.cover.visible
+        && let Some(v) = toggle_setting(
+            ui,
+            p,
+            "cover_spin",
+            icon::SYNC,
+            s.get("cover.spin"),
+            s.get("cover.spin.desc"),
+            d.cover.spin,
+            s,
+        )
+    {
+        edit(model, index, |d| d.cover.spin = v);
+        p.changed();
+    }
+
+    // Fonte dos textos do widget.
+    static FONTS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    let fonts = FONTS.get_or_init(|| p.graphics.font_families());
+    let current = model.config.widgets[index].design.font.clone();
+    let mut options = vec![s.get("font.default").to_string()];
+    options.extend(fonts.iter().cloned());
+    let sel = fonts
+        .iter()
+        .position(|f| f.eq_ignore_ascii_case(&current))
+        .map_or(0, |i| i + 1);
+    if let Some(i) = combo_setting(
+        ui,
+        p,
+        "font",
+        icon::FONT,
+        s.get("font.title"),
+        s.get("font.desc"),
+        &options,
+        sel,
+    ) {
+        let font = if i == 0 {
+            String::new()
+        } else {
+            fonts[i - 1].clone()
+        };
+        edit(model, index, |d| d.font = font);
+        p.changed();
+    }
+
     // Espectro.
     let d = &model.config.widgets[index].design;
     let styles = ["bars", "mirrored", "curve", "hidden"];
@@ -339,7 +385,11 @@ fn gallery(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
                 *p.confirm = Some(key.clone());
             } else {
                 let w = &mut model.config.widgets[index];
+                // Fonte e capa girando são escolhas do usuário, não do preset.
+                let (font, spin) = (w.design.font.clone(), w.design.cover.spin);
                 w.design = Design::preset(name).unwrap_or_default();
+                w.design.font = font;
+                w.design.cover.spin = spin;
                 // No Letras a capa é pequena: os botões vão para o canto.
                 if *name == "lyrics" && w.appearance.controls == "cover" {
                     w.appearance.controls = "hover".into();

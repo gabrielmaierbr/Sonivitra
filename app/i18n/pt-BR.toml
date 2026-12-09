@@ -223,3 +223,8 @@
 "startup.desc" = "Abre o Sonivitra ao entrar na sua conta. Fica registrado só para o seu usuário e aponta para esta pasta; se ela mudar de lugar, o programa corrige na próxima abertura."
 "controls.hover" = "No lugar dos botões, ao passar o mouse"
 "controls.desc" = "O lugar e o tamanho dos botões se ajustam no editor, no elemento Botões de reprodução."
+"cover.spin" = "Girar a capa"
+"cover.spin.desc" = "Gira devagar enquanto a música toca, como um disco. Fica melhor com a capa redonda."
+"font.title" = "Fonte"
+"font.desc" = "Para o título, o artista e a letra."
+"font.default" = "Padrão do Windows"

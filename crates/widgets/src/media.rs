@@ -195,6 +195,8 @@ pub struct MediaWidget {
     heights: std::cell::RefCell<(usize, f32, f32, Romanization, Vec<f32>)>,
     /// Partes clicáveis do crédito no último quadro (DIP) e o link de cada.
     credit_links: std::cell::RefCell<Vec<(Rect, String)>>,
+    /// Ângulo da capa girando, em graus (quem desenha atualiza).
+    pub cover_angle: std::cell::Cell<f32>,
     /// Quanto os botões estão à vista no quadro em desenho (0..1).
     reveal: std::cell::Cell<f32>,
     /// Atribuição do provedor, pequena, no canto da letra.
@@ -211,16 +213,22 @@ fn rect([x, y, w, h]: [f32; 4]) -> Rect {
     Rect::new(x, y, w, h)
 }
 
+/// Família escolhida no desenho ou, sem escolha, a do Windows.
+fn family<'a>(font: &'a str, display: bool) -> &'a str {
+    match font {
+        "" if display => "Segoe UI Variable Display",
+        "" => "Segoe UI Variable Text",
+        f => f,
+    }
+}
+
 fn text_style(
     graphics: &Graphics,
     t: &design::Text,
     display: bool,
+    font: &str,
 ) -> windows::core::Result<TextStyle> {
-    let family = if display {
-        "Segoe UI Variable Display"
-    } else {
-        "Segoe UI Variable Text"
-    };
+    let family = family(font, display);
     let weight = if t.bold {
         FontWeight::Semibold
     } else {
@@ -234,14 +242,18 @@ fn text_style(
     graphics.text_style_with(family, weight, t.size, align, false)
 }
 
-fn roman_style(graphics: &Graphics, t: &design::Text) -> windows::core::Result<TextStyle> {
+fn roman_style(
+    graphics: &Graphics,
+    t: &design::Text,
+    font: &str,
+) -> windows::core::Result<TextStyle> {
     let align = match t.align.as_str() {
         "center" => Align::Center,
         "right" => Align::Trailing,
         _ => Align::Leading,
     };
     graphics.text_style_with(
-        "Segoe UI Variable Text",
+        family(font, false),
         FontWeight::Regular,
         (t.size * 0.72).max(8.0),
         align,
@@ -249,7 +261,11 @@ fn roman_style(graphics: &Graphics, t: &design::Text) -> windows::core::Result<T
     )
 }
 
-fn lyrics_style(graphics: &Graphics, t: &design::Text) -> windows::core::Result<TextStyle> {
+fn lyrics_style(
+    graphics: &Graphics,
+    t: &design::Text,
+    font: &str,
+) -> windows::core::Result<TextStyle> {
     let weight = if t.bold {
         FontWeight::Semibold
     } else {
@@ -261,16 +277,17 @@ fn lyrics_style(graphics: &Graphics, t: &design::Text) -> windows::core::Result<
         _ => Align::Leading,
     };
     // Com quebra de linha: versos longos ocupam duas linhas em vez de cortar.
-    graphics.text_style_with("Segoe UI Variable Display", weight, t.size, align, true)
+    graphics.text_style_with(family(font, true), weight, t.size, align, true)
 }
 
 impl MediaWidget {
     pub fn new(graphics: &Graphics, design: &Design) -> windows::core::Result<Self> {
         Ok(Self {
-            title: text_style(graphics, &design.title, true)?,
-            artist: text_style(graphics, &design.artist, false)?,
-            lyrics: lyrics_style(graphics, &design.lyrics)?,
-            roman: roman_style(graphics, &design.lyrics)?,
+            title: text_style(graphics, &design.title, true, &design.font)?,
+            artist: text_style(graphics, &design.artist, false, &design.font)?,
+            lyrics: lyrics_style(graphics, &design.lyrics, &design.font)?,
+            roman: roman_style(graphics, &design.lyrics, &design.font)?,
+            cover_angle: Default::default(),
             heights: Default::default(),
             credit_links: Default::default(),
             reveal: Default::default(),
@@ -294,15 +311,17 @@ impl MediaWidget {
         graphics: &Graphics,
         design: &Design,
     ) -> windows::core::Result<()> {
-        if design.title != self.design.title {
-            self.title = text_style(graphics, &design.title, true)?;
+        let font = design.font != self.design.font;
+        if font || design.title != self.design.title {
+            self.title = text_style(graphics, &design.title, true, &design.font)?;
         }
-        if design.artist != self.design.artist {
-            self.artist = text_style(graphics, &design.artist, false)?;
+        if font || design.artist != self.design.artist {
+            self.artist = text_style(graphics, &design.artist, false, &design.font)?;
         }
-        if design.lyrics != self.design.lyrics {
-            self.lyrics = lyrics_style(graphics, &design.lyrics)?;
-            self.roman = roman_style(graphics, &design.lyrics)?;
+        if font || design.lyrics != self.design.lyrics {
+            self.lyrics = lyrics_style(graphics, &design.lyrics, &design.font)?;
+            self.roman = roman_style(graphics, &design.lyrics, &design.font)?;
+            *self.heights.borrow_mut() = Default::default();
         }
         self.design = design.clone();
         Ok(())
@@ -677,9 +696,16 @@ impl MediaWidget {
                     );
                 }
             }
-            match &now.cover {
+            let draw = || match &now.cover {
                 Some(image) => frame.image(image, cover, cover_radius, opacity),
                 None => frame.fill_round_rect(cover, cover_radius, fade(palette.placeholder)),
+            };
+            let angle = self.cover_angle.get();
+            if d.cover.spin && angle != 0.0 {
+                let (cx, cy) = (cover.x + cover.w / 2.0, cover.y + cover.h / 2.0);
+                frame.rotated(angle, cx, cy, draw);
+            } else {
+                draw();
             }
         }
 

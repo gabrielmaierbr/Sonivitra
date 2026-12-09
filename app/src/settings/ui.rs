@@ -52,6 +52,7 @@ pub mod icon {
     pub const UNLOCK: &str = "\u{E785}";
     pub const UPDATE: &str = "\u{E895}";
     pub const POWER: &str = "\u{E7E8}";
+    pub const SYNC: &str = "\u{E895}";
     pub const FONT: &str = "\u{E8D2}";
     pub const ALIGN: &str = "\u{E8E4}";
     pub const BOLD: &str = "\u{E8DD}";
@@ -273,6 +274,8 @@ struct Popup {
     rect: Rect,
     /// Aberta neste quadro: o clique que a abriu não conta como escolha.
     fresh: bool,
+    /// Primeira opção à vista (listas maiores que a janela rolam).
+    first: Option<usize>,
 }
 
 /// Edição em andamento num campo de texto.
@@ -849,6 +852,7 @@ impl<'f, 'a> Ui<'f, 'a> {
                 hover: selected.min(options.len().saturating_sub(1)),
                 rect,
                 fresh: true,
+                first: None,
             });
             self.state.anims.insert(id ^ 0x9e37, 0.0);
         }
@@ -912,9 +916,23 @@ impl<'f, 'a> Ui<'f, 'a> {
             .map(|o| self.st.body.measure(o, 2000.0).0)
             .fold(0.0, f32::max);
         let w = (widest + 48.0).max(p.anchor.w).min(bounds.w - 16.0);
-        let h = p.options.len() as f32 * ROW + 8.0;
+        let n = p.options.len();
+        // Só as opções que cabem na janela; o resto rola (roda ou teclado).
+        let rows = (((bounds.h - 24.0) / ROW).floor() as usize).clamp(1, n.max(1));
+        let max_first = n.saturating_sub(rows);
+        let mut first = p
+            .first
+            .unwrap_or_else(|| p.selected.saturating_sub(rows / 2))
+            .min(max_first);
+        if self.input.wheel != 0.0 {
+            let delta = (self.input.wheel * 3.0).round() as isize;
+            first = (first as isize - delta).clamp(0, max_first as isize) as usize;
+        }
+        let h = rows as f32 * ROW + 8.0;
         // A opção atual fica sobre o controle, como no Windows; sem espaço, encosta.
-        let mut y = p.anchor.y + (p.anchor.h - ROW) / 2.0 - 4.0 - p.selected as f32 * ROW;
+        let mut y = p.anchor.y + (p.anchor.h - ROW) / 2.0
+            - 4.0
+            - p.selected.saturating_sub(first).min(rows - 1) as f32 * ROW;
         y = y.clamp(
             bounds.y + 8.0,
             (bounds.bottom() - h - 8.0).max(bounds.y + 8.0),
@@ -929,8 +947,8 @@ impl<'f, 'a> Ui<'f, 'a> {
             && contains(p.rect, m)
         {
             let i = ((m.1 - p.rect.y - 4.0) / ROW).floor();
-            if i >= 0.0 && (i as usize) < p.options.len() {
-                p.hover = i as usize;
+            if i >= 0.0 && (i as usize) < rows && first + (i as usize) < n {
+                p.hover = first + i as usize;
             }
         }
         if !p.fresh {
@@ -952,6 +970,15 @@ impl<'f, 'a> Ui<'f, 'a> {
                 _ => {}
             }
         }
+        // O teclado leva a vista junto.
+        if !self.input.keys.is_empty() {
+            if p.hover < first {
+                first = p.hover;
+            } else if p.hover >= first + rows {
+                first = p.hover + 1 - rows;
+            }
+        }
+        p.first = Some(first);
         p.fresh = false;
 
         let reveal = self.anim(p.id ^ 0x9e37, 1.0, 0.05);
@@ -962,10 +989,21 @@ impl<'f, 'a> Ui<'f, 'a> {
             .fill_round_rect(p.rect, 8.0, t.popup.with_alpha(reveal));
         self.frame
             .stroke_round_rect(inset(p.rect, 0.5), 8.0, 1.0, t.popup_stroke);
-        for (i, option) in p.options.iter().enumerate() {
+        if rows < n {
+            // Barra de rolagem fina à direita.
+            let track = p.rect.h - 16.0;
+            let thumb = (track * rows as f32 / n as f32).max(16.0);
+            let ty = p.rect.y + 8.0 + (track - thumb) * first as f32 / max_first.max(1) as f32;
+            self.frame.fill_round_rect(
+                Rect::new(p.rect.right() - 6.0, ty, 3.0, thumb),
+                1.5,
+                t.text2.with_alpha(0.5 * reveal),
+            );
+        }
+        for (i, option) in p.options.iter().enumerate().skip(first).take(rows) {
             let row = Rect::new(
                 p.rect.x + 4.0,
-                p.rect.y + 4.0 + i as f32 * ROW,
+                p.rect.y + 4.0 + (i - first) as f32 * ROW,
                 p.rect.w - 8.0,
                 ROW,
             );

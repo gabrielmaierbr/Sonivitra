@@ -32,6 +32,9 @@ pub struct Design {
     pub controls: Part,
     /// Letra sincronizada (só aparece com as letras ligadas em Geral).
     pub lyrics: Text,
+    /// Família de fonte dos textos; vazio = a do Windows (Segoe UI Variable).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub font: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -53,6 +56,8 @@ pub struct Cover {
     pub radius: f32,
     /// Brilho com a cor da capa em volta.
     pub glow: bool,
+    /// Gira devagar enquanto a música toca (como um disco).
+    pub spin: bool,
     pub locked: bool,
 }
 
@@ -136,6 +141,7 @@ impl Default for Cover {
             shape: "rounded".into(),
             radius: 8.0,
             glow: false,
+            spin: false,
             locked: false,
         }
     }
@@ -226,6 +232,7 @@ impl Design {
             spectrum: Spectrum::default(),
             controls: Part::default(),
             lyrics: no_lyrics([360.0, 136.0]),
+            font: String::new(),
         }
     }
 
@@ -255,6 +262,7 @@ impl Design {
                 locked: false,
             },
             lyrics: no_lyrics([300.0, 72.0]),
+            font: String::new(),
         }
     }
 
@@ -282,6 +290,7 @@ impl Design {
                 locked: false,
             },
             lyrics: no_lyrics([360.0, 128.0]),
+            font: String::new(),
         }
     }
 
@@ -313,6 +322,7 @@ impl Design {
                 locked: false,
             },
             lyrics: no_lyrics([260.0, 330.0]),
+            font: String::new(),
         }
     }
 
@@ -343,6 +353,7 @@ impl Design {
                 locked: false,
             },
             lyrics: text([12.0, 80.0, 336.0, 124.0], 17.0, "left", true),
+            font: String::new(),
         }
     }
 
@@ -421,6 +432,7 @@ impl Design {
                 locked: false,
             },
             lyrics: no_lyrics([w, h]),
+            font: String::new(),
         };
         d.sanitize();
         // `sanitize` não conhece este nome: o desenho da barra não vira "custom".

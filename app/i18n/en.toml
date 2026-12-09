@@ -223,3 +223,8 @@
 "startup.desc" = "Opens Sonivitra when you sign in. It is registered for your account only and points to this folder; if the folder moves, the app fixes it the next time it opens."
 "controls.hover" = "In the buttons area, on hover"
 "controls.desc" = "Move and resize the buttons in the editor, in the Playback buttons element."
+"cover.spin" = "Spin the cover"
+"cover.spin.desc" = "Turns slowly while music plays, like a record. Looks best with a round cover."
+"font.title" = "Font"
+"font.desc" = "For the title, artist and lyrics."
+"font.default" = "Windows default"

@@ -500,6 +500,16 @@ impl Instance {
             && source.idle
             && source.state != PlaybackState::Playing
             && !lyrics_returning;
+        // Capa girando: uma volta a cada 8 s, só com a música tocando.
+        let spin = self.view.design().cover.spin;
+        let angle = if !spin {
+            0.0
+        } else if source.state == PlaybackState::Playing && !still {
+            (self.view.cover_angle.get() + dt * 45.0) % 360.0
+        } else {
+            self.view.cover_angle.get()
+        };
+        self.view.cover_angle.set(angle);
         if settled && self.drawn_settled {
             return Ok(None);
         }

@@ -288,6 +288,69 @@ impl Graphics {
         )
     }
 
+    /// Famílias de fonte instaladas, em ordem alfabética (nomes no idioma
+    /// do sistema quando houver, senão em inglês).
+    pub fn font_families(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        unsafe {
+            let mut collection = None;
+            if self
+                .dwrite
+                .GetSystemFontCollection(&mut collection, false)
+                .is_err()
+            {
+                return out;
+            }
+            let Some(collection) = collection else {
+                return out;
+            };
+            let locale: Vec<u16> = {
+                let mut buf = [0u16; 85];
+                let n = windows::Win32::Globalization::GetUserDefaultLocaleName(&mut buf);
+                buf[..(n.max(1) as usize - 1)].to_vec()
+            };
+            for i in 0..collection.GetFontFamilyCount() {
+                let Ok(family) = collection.GetFontFamily(i) else {
+                    continue;
+                };
+                let Ok(names) = family.GetFamilyNames() else {
+                    continue;
+                };
+                let mut index = 0u32;
+                let mut exists = windows::core::BOOL(0);
+                let mut found = false;
+                for loc in [&locale[..], &"en-us".encode_utf16().collect::<Vec<_>>()[..]] {
+                    let name: Vec<u16> = loc.iter().copied().chain(std::iter::once(0)).collect();
+                    if names
+                        .FindLocaleName(
+                            windows::core::PCWSTR(name.as_ptr()),
+                            &mut index,
+                            &mut exists,
+                        )
+                        .is_ok()
+                        && exists.as_bool()
+                    {
+                        found = true;
+                        break;
+                    }
+                }
+                if !found {
+                    index = 0;
+                }
+                let Ok(len) = names.GetStringLength(index) else {
+                    continue;
+                };
+                let mut buf = vec![0u16; len as usize + 1];
+                if names.GetString(index, &mut buf).is_ok() {
+                    out.push(String::from_utf16_lossy(&buf[..len as usize]));
+                }
+            }
+        }
+        out.sort_by_key(|n| n.to_lowercase());
+        out.dedup();
+        out
+    }
+
     /// Estilo de texto com alinhamento e, se `wrap`, quebra de linha.
     pub fn text_style_with(
         &self,
@@ -551,6 +614,28 @@ impl Frame<'_> {
                 m31: dx,
                 m32: dy,
             });
+        }
+    }
+
+    /// Desenha o que `draw` fizer girado `degrees` em torno de `(cx, cy)`,
+    /// por cima da transformação atual (escala das prévias).
+    pub fn rotated(&self, degrees: f32, cx: f32, cy: f32, draw: impl FnOnce()) {
+        unsafe {
+            let mut before = windows_numerics::Matrix3x2::identity();
+            self.dc.GetTransform(&mut before);
+            let (s, c) = degrees.to_radians().sin_cos();
+            // Gira em volta do centro: leva o centro à origem, gira, volta.
+            let rot = windows_numerics::Matrix3x2 {
+                m11: c,
+                m12: s,
+                m21: -s,
+                m22: c,
+                m31: cx - c * cx + s * cy,
+                m32: cy - s * cx - c * cy,
+            };
+            self.dc.SetTransform(&(rot * before));
+            draw();
+            self.dc.SetTransform(&before);
         }
     }
 
