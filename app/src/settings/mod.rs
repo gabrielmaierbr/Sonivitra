@@ -1368,6 +1368,14 @@ fn page_about(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, logo: Option<&Ima
     p.y += h + 4.0;
     let path = model.config_path.display().to_string();
     setting_card(ui, p, icon::DOCUMENT, s.get("about.config"), &path, 0.0);
+    setting_card(
+        ui,
+        p,
+        icon::LYRICS,
+        s.get("about.data"),
+        s.get("about.data_desc"),
+        0.0,
+    );
 }
 
 #[cfg(test)]

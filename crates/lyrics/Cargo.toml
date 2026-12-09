@@ -6,6 +6,13 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+# Dicionários embutidos: UniDic (japonês, BSD) e CC-CEDICT (chinês,
+# CC BY-SA 4.0). São baixados e conferidos por SHA-256 na compilação.
+lindera = { workspace = true, features = [
+  "embed-unidic",
+  "embed-cc-cedict",
+] }
+pinyin = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 windows = { workspace = true, features = [

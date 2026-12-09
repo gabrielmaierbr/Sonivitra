@@ -67,3 +67,9 @@ Informações do Sistema para reduzir o espaço livre da barra.
 Grava `sonivitra-relatorio-<build>.txt` na pasta atual, com a versão do Windows,
 os monitores e a saída de cada verificação. Deixe o Spotify tocando para incluir a
 medição de áudio.
+
+## Licença e dados de terceiros
+
+Sonivitra é software livre sob a GPLv3. O executável inclui dicionários do UniDic e do
+CC-CEDICT para romanizar letras sem internet; avisos e licenças em [licenses/](licenses/README.md).
+A compilação baixa esses dicionários (conferidos por SHA-256) na primeira vez.

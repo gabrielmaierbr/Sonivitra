@@ -158,4 +158,45 @@ mod tests {
         );
         assert_eq!(none.err(), Some(Error::NotFound));
     }
+
+    /// Letras reais em japonês, chinês e coreano: toda linha que não está em
+    /// alfabeto latino ganha romanização. `cargo test -- --ignored`.
+    #[test]
+    #[ignore]
+    fn romanizacao_real() {
+        for (title, artist) in [
+            ("promise", "Kohmi Hirose"),
+            ("月亮代表我的心", "鄧麗君"),
+            ("봄날", "BTS"),
+        ] {
+            let q = Query {
+                title: title.into(),
+                artist: artist.into(),
+                album: String::new(),
+                duration_s: 0,
+            };
+            let l = match lrclib::get("Sonivitra (teste)", &q) {
+                Ok(l) => l,
+                Err(e) => {
+                    println!("{title}: {e:?}");
+                    continue;
+                }
+            };
+            let foreign: Vec<_> = l
+                .lines
+                .iter()
+                .filter(|x| x.text.chars().any(|c| c as u32 >= 0x3040))
+                .collect();
+            let missing = foreign.iter().filter(|x| x.roman.is_none()).count();
+            println!(
+                "{title}: {} linhas, {} sem romanização",
+                foreign.len(),
+                missing
+            );
+            for x in foreign.iter().take(3) {
+                println!("   {} → {:?}", x.text, x.roman);
+            }
+            assert_eq!(missing, 0);
+        }
+    }
 }

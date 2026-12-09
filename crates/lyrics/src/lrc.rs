@@ -42,19 +42,21 @@ impl Lyrics {
 
     /// Texto simples, uma linha por linha não vazia de `text`.
     pub fn plain(text: &str, provider: &'static str) -> Self {
-        Self {
+        let mut lyrics = Self {
             lines: text
                 .lines()
                 .map(|l| Line {
                     time_ms: None,
-                    roman: crate::romanize::romanize(l.trim()),
+                    roman: None,
                     text: l.trim().to_string(),
                 })
                 .collect(),
             sync: Sync::None,
             instrumental: false,
             provider,
-        }
+        };
+        crate::romanize::fill(&mut lyrics.lines);
+        lyrics
     }
 
     /// Lê LRC: `[mm:ss.xx]texto`, várias marcas por linha, `[offset:±ms]`.
@@ -80,12 +82,11 @@ impl Lyrics {
                 continue;
             }
             let text = strip_word_times(rest).trim().to_string();
-            let roman = crate::romanize::romanize(&text);
             for t in times {
                 lines.push(Line {
                     time_ms: Some(t),
                     text: text.clone(),
-                    roman: roman.clone(),
+                    roman: None,
                 });
             }
         }
@@ -97,6 +98,7 @@ impl Lyrics {
             l.time_ms = l.time_ms.map(|t| (t - offset).max(0));
         }
         lines.sort_by_key(|l| l.time_ms);
+        crate::romanize::fill(&mut lines);
         Some(Self {
             lines,
             sync: Sync::Line,
