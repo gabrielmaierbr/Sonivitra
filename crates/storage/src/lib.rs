@@ -116,6 +116,35 @@ pub struct Placement {
     pub locked: bool,
     /// Cliques atravessam o widget até a área de trabalho (sem botões nem arraste).
     pub click_through: bool,
+    /// Onde o widget fica: `desktop` ou `taskbar` (sobreposto a um espaço
+    /// livre da barra de tarefas principal; não reserva espaço).
+    pub surface: String,
+    /// Na barra: largura pedida e mínima (abaixo dela o widget some), em DIP.
+    pub taskbar_width: f32,
+    pub taskbar_min: f32,
+    /// Na barra: `start` (junto aos aplicativos), `center` ou `end` (junto à
+    /// bandeja), dentro do espaço livre.
+    pub taskbar_align: String,
+}
+
+impl Placement {
+    pub fn on_taskbar(&self) -> bool {
+        self.surface == "taskbar"
+    }
+
+    /// Valores desconhecidos voltam ao padrão.
+    pub fn sanitize(&mut self) {
+        let d = Self::default();
+        if !["desktop", "taskbar"].contains(&self.surface.as_str()) {
+            self.surface = d.surface;
+        }
+        if !["start", "center", "end"].contains(&self.taskbar_align.as_str()) {
+            self.taskbar_align = d.taskbar_align;
+        }
+        let ok = |v: f32, d: f32| if v.is_finite() { v } else { d };
+        self.taskbar_width = ok(self.taskbar_width, d.taskbar_width).clamp(120.0, 800.0);
+        self.taskbar_min = ok(self.taskbar_min, d.taskbar_min).clamp(80.0, self.taskbar_width);
+    }
 }
 
 impl Default for Placement {
@@ -126,6 +155,10 @@ impl Default for Placement {
             offset: [48.0, 0.0],
             locked: false,
             click_through: false,
+            surface: "desktop".into(),
+            taskbar_width: 360.0,
+            taskbar_min: 160.0,
+            taskbar_align: "end".into(),
         }
     }
 }
@@ -230,6 +263,7 @@ impl Config {
         for w in &mut config.widgets {
             w.design.sanitize();
             w.appearance.sanitize();
+            w.placement.sanitize();
         }
         Ok(config)
     }

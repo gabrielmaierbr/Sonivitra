@@ -53,6 +53,7 @@ pub mod icon {
     pub const FONT: &str = "\u{E8D2}";
     pub const ALIGN: &str = "\u{E8E4}";
     pub const BOLD: &str = "\u{E8DD}";
+    pub const LOCATION: &str = "\u{E707}";
 }
 
 /// Cores do tema claro ou escuro (valores de referência do Fluent 2).

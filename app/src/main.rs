@@ -32,6 +32,7 @@ use instance::{Instance, MouseOutcome};
 use select::{Candidate, Mode};
 use settings::{Model, Settings};
 use sonivitra_media::MediaWatcher;
+use sonivitra_platform::taskbar;
 use sonivitra_render::Graphics;
 use sonivitra_storage::Config;
 use sonivitra_widgets::palette::Palette;
@@ -138,6 +139,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let watcher = MediaWatcher::start()?;
+    // Leitura da barra de tarefas, só enquanto algum widget fica nela.
+    let mut bar_watch: Option<taskbar::Watcher> = None;
+    let mut bar: Option<taskbar::Snapshot> = None;
+    let mut last_bar_track = Instant::now();
     let mut last = Instant::now();
     let mut last_capture_check = Instant::now();
     let mut stats_since = Instant::now();
@@ -266,6 +271,35 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
 
+        // Barra de tarefas: cada widget dela ocupa um espaço livre; sem
+        // espaço suficiente, some em vez de cobrir os ícones do Windows.
+        let on_bar = widgets.iter().any(Instance::on_taskbar);
+        if on_bar && bar_watch.is_none() {
+            bar_watch = Some(taskbar::Watcher::start());
+        } else if !on_bar && bar_watch.is_some() {
+            bar_watch = None;
+            bar = None;
+        }
+        let mut relayout = config_changed;
+        if let Some(watch) = &mut bar_watch {
+            if changes.any() {
+                watch.refresh();
+            }
+            if let Some(new) = watch.take() {
+                bar = new;
+                relayout = true;
+            }
+        }
+        if on_bar && relayout {
+            place_on_taskbar(&mut widgets, &graphics, bar.as_ref())?;
+        }
+        if on_bar && last_bar_track.elapsed() >= BAR_TRACK {
+            last_bar_track = Instant::now();
+            for w in widgets.iter_mut().filter(|w| w.on_taskbar()) {
+                w.track_taskbar();
+            }
+        }
+
         // Mouse: botões de reprodução. O comando vai para a thread de mídia e o
         // resultado volta como evento quando o player reagir.
         for (hwnd, event) in host::take_mouse() {
@@ -367,12 +401,21 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     reselect = true;
                 }
             }
-        } else if last_fullscreen_check.elapsed() >= Duration::from_millis(500) {
+        }
+        let check_fullscreen = fullscreen_pause != FullscreenPause::Off || on_bar;
+        if check_fullscreen && last_fullscreen_check.elapsed() >= Duration::from_millis(500) {
             last_fullscreen_check = Instant::now();
             let occupied = sonivitra_platform::fullscreen::occupied_monitor();
+            // Os da barra ficam acima de tudo: somem com qualquer tela cheia
+            // no monitor deles, mesmo com a pausa desligada.
+            for w in widgets.iter_mut().filter(|w| w.on_taskbar()) {
+                let covered = occupied == Some(w.monitor());
+                w.set_covered(covered);
+            }
             let mut changed = 0;
             for w in &mut widgets {
                 let pause = match (fullscreen_pause, occupied) {
+                    (FullscreenPause::Off, _) => false,
                     (_, None) => false,
                     (FullscreenPause::All, Some(_)) => true,
                     (_, Some(m)) => w.monitor() == m,
@@ -445,10 +488,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
 
         // Dorme até o próximo quadro devido; sem nenhum, até 100 ms ou uma mensagem.
-        let timeout = match next {
+        let mut timeout = match next {
             Some(t) => t.saturating_duration_since(Instant::now()),
             None => Duration::from_millis(100),
         };
+        if on_bar {
+            timeout = timeout.min(BAR_TRACK);
+        }
         if !timeout.is_zero() {
             wait_for_input(timeout);
         }
@@ -516,6 +562,23 @@ fn sync_widgets(
                 .entry(app.to_lowercase())
                 .or_insert_with(|| Source::new(app));
         }
+        // Trocar entre área de trabalho e barra troca a janela.
+        if let Some(i) = widgets
+            .iter()
+            .position(|w| w.id == c.id && w.on_taskbar() != c.placement.on_taskbar())
+        {
+            widgets[i] = Instance::new(graphics, c, appearance)?;
+            println!(
+                "\"{}\" agora fica {}",
+                c.name,
+                if c.placement.on_taskbar() {
+                    "na barra de tarefas"
+                } else {
+                    "na área de trabalho"
+                }
+            );
+            continue;
+        }
         match widgets.iter_mut().find(|w| w.id == c.id) {
             Some(w) => w.reconfigure(graphics, c)?,
             None => {
@@ -523,6 +586,40 @@ fn sync_widgets(
                 widgets.push(Instance::new(graphics, c, appearance)?);
             }
         }
+    }
+    Ok(())
+}
+
+/// De quanto em quanto tempo os widgets da barra conferem se ela deslizou
+/// ("ocultar automaticamente") ou ficou por cima deles.
+const BAR_TRACK: Duration = Duration::from_millis(50);
+
+/// Distribui os widgets da barra pelos espaços livres, na ordem da configuração.
+fn place_on_taskbar(
+    widgets: &mut [Instance],
+    graphics: &Graphics,
+    bar: Option<&taskbar::Snapshot>,
+) -> windows::core::Result<()> {
+    let ready = bar.filter(|b| b.ready);
+    let reqs: Vec<_> = widgets
+        .iter()
+        .filter_map(|w| w.taskbar_request(ready.map_or(1.0, |b| b.scale)))
+        .collect();
+    let placed = match ready {
+        Some(b) => taskbar::place_overlays(&b.bar, &b.gaps, &reqs, (8.0 * b.scale).round() as i32),
+        None => vec![taskbar::OverlayPlacement::Hidden; reqs.len()],
+    };
+    for (w, p) in widgets.iter_mut().filter(|w| w.on_taskbar()).zip(placed) {
+        let what = match p {
+            taskbar::OverlayPlacement::Full(r) => format!("{} px", r.right - r.left),
+            taskbar::OverlayPlacement::Compact(r) => format!("compactado, {} px", r.right - r.left),
+            taskbar::OverlayPlacement::Hidden if ready.is_none() => {
+                "oculto (barra carregando)".into()
+            }
+            taskbar::OverlayPlacement::Hidden => "oculto (sem espaço)".into(),
+        };
+        println!("\"{}\" na barra: {what}", w.name);
+        w.place_on_taskbar(graphics, p, bar)?;
     }
     Ok(())
 }

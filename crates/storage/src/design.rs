@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 pub type Rect = [f32; 4];
 
 /// Tamanho mínimo e máximo do widget.
-pub const MIN_SIZE: f32 = 64.0;
+pub const MIN_SIZE: f32 = 24.0;
 pub const MAX_SIZE: f32 = 800.0;
 /// Menor elemento editável.
 pub const MIN_PART: f32 = 8.0;
@@ -294,6 +294,87 @@ impl Design {
         }
     }
 
+    /// Desenho para a barra de tarefas: altura da barra, capa quadrada à
+    /// esquerda, título e artista em duas linhas e um espectro pequeno à
+    /// direita (dando lugar aos botões quando eles ficam fixos). Calculado a
+    /// cada mudança de tamanho; não é editável.
+    pub fn taskbar(w: f32, h: f32, inline_controls: bool) -> Self {
+        let w = w.max(MIN_PART * 4.0);
+        let h = h.max(MIN_PART * 2.0);
+        let pad = (h * 0.1).clamp(2.0, 6.0);
+        let cover = h - 2.0 * pad;
+        let text_x = pad + cover + 8.0;
+        let controls_w = if inline_controls {
+            (h * 2.2).min(w * 0.4)
+        } else {
+            0.0
+        };
+        // O espectro só entra se sobrar lugar para o texto ser lido.
+        let spectrum_w = (w * 0.22).clamp(36.0, 80.0);
+        let spectrum_w = if w - text_x - controls_w - spectrum_w - 8.0 - pad >= 110.0 {
+            spectrum_w
+        } else {
+            0.0
+        };
+        let right = w
+            - pad
+            - controls_w
+            - if spectrum_w > 0.0 {
+                spectrum_w + 8.0
+            } else {
+                0.0
+            };
+        let text_w = (right - text_x).max(MIN_PART);
+        let title_size = (h * 0.3).clamp(10.0, 15.0);
+        let artist_size = (h * 0.25).clamp(9.0, 13.0);
+        let mut d = Self {
+            preset: "taskbar".into(),
+            size: [w, h],
+            background: Background {
+                opacity: 0.86,
+                radius: (h * 0.18).clamp(4.0, 8.0),
+            },
+            cover: Cover {
+                rect: [pad, pad, cover, cover],
+                radius: 4.0,
+                ..Cover::default()
+            },
+            title: text(
+                [text_x, h * 0.5 - title_size * 1.3, text_w, title_size * 1.4],
+                title_size,
+                "left",
+                true,
+            ),
+            artist: text(
+                [text_x, h * 0.5, text_w, artist_size * 1.4],
+                artist_size,
+                "left",
+                false,
+            ),
+            spectrum: Spectrum {
+                visible: spectrum_w > 0.0,
+                rect: [right + 8.0, h * 0.22, spectrum_w.max(MIN_PART), h * 0.56],
+                bands: 12,
+                gap: 2.0,
+                peaks: false,
+                ..Spectrum::default()
+            },
+            controls: Part {
+                rect: [
+                    w - pad - controls_w.max(MIN_PART),
+                    0.0,
+                    controls_w.max(MIN_PART),
+                    h,
+                ],
+                locked: false,
+            },
+        };
+        d.sanitize();
+        // `sanitize` não conhece este nome: o desenho da barra não vira "custom".
+        d.preset = "taskbar".into();
+        d
+    }
+
     pub fn rect(&self, part: PartId) -> Rect {
         match part {
             PartId::Cover => self.cover.rect,
@@ -482,6 +563,30 @@ mod tests {
         assert_eq!(d.spectrum.bands, 96);
         assert_eq!(d.title.align, "left");
         assert_eq!(d.preset, "custom");
+    }
+
+    #[test]
+    fn desenho_da_barra_cabe_na_barra() {
+        for (w, h, inline) in [
+            (320.0, 48.0, false),
+            (160.0, 32.0, true),
+            (500.0, 48.0, true),
+        ] {
+            let d = Design::taskbar(w, h, inline);
+            assert_eq!(d.size, [w, h]);
+            for part in PartId::ALL {
+                let r = d.rect(part);
+                assert!(r[0] >= 0.0 && r[1] >= 0.0, "{part:?} em {w}x{h}");
+                assert!(
+                    r[0] + r[2] <= w + 0.01 && r[1] + r[3] <= h + 0.01,
+                    "{part:?} em {w}x{h}"
+                );
+            }
+            // Texto não passa por cima da capa.
+            assert!(d.title.rect[0] >= d.cover.rect[0] + d.cover.rect[2]);
+        }
+        // Estreita: sem espectro.
+        assert!(!Design::taskbar(200.0, 48.0, false).spectrum.visible);
     }
 
     #[test]

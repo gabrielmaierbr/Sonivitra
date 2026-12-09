@@ -419,3 +419,111 @@ mod tests {
         assert_eq!(p, vec![OverlayPlacement::Hidden]);
     }
 }
+
+// O identificador de janela é só um número; lido de outra thread, no máximo
+// aponta para uma barra que já não existe (e as chamadas falham sem efeito).
+unsafe impl Send for Taskbar {}
+
+/// Leitura da barra num instante: posição, espaços livres e se já carregou.
+#[derive(Debug, Clone)]
+pub struct Snapshot {
+    pub bar: Taskbar,
+    pub gaps: Vec<Gap>,
+    /// Iniciar e bandeja visíveis ([`is_ready`]).
+    pub ready: bool,
+    /// Pixels por DIP no monitor da barra.
+    pub scale: f32,
+}
+
+/// Lê a barra em segundo plano, uma vez por segundo ou quando pedido
+/// ([`Watcher::refresh`]). A leitura por UI Automation leva dezenas de
+/// milissegundos e não pode travar o desenho dos widgets.
+pub struct Watcher {
+    latest: std::sync::Arc<std::sync::Mutex<(u64, Option<Snapshot>)>>,
+    wake: std::sync::mpsc::Sender<()>,
+    seen: u64,
+}
+
+impl Watcher {
+    pub fn start() -> Self {
+        use std::sync::{Arc, Mutex, mpsc};
+        let latest = Arc::new(Mutex::new((0u64, None::<Snapshot>)));
+        let (wake, wakes) = mpsc::channel::<()>();
+        let shared = latest.clone();
+        std::thread::Builder::new()
+            .name("barra de tarefas".into())
+            .spawn(move || {
+                loop {
+                    if let Some(snapshot) = read_snapshot() {
+                        let mut l = shared.lock().unwrap();
+                        let changed = match (&l.1, &snapshot) {
+                            (Some(a), Some(b)) => !same(a, b),
+                            (None, None) => false,
+                            _ => true,
+                        };
+                        if changed {
+                            l.0 += 1;
+                            l.1 = snapshot;
+                        }
+                    }
+                    match wakes.recv_timeout(std::time::Duration::from_secs(1)) {
+                        Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                        _ => while wakes.try_recv().is_ok() {},
+                    }
+                }
+            })
+            .expect("thread da barra de tarefas");
+        Self {
+            latest,
+            wake,
+            seen: 0,
+        }
+    }
+
+    /// Pede uma leitura já (Explorer reiniciado, configuração mudou).
+    pub fn refresh(&self) {
+        let _ = self.wake.send(());
+    }
+
+    /// Leitura nova desde a última chamada, se houver.
+    pub fn take(&mut self) -> Option<Option<Snapshot>> {
+        let l = self.latest.lock().unwrap();
+        if l.0 == self.seen {
+            return None;
+        }
+        self.seen = l.0;
+        Some(l.1.clone())
+    }
+}
+
+fn same(a: &Snapshot, b: &Snapshot) -> bool {
+    a.bar.hwnd == b.bar.hwnd
+        && a.bar.rect == b.bar.rect
+        && a.bar.edge == b.bar.edge
+        && a.bar.auto_hide == b.bar.auto_hide
+        && a.gaps == b.gaps
+        && a.ready == b.ready
+        && a.scale == b.scale
+}
+
+/// `Some(None)` = sem barra; `None` = nada novo a dizer (barra escondida).
+fn read_snapshot() -> Option<Option<Snapshot>> {
+    let Ok(bar) = primary() else {
+        return Some(None);
+    };
+    let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(bar.hwnd) };
+    let scale = dpi.max(96) as f32 / 96.0;
+    let items = items(&bar).unwrap_or_default();
+    let ready = is_ready(&items);
+    // Com a barra escondida ("ocultar automaticamente"), os botões não são
+    // listados: a leitura anterior continua valendo até ela voltar.
+    if !ready && bar.auto_hide && shown_fraction(&bar, current_rect(&bar)) < 0.95 {
+        return None;
+    }
+    Some(Some(Snapshot {
+        gaps: free_gaps(&bar, &items, (4.0 * scale).round() as i32),
+        ready,
+        bar,
+        scale,
+    }))
+}

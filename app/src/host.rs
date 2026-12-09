@@ -4,12 +4,16 @@
 //! fica atrás das janelas comuns, acima dos ícones e sobrevive ao `Win + D`.
 //! O procedimento da janela só sinaliza o que mudou ([`take_changes`]); o laço
 //! principal reage.
+//!
+//! Na barra de tarefas a janela é outra: sempre visível, sobre um espaço livre
+//! da barra ([`Host::create_on_taskbar`]); o lugar é calculado por quem chama.
 
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU8, AtomicU32, Ordering};
 
 use sonivitra_platform::desktop::{self, Strategy};
 use sonivitra_platform::monitor::{self, Anchor, MonitorInfo};
+use sonivitra_platform::taskbar::{self, Taskbar};
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -17,13 +21,14 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, GWL_EXSTYLE, GetCursorPos, GetWindowLongPtrW, GetWindowRect,
-    HTCLIENT, HWND_BOTTOM, IDC_ARROW, IDC_HAND, IDC_SIZEALL, LWA_ALPHA, LoadCursorW, MA_NOACTIVATE,
-    RegisterClassW, RegisterWindowMessageW, SPI_SETWORKAREA, SW_HIDE, SW_SHOWNOACTIVATE,
-    SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetCursor, SetLayeredWindowAttributes,
-    SetWindowLongPtrW, SetWindowPos, ShowWindow, WINDOWPOS, WM_DISPLAYCHANGE, WM_DPICHANGED,
-    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_SETCURSOR, WM_SETTINGCHANGE,
-    WM_WINDOWPOSCHANGING, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP,
-    WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_POPUP,
+    HTCLIENT, HWND_BOTTOM, HWND_TOPMOST, IDC_ARROW, IDC_HAND, IDC_SIZEALL, LWA_ALPHA, LoadCursorW,
+    MA_NOACTIVATE, RegisterClassW, RegisterWindowMessageW, SPI_SETWORKAREA, SW_HIDE,
+    SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetCursor,
+    SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindow, WINDOWPOS,
+    WM_DISPLAYCHANGE, WM_DPICHANGED, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE,
+    WM_SETCURSOR, WM_SETTINGCHANGE, WM_WINDOWPOSCHANGING, WNDCLASSW, WS_EX_LAYERED,
+    WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    WS_EX_TRANSPARENT, WS_POPUP,
 };
 use windows::core::{Result, w};
 
@@ -130,10 +135,44 @@ pub struct Host {
     placement: Placement,
     visible: bool,
     drag: Option<Drag>,
+    /// Na barra de tarefas: onde ficar e a barra que o widget acompanha.
+    taskbar: Option<OnTaskbar>,
+}
+
+/// Lugar na barra de tarefas, em pixels de tela com a barra exibida.
+#[derive(Debug, Clone, Copy, Default)]
+struct OnTaskbar {
+    spot: Option<RECT>,
+    bar: Option<Taskbar>,
+    /// Deslocamento atual da barra ("ocultar automaticamente") e se ela
+    /// está aparecendo o bastante para mostrar o widget.
+    offset: (i32, i32),
+    bar_shown: bool,
+    /// Um jogo ou vídeo ocupa a tela inteira do monitor da barra.
+    covered: bool,
 }
 
 impl Host {
     pub fn create(size_dip: (f32, f32), placement: Placement) -> Result<Self> {
+        let host = Self::new_window(size_dip, placement, false)?;
+        host.attach()?;
+        Ok(host)
+    }
+
+    /// Janela sempre visível para a barra de tarefas, oculta até receber um
+    /// lugar ([`Host::set_spot`]).
+    pub fn create_on_taskbar() -> Result<Self> {
+        let placement = Placement {
+            monitor: None,
+            anchor: Anchor::default(),
+            offset_dip: (0.0, 0.0),
+        };
+        let mut host = Self::new_window((1.0, 1.0), placement, true)?;
+        host.taskbar = Some(OnTaskbar::default());
+        Ok(host)
+    }
+
+    fn new_window(size_dip: (f32, f32), placement: Placement, topmost: bool) -> Result<Self> {
         unsafe {
             let instance = GetModuleHandleW(None)?;
             if !CLASS_REGISTERED.swap(true, Ordering::Relaxed) {
@@ -149,8 +188,12 @@ impl Host {
                     ..Default::default()
                 });
             }
+            let mut ex = WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_NOREDIRECTIONBITMAP;
+            if topmost {
+                ex |= WS_EX_TOPMOST;
+            }
             let hwnd = CreateWindowExW(
-                WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_NOREDIRECTIONBITMAP,
+                ex,
                 w!("SonivitraWidget"),
                 w!("Sonivitra"),
                 WS_POPUP,
@@ -163,19 +206,24 @@ impl Host {
                 Some(instance.into()),
                 None,
             )?;
-            let host = Self {
+            Ok(Self {
                 hwnd,
                 size_dip,
                 placement,
                 visible: false,
                 drag: None,
-            };
-            host.attach()?;
-            Ok(host)
+                taskbar: None,
+            })
         }
     }
 
     pub fn monitor(&self) -> MonitorInfo {
+        if let Some(t) = &self.taskbar {
+            let r = t.bar.map(|b| b.rect).unwrap_or_default();
+            if let Some(m) = monitor::at_point((r.left + r.right) / 2, (r.top + r.bottom) / 2) {
+                return m;
+            }
+        }
         monitor::by_device_or_primary(self.placement.monitor.as_deref())
     }
 
@@ -187,6 +235,20 @@ impl Host {
 
     /// Posição desejada em pixels físicos.
     pub fn target_rect(&self) -> RECT {
+        if let Some(t) = &self.taskbar {
+            let r = t.spot.unwrap_or(RECT {
+                left: 0,
+                top: 0,
+                right: 1,
+                bottom: 1,
+            });
+            return RECT {
+                left: r.left + t.offset.0,
+                top: r.top + t.offset.1,
+                right: r.right + t.offset.0,
+                bottom: r.bottom + t.offset.1,
+            };
+        }
         let p = &self.placement;
         monitor::anchored(&self.monitor(), self.size_dip, p.anchor, p.offset_dip)
     }
@@ -219,6 +281,10 @@ impl Host {
 
     /// Reage a mudanças de tela e ao reinício do Explorer ([`take_changes`]).
     pub fn apply(&self, changes: Changes) {
+        if self.taskbar.is_some() {
+            // Quem posiciona é o laço principal, com a leitura da barra.
+            return;
+        }
         if changes.shell_restarted {
             let _ = self.attach();
         } else if changes.layout {
@@ -322,8 +388,92 @@ impl Host {
     pub fn set_visible(&mut self, visible: bool) {
         if self.visible != visible {
             self.visible = visible;
+            self.show();
+        }
+    }
+
+    /// Visível de fato: o widget quer aparecer e, na barra, tem lugar e a
+    /// barra está à mostra.
+    fn shown(&self) -> bool {
+        self.visible
+            && self
+                .taskbar
+                .is_none_or(|t| t.spot.is_some() && t.bar_shown && !t.covered)
+    }
+
+    fn show(&self) {
+        unsafe {
+            if self.shown() {
+                let r = self.target_rect();
+                let top = self.taskbar.is_some().then_some(HWND_TOPMOST);
+                let _ = SetWindowPos(
+                    self.hwnd,
+                    top,
+                    r.left,
+                    r.top,
+                    r.right - r.left,
+                    r.bottom - r.top,
+                    SWP_NOACTIVATE
+                        | if top.is_none() {
+                            SWP_NOZORDER
+                        } else {
+                            Default::default()
+                        },
+                );
+                let _ = ShowWindow(self.hwnd, SW_SHOWNOACTIVATE);
+            } else {
+                let _ = ShowWindow(self.hwnd, SW_HIDE);
+            }
+        }
+    }
+
+    /// Tela cheia no monitor da barra: some, como a própria barra do Windows.
+    pub fn set_covered(&mut self, covered: bool) {
+        let Some(t) = &mut self.taskbar else { return };
+        if t.covered != covered {
+            t.covered = covered;
+            self.show();
+        }
+    }
+
+    /// Novo lugar na barra (`None` = sem espaço: oculto).
+    pub fn set_spot(&mut self, spot: Option<RECT>, bar: Option<Taskbar>) {
+        let Some(t) = &mut self.taskbar else { return };
+        t.spot = spot;
+        t.bar = bar;
+        self.track_taskbar(true);
+    }
+
+    /// Acompanha a barra deslizando ("ocultar automaticamente") e mantém o
+    /// widget acima dela (clicar na barra a traz para a frente).
+    pub fn track_taskbar(&mut self, force: bool) {
+        let Some(t) = &mut self.taskbar else { return };
+        let (offset, shown) = match t.bar {
+            Some(bar) => {
+                let now = taskbar::current_rect(&bar);
+                (
+                    (now.left - bar.rect.left, now.top - bar.rect.top),
+                    taskbar::shown_fraction(&bar, now) > 0.05,
+                )
+            }
+            None => ((0, 0), false),
+        };
+        let moved = offset != t.offset || shown != t.bar_shown;
+        t.offset = offset;
+        t.bar_shown = shown;
+        if force || moved {
+            self.show();
+        } else if self.shown() {
             unsafe {
-                let _ = ShowWindow(self.hwnd, if visible { SW_SHOWNOACTIVATE } else { SW_HIDE });
+                let _ = SetWindowPos(
+                    self.hwnd,
+                    Some(HWND_TOPMOST),
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE,
+                );
             }
         }
     }
@@ -343,7 +493,9 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
             // Mantém no fundo da ordem Z: atrás de todas as janelas comuns.
             WM_WINDOWPOSCHANGING => {
                 let pos = &mut *(lp.0 as *mut WINDOWPOS);
-                if pos.flags & SWP_NOZORDER == Default::default() {
+                // Na barra de tarefas, o contrário: sempre visível.
+                let topmost = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST.0 as isize != 0;
+                if !topmost && pos.flags & SWP_NOZORDER == Default::default() {
                     pos.hwndInsertAfter = HWND_BOTTOM;
                 }
                 LRESULT(0)

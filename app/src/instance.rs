@@ -5,8 +5,9 @@ use std::time::{Duration, Instant};
 use sonivitra_media::{Control, PlaybackState};
 use sonivitra_platform::appearance::Appearance;
 use sonivitra_platform::monitor::Anchor;
+use sonivitra_platform::taskbar::{Align, OverlayPlacement, OverlayRequest, Snapshot};
 use sonivitra_render::{Color, Graphics, Surface};
-use sonivitra_storage::WidgetConfig;
+use sonivitra_storage::{Design, WidgetConfig};
 use sonivitra_widgets::media::{BarOrder, Button, ControlsPlacement, ControlsView, MediaWidget};
 use sonivitra_widgets::palette::Palette;
 
@@ -67,6 +68,8 @@ pub struct Instance {
     palette: Palette,
     /// Preferências do Windows (contraste, transparência, texto, animações).
     appearance: Appearance,
+    /// Na barra de tarefas: largura pedida e mínima (DIP) e alinhamento.
+    taskbar: Option<(f32, f32, Align)>,
 }
 
 impl Instance {
@@ -80,18 +83,37 @@ impl Instance {
             anchor: Anchor::parse(&config.placement.anchor).unwrap_or_default(),
             offset_dip: (config.placement.offset[0], config.placement.offset[1]),
         };
-        let mut view = MediaWidget::new(graphics, &config.design)?;
-        let host = Host::create(scaled(view.size(), appearance), placement)?;
+        let taskbar = taskbar_request(config);
+        let controls = controls_for(config);
+        let (mut view, host) = match taskbar {
+            Some((width, ..)) => (
+                MediaWidget::new(
+                    graphics,
+                    &Design::taskbar(width, 48.0, controls != ControlsPlacement::None),
+                )?,
+                Host::create_on_taskbar()?,
+            ),
+            None => {
+                let view = MediaWidget::new(graphics, &config.design)?;
+                let host = Host::create(scaled(view.size(), appearance), placement)?;
+                (view, host)
+            }
+        };
         host.set_click_through(config.placement.click_through);
         let r = host.target_rect();
+        let text_scale = if taskbar.is_some() {
+            1.0
+        } else {
+            appearance.text_scale
+        };
         let surface = graphics.surface(
             host.hwnd,
             (r.right - r.left) as u32,
             (r.bottom - r.top) as u32,
-            host.monitor().dpi as f32 * appearance.text_scale,
+            host.monitor().dpi as f32 * text_scale,
         )?;
         view.bar_order = BarOrder::parse(&config.appearance.bar_order).unwrap_or_default();
-        view.controls = ControlsPlacement::parse(&config.appearance.controls).unwrap_or_default();
+        view.controls = controls;
         Ok(Self {
             id: config.id,
             name: config.name.clone(),
@@ -99,7 +121,7 @@ impl Instance {
             source_key: None,
             hidden: config.hidden,
             paused: false,
-            locked: config.placement.locked,
+            locked: config.placement.locked || taskbar.is_some(),
             host,
             surface,
             view,
@@ -115,12 +137,73 @@ impl Instance {
             cover_colors: config.appearance.colors != "brand",
             palette: Palette::brand(),
             appearance: *appearance,
+            taskbar,
         })
+    }
+
+    /// Fica na barra de tarefas?
+    pub fn on_taskbar(&self) -> bool {
+        self.taskbar.is_some()
+    }
+
+    /// Pedido de espaço na barra, em pixels (`scale` = pixels por DIP).
+    pub fn taskbar_request(&self, scale: f32) -> Option<OverlayRequest> {
+        let (width, min, align) = self.taskbar?;
+        Some(OverlayRequest {
+            width: (width * scale).round() as i32,
+            min_width: (min * scale).round() as i32,
+            align,
+        })
+    }
+
+    /// Lugar calculado na barra: muda o tamanho e o desenho se preciso.
+    pub fn place_on_taskbar(
+        &mut self,
+        graphics: &Graphics,
+        placed: OverlayPlacement,
+        snapshot: Option<&Snapshot>,
+    ) -> windows::core::Result<()> {
+        let spot = match placed {
+            OverlayPlacement::Full(r) | OverlayPlacement::Compact(r) => Some(r),
+            OverlayPlacement::Hidden => None,
+        };
+        if let (Some(r), Some(snap)) = (spot, snapshot) {
+            let size = (
+                (r.right - r.left) as f32 / snap.scale,
+                (r.bottom - r.top) as f32 / snap.scale,
+            );
+            let inline = self.view.controls != ControlsPlacement::None;
+            let fresh = Design::taskbar(size.0, size.1, inline);
+            if fresh != *self.view.design() {
+                self.view.set_design(graphics, &fresh)?;
+            }
+            self.host.set_spot(spot, Some(snap.bar));
+            self.drawn_settled = false;
+            self.next_frame = Instant::now();
+            return self.surface.resize(
+                (r.right - r.left) as u32,
+                (r.bottom - r.top) as u32,
+                snap.scale * 96.0,
+            );
+        }
+        self.host.set_spot(None, snapshot.map(|s| s.bar));
+        Ok(())
+    }
+
+    /// Tela cheia no monitor da barra: o widget da barra some.
+    pub fn set_covered(&mut self, covered: bool) {
+        self.host.set_covered(covered);
+    }
+
+    /// Acompanha a barra (ocultar automaticamente) e fica acima dela.
+    pub fn track_taskbar(&mut self) {
+        self.host.track_taskbar(false);
     }
 
     /// Preferências do Windows mudaram.
     pub fn set_appearance(&mut self, appearance: &Appearance) -> windows::core::Result<()> {
-        let rescale = appearance.text_scale != self.appearance.text_scale;
+        // Na barra, a altura é a da barra: o texto do Windows não muda o tamanho.
+        let rescale = appearance.text_scale != self.appearance.text_scale && self.taskbar.is_none();
         self.appearance = *appearance;
         self.drawn_settled = false;
         self.next_frame = Instant::now();
@@ -154,7 +237,7 @@ impl Instance {
         graphics: &Graphics,
         config: &WidgetConfig,
     ) -> windows::core::Result<()> {
-        if config.design != *self.view.design() {
+        if self.taskbar.is_none() && config.design != *self.view.design() {
             let resize = config.design.size != self.view.design().size;
             self.view.set_design(graphics, &config.design)?;
             if resize {
@@ -170,11 +253,11 @@ impl Instance {
             self.source_key = None;
         }
         self.hidden = config.hidden;
-        self.locked = config.placement.locked;
+        self.locked = config.placement.locked || self.taskbar.is_some();
         self.host.set_click_through(config.placement.click_through);
         self.view.bar_order = BarOrder::parse(&config.appearance.bar_order).unwrap_or_default();
-        self.view.controls =
-            ControlsPlacement::parse(&config.appearance.controls).unwrap_or_default();
+        self.view.controls = controls_for(config);
+        self.taskbar = taskbar_request(config);
         self.interval = (config.fps > 0).then(|| Duration::from_secs_f64(1.0 / config.fps as f64));
         self.cover_colors = config.appearance.colors != "brand";
         self.next_frame = Instant::now();
@@ -184,6 +267,11 @@ impl Instance {
 
     pub fn apply_changes(&mut self, changes: Changes) -> windows::core::Result<()> {
         self.host.apply(changes);
+        if self.taskbar.is_some() {
+            // Tamanho e escala vêm da leitura da barra ([`Self::place_on_taskbar`]).
+            self.drawn_settled = false;
+            return Ok(());
+        }
         let r = self.host.target_rect();
         let dpi = self.host.monitor().dpi as f32 * self.appearance.text_scale;
         self.drawn_settled = false;
@@ -382,6 +470,29 @@ impl Instance {
             None => now,
         };
         Ok(Some(self.next_frame))
+    }
+}
+
+/// Pedido de espaço na barra, se o widget fica nela.
+fn taskbar_request(config: &WidgetConfig) -> Option<(f32, f32, Align)> {
+    let p = &config.placement;
+    p.on_taskbar().then(|| {
+        (
+            p.taskbar_width,
+            p.taskbar_min,
+            Align::parse(&p.taskbar_align).unwrap_or(Align::End),
+        )
+    })
+}
+
+/// Na barra a capa é pequena demais para os botões por cima dela: eles ficam
+/// sempre à direita.
+fn controls_for(config: &WidgetConfig) -> ControlsPlacement {
+    let c = ControlsPlacement::parse(&config.appearance.controls).unwrap_or_default();
+    if config.placement.on_taskbar() && c == ControlsPlacement::Cover {
+        ControlsPlacement::Inline
+    } else {
+        c
     }
 }
 

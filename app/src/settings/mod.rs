@@ -808,6 +808,90 @@ fn crumb(ui: &mut Ui, p: &mut PageCtx, parent: &str, current: &str) -> bool {
     r.clicked
 }
 
+/// Onde o widget fica: área de trabalho ou barra de tarefas (sobreposto a um
+/// espaço livre, sem reservar espaço). Devolve `true` se fica na barra.
+fn section_place(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) -> bool {
+    let s = model.strings;
+    section(ui, p, s.get("section.place"));
+    let surfaces = ["desktop", "taskbar"];
+    let options: Vec<String> = ["place.desktop", "place.taskbar"]
+        .iter()
+        .map(|k| s.get(k).to_string())
+        .collect();
+    let wp = &model.config.widgets[index].placement;
+    let sel = surfaces.iter().position(|c| *c == wp.surface).unwrap_or(0);
+    if let Some(i) = combo_setting(
+        ui,
+        p,
+        "surface",
+        icon::LOCATION,
+        s.get("place.title"),
+        s.get(if sel == 1 {
+            "place.taskbar_desc"
+        } else {
+            "place.desktop_desc"
+        }),
+        &options,
+        sel,
+    ) {
+        model.config.widgets[index].placement.surface = surfaces[i].into();
+        p.changed();
+    }
+    let wp = &model.config.widgets[index].placement;
+    if !wp.on_taskbar() {
+        return false;
+    }
+    const WIDTHS: [f32; 8] = [240.0, 280.0, 320.0, 360.0, 400.0, 480.0, 560.0, 640.0];
+    let options: Vec<String> = WIDTHS
+        .iter()
+        .map(|w| s.fmt("width.value", &[("n", &format!("{w:.0}"))]))
+        .collect();
+    let sel = WIDTHS
+        .iter()
+        .position(|&w| (w - wp.taskbar_width).abs() < 0.5)
+        .unwrap_or(3);
+    if let Some(i) = combo_setting(
+        ui,
+        p,
+        "bar_width",
+        icon::RESIZE,
+        s.get("width.title"),
+        s.get("width.desc"),
+        &options,
+        sel,
+    ) {
+        let wp = &mut model.config.widgets[index].placement;
+        wp.taskbar_width = WIDTHS[i];
+        // Abaixo da metade fica apertado demais: melhor sumir.
+        wp.taskbar_min = (WIDTHS[i] * 0.5).max(120.0);
+        p.changed();
+    }
+    let wp = &model.config.widgets[index].placement;
+    let aligns = ["start", "center", "end"];
+    let options: Vec<String> = ["bar_align.start", "bar_align.center", "bar_align.end"]
+        .iter()
+        .map(|k| s.get(k).to_string())
+        .collect();
+    let sel = aligns
+        .iter()
+        .position(|a| *a == wp.taskbar_align)
+        .unwrap_or(2);
+    if let Some(i) = combo_setting(
+        ui,
+        p,
+        "bar_align",
+        icon::ALIGN,
+        s.get("bar_align.title"),
+        s.get("bar_align.desc"),
+        &options,
+        sel,
+    ) {
+        model.config.widgets[index].placement.taskbar_align = aligns[i].into();
+        p.changed();
+    }
+    true
+}
+
 fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
     let s = model.strings;
     let Some(index) = model.config.widgets.iter().position(|w| w.id == wid) else {
@@ -836,7 +920,10 @@ fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
         p.changed();
     }
 
-    style::section_style(ui, p, model, index);
+    // Na barra o desenho segue a altura da barra: sem galeria nem editor.
+    if !section_place(ui, p, model, index) {
+        style::section_style(ui, p, model, index);
+    }
 
     // Fonte.
     section(ui, p, s.get("section.source"));
@@ -1088,16 +1175,19 @@ fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
         model.config.widgets[index].hidden = !v;
         p.changed();
     }
-    if let Some(v) = toggle_setting(
-        ui,
-        p,
-        "locked",
-        icon::LOCK,
-        s.get("locked.title"),
-        s.get("locked.desc"),
-        locked,
-        s,
-    ) {
+    let on_bar = model.config.widgets[index].placement.on_taskbar();
+    if !on_bar
+        && let Some(v) = toggle_setting(
+            ui,
+            p,
+            "locked",
+            icon::LOCK,
+            s.get("locked.title"),
+            s.get("locked.desc"),
+            locked,
+            s,
+        )
+    {
         model.config.widgets[index].placement.locked = v;
         p.changed();
     }
