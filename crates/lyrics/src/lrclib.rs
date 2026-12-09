@@ -5,7 +5,7 @@
 use serde::Deserialize;
 
 use crate::http;
-use crate::lrc::{Lyrics, Sync};
+use crate::lrc::Lyrics;
 use crate::{Error, Query};
 
 pub const NAME: &str = "LRCLIB";
@@ -44,10 +44,9 @@ pub fn get(user_agent: &str, q: &Query) -> Result<Lyrics, Error> {
         serde_json::from_slice(&r.body).map_err(|e| Error::Unavailable(e.to_string()))?;
     if rec.instrumental {
         return Ok(Lyrics {
-            lines: Vec::new(),
-            sync: Sync::None,
             instrumental: true,
             provider: NAME,
+            ..Default::default()
         });
     }
     if let Some(l) = rec

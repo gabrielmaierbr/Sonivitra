@@ -8,6 +8,7 @@ mod http;
 pub mod lrc;
 pub mod lrclib;
 pub mod romanize;
+pub mod unison;
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
@@ -17,13 +18,25 @@ use std::time::Duration;
 pub use lrc::{Line, Lyrics, Sung, Sync, Word};
 
 /// O que se pergunta ao provedor.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct Query {
     pub title: String,
     pub artist: String,
     pub album: String,
     /// Duração em segundos (0 = desconhecida).
     pub duration_s: u32,
+    /// Preferir letras com o tempo de cada palavra (destaque por palavra
+    /// ligado): consulta o Unison antes do LRCLIB.
+    pub prefer_words: bool,
+}
+
+/// Crédito exigido pelo provedor: quem enviou a letra, com links para a
+/// página da letra e para a de quem enviou.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Credit {
+    pub by: String,
+    pub song_url: String,
+    pub by_url: String,
 }
 
 /// Por que não há letra.
@@ -104,6 +117,42 @@ impl Fetcher {
     }
 }
 
+/// Consulta as fontes na ordem certa. Com `prefer_words`, o Unison vem
+/// primeiro e vale se tiver tempo por palavra; senão, o LRCLIB, e o Unison
+/// por linha só se o LRCLIB não tiver. Sem `prefer_words`, o LRCLIB primeiro
+/// e o Unison como reserva.
+fn lookup(user_agent: &str, q: &Query) -> Result<Lyrics, Error> {
+    // Entre dois erros, o mais útil: "tente de novo" vence "não existe".
+    fn worst(a: Error, b: Error) -> Error {
+        match (a, b) {
+            (Error::NotFound, e) | (e, Error::NotFound) => e,
+            (e, _) => e,
+        }
+    }
+    if q.prefer_words {
+        let first = unison::get(user_agent, q);
+        if let Ok(l) = &first
+            && l.sync == Sync::Word
+        {
+            return first;
+        }
+        std::thread::sleep(Duration::from_millis(150));
+        match (lrclib::get(user_agent, q), first) {
+            (Ok(l), _) => Ok(l),
+            (Err(_), Ok(u)) => Ok(u),
+            (Err(a), Err(b)) => Err(worst(a, b)),
+        }
+    } else {
+        match lrclib::get(user_agent, q) {
+            Ok(l) => Ok(l),
+            Err(a) => {
+                std::thread::sleep(Duration::from_millis(150));
+                unison::get(user_agent, q).map_err(|b| worst(b, a))
+            }
+        }
+    }
+}
+
 fn worker(user_agent: String, inbox: Receiver<Query>, outbox: Sender<(Query, Outcome)>) {
     while let Ok(mut q) = inbox.recv() {
         // Pedidos acumulados (faixas trocadas rápido): só o último importa,
@@ -112,7 +161,7 @@ fn worker(user_agent: String, inbox: Receiver<Query>, outbox: Sender<(Query, Out
             let _ = outbox.send((q, Err(Error::Unavailable("substituído".into()))));
             q = newer;
         }
-        let result = lrclib::get(&user_agent, &q).map(Arc::new);
+        let result = lookup(&user_agent, &q).map(Arc::new);
         let wait = match &result {
             Err(Error::RateLimited(s)) => Duration::from_secs((*s).clamp(1, 600)),
             // Intervalo recomendado entre pedidos.
@@ -136,8 +185,7 @@ mod tests {
         let q = Query {
             title: "Don't Cry".into(),
             artist: "Guns N' Roses".into(),
-            album: String::new(),
-            duration_s: 0,
+            ..Default::default()
         };
         let l = lrclib::get("Sonivitra (teste)", &q).expect("letra");
         println!(
@@ -152,11 +200,46 @@ mod tests {
             &Query {
                 title: "zzzz nao existe qqq".into(),
                 artist: "ninguem xyz".into(),
-                album: String::new(),
-                duration_s: 0,
+                ..Default::default()
             },
         );
         assert_eq!(none.err(), Some(Error::NotFound));
+    }
+
+    /// Consulta real ao Unison (precisa de internet): `cargo test -- --ignored`.
+    #[test]
+    #[ignore]
+    fn unison_real() {
+        let q = Query {
+            title: "Explorer".into(),
+            artist: "Justice, Connan Mockasin".into(),
+            ..Default::default()
+        };
+        let l = unison::get("Sonivitra (teste)", &q).expect("letra");
+        let c = l.credit.clone().expect("crédito");
+        println!(
+            "{:?}, {} linhas, por {} ({})",
+            l.sync,
+            l.lines.len(),
+            c.by,
+            c.song_url
+        );
+        assert_eq!(l.sync, Sync::Word);
+        assert!(!c.by.is_empty());
+        let first = &l.lines[0];
+        println!(
+            "{} · {:?}",
+            first.text,
+            first.words.iter().take(4).collect::<Vec<_>>()
+        );
+        let ordem = lookup(
+            "Sonivitra (teste)",
+            &Query {
+                prefer_words: true,
+                ..q
+            },
+        );
+        assert_eq!(ordem.map(|l| l.provider).ok(), Some(unison::NAME));
     }
 
     /// Letras reais em japonês, chinês e coreano: toda linha que não está em
@@ -172,8 +255,7 @@ mod tests {
             let q = Query {
                 title: title.into(),
                 artist: artist.into(),
-                album: String::new(),
-                duration_s: 0,
+                ..Default::default()
             };
             let l = match lrclib::get("Sonivitra (teste)", &q) {
                 Ok(l) => l,

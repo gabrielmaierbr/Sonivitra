@@ -19,6 +19,9 @@ pub struct NowPlaying {
     /// O que mostrar no lugar da letra quando não há uma (já traduzido):
     /// procurando, não encontrada, instrumental…
     pub lyrics_note: Option<String>,
+    /// Crédito exigido pelo provedor, já traduzido, em duas partes com link
+    /// ("Letra do Unison", "enviada por fulano").
+    pub lyrics_credit: Option<(String, String)>,
 }
 
 /// Letra num quadro: posição na faixa e se pode animar.
@@ -187,6 +190,8 @@ pub struct MediaWidget {
     /// Altura de cada linha da letra já medida (para não medir a cada quadro):
     /// letra, largura, tamanho do texto, modo e alturas.
     heights: std::cell::RefCell<(usize, f32, f32, Romanization, Vec<f32>)>,
+    /// Partes clicáveis do crédito no último quadro (DIP) e o link de cada.
+    credit_links: std::cell::RefCell<Vec<(Rect, String)>>,
     /// Atribuição do provedor, pequena, no canto da letra.
     credit: TextStyle,
     /// Posição e estilo de cada elemento.
@@ -262,6 +267,7 @@ impl MediaWidget {
             lyrics: lyrics_style(graphics, &design.lyrics)?,
             roman: roman_style(graphics, &design.lyrics)?,
             heights: Default::default(),
+            credit_links: Default::default(),
             credit: graphics.text_style_with(
                 "Segoe UI Variable Text",
                 FontWeight::Regular,
@@ -481,14 +487,54 @@ impl MediaWidget {
             y += h + gap;
         }
         frame.pop_clip();
+        let mut links = self.credit_links.borrow_mut();
+        links.clear();
         if credit {
-            frame.text(
-                lyrics.provider,
-                &self.credit,
-                Rect::new(full.x, full.bottom() - 12.0, full.w, 12.0),
-                fade(palette.secondary, 0.55),
-            );
+            let row = Rect::new(full.x, full.bottom() - 12.0, full.w, 12.0);
+            let dim = fade(palette.secondary, 0.55);
+            match (&now.lyrics_credit, &lyrics.credit) {
+                (Some((from, by)), Some(c)) => {
+                    // Da direita para a esquerda: "Letra do X · enviada por Y",
+                    // cada parte com o seu link.
+                    let link = fade(palette.secondary, 0.8);
+                    let sep = " · ";
+                    let w = |t: &str| self.credit.measure(t, 10_000.0).0;
+                    let parts: [(&str, Option<&str>); 3] = [
+                        (from, Some(c.song_url.as_str())),
+                        (sep, None),
+                        (by, Some(c.by_url.as_str())),
+                    ];
+                    let total: f32 = parts.iter().map(|p| w(p.0)).sum();
+                    let mut x = (row.right() - total).max(row.x);
+                    for (text, url) in parts {
+                        let pw = w(text);
+                        let r = Rect::new(x, row.y, pw + 0.5, row.h);
+                        frame.text(
+                            text,
+                            &self.credit,
+                            r,
+                            if url.is_some() { link } else { dim },
+                        );
+                        if let Some(u) = url {
+                            links.push((r, u.to_string()));
+                        }
+                        x += pw;
+                    }
+                }
+                _ => frame.text(lyrics.provider, &self.credit, row, dim),
+            }
         }
+    }
+
+    /// Link do crédito da letra sob o ponto (DIP), se houver.
+    pub fn link_at(&self, x: f32, y: f32) -> Option<String> {
+        self.credit_links
+            .borrow()
+            .iter()
+            .find(|(r, _)| {
+                x >= r.x - 2.0 && x <= r.right() + 2.0 && y >= r.y - 3.0 && y <= r.bottom() + 3.0
+            })
+            .map(|(_, u)| u.clone())
     }
 
     /// Retângulos do trecho já cantado: as palavras anteriores inteiras e a

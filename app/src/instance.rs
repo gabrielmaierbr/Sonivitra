@@ -66,6 +66,9 @@ pub struct Instance {
     mouse_inside: bool,
     hover: Option<Button>,
     pressed: Option<Button>,
+    /// Link do crédito da letra apertado (abre ao soltar em cima dele).
+    pressed_link: Option<String>,
+    link_hover: bool,
     /// Estado dos botões como está na tela, aproximando-se do alvo a cada quadro.
     shown: ControlsView,
     /// Cores da capa (`true`) ou da marca.
@@ -147,6 +150,8 @@ impl Instance {
             mouse_inside: false,
             hover: None,
             pressed: None,
+            pressed_link: None,
+            link_hover: false,
             shown: ControlsView::default(),
             cover_colors: config.appearance.colors != "brand",
             palette: Palette::brand(),
@@ -327,6 +332,7 @@ impl Instance {
         let scale = 96.0 / self.surface.dpi();
         let view = &self.view;
         let at = |x: i32, y: i32| view.hit_test(x as f32 * scale, y as f32 * scale);
+        let link = |x: i32, y: i32| view.link_at(x as f32 * scale, y as f32 * scale);
         let mut outcome = MouseOutcome::None;
         match event {
             Mouse::Move(x, y) => {
@@ -335,16 +341,19 @@ impl Instance {
                     self.host.drag_to_cursor();
                 } else {
                     self.hover = at(x, y);
+                    self.link_hover = link(x, y).is_some();
                 }
             }
             Mouse::Leave => {
                 if !self.host.is_dragging() {
                     self.mouse_inside = false;
                     self.hover = None;
+                    self.link_hover = false;
                 }
             }
             Mouse::Down(x, y) => match at(x, y) {
                 Some(b) => self.pressed = Some(b).filter(|&b| enabled(source, b)),
+                None if link(x, y).is_some() => self.pressed_link = link(x, y),
                 None if !self.locked => {
                     self.hover = None;
                     self.host.begin_drag();
@@ -366,6 +375,10 @@ impl Instance {
                         outcome = MouseOutcome::Moved(p);
                     }
                     self.hover = at(x, y);
+                } else if let Some(url) = self.pressed_link.take() {
+                    if link(x, y).as_ref() == Some(&url) {
+                        open_url(&url);
+                    }
                 } else if let Some(b) = self.pressed.take()
                     && at(x, y) == Some(b)
                     && enabled(source, b)
@@ -380,6 +393,7 @@ impl Instance {
             }
         }
         let cursor = match self.hover {
+            None if self.link_hover => Cursor::Hand,
             Some(b) if enabled(source, b) => Cursor::Hand,
             Some(_) => Cursor::Arrow,
             None if !self.locked => Cursor::Move,
@@ -607,4 +621,25 @@ fn animate(shown: &mut ControlsView, target: &ControlsView, dt: f32) -> bool {
         step(&mut shown.press[i], target.press[i]);
     }
     done
+}
+
+/// Abre um link no navegador padrão (só os do crédito das letras, que vêm
+/// do provedor e são conferidos aqui).
+fn open_url(url: &str) {
+    use windows::Win32::UI::Shell::ShellExecuteW;
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    use windows::core::{HSTRING, w};
+    if !url.starts_with("https://") {
+        return;
+    }
+    unsafe {
+        ShellExecuteW(
+            None,
+            w!("open"),
+            &HSTRING::from(url),
+            None,
+            None,
+            SW_SHOWNORMAL,
+        );
+    }
 }

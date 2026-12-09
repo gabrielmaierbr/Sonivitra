@@ -639,7 +639,10 @@ fn update_lyrics(
             }
             continue;
         }
-        let q = s.lyrics_query();
+        let prefer_words = config.lyrics.word_sync != "off";
+        let q = s
+            .lyrics_query()
+            .map(|q| sonivitra_lyrics::Query { prefer_words, ..q });
         let retry = s.lyrics_retry.is_some_and(|t| Instant::now() >= t);
         if q == s.lyrics_query && !retry {
             continue;
@@ -697,6 +700,12 @@ fn apply_lyrics(s: &mut Source, outcome: sonivitra_lyrics::Outcome, strings: &St
             s.now.lyrics_note = note("lyrics.instrumental");
         }
         Ok(l) => {
+            s.now.lyrics_credit = l.credit.as_ref().map(|c| {
+                (
+                    strings.fmt("lyrics.credit_from", &[("provider", l.provider)]),
+                    strings.fmt("lyrics.credit_by", &[("name", c.by.as_str())]),
+                )
+            });
             s.now.lyrics = Some(l);
             s.now.lyrics_note = None;
         }

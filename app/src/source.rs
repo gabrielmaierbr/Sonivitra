@@ -97,6 +97,7 @@ impl Source {
             artist: self.now.artist.clone(),
             album: self.album.clone(),
             duration_s: (self.duration_ms / 1000).clamp(0, 3600) as u32,
+            ..Default::default()
         })
     }
 

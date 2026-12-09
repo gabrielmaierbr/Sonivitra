@@ -35,9 +35,10 @@ pub struct Sung {
 }
 
 /// Precisão do tempo que o provedor entregou.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Sync {
     /// Sem tempos: só o texto.
+    #[default]
     None,
     /// Um tempo por linha.
     Line,
@@ -45,7 +46,7 @@ pub enum Sync {
     Word,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Lyrics {
     pub lines: Vec<Line>,
     pub sync: Sync,
@@ -53,6 +54,8 @@ pub struct Lyrics {
     pub instrumental: bool,
     /// Nome do provedor, para a atribuição.
     pub provider: &'static str,
+    /// Crédito a quem enviou a letra, quando o provedor exige.
+    pub credit: Option<crate::Credit>,
 }
 
 impl Lyrics {
@@ -77,9 +80,8 @@ impl Lyrics {
                     ..Default::default()
                 })
                 .collect(),
-            sync: Sync::None,
-            instrumental: false,
             provider,
+            ..Default::default()
         };
         crate::romanize::fill(&mut lyrics.lines);
         lyrics
@@ -108,6 +110,7 @@ impl Lyrics {
                 continue;
             }
             let (text, words, end) = parse_words(rest);
+            let (text, words) = finish_line(text, words);
             for t in times {
                 lines.push(Line {
                     time_ms: Some(t),
@@ -129,6 +132,12 @@ impl Lyrics {
                 w.time_ms = (w.time_ms - offset).max(0);
             }
         }
+        Some(Self::from_timed(lines, provider))
+    }
+
+    /// Letra com tempos por linha (e talvez por palavra): ordena, marca a
+    /// precisão, estima as palavras que faltam e romaniza.
+    pub(crate) fn from_timed(mut lines: Vec<Line>, provider: &'static str) -> Self {
         lines.sort_by_key(|l| l.time_ms);
         let sync = if lines.iter().any(|l| !l.words.is_empty()) {
             Sync::Word
@@ -137,12 +146,12 @@ impl Lyrics {
         };
         estimate_words(&mut lines);
         crate::romanize::fill(&mut lines);
-        Some(Self {
+        Self {
             lines,
             sync,
-            instrumental: false,
             provider,
-        })
+            ..Default::default()
+        }
     }
 }
 
@@ -217,7 +226,12 @@ fn parse_words(s: &str) -> (String, Vec<Word>, Option<i64>) {
         }
     }
     text.push_str(rest);
-    // Tira os espaços das pontas, acertando os inícios das palavras.
+    (text, words, end)
+}
+
+/// Tira os espaços das pontas (e os repetidos não importam), acertando os
+/// inícios das palavras.
+pub(crate) fn finish_line(text: String, words: Vec<Word>) -> (String, Vec<Word>) {
     let lead = text.len() - text.trim_start().len();
     let trimmed = text.trim().to_string();
     let mut words: Vec<Word> = words
@@ -236,7 +250,17 @@ fn parse_words(s: &str) -> (String, Vec<Word>, Option<i64>) {
         .filter(|w| w.start < trimmed.len())
         .collect();
     words.dedup_by_key(|w| w.start);
-    (trimmed, words, end)
+    (trimmed, words)
+}
+
+/// `[[h:]m:]s[.fff][s]` (tempos do TTML) → milissegundos.
+pub(crate) fn parse_clock(s: &str) -> Option<i64> {
+    let s = s.trim().trim_end_matches('s');
+    let mut total = 0.0f64;
+    for part in s.split(':') {
+        total = total * 60.0 + part.parse::<f64>().ok()?;
+    }
+    (total >= 0.0).then(|| (total * 1000.0).round() as i64)
 }
 
 /// Escritas sem espaço entre palavras: cada caractere conta como uma.
