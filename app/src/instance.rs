@@ -31,6 +31,8 @@ pub enum MouseOutcome {
 }
 
 pub struct Instance {
+    /// Identificador na configuração.
+    pub id: u32,
     pub name: String,
     /// Como a fonte é escolhida.
     pub mode: Mode,
@@ -79,6 +81,7 @@ impl Instance {
         view.bar_order = BarOrder::parse(&config.appearance.bar_order).unwrap_or_default();
         view.controls = ControlsPlacement::parse(&config.appearance.controls).unwrap_or_default();
         Ok(Self {
+            id: config.id,
             name: config.name.clone(),
             mode: Mode::from_config(&config.source),
             source_key: None,
@@ -98,6 +101,25 @@ impl Instance {
             pressed: None,
             shown: ControlsView::default(),
         })
+    }
+
+    /// Aplica a configuração alterada na central, sem recriar a janela.
+    pub fn reconfigure(&mut self, config: &WidgetConfig) {
+        self.name = config.name.clone();
+        let mode = Mode::from_config(&config.source);
+        if mode != self.mode {
+            self.mode = mode;
+            self.source_key = None;
+        }
+        self.hidden = config.hidden;
+        self.locked = config.placement.locked;
+        self.host.set_click_through(config.placement.click_through);
+        self.view.bar_order = BarOrder::parse(&config.appearance.bar_order).unwrap_or_default();
+        self.view.controls =
+            ControlsPlacement::parse(&config.appearance.controls).unwrap_or_default();
+        self.interval = (config.fps > 0).then(|| Duration::from_secs_f64(1.0 / config.fps as f64));
+        self.next_frame = Instant::now();
+        self.drawn_settled = false;
     }
 
     pub fn apply_changes(&mut self, changes: Changes) -> windows::core::Result<()> {

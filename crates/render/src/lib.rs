@@ -11,7 +11,7 @@
 
 mod text;
 
-pub use text::{FontWeight, TextStyle};
+pub use text::{Align, FontWeight, TextStyle};
 
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Direct2D::Common::{
@@ -242,7 +242,26 @@ impl Graphics {
 
     /// Estilo de texto com reticências quando não couber numa linha.
     pub fn text_style(&self, family: &str, weight: FontWeight, size_dip: f32) -> Result<TextStyle> {
-        TextStyle::new(&self.dwrite, family, weight, size_dip)
+        TextStyle::new(
+            &self.dwrite,
+            family,
+            weight,
+            size_dip,
+            Align::Leading,
+            false,
+        )
+    }
+
+    /// Estilo de texto com alinhamento e, se `wrap`, quebra de linha.
+    pub fn text_style_with(
+        &self,
+        family: &str,
+        weight: FontWeight,
+        size_dip: f32,
+        align: Align,
+        wrap: bool,
+    ) -> Result<TextStyle> {
+        TextStyle::new(&self.dwrite, family, weight, size_dip, align, wrap)
     }
 }
 
@@ -458,7 +477,48 @@ impl Frame<'_> {
         }
     }
 
-    /// Texto numa linha dentro de `rect`; o que não couber vira reticências.
+    /// Contorno de retângulo arredondado; a linha fica centrada na borda de `rect`.
+    pub fn stroke_round_rect(&self, rect: Rect, radius: f32, width: f32, color: Color) {
+        unsafe {
+            self.brush.SetColor(&color.d2d());
+            self.dc
+                .DrawRoundedRectangle(&rounded(rect, radius), self.brush, width, None);
+        }
+    }
+
+    /// Segmento de reta.
+    pub fn line(&self, from: (f32, f32), to: (f32, f32), width: f32, color: Color) {
+        unsafe {
+            self.brush.SetColor(&color.d2d());
+            self.dc.DrawLine(
+                Vector2 {
+                    x: from.0,
+                    y: from.1,
+                },
+                Vector2 { x: to.0, y: to.1 },
+                self.brush,
+                width,
+                None,
+            );
+        }
+    }
+
+    /// Daqui até [`Frame::pop_clip`], só o que cair em `rect` aparece.
+    pub fn push_clip(&self, rect: Rect) {
+        unsafe {
+            self.dc
+                .PushAxisAlignedClip(&rect.d2d(), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+        }
+    }
+
+    pub fn pop_clip(&self) {
+        unsafe {
+            self.dc.PopAxisAlignedClip();
+        }
+    }
+
+    /// Texto dentro de `rect`, conforme o estilo (uma linha com reticências ou
+    /// com quebra).
     pub fn text(&self, text: &str, style: &TextStyle, rect: Rect, color: Color) {
         unsafe {
             self.brush.SetColor(&color.d2d());

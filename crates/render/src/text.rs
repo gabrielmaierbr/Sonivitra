@@ -8,8 +8,10 @@ use windows::Win32::Graphics::Direct2D::{
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT,
     DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_MEASURING_MODE_NATURAL,
-    DWRITE_PARAGRAPH_ALIGNMENT_CENTER, DWRITE_TRIMMING, DWRITE_TRIMMING_GRANULARITY_CHARACTER,
-    DWRITE_WORD_WRAPPING_NO_WRAP, IDWriteFactory, IDWriteTextFormat,
+    DWRITE_PARAGRAPH_ALIGNMENT_CENTER, DWRITE_PARAGRAPH_ALIGNMENT_NEAR, DWRITE_TEXT_ALIGNMENT,
+    DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_TEXT_ALIGNMENT_TRAILING,
+    DWRITE_TEXT_METRICS, DWRITE_TRIMMING, DWRITE_TRIMMING_GRANULARITY_CHARACTER,
+    DWRITE_WORD_WRAPPING_NO_WRAP, DWRITE_WORD_WRAPPING_WRAP, IDWriteFactory, IDWriteTextFormat,
 };
 use windows::core::{HSTRING, Result};
 
@@ -28,9 +30,33 @@ impl FontWeight {
     }
 }
 
-/// Fonte, peso e tamanho; uma linha, centralizada na vertical, com reticências.
+/// Alinhamento horizontal do texto no retângulo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Align {
+    #[default]
+    Leading,
+    Center,
+    Trailing,
+}
+
+impl Align {
+    fn dwrite(self) -> DWRITE_TEXT_ALIGNMENT {
+        match self {
+            Self::Leading => DWRITE_TEXT_ALIGNMENT_LEADING,
+            Self::Center => DWRITE_TEXT_ALIGNMENT_CENTER,
+            Self::Trailing => DWRITE_TEXT_ALIGNMENT_TRAILING,
+        }
+    }
+}
+
+/// Fonte, peso e tamanho.
+///
+/// Numa linha só (padrão), o texto fica centralizado na vertical e o que não
+/// couber vira reticências. Com quebra de linha, começa no topo e quebra entre
+/// palavras.
 pub struct TextStyle {
     format: IDWriteTextFormat,
+    factory: IDWriteFactory,
     /// Reaproveitado entre quadros para não alocar a cada desenho.
     buffer: std::cell::RefCell<Vec<u16>>,
 }
@@ -41,6 +67,8 @@ impl TextStyle {
         family: &str,
         weight: FontWeight,
         size_dip: f32,
+        align: Align,
+        wrap: bool,
     ) -> Result<Self> {
         unsafe {
             let format = factory.CreateTextFormat(
@@ -52,21 +80,47 @@ impl TextStyle {
                 size_dip,
                 &HSTRING::from(""),
             )?;
-            format.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
-            format.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)?;
-            let sign = factory.CreateEllipsisTrimmingSign(&format)?;
-            format.SetTrimming(
-                &DWRITE_TRIMMING {
-                    granularity: DWRITE_TRIMMING_GRANULARITY_CHARACTER,
-                    delimiter: 0,
-                    delimiterCount: 0,
-                },
-                &sign,
-            )?;
+            format.SetTextAlignment(align.dwrite())?;
+            if wrap {
+                format.SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP)?;
+                format.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR)?;
+            } else {
+                format.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
+                format.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)?;
+                let sign = factory.CreateEllipsisTrimmingSign(&format)?;
+                format.SetTrimming(
+                    &DWRITE_TRIMMING {
+                        granularity: DWRITE_TRIMMING_GRANULARITY_CHARACTER,
+                        delimiter: 0,
+                        delimiterCount: 0,
+                    },
+                    &sign,
+                )?;
+            }
             Ok(Self {
                 format,
+                factory: factory.clone(),
                 buffer: std::cell::RefCell::new(Vec::with_capacity(128)),
             })
+        }
+    }
+
+    /// Largura e altura do texto em DIP, quebrando em `max_width` se o estilo
+    /// quebra linhas.
+    pub fn measure(&self, text: &str, max_width: f32) -> (f32, f32) {
+        let utf16: Vec<u16> = text.encode_utf16().collect();
+        unsafe {
+            let Ok(layout) =
+                self.factory
+                    .CreateTextLayout(&utf16, &self.format, max_width.max(1.0), 10_000.0)
+            else {
+                return (0.0, 0.0);
+            };
+            let mut m = DWRITE_TEXT_METRICS::default();
+            if layout.GetMetrics(&mut m).is_err() {
+                return (0.0, 0.0);
+            }
+            (m.widthIncludingTrailingWhitespace, m.height)
         }
     }
 

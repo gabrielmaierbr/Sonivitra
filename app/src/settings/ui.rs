@@ -1,0 +1,710 @@
+//! Controles no estilo Fluent desenhados com Direct2D, em modo imediato.
+//!
+//! A cada quadro a página descreve os controles; cada um desenha a si mesmo e
+//! devolve o que o usuário fez. O que precisa durar entre quadros (foco,
+//! animações, lista aberta) fica em [`UiState`].
+
+use std::collections::HashMap;
+
+use sonivitra_render::{Align, Color, FontWeight, Frame, Graphics, Rect, TextStyle};
+
+pub type Id = u64;
+
+/// Identificador estável a partir de um nome.
+pub fn id(name: &str) -> Id {
+    name.bytes().fold(0xcbf29ce484222325u64, |h, b| {
+        (h ^ b as u64).wrapping_mul(0x100000001b3)
+    })
+}
+
+/// Ícones da fonte Segoe Fluent Icons.
+pub mod icon {
+    pub const MENU: &str = "\u{E700}";
+    pub const SETTINGS: &str = "\u{E713}";
+    pub const INFO: &str = "\u{E946}";
+    pub const CHEVRON_DOWN: &str = "\u{E70D}";
+    pub const CHEVRON_RIGHT: &str = "\u{E76C}";
+    pub const DELETE: &str = "\u{E74D}";
+    pub const CHECK: &str = "\u{E73E}";
+    pub const LOCK: &str = "\u{E72E}";
+    pub const VIEW: &str = "\u{E890}";
+    pub const GLOBE: &str = "\u{E774}";
+    pub const FULL_SCREEN: &str = "\u{E740}";
+    pub const PLAY: &str = "\u{E768}";
+    pub const MUSIC: &str = "\u{EC4F}";
+    pub const AUDIO: &str = "\u{E8D6}";
+    pub const STOPWATCH: &str = "\u{E916}";
+    pub const MOUSE: &str = "\u{E962}";
+    pub const TILES: &str = "\u{ECA5}";
+    pub const APPS: &str = "\u{E71D}";
+    pub const DOCUMENT: &str = "\u{E8A5}";
+}
+
+/// Cores do tema claro ou escuro (valores de referência do Fluent 2).
+pub struct Theme {
+    pub dark: bool,
+    pub text: Color,
+    pub text2: Color,
+    pub card: Color,
+    pub card_stroke: Color,
+    pub control: Color,
+    pub control_hover: Color,
+    pub control_pressed: Color,
+    pub control_stroke: Color,
+    pub subtle_hover: Color,
+    pub subtle_pressed: Color,
+    /// Azul-violeta da marca: só na seleção ativa e nas ações principais.
+    pub accent: Color,
+    pub accent_hover: Color,
+    pub on_accent: Color,
+    pub popup: Color,
+    pub popup_stroke: Color,
+    pub divider: Color,
+}
+
+impl Theme {
+    pub fn new(dark: bool) -> Self {
+        let w = |a: f32| Color::rgba(255, 255, 255, a);
+        let b = |a: f32| Color::rgba(0, 0, 0, a);
+        if dark {
+            Self {
+                dark,
+                text: w(1.0),
+                text2: w(0.786),
+                card: w(0.0512),
+                card_stroke: b(0.1),
+                control: w(0.0605),
+                control_hover: w(0.0837),
+                control_pressed: w(0.0326),
+                control_stroke: w(0.0698),
+                subtle_hover: w(0.0605),
+                subtle_pressed: w(0.0419),
+                accent: Color::rgba(0xA4, 0x9F, 0xFF, 1.0),
+                accent_hover: Color::rgba(0x96, 0x90, 0xF2, 1.0),
+                on_accent: b(1.0),
+                popup: Color::rgba(0x2C, 0x2C, 0x2C, 1.0),
+                popup_stroke: b(0.2),
+                divider: w(0.0837),
+            }
+        } else {
+            Self {
+                dark,
+                text: b(0.896),
+                text2: b(0.606),
+                card: w(0.7),
+                card_stroke: b(0.0578),
+                control: w(0.7),
+                control_hover: Color::rgba(249, 249, 249, 0.5),
+                control_pressed: Color::rgba(249, 249, 249, 0.3),
+                control_stroke: b(0.0578),
+                subtle_hover: b(0.0373),
+                subtle_pressed: b(0.0241),
+                accent: Color::rgba(0x3D, 0x2F, 0xD6, 1.0),
+                accent_hover: Color::rgba(0x4B, 0x3E, 0xDD, 1.0),
+                on_accent: w(1.0),
+                popup: Color::rgba(0xF9, 0xF9, 0xF9, 1.0),
+                popup_stroke: b(0.0578),
+                divider: b(0.0803),
+            }
+        }
+    }
+}
+
+/// Estilos de texto da interface (escala tipográfica do Windows).
+pub struct Styles {
+    pub title: TextStyle,
+    pub body: TextStyle,
+    pub body_strong: TextStyle,
+    pub body_center: TextStyle,
+    pub caption: TextStyle,
+    pub caption_wrap: TextStyle,
+    pub icon: TextStyle,
+    pub icon_small: TextStyle,
+}
+
+impl Styles {
+    pub fn new(g: &Graphics) -> windows::core::Result<Self> {
+        const DISPLAY: &str = "Segoe UI Variable Display";
+        const TEXT: &str = "Segoe UI Variable Text";
+        const SMALL: &str = "Segoe UI Variable Small";
+        const ICONS: &str = "Segoe Fluent Icons";
+        use Align::*;
+        use FontWeight::*;
+        Ok(Self {
+            title: g.text_style_with(DISPLAY, Semibold, 28.0, Leading, false)?,
+            body: g.text_style_with(TEXT, Regular, 14.0, Leading, false)?,
+            body_strong: g.text_style_with(TEXT, Semibold, 14.0, Leading, false)?,
+            body_center: g.text_style_with(TEXT, Regular, 14.0, Center, false)?,
+            caption: g.text_style_with(SMALL, Regular, 12.0, Leading, false)?,
+            caption_wrap: g.text_style_with(SMALL, Regular, 12.0, Leading, true)?,
+            icon: g.text_style_with(ICONS, Regular, 16.0, Center, false)?,
+            icon_small: g.text_style_with(ICONS, Regular, 12.0, Center, false)?,
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Key {
+    Tab,
+    BackTab,
+    Enter,
+    Space,
+    Escape,
+    Up,
+    Down,
+    Home,
+    End,
+    Back,
+}
+
+/// Entrada de um quadro, em DIP.
+#[derive(Debug, Default)]
+pub struct Input {
+    pub mouse: Option<(f32, f32)>,
+    /// Botão apertado / solto neste quadro, e se está apertado agora.
+    pub pressed: bool,
+    pub released: bool,
+    pub down: bool,
+    pub wheel: f32,
+    pub keys: Vec<Key>,
+}
+
+impl Input {
+    /// Limpa o que só vale para um quadro.
+    pub fn next_frame(&mut self) {
+        self.pressed = false;
+        self.released = false;
+        self.wheel = 0.0;
+        self.keys.clear();
+    }
+}
+
+struct Popup {
+    id: Id,
+    anchor: Rect,
+    options: Vec<String>,
+    hover: usize,
+    rect: Rect,
+    /// Aberta neste quadro: o clique que a abriu não conta como escolha.
+    fresh: bool,
+}
+
+/// O que dura entre quadros.
+#[derive(Default)]
+pub struct UiState {
+    active: Option<Id>,
+    pub focus: Option<Id>,
+    /// Foco vindo do teclado: só então o contorno de foco aparece.
+    focus_visible: bool,
+    anims: HashMap<Id, f32>,
+    popup: Option<Popup>,
+    popup_result: Option<(Id, usize)>,
+    /// Onde está o controle focado (para rolar até ele).
+    pub focus_rect: Option<Rect>,
+}
+
+impl UiState {
+    pub fn close_popup(&mut self) {
+        self.popup = None;
+    }
+}
+
+/// Resultado da interação com um controle.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct Response {
+    pub hovered: bool,
+    pub held: bool,
+    pub clicked: bool,
+    pub focused: bool,
+}
+
+pub struct Ui<'f, 'a> {
+    pub frame: &'f Frame<'a>,
+    pub theme: &'f Theme,
+    pub st: &'f Styles,
+    input: &'f Input,
+    state: &'f mut UiState,
+    order: Vec<Id>,
+    dt: f32,
+    /// Alguma animação ainda não chegou ao fim: precisa de outro quadro.
+    pub animating: bool,
+    /// Lista aberta: o mouse é só dela.
+    blocked: bool,
+    /// Região visível (fora dela o mouse não alcança os controles).
+    clip: Option<Rect>,
+}
+
+fn contains(r: Rect, (x, y): (f32, f32)) -> bool {
+    x >= r.x && x < r.right() && y >= r.y && y < r.bottom()
+}
+
+impl<'f, 'a> Ui<'f, 'a> {
+    pub fn new(
+        frame: &'f Frame<'a>,
+        theme: &'f Theme,
+        st: &'f Styles,
+        input: &'f Input,
+        state: &'f mut UiState,
+        dt: f32,
+    ) -> Self {
+        let blocked = state.popup.is_some();
+        state.focus_rect = None;
+        Self {
+            frame,
+            theme,
+            st,
+            input,
+            state,
+            order: Vec::new(),
+            dt,
+            animating: false,
+            blocked,
+            clip: None,
+        }
+    }
+
+    pub fn popup_open(&self) -> bool {
+        self.state.popup.is_some()
+    }
+
+    pub fn key(&self, key: Key) -> bool {
+        !self.blocked && self.input.keys.contains(&key)
+    }
+
+    pub fn set_clip(&mut self, clip: Option<Rect>) {
+        self.clip = clip;
+    }
+
+    fn mouse_in(&self, rect: Rect) -> bool {
+        !self.blocked
+            && self
+                .input
+                .mouse
+                .is_some_and(|m| contains(rect, m) && self.clip.is_none_or(|c| contains(c, m)))
+    }
+
+    /// Interação básica: passar o mouse, apertar, clicar e (se `focusable`)
+    /// foco por teclado com Enter/Espaço.
+    pub fn interact(&mut self, id: Id, rect: Rect, focusable: bool) -> Response {
+        let hovered = self.mouse_in(rect);
+        if hovered && self.input.pressed {
+            self.state.active = Some(id);
+            if focusable {
+                self.state.focus = Some(id);
+                self.state.focus_visible = false;
+            }
+        }
+        let active = self.state.active == Some(id);
+        let mut clicked = active && hovered && self.input.released;
+        if active && self.input.released {
+            self.state.active = None;
+        }
+        let focused = focusable && self.state.focus == Some(id);
+        if focusable {
+            self.order.push(id);
+        }
+        if focused {
+            self.state.focus_rect = Some(rect);
+            if self.key(Key::Enter) || self.key(Key::Space) {
+                clicked = true;
+            }
+        }
+        Response {
+            hovered,
+            held: active && self.input.down && hovered,
+            clicked,
+            focused,
+        }
+    }
+
+    /// Valor animado que se aproxima de `target` (decaimento exponencial).
+    pub fn anim(&mut self, id: Id, target: f32, tau: f32) -> f32 {
+        let v = self.state.anims.entry(id).or_insert(target);
+        *v += (target - *v) * (1.0 - (-self.dt / tau).exp());
+        if (target - *v).abs() < 0.002 {
+            *v = target;
+        } else {
+            self.animating = true;
+        }
+        *v
+    }
+
+    /// Contorno de foco (só com navegação pelo teclado).
+    pub fn focus_ring(&self, r: Response, rect: Rect, radius: f32) {
+        if r.focused && self.state.focus_visible {
+            let outer = Rect::new(rect.x - 3.0, rect.y - 3.0, rect.w + 6.0, rect.h + 6.0);
+            self.frame
+                .stroke_round_rect(outer, radius + 3.0, 2.0, self.theme.text);
+        }
+    }
+
+    pub fn text(&self, text: &str, style: &TextStyle, rect: Rect, color: Color) {
+        self.frame.text(text, style, rect, color);
+    }
+
+    pub fn card(&self, rect: Rect) {
+        self.frame.fill_round_rect(rect, 6.0, self.theme.card);
+        self.frame
+            .stroke_round_rect(inset(rect, 0.5), 6.0, 1.0, self.theme.card_stroke);
+    }
+
+    /// Fundo de um controle comum conforme o estado.
+    fn control_fill(&self, r: Response) -> Color {
+        if r.held {
+            self.theme.control_pressed
+        } else if r.hovered {
+            self.theme.control_hover
+        } else {
+            self.theme.control
+        }
+    }
+
+    pub fn button(&mut self, id: Id, rect: Rect, label: &str, accent: bool) -> bool {
+        let r = self.interact(id, rect, true);
+        let t = self.theme;
+        if accent {
+            let fill = if r.hovered { t.accent_hover } else { t.accent };
+            let fill = if r.held { fill.with_alpha(0.8) } else { fill };
+            self.frame.fill_round_rect(rect, 4.0, fill);
+            self.text(label, &self.st.body_center, rect, t.on_accent);
+        } else {
+            self.frame.fill_round_rect(rect, 4.0, self.control_fill(r));
+            self.frame
+                .stroke_round_rect(inset(rect, 0.5), 4.0, 1.0, t.control_stroke);
+            let color = if r.held { t.text2 } else { t.text };
+            self.text(label, &self.st.body_center, rect, color);
+        }
+        self.focus_ring(r, rect, 4.0);
+        r.clicked
+    }
+
+    /// Botão sem fundo (só aparece ao passar o mouse), com ícone.
+    pub fn icon_button(&mut self, id: Id, rect: Rect, glyph: &str) -> bool {
+        let r = self.interact(id, rect, true);
+        let fill = if r.held {
+            self.theme.subtle_pressed
+        } else if r.hovered {
+            self.theme.subtle_hover
+        } else {
+            Color::TRANSPARENT
+        };
+        self.frame.fill_round_rect(rect, 4.0, fill);
+        self.text(glyph, &self.st.icon, rect, self.theme.text);
+        self.focus_ring(r, rect, 4.0);
+        r.clicked
+    }
+
+    /// Item da navegação lateral. Recolhida, só o ícone.
+    pub fn nav_item(
+        &mut self,
+        id: Id,
+        rect: Rect,
+        glyph: &str,
+        label: &str,
+        selected: bool,
+    ) -> bool {
+        let r = self.interact(id, rect, true);
+        let t = self.theme;
+        let fill = if r.held {
+            t.subtle_pressed
+        } else if selected || r.hovered {
+            t.subtle_hover
+        } else {
+            Color::TRANSPARENT
+        };
+        self.frame.fill_round_rect(rect, 4.0, fill);
+        let pill = self.anim(id ^ 1, if selected { 1.0 } else { 0.0 }, 0.08);
+        if pill > 0.0 {
+            let h = 16.0 * pill;
+            self.frame.fill_round_rect(
+                Rect::new(rect.x, rect.y + (rect.h - h) / 2.0, 3.0, h),
+                1.5,
+                t.accent,
+            );
+        }
+        self.text(
+            glyph,
+            &self.st.icon,
+            Rect::new(rect.x + 4.0, rect.y, 40.0, rect.h),
+            t.text,
+        );
+        if rect.w > 60.0 {
+            let lr = Rect::new(rect.x + 48.0, rect.y, rect.w - 56.0, rect.h);
+            self.text(label, &self.st.body, lr, t.text);
+        }
+        self.focus_ring(r, rect, 4.0);
+        r.clicked
+    }
+
+    /// Interruptor com o texto do estado à esquerda; `right` é a borda direita.
+    /// Devolve o novo valor quando muda.
+    pub fn toggle(
+        &mut self,
+        id: Id,
+        right: f32,
+        cy: f32,
+        value: bool,
+        on: &str,
+        off: &str,
+    ) -> Option<bool> {
+        let t = self.theme;
+        let label = if value { on } else { off };
+        let label_w = self
+            .st
+            .body
+            .measure(on, 500.0)
+            .0
+            .max(self.st.body.measure(off, 500.0).0);
+        let track = Rect::new(right - 40.0, cy - 10.0, 40.0, 20.0);
+        let hit = Rect::new(track.x - label_w - 12.0, cy - 16.0, label_w + 52.0, 32.0);
+        let r = self.interact(id, hit, true);
+        let pos = self.anim(id, if value { 1.0 } else { 0.0 }, 0.07);
+        let knob = if r.held {
+            14.0
+        } else if r.hovered {
+            14.0
+        } else {
+            12.0
+        };
+        if pos > 0.5 {
+            let fill = if r.hovered { t.accent_hover } else { t.accent };
+            self.frame.fill_round_rect(track, 10.0, fill);
+        } else {
+            let fill = if r.hovered {
+                t.control_hover
+            } else {
+                t.control
+            };
+            self.frame.fill_round_rect(track, 10.0, fill);
+            self.frame
+                .stroke_round_rect(inset(track, 0.5), 9.5, 1.0, t.text2);
+        }
+        let x = track.x + 10.0 + pos * 20.0;
+        let color = if pos > 0.5 { t.on_accent } else { t.text2 };
+        self.frame.fill_circle(x, cy, knob / 2.0, color);
+        self.text(
+            label,
+            &self.st.body,
+            Rect::new(hit.x, hit.y, label_w + 4.0, hit.h),
+            t.text,
+        );
+        self.focus_ring(r, track, 10.0);
+        r.clicked.then_some(!value)
+    }
+
+    /// Caixa de seleção com texto à direita.
+    pub fn checkbox(&mut self, id: Id, rect: Rect, label: &str, value: bool) -> Option<bool> {
+        let t = self.theme;
+        let r = self.interact(id, rect, true);
+        let bx = Rect::new(rect.x, rect.y + (rect.h - 20.0) / 2.0, 20.0, 20.0);
+        if value {
+            let fill = if r.hovered { t.accent_hover } else { t.accent };
+            self.frame.fill_round_rect(bx, 4.0, fill);
+            self.text(icon::CHECK, &self.st.icon_small, bx, t.on_accent);
+        } else {
+            self.frame.fill_round_rect(bx, 4.0, self.control_fill(r));
+            self.frame
+                .stroke_round_rect(inset(bx, 0.5), 3.5, 1.0, t.text2);
+        }
+        let lr = Rect::new(rect.x + 30.0, rect.y, rect.w - 30.0, rect.h);
+        self.text(label, &self.st.body, lr, t.text);
+        self.focus_ring(r, bx, 4.0);
+        r.clicked.then_some(!value)
+    }
+
+    /// Caixa de combinação: mostra a opção atual e abre a lista ao clicar.
+    /// Devolve o índice escolhido quando muda.
+    pub fn combo(
+        &mut self,
+        id: Id,
+        rect: Rect,
+        options: &[String],
+        selected: usize,
+    ) -> Option<usize> {
+        let mut result = None;
+        if let Some((rid, i)) = self.state.popup_result
+            && rid == id
+        {
+            self.state.popup_result = None;
+            if i != selected {
+                result = Some(i);
+            }
+        }
+        let r = self.interact(id, rect, true);
+        let t = self.theme;
+        let open = self.state.popup.as_ref().is_some_and(|p| p.id == id);
+        let fill = if open {
+            t.control_pressed
+        } else {
+            self.control_fill(r)
+        };
+        self.frame.fill_round_rect(rect, 4.0, fill);
+        self.frame
+            .stroke_round_rect(inset(rect, 0.5), 4.0, 1.0, t.control_stroke);
+        let current = options.get(selected).map_or("", String::as_str);
+        self.text(
+            current,
+            &self.st.body,
+            Rect::new(rect.x + 11.0, rect.y, rect.w - 44.0, rect.h),
+            t.text,
+        );
+        self.text(
+            icon::CHEVRON_DOWN,
+            &self.st.icon_small,
+            Rect::new(rect.right() - 32.0, rect.y, 20.0, rect.h),
+            t.text2,
+        );
+        self.focus_ring(r, rect, 4.0);
+        if r.clicked && !open {
+            self.state.popup = Some(Popup {
+                id,
+                anchor: rect,
+                options: options.to_vec(),
+                hover: selected.min(options.len().saturating_sub(1)),
+                rect,
+                fresh: true,
+            });
+            self.state.anims.insert(id ^ 0x9e37, 0.0);
+        }
+        result
+    }
+
+    /// Desenha a lista aberta (por cima de tudo) e trata o teclado do foco.
+    /// `bounds` é a área da janela.
+    pub fn finish(mut self, bounds: Rect) {
+        self.finish_popup(bounds);
+        if self.input.released {
+            self.state.active = None;
+        }
+        if !self.blocked && self.state.popup.is_none() && !self.order.is_empty() {
+            let step = if self.input.keys.contains(&Key::Tab) {
+                1
+            } else if self.input.keys.contains(&Key::BackTab) {
+                -1
+            } else {
+                0
+            };
+            if step != 0 {
+                let n = self.order.len() as i32;
+                let current = self
+                    .state
+                    .focus
+                    .and_then(|f| self.order.iter().position(|&o| o == f));
+                let next = match current {
+                    Some(i) => (i as i32 + step).rem_euclid(n),
+                    None if step > 0 => 0,
+                    None => n - 1,
+                };
+                self.state.focus = Some(self.order[next as usize]);
+                self.state.focus_visible = true;
+                self.animating = true;
+            }
+        }
+        // Foco num controle que sumiu (troca de página).
+        if let Some(f) = self.state.focus
+            && !self.order.contains(&f)
+            && self.state.popup.is_none()
+        {
+            self.state.focus = None;
+        }
+    }
+
+    fn finish_popup(&mut self, bounds: Rect) {
+        let Some(mut p) = self.state.popup.take() else {
+            return;
+        };
+        let t = self.theme;
+        const ROW: f32 = 36.0;
+        let widest = p
+            .options
+            .iter()
+            .map(|o| self.st.body.measure(o, 2000.0).0)
+            .fold(0.0, f32::max);
+        let w = (widest + 48.0).max(p.anchor.w).min(bounds.w - 16.0);
+        let h = p.options.len() as f32 * ROW + 8.0;
+        // A opção atual fica sobre o controle, como no Windows; sem espaço, encosta.
+        let mut y = p.anchor.y + (p.anchor.h - ROW) / 2.0 - 4.0 - p.hover as f32 * ROW;
+        y = y.clamp(
+            bounds.y + 8.0,
+            (bounds.bottom() - h - 8.0).max(bounds.y + 8.0),
+        );
+        let x = p.anchor.x.min(bounds.right() - w - 8.0).max(bounds.x + 8.0);
+        p.rect = Rect::new(x, y, w, h);
+
+        let mut close = false;
+        let mut chosen = None;
+        let mouse = self.input.mouse;
+        if let Some(m) = mouse
+            && contains(p.rect, m)
+        {
+            let i = ((m.1 - p.rect.y - 4.0) / ROW).floor();
+            if i >= 0.0 && (i as usize) < p.options.len() {
+                p.hover = i as usize;
+            }
+        }
+        if !p.fresh {
+            if self.input.pressed && !mouse.is_some_and(|m| contains(p.rect, m)) {
+                close = true;
+            }
+            if self.input.released && mouse.is_some_and(|m| contains(p.rect, m)) {
+                chosen = Some(p.hover);
+            }
+        }
+        for k in &self.input.keys {
+            match k {
+                Key::Up => p.hover = p.hover.saturating_sub(1),
+                Key::Down => p.hover = (p.hover + 1).min(p.options.len().saturating_sub(1)),
+                Key::Home => p.hover = 0,
+                Key::End => p.hover = p.options.len().saturating_sub(1),
+                Key::Enter | Key::Space if !p.fresh => chosen = Some(p.hover),
+                Key::Escape | Key::Tab | Key::BackTab => close = true,
+                _ => {}
+            }
+        }
+        p.fresh = false;
+
+        let reveal = self.anim(p.id ^ 0x9e37, 1.0, 0.05);
+        let shadow = Rect::new(p.rect.x, p.rect.y + 2.0, p.rect.w, p.rect.h + 2.0);
+        self.frame
+            .fill_round_rect(shadow, 8.0, Color::rgba(0, 0, 0, 0.18 * reveal));
+        self.frame
+            .fill_round_rect(p.rect, 8.0, t.popup.with_alpha(reveal));
+        self.frame
+            .stroke_round_rect(inset(p.rect, 0.5), 8.0, 1.0, t.popup_stroke);
+        for (i, option) in p.options.iter().enumerate() {
+            let row = Rect::new(
+                p.rect.x + 4.0,
+                p.rect.y + 4.0 + i as f32 * ROW,
+                p.rect.w - 8.0,
+                ROW,
+            );
+            if i == p.hover {
+                self.frame.fill_round_rect(row, 4.0, t.subtle_hover);
+                self.frame.fill_round_rect(
+                    Rect::new(row.x, row.y + 10.0, 3.0, ROW - 20.0),
+                    1.5,
+                    t.accent,
+                );
+            }
+            self.text(
+                option,
+                &self.st.body,
+                Rect::new(row.x + 12.0, row.y, row.w - 20.0, row.h),
+                t.text.with_alpha(t.text.a * reveal),
+            );
+        }
+        if let Some(i) = chosen {
+            self.state.popup_result = Some((p.id, i));
+            self.animating = true;
+        } else if !close {
+            self.state.popup = Some(p);
+        } else {
+            self.animating = true;
+        }
+    }
+}
+
+/// Retângulo encolhido `d` de cada lado.
+pub fn inset(r: Rect, d: f32) -> Rect {
+    Rect::new(r.x + d, r.y + d, r.w - 2.0 * d, r.h - 2.0 * d)
+}

@@ -1,0 +1,1113 @@
+//! Central de configurações: widgets, opções gerais e informações do programa.
+//!
+//! Abre pela bandeja e é destruída ao fechar (não ocupa memória enquanto não
+//! está aberta). As mudanças valem na hora: a central altera a configuração e
+//! o laço principal salva e aplica aos widgets.
+
+mod ui;
+mod window;
+
+use std::path::Path;
+use std::time::Instant;
+
+use sonivitra_platform::monitor::Anchor;
+use sonivitra_render::{Color, Graphics, Image, Rect, Surface};
+use sonivitra_storage::{Config, MAX_WIDGETS, Source as SourceConfig, WidgetConfig};
+use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
+use windows::core::w;
+
+use crate::i18n::{Lang, Strings};
+use ui::{Input, Key, Response, Styles, Theme, Ui, UiState, icon, id};
+use window::{Event, Window};
+
+/// O que a configuração e o mundo de fora oferecem à central.
+pub struct Model<'a> {
+    pub config: &'a mut Config,
+    pub strings: &'a Strings,
+    /// Aplicativos com sessão de mídia agora (identificadores originais).
+    pub apps: Vec<String>,
+    pub config_path: &'a Path,
+}
+
+/// O que mudou depois de um quadro.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct Outcome {
+    /// A configuração mudou: salvar e aplicar.
+    pub changed: bool,
+    /// O idioma mudou: recarregar os textos.
+    pub language: bool,
+    /// A janela foi fechada.
+    pub closed: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Page {
+    Widgets,
+    Widget(u32),
+    General,
+    About,
+}
+
+/// Largura da navegação aberta e recolhida, em DIP.
+const NAV_OPEN: f32 = 280.0;
+const NAV_CLOSED: f32 = 48.0;
+/// Abaixo desta largura a navegação começa recolhida.
+const NAV_AUTO: f32 = 860.0;
+/// Coluna de conteúdo: largura máxima e margens.
+const CONTENT_MAX: f32 = 1000.0;
+const PAD: f32 = 40.0;
+
+pub struct Settings {
+    window: Window,
+    surface: Surface,
+    styles: Styles,
+    theme: Theme,
+    state: UiState,
+    input: Input,
+    page: Page,
+    /// Escolha do usuário para a navegação (sem escolha: pela largura).
+    nav_open: Option<bool>,
+    scroll: f32,
+    scroll_target: f32,
+    content_height: f32,
+    logo: Option<Image>,
+    /// Primeiro clique em "Remover" de um widget; o segundo confirma.
+    confirm_remove: Option<u32>,
+    needs_frame: bool,
+    last: Instant,
+}
+
+/// Tema de aplicativos do Windows: escuro, a menos que esteja em claro.
+fn windows_dark() -> bool {
+    let mut value = 1u32;
+    let mut size = 4u32;
+    let ok = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"),
+            w!("AppsUseLightTheme"),
+            RRF_RT_REG_DWORD,
+            None,
+            Some(&mut value as *mut _ as *mut _),
+            Some(&mut size),
+        )
+    };
+    ok.is_ok() && value == 0
+}
+
+/// Nome curto de um aplicativo: `Spotify.exe` → `Spotify`;
+/// `AppleInc.AppleMusicWin_xxx!App` → `AppleMusicWin`.
+pub fn app_label(app_id: &str) -> String {
+    let base = app_id.split('!').next().unwrap_or(app_id);
+    let base = if app_id.contains('!') {
+        let family = base.split('_').next().unwrap_or(base);
+        family.rsplit('.').next().unwrap_or(family)
+    } else {
+        base
+    };
+    let base = base
+        .strip_suffix(".exe")
+        .or_else(|| base.strip_suffix(".EXE"))
+        .unwrap_or(base);
+    base.to_string()
+}
+
+impl Settings {
+    pub fn open(graphics: &Graphics, strings: &Strings) -> windows::core::Result<Self> {
+        let dark = windows_dark();
+        let window = Window::create(strings.get("window.title"), dark)?;
+        let (w, h) = window.client_size();
+        let surface = graphics.surface(window.hwnd, w, h, window.dpi())?;
+        let mut settings = Self {
+            window,
+            surface,
+            styles: Styles::new(graphics)?,
+            theme: Theme::new(dark),
+            state: UiState::default(),
+            input: Input::default(),
+            page: Page::Widgets,
+            nav_open: None,
+            scroll: 0.0,
+            scroll_target: 0.0,
+            content_height: 0.0,
+            logo: None,
+            confirm_remove: None,
+            needs_frame: true,
+            last: Instant::now(),
+        };
+        settings.load_logo(graphics);
+        settings.window.show();
+        Ok(settings)
+    }
+
+    fn load_logo(&mut self, graphics: &Graphics) {
+        let bytes: &[u8] = if self.theme.dark {
+            include_bytes!("../../../assets/logo-fundo-escuro.png")
+        } else {
+            include_bytes!("../../../assets/logo-fundo-claro.png")
+        };
+        self.logo = graphics.image(bytes).ok();
+    }
+
+    /// Traz a janela para a frente.
+    pub fn show(&self) {
+        self.window.show();
+    }
+
+    /// Quer desenhar outro quadro (entrada nova ou animação em andamento).
+    pub fn wants_frame(&self) -> bool {
+        self.needs_frame
+    }
+
+    /// Algo mudou por fora (sessões, idioma): redesenhar.
+    pub fn invalidate(&mut self) {
+        self.needs_frame = true;
+    }
+
+    fn go(&mut self, page: Page) {
+        if self.page != page {
+            self.page = page;
+            self.scroll = 0.0;
+            self.scroll_target = 0.0;
+            self.confirm_remove = None;
+            self.state.close_popup();
+        }
+        self.needs_frame = true;
+    }
+
+    /// Lê a entrada da janela. Devolve `true` se o usuário fechou a janela.
+    fn read_events(&mut self, graphics: &Graphics) -> windows::core::Result<bool> {
+        let scale = 96.0 / self.window.dpi();
+        let mut closed = false;
+        for event in window::take_events() {
+            self.needs_frame = true;
+            let at = |x: i32, y: i32| (x as f32 * scale, y as f32 * scale);
+            match event {
+                Event::Move(x, y) => self.input.mouse = Some(at(x, y)),
+                Event::Leave => {
+                    if !self.input.down {
+                        self.input.mouse = None;
+                    }
+                }
+                Event::Down(x, y) => {
+                    self.input.mouse = Some(at(x, y));
+                    self.input.pressed = true;
+                    self.input.down = true;
+                }
+                Event::Up(x, y) => {
+                    self.input.mouse = Some(at(x, y));
+                    self.input.released = true;
+                    self.input.down = false;
+                }
+                Event::Wheel(clicks) => self.input.wheel += clicks,
+                Event::Key { vk, shift } => {
+                    let key = match vk {
+                        0x09 if shift => Some(Key::BackTab),
+                        0x09 => Some(Key::Tab),
+                        0x0D => Some(Key::Enter),
+                        0x20 => Some(Key::Space),
+                        0x1B => Some(Key::Escape),
+                        0x26 => Some(Key::Up),
+                        0x28 => Some(Key::Down),
+                        0x24 => Some(Key::Home),
+                        0x23 => Some(Key::End),
+                        0x08 => Some(Key::Back),
+                        _ => None,
+                    };
+                    self.input.keys.extend(key);
+                }
+                Event::Resized => {
+                    let (w, h) = self.window.client_size();
+                    self.surface.resize(w, h, self.window.dpi())?;
+                }
+                Event::Theme => {
+                    let dark = windows_dark();
+                    if dark != self.theme.dark {
+                        self.theme = Theme::new(dark);
+                        self.window.set_dark(dark);
+                        self.load_logo(graphics);
+                    }
+                }
+                Event::Close => closed = true,
+                Event::Paint => {}
+            }
+        }
+        Ok(closed)
+    }
+
+    /// Lê a entrada e, se preciso, desenha um quadro.
+    pub fn step(
+        &mut self,
+        graphics: &Graphics,
+        model: &mut Model,
+    ) -> windows::core::Result<Outcome> {
+        let mut outcome = Outcome {
+            closed: self.read_events(graphics)?,
+            ..Default::default()
+        };
+        if outcome.closed || !self.needs_frame {
+            self.last = Instant::now();
+            return Ok(outcome);
+        }
+        let now = Instant::now();
+        let dt = (now - self.last).as_secs_f32().min(0.1);
+        self.last = now;
+
+        let (pw, ph) = self.surface.size();
+        let scale = 96.0 / self.surface.dpi();
+        let (w, h) = (pw as f32 * scale, ph as f32 * scale);
+        let bounds = Rect::new(0.0, 0.0, w, h);
+
+        let nav_open = self.nav_open.unwrap_or(w >= NAV_AUTO);
+        let frame = self.surface.begin(graphics, Color::TRANSPARENT);
+        let mut ui = Ui::new(
+            &frame,
+            &self.theme,
+            &self.styles,
+            &self.input,
+            &mut self.state,
+            dt,
+        );
+
+        // Navegação lateral.
+        let nav_w = ui.anim(
+            id("nav.width"),
+            if nav_open { NAV_OPEN } else { NAV_CLOSED },
+            0.08,
+        );
+        let s = model.strings;
+        if ui.icon_button(
+            id("nav.toggle"),
+            Rect::new(4.0, 4.0, 40.0, 36.0),
+            icon::MENU,
+        ) {
+            self.nav_open = Some(!nav_open);
+        }
+        let item = |i: f32| Rect::new(4.0, 48.0 + i * 40.0, nav_w - 8.0, 36.0);
+        let mut target = None;
+        let on_widgets = matches!(self.page, Page::Widgets | Page::Widget(_));
+        if ui.nav_item(
+            id("nav.widgets"),
+            item(0.0),
+            icon::TILES,
+            s.get("nav.widgets"),
+            on_widgets,
+        ) {
+            target = Some(Page::Widgets);
+        }
+        if ui.nav_item(
+            id("nav.general"),
+            item(1.0),
+            icon::SETTINGS,
+            s.get("nav.general"),
+            self.page == Page::General,
+        ) {
+            target = Some(Page::General);
+        }
+        let about = Rect::new(4.0, h - 44.0, nav_w - 8.0, 36.0);
+        if ui.nav_item(
+            id("nav.about"),
+            about,
+            icon::INFO,
+            s.get("nav.about"),
+            self.page == Page::About,
+        ) {
+            target = Some(Page::About);
+        }
+
+        // Área de conteúdo: camada com o canto superior esquerdo arredondado.
+        let layer = Rect::new(nav_w, 0.0, w - nav_w + 16.0, h + 16.0);
+        let (fill, stroke) = if self.theme.dark {
+            (Color::rgba(58, 58, 58, 0.3), Color::rgba(0, 0, 0, 0.1))
+        } else {
+            (
+                Color::rgba(255, 255, 255, 0.5),
+                Color::rgba(0, 0, 0, 0.0578),
+            )
+        };
+        ui.frame.fill_round_rect(layer, 8.0, fill);
+        ui.frame
+            .stroke_round_rect(ui::inset(layer, 0.5), 8.0, 1.0, stroke);
+
+        let view = Rect::new(nav_w + 1.0, 1.0, w - nav_w - 1.0, h - 1.0);
+        let col_w = (view.w - 2.0 * PAD).min(CONTENT_MAX).max(200.0);
+        let col_x = view.x + PAD;
+
+        // Rolagem: roda do mouse e foco do teclado fora da vista.
+        let max_scroll = (self.content_height - view.h).max(0.0);
+        if self.input.wheel != 0.0 && !ui.popup_open() {
+            self.scroll_target -= self.input.wheel * 100.0;
+        }
+        self.scroll_target = self.scroll_target.clamp(0.0, max_scroll);
+        self.scroll = ui.anim(id("scroll"), self.scroll_target, 0.06);
+
+        ui.frame.push_clip(view);
+        ui.set_clip(Some(view));
+        let mut page = PageCtx {
+            x: col_x,
+            w: col_w,
+            y: view.y + 24.0 - self.scroll,
+            outcome: &mut outcome,
+            confirm_remove: &mut self.confirm_remove,
+            target: &mut target,
+        };
+        match self.page {
+            Page::Widgets => page_widgets(&mut ui, &mut page, model),
+            Page::Widget(wid) => page_widget(&mut ui, &mut page, model, wid),
+            Page::General => page_general(&mut ui, &mut page, model),
+            Page::About => page_about(&mut ui, &mut page, model, self.logo.as_ref()),
+        }
+        let bottom = page.y + self.scroll;
+        ui.set_clip(None);
+        ui.frame.pop_clip();
+        self.content_height = bottom - view.y + 32.0;
+
+        if ui.key(Key::Back) || (ui.key(Key::Escape) && matches!(self.page, Page::Widget(_))) {
+            if matches!(self.page, Page::Widget(_)) {
+                target = Some(Page::Widgets);
+            }
+        }
+        let animating = ui.animating;
+        ui.finish(bounds);
+        frame.present()?;
+
+        // Controle focado pelo teclado fora da vista: rolar até ele.
+        if let Some(r) = self.state.focus_rect {
+            if r.y < view.y {
+                self.scroll_target -= view.y - r.y + 16.0;
+            } else if r.bottom() > view.bottom() {
+                self.scroll_target += r.bottom() - view.bottom() + 16.0;
+            }
+        }
+        self.input.next_frame();
+        self.needs_frame = animating || (self.scroll - self.scroll_target).abs() > 0.5;
+        if let Some(p) = target {
+            self.go(p);
+        }
+        if outcome.language {
+            self.window.set_title(
+                Strings::new(Lang::resolve(model.config.language.as_deref())).get("window.title"),
+            );
+        }
+        Ok(outcome)
+    }
+}
+
+/// Estado da página sendo descrita: posição vertical e o que ela mudou.
+struct PageCtx<'a> {
+    x: f32,
+    w: f32,
+    y: f32,
+    outcome: &'a mut Outcome,
+    confirm_remove: &'a mut Option<u32>,
+    target: &'a mut Option<Page>,
+}
+
+impl PageCtx<'_> {
+    fn changed(&mut self) {
+        self.outcome.changed = true;
+    }
+}
+
+fn page_title(ui: &mut Ui, p: &mut PageCtx, title: &str) {
+    ui.text(
+        title,
+        &ui.st.title,
+        Rect::new(p.x, p.y, p.w, 40.0),
+        ui.theme.text,
+    );
+    p.y += 64.0;
+}
+
+fn section(ui: &mut Ui, p: &mut PageCtx, title: &str) {
+    p.y += 8.0;
+    ui.text(
+        title,
+        &ui.st.body_strong,
+        Rect::new(p.x, p.y, p.w, 20.0),
+        ui.theme.text,
+    );
+    p.y += 30.0;
+}
+
+/// Altura de um cartão de opção e largura do texto, conforme a descrição.
+fn card_height(ui: &Ui, w: f32, desc: &str, control_w: f32) -> (f32, f32) {
+    let text_w = (w - 56.0 - control_w - 32.0).max(120.0);
+    let desc_h = if desc.is_empty() {
+        0.0
+    } else {
+        ui.st.caption_wrap.measure(desc, text_w).1
+    };
+    ((20.0 + desc_h + 26.0).max(68.0), text_w)
+}
+
+/// Ícone, título e descrição de um cartão, centralizados na altura de `rect`.
+fn card_text(ui: &Ui, rect: Rect, glyph: &str, title: &str, desc: &str, text_w: f32) {
+    let desc_h = if desc.is_empty() {
+        0.0
+    } else {
+        ui.st.caption_wrap.measure(desc, text_w).1
+    };
+    let text_x = rect.x + 56.0;
+    ui.text(
+        glyph,
+        &ui.st.icon,
+        Rect::new(rect.x + 16.0, rect.y, 24.0, rect.h),
+        ui.theme.text,
+    );
+    let top = rect.y + (rect.h - 20.0 - desc_h) / 2.0;
+    ui.text(
+        title,
+        &ui.st.body,
+        Rect::new(text_x, top, text_w, 20.0),
+        ui.theme.text,
+    );
+    if !desc.is_empty() {
+        ui.text(
+            desc,
+            &ui.st.caption_wrap,
+            Rect::new(text_x, top + 20.0, text_w, desc_h + 2.0),
+            ui.theme.text2,
+        );
+    }
+}
+
+/// Cartão de uma opção: ícone, título e descrição à esquerda; devolve o
+/// retângulo do cartão e a área do controle à direita (largura `control_w`).
+fn setting_card(
+    ui: &mut Ui,
+    p: &mut PageCtx,
+    glyph: &str,
+    title: &str,
+    desc: &str,
+    control_w: f32,
+) -> (Rect, Rect) {
+    let (h, text_w) = card_height(ui, p.w, desc, control_w);
+    let card = Rect::new(p.x, p.y, p.w, h);
+    ui.card(card);
+    card_text(ui, card, glyph, title, desc, text_w);
+    p.y += h + 4.0;
+    let control = Rect::new(card.right() - 16.0 - control_w, card.y, control_w, h);
+    (card, control)
+}
+
+/// Opção com caixa de combinação; devolve a nova escolha.
+fn combo_setting(
+    ui: &mut Ui,
+    p: &mut PageCtx,
+    key: &str,
+    glyph: &str,
+    title: &str,
+    desc: &str,
+    options: &[String],
+    selected: usize,
+) -> Option<usize> {
+    let widest = options
+        .iter()
+        .map(|o| ui.st.body.measure(o, 2000.0).0)
+        .fold(0.0, f32::max);
+    let control_w = (widest + 56.0).clamp(160.0, (p.w * 0.45).max(160.0));
+    let (_, c) = setting_card(ui, p, glyph, title, desc, control_w);
+    let rect = Rect::new(c.x, c.y + (c.h - 32.0) / 2.0, c.w, 32.0);
+    ui.combo(id(key), rect, options, selected)
+}
+
+/// Opção com interruptor; devolve o novo valor.
+fn toggle_setting(
+    ui: &mut Ui,
+    p: &mut PageCtx,
+    key: &str,
+    glyph: &str,
+    title: &str,
+    desc: &str,
+    value: bool,
+    s: &Strings,
+) -> Option<bool> {
+    let label_w = ui
+        .st
+        .body
+        .measure(s.get("common.on"), 500.0)
+        .0
+        .max(ui.st.body.measure(s.get("common.off"), 500.0).0);
+    let (_, c) = setting_card(ui, p, glyph, title, desc, label_w + 52.0);
+    ui.toggle(
+        id(key),
+        c.right(),
+        c.y + c.h / 2.0,
+        value,
+        s.get("common.on"),
+        s.get("common.off"),
+    )
+}
+
+fn source_summary(source: &SourceConfig, s: &Strings) -> String {
+    match source {
+        SourceConfig::Fixed { app } => s.fmt("source.summary.fixed", &[("app", &app_label(app))]),
+        SourceConfig::Filtered { apps } if apps.is_empty() => {
+            s.get("source.summary.filtered_empty").to_string()
+        }
+        SourceConfig::Filtered { apps } => {
+            let list: Vec<String> = apps.iter().map(|a| app_label(a)).collect();
+            s.fmt("source.summary.filtered", &[("apps", &list.join(", "))])
+        }
+        SourceConfig::General => s.get("source.summary.general").to_string(),
+    }
+}
+
+fn page_widgets(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
+    let s = model.strings;
+    page_title(ui, p, s.get("widgets.title"));
+
+    let used = model.config.widgets.len();
+    let max = MAX_WIDGETS.to_string();
+    let slots = s.fmt(
+        "widgets.slots",
+        &[("used", &used.to_string()), ("max", &max)],
+    );
+    let add_label = s.get("widgets.add");
+    let add_w = ui.st.body.measure(add_label, 500.0).0 + 40.0;
+    ui.text(
+        &slots,
+        &ui.st.body,
+        Rect::new(p.x, p.y, p.w - add_w - 16.0, 32.0),
+        ui.theme.text2,
+    );
+    if used < MAX_WIDGETS {
+        let r = Rect::new(p.x + p.w - add_w, p.y, add_w, 32.0);
+        if ui.button(id("widgets.add"), r, add_label, true) {
+            let n = model.config.widgets.iter().map(|w| w.id).max().unwrap_or(0) + 1;
+            let app = model
+                .apps
+                .first()
+                .cloned()
+                .unwrap_or_else(|| "Spotify.exe".into());
+            let mut widget = WidgetConfig::new(
+                0,
+                &s.fmt("widget.default_name", &[("n", &n.to_string())]),
+                &app,
+            );
+            // Um canto ainda livre, para não nascer em cima de outro widget.
+            let used: Vec<&str> = model
+                .config
+                .widgets
+                .iter()
+                .map(|w| w.placement.anchor.as_str())
+                .collect();
+            if let Some(a) = [
+                Anchor::Right,
+                Anchor::TopRight,
+                Anchor::BottomRight,
+                Anchor::Left,
+                Anchor::TopLeft,
+                Anchor::BottomLeft,
+            ]
+            .into_iter()
+            .find(|a| !used.contains(&a.name()))
+            {
+                widget.placement.anchor = a.name().to_string();
+                widget.placement.offset = [
+                    48.0,
+                    if a.name() == "right" || a.name() == "left" {
+                        0.0
+                    } else {
+                        48.0
+                    },
+                ];
+            }
+            if let Ok(new_id) = model.config.add(widget) {
+                p.changed();
+                *p.target = Some(Page::Widget(new_id));
+            }
+        }
+        p.y += 48.0;
+    } else {
+        p.y += 32.0;
+        let msg = s.fmt("widgets.limit", &[("max", &max)]);
+        let h = ui.st.caption_wrap.measure(&msg, p.w).1;
+        ui.text(
+            &msg,
+            &ui.st.caption_wrap,
+            Rect::new(p.x, p.y, p.w, h + 2.0),
+            ui.theme.text2,
+        );
+        p.y += h + 16.0;
+    }
+
+    for wc in &model.config.widgets {
+        let card = Rect::new(p.x, p.y, p.w, 68.0);
+        let r: Response = ui.interact(id(&format!("widget.card.{}", wc.id)), card, true);
+        ui.card(card);
+        if r.hovered {
+            let fill = if r.held {
+                ui.theme.subtle_pressed
+            } else {
+                ui.theme.subtle_hover
+            };
+            ui.frame.fill_round_rect(card, 6.0, fill);
+        }
+        ui.text(
+            icon::TILES,
+            &ui.st.icon,
+            Rect::new(p.x + 16.0, p.y, 24.0, 68.0),
+            ui.theme.text,
+        );
+        let badge = if wc.hidden {
+            s.get("widgets.hidden")
+        } else {
+            ""
+        };
+        let badge_w = if badge.is_empty() {
+            0.0
+        } else {
+            ui.st.caption.measure(badge, 500.0).0 + 24.0
+        };
+        let text_w = p.w - 56.0 - 48.0 - badge_w;
+        ui.text(
+            &wc.name,
+            &ui.st.body,
+            Rect::new(p.x + 56.0, p.y + 14.0, text_w, 20.0),
+            ui.theme.text,
+        );
+        ui.text(
+            &source_summary(&wc.source, s),
+            &ui.st.caption,
+            Rect::new(p.x + 56.0, p.y + 34.0, text_w, 18.0),
+            ui.theme.text2,
+        );
+        if !badge.is_empty() {
+            ui.text(
+                badge,
+                &ui.st.caption,
+                Rect::new(card.right() - 48.0 - badge_w, p.y, badge_w, 68.0),
+                ui.theme.text2,
+            );
+        }
+        ui.text(
+            icon::CHEVRON_RIGHT,
+            &ui.st.icon_small,
+            Rect::new(card.right() - 40.0, p.y, 24.0, 68.0),
+            ui.theme.text2,
+        );
+        ui.focus_ring(r, card, 6.0);
+        if r.clicked {
+            *p.target = Some(Page::Widget(wc.id));
+        }
+        p.y += 72.0;
+    }
+}
+
+fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
+    let s = model.strings;
+    let Some(index) = model.config.widgets.iter().position(|w| w.id == wid) else {
+        *p.target = Some(Page::Widgets);
+        return;
+    };
+
+    // Trilha: "Widgets > nome"; o primeiro item volta à lista.
+    let parent = s.get("widgets.title");
+    let pw = ui.st.title.measure(parent, 2000.0).0;
+    let pr = Rect::new(p.x, p.y, pw, 40.0);
+    let r = ui.interact(id("crumb.widgets"), pr, true);
+    let color = if r.hovered {
+        ui.theme.text
+    } else {
+        ui.theme.text2
+    };
+    ui.text(parent, &ui.st.title, pr, color);
+    ui.focus_ring(r, pr, 4.0);
+    if r.clicked {
+        *p.target = Some(Page::Widgets);
+    }
+    ui.text(
+        icon::CHEVRON_RIGHT,
+        &ui.st.icon,
+        Rect::new(p.x + pw + 8.0, p.y, 24.0, 40.0),
+        ui.theme.text2,
+    );
+    let name = model.config.widgets[index].name.clone();
+    ui.text(
+        &name,
+        &ui.st.title,
+        Rect::new(p.x + pw + 40.0, p.y, p.w - pw - 40.0, 40.0),
+        ui.theme.text,
+    );
+    p.y += 64.0;
+
+    // Fonte.
+    section(ui, p, s.get("section.source"));
+    let modes = [
+        s.get("source.mode.fixed").to_string(),
+        s.get("source.mode.filtered").to_string(),
+        s.get("source.mode.general").to_string(),
+    ];
+    let source = model.config.widgets[index].source.clone();
+    let mode = match source {
+        SourceConfig::Fixed { .. } => 0,
+        SourceConfig::Filtered { .. } => 1,
+        SourceConfig::General => 2,
+    };
+    if let Some(m) = combo_setting(
+        ui,
+        p,
+        "source.mode",
+        icon::MUSIC,
+        s.get("source.mode"),
+        s.get("source.mode.desc"),
+        &modes,
+        mode,
+    ) {
+        // Ao trocar de modo, aproveita o que já estava escolhido.
+        let current: Vec<String> = match &source {
+            SourceConfig::Fixed { app } => vec![app.clone()],
+            SourceConfig::Filtered { apps } => apps.clone(),
+            SourceConfig::General => Vec::new(),
+        };
+        model.config.widgets[index].source = match m {
+            0 => SourceConfig::Fixed {
+                app: current
+                    .first()
+                    .or(model.apps.first())
+                    .cloned()
+                    .unwrap_or_else(|| "Spotify.exe".into()),
+            },
+            1 => SourceConfig::Filtered { apps: current },
+            _ => SourceConfig::General,
+        };
+        p.changed();
+    }
+
+    // Aplicativos conhecidos: os abertos agora mais os já escolhidos.
+    let mut known: Vec<(String, bool)> = model.apps.iter().map(|a| (a.clone(), true)).collect();
+    let chosen: Vec<String> = match &model.config.widgets[index].source {
+        SourceConfig::Fixed { app } => vec![app.clone()],
+        SourceConfig::Filtered { apps } => apps.clone(),
+        SourceConfig::General => Vec::new(),
+    };
+    for c in &chosen {
+        if !known.iter().any(|(k, _)| k.eq_ignore_ascii_case(c)) {
+            known.push((c.clone(), false));
+        }
+    }
+    let label = |(app, open): &(String, bool)| {
+        if *open {
+            app_label(app)
+        } else {
+            s.fmt("source.not_open", &[("app", &app_label(app))])
+        }
+    };
+    match model.config.widgets[index].source.clone() {
+        SourceConfig::Fixed { app } => {
+            let options: Vec<String> = known.iter().map(label).collect();
+            let selected = known
+                .iter()
+                .position(|(k, _)| k.eq_ignore_ascii_case(&app))
+                .unwrap_or(0);
+            if let Some(i) = combo_setting(
+                ui,
+                p,
+                "source.app",
+                icon::APPS,
+                s.get("source.app"),
+                s.get("source.app.desc"),
+                &options,
+                selected,
+            ) {
+                model.config.widgets[index].source = SourceConfig::Fixed {
+                    app: known[i].0.clone(),
+                };
+                p.changed();
+            }
+        }
+        SourceConfig::Filtered { apps } => {
+            let rows = known.len().max(1) as f32;
+            let (head_h, text_w) = card_height(ui, p.w, s.get("source.apps.desc"), 0.0);
+            // A lista entra no mesmo cartão, abaixo do texto.
+            let full = Rect::new(p.x, p.y, p.w, head_h + rows * 36.0 + 12.0);
+            ui.card(full);
+            let card = Rect::new(p.x, p.y, p.w, head_h);
+            card_text(
+                ui,
+                card,
+                icon::APPS,
+                s.get("source.apps"),
+                s.get("source.apps.desc"),
+                text_w,
+            );
+            let mut y = card.bottom();
+            ui.frame.line(
+                (card.x + 1.0, y),
+                (card.right() - 1.0, y),
+                1.0,
+                ui.theme.divider,
+            );
+            y += 6.0;
+            if known.is_empty() {
+                ui.text(
+                    s.get("source.none_open"),
+                    &ui.st.body,
+                    Rect::new(card.x + 56.0, y, card.w - 72.0, 36.0),
+                    ui.theme.text2,
+                );
+            }
+            for app in &known {
+                let on = apps.iter().any(|a| a.eq_ignore_ascii_case(&app.0));
+                let r = Rect::new(card.x + 56.0, y, card.w - 72.0, 36.0);
+                if let Some(v) =
+                    ui.checkbox(id(&format!("source.apps.{}", app.0)), r, &label(app), on)
+                {
+                    let mut list = apps.clone();
+                    if v {
+                        list.push(app.0.clone());
+                    } else {
+                        list.retain(|a| !a.eq_ignore_ascii_case(&app.0));
+                    }
+                    model.config.widgets[index].source = SourceConfig::Filtered { apps: list };
+                    p.changed();
+                }
+                y += 36.0;
+            }
+            p.y = full.bottom() + 4.0;
+        }
+        SourceConfig::General => {}
+    }
+
+    // Aparência.
+    section(ui, p, s.get("section.appearance"));
+    let wc = &model.config.widgets[index];
+    let controls = ["cover", "inline", "none"];
+    let options: Vec<String> = ["controls.cover", "controls.inline", "controls.none"]
+        .iter()
+        .map(|k| s.get(k).to_string())
+        .collect();
+    let sel = controls
+        .iter()
+        .position(|c| *c == wc.appearance.controls)
+        .unwrap_or(0);
+    if let Some(i) = combo_setting(
+        ui,
+        p,
+        "controls",
+        icon::PLAY,
+        s.get("controls.title"),
+        "",
+        &options,
+        sel,
+    ) {
+        model.config.widgets[index].appearance.controls = controls[i].into();
+        p.changed();
+    }
+    let wc = &model.config.widgets[index];
+    let orders = ["low-high", "high-low"];
+    let options: Vec<String> = ["bars.low_high", "bars.high_low"]
+        .iter()
+        .map(|k| s.get(k).to_string())
+        .collect();
+    let sel = orders
+        .iter()
+        .position(|o| *o == wc.appearance.bar_order)
+        .unwrap_or(0);
+    if let Some(i) = combo_setting(
+        ui,
+        p,
+        "bars",
+        icon::AUDIO,
+        s.get("bars.title"),
+        "",
+        &options,
+        sel,
+    ) {
+        model.config.widgets[index].appearance.bar_order = orders[i].into();
+        p.changed();
+    }
+    const FPS: [u32; 8] = [30, 60, 120, 144, 165, 180, 240, 0];
+    let wc = &model.config.widgets[index];
+    let options: Vec<String> = FPS
+        .iter()
+        .map(|&f| match f {
+            0 => s.get("fps.display").to_string(),
+            n => s.fmt("fps.value", &[("n", &n.to_string())]),
+        })
+        .collect();
+    let sel = FPS.iter().position(|&f| f == wc.fps).unwrap_or(1);
+    if let Some(i) = combo_setting(
+        ui,
+        p,
+        "fps",
+        icon::STOPWATCH,
+        s.get("fps.title"),
+        s.get("fps.desc"),
+        &options,
+        sel,
+    ) {
+        model.config.widgets[index].fps = FPS[i];
+        p.changed();
+    }
+
+    // Comportamento.
+    section(ui, p, s.get("section.behavior"));
+    let wc = &model.config.widgets[index];
+    let (hidden, locked, through) = (wc.hidden, wc.placement.locked, wc.placement.click_through);
+    if let Some(v) = toggle_setting(
+        ui,
+        p,
+        "visible",
+        icon::VIEW,
+        s.get("visible.title"),
+        s.get("visible.desc"),
+        !hidden,
+        s,
+    ) {
+        model.config.widgets[index].hidden = !v;
+        p.changed();
+    }
+    if let Some(v) = toggle_setting(
+        ui,
+        p,
+        "locked",
+        icon::LOCK,
+        s.get("locked.title"),
+        s.get("locked.desc"),
+        locked,
+        s,
+    ) {
+        model.config.widgets[index].placement.locked = v;
+        p.changed();
+    }
+    if let Some(v) = toggle_setting(
+        ui,
+        p,
+        "clickthrough",
+        icon::MOUSE,
+        s.get("clickthrough.title"),
+        s.get("clickthrough.desc"),
+        through,
+        s,
+    ) {
+        model.config.widgets[index].placement.click_through = v;
+        p.changed();
+    }
+    let confirming = *p.confirm_remove == Some(wid);
+    let label = if confirming {
+        s.get("remove.confirm")
+    } else {
+        s.get("remove.button")
+    };
+    let bw = ui.st.body.measure(label, 600.0).0 + 40.0;
+    let (_, c) = setting_card(
+        ui,
+        p,
+        icon::DELETE,
+        s.get("remove.title"),
+        s.get("remove.desc"),
+        bw,
+    );
+    let r = Rect::new(c.x, c.y + (c.h - 32.0) / 2.0, c.w, 32.0);
+    if ui.button(id("remove"), r, label, confirming) {
+        if confirming {
+            model.config.widgets.retain(|w| w.id != wid);
+            p.changed();
+            *p.target = Some(Page::Widgets);
+        } else {
+            *p.confirm_remove = Some(wid);
+        }
+    }
+}
+
+fn page_general(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
+    let s = model.strings;
+    page_title(ui, p, s.get("general.title"));
+
+    let system = Lang::from_windows();
+    let mut options = vec![s.fmt("language.system", &[("language", system.native_name())])];
+    options.extend(Lang::ALL.iter().map(|l| l.native_name().to_string()));
+    let selected = model
+        .config
+        .language
+        .as_deref()
+        .and_then(Lang::from_code)
+        .and_then(|l| Lang::ALL.iter().position(|&x| x == l))
+        .map_or(0, |i| i + 1);
+    if let Some(i) = combo_setting(
+        ui,
+        p,
+        "language",
+        icon::GLOBE,
+        s.get("language.title"),
+        s.get("language.desc"),
+        &options,
+        selected,
+    ) {
+        model.config.language = if i == 0 {
+            None
+        } else {
+            Some(Lang::ALL[i - 1].code().to_string())
+        };
+        p.changed();
+        p.outcome.language = true;
+    }
+
+    let modes = ["monitor", "all", "off"];
+    let options: Vec<String> = ["fullscreen.monitor", "fullscreen.all", "fullscreen.off"]
+        .iter()
+        .map(|k| s.get(k).to_string())
+        .collect();
+    let sel = modes
+        .iter()
+        .position(|m| *m == model.config.fullscreen_pause)
+        .unwrap_or(0);
+    if let Some(i) = combo_setting(
+        ui,
+        p,
+        "fullscreen",
+        icon::FULL_SCREEN,
+        s.get("fullscreen.title"),
+        s.get("fullscreen.desc"),
+        &options,
+        sel,
+    ) {
+        model.config.fullscreen_pause = modes[i].into();
+        p.changed();
+    }
+}
+
+fn page_about(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, logo: Option<&Image>) {
+    let s = model.strings;
+    page_title(ui, p, s.get("about.title"));
+    let h = 200.0;
+    let card = Rect::new(p.x, p.y, p.w, h);
+    ui.card(card);
+    if let Some(logo) = logo {
+        // Logotipo 1683 × 400: altura 56 mantendo a proporção.
+        let lh = 56.0;
+        ui.frame.image(
+            logo,
+            Rect::new(p.x + 24.0, p.y + 24.0, lh * 1683.0 / 400.0, lh),
+            0.0,
+            1.0,
+        );
+    }
+    let version = s.fmt("about.version", &[("version", env!("CARGO_PKG_VERSION"))]);
+    let tx = p.x + 24.0;
+    let tw = p.w - 48.0;
+    ui.text(
+        &version,
+        &ui.st.body_strong,
+        Rect::new(tx, p.y + 100.0, tw, 20.0),
+        ui.theme.text,
+    );
+    ui.text(
+        s.get("about.tagline"),
+        &ui.st.body,
+        Rect::new(tx, p.y + 124.0, tw, 20.0),
+        ui.theme.text2,
+    );
+    ui.text(
+        s.get("about.license"),
+        &ui.st.body,
+        Rect::new(tx, p.y + 148.0, tw, 20.0),
+        ui.theme.text2,
+    );
+    p.y += h + 4.0;
+    let path = model.config_path.display().to_string();
+    setting_card(ui, p, icon::DOCUMENT, s.get("about.config"), &path, 0.0);
+}

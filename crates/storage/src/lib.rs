@@ -20,6 +20,9 @@ pub const MAX_WIDGETS: usize = 4;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Config {
     pub version: u32,
+    /// Idioma da interface (`en`, `es`, `pt-BR`); ausente = o do Windows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
     /// Com um jogo ou vídeo em tela cheia, os widgets param de desenhar e de
     /// analisar o áudio (o player continua tocando): `monitor` (só os do
     /// monitor ocupado), `all` (todos) ou `off` (nunca).
@@ -34,6 +37,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             version: VERSION,
+            language: None,
             fullscreen_pause: default_fullscreen(),
             widgets: vec![WidgetConfig::new(1, "Spotify", "Spotify.exe")],
         }
@@ -283,6 +287,7 @@ mod tests {
         assert_eq!(w.fps, 60);
         assert_eq!(w.placement, Placement::default());
         assert_eq!(c.fullscreen_pause, "monitor");
+        assert_eq!(c.language, None);
     }
 
     #[test]
