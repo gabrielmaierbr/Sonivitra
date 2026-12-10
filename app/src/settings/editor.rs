@@ -26,6 +26,8 @@ pub struct EditorState {
     redo: Vec<Design>,
     /// Encaixe ligado.
     pub no_snap: bool,
+    /// Nome digitado para salvar o estilo atual.
+    pub style_name: Option<String>,
 }
 
 #[derive(Clone, Copy, PartialEq)]

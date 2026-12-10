@@ -40,7 +40,23 @@ pub struct Config {
     pub updates: UpdatesConfig,
     #[serde(default, rename = "widget")]
     pub widgets: Vec<WidgetConfig>,
+    /// Estilos criados pelo usuário (desenho e cores), na lista abaixo dos
+    /// presets. Ficam só neste arquivo.
+    #[serde(default, rename = "style", skip_serializing_if = "Vec::is_empty")]
+    pub styles: Vec<SavedStyle>,
 }
+
+/// Estilo salvo pelo usuário.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SavedStyle {
+    pub name: String,
+    pub design: Design,
+    #[serde(default)]
+    pub appearance: Appearance,
+}
+
+/// Quantos estilos próprios cabem na lista.
+pub const MAX_STYLES: usize = 24;
 
 impl Default for Config {
     /// Primeira execução: nenhum widget; a central abre para criar o primeiro.
@@ -52,6 +68,7 @@ impl Default for Config {
             lyrics: LyricsConfig::default(),
             updates: UpdatesConfig::default(),
             widgets: Vec::new(),
+            styles: Vec::new(),
         }
     }
 }

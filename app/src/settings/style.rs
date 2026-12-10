@@ -423,6 +423,7 @@ fn gallery(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     }
     let rows = PRESETS.len().div_ceil(cols);
     p.y += rows as f32 * (tile_h + gap) + 4.0;
+    saved_styles(ui, p, model, index, cols, tile_w, preview_h);
     if current == "custom" {
         ui.text(
             s.get("preset.custom_note"),
@@ -497,5 +498,177 @@ fn import(p: &mut PageCtx, model: &mut Model, index: usize) -> (Option<String>, 
             )
         }
         Err(e) => (Some(s.fmt("share.error", &[("error", &e)])), false),
+    }
+}
+
+/// Nome do preset de um estilo salvo (marca o desenho aplicado).
+fn saved_key(name: &str) -> String {
+    format!("saved:{name}")
+}
+
+/// "Meus estilos": os salvos pelo usuário, com prévia, aplicar e apagar, e o
+/// cartão para salvar o estilo atual.
+fn saved_styles(
+    ui: &mut Ui,
+    p: &mut PageCtx,
+    model: &mut Model,
+    index: usize,
+    cols: usize,
+    tile_w: f32,
+    preview_h: f32,
+) {
+    use sonivitra_storage::{MAX_STYLES, SavedStyle};
+    let s = model.strings;
+    let gap = 8.0;
+    let tile_h = preview_h + LABEL_H;
+    ui.text(
+        s.get("styles.title"),
+        &ui.st.body_strong,
+        Rect::new(p.x, p.y + 4.0, p.w, 24.0 * ui.st.k),
+        ui.theme.text,
+    );
+    p.y += 24.0 * ui.st.k + 8.0;
+    let current = model.config.widgets[index].design.preset.clone();
+    let mut remove = None;
+    let mut apply = None;
+    let count = model.config.styles.len();
+    for i in 0..count {
+        let (col, row) = (i % cols, i / cols);
+        let tile = Rect::new(
+            p.x + col as f32 * (tile_w + gap),
+            p.y + row as f32 * (tile_h + gap),
+            tile_w,
+            tile_h,
+        );
+        let style = model.config.styles[i].clone();
+        let key = format!("style.{i}");
+        let r = ui.interact(id(&key), tile, true);
+        ui.card(tile);
+        if r.hovered {
+            ui.frame.fill_round_rect(tile, 6.0, ui.theme.subtle_hover);
+        }
+        let selected = current == saved_key(&style.name);
+        if selected {
+            ui.frame
+                .stroke_round_rect(super::ui::inset(tile, 1.0), 6.0, 2.0, ui.theme.accent);
+        }
+        let area = Rect::new(
+            tile.x + 10.0,
+            tile.y + 10.0,
+            tile.w - 20.0,
+            preview_h - 14.0,
+        );
+        let palette =
+            sonivitra_widgets::palette::Palette::brand().with_custom(&style.appearance.custom);
+        let (title, artist) = (s.get("preview.title"), s.get("preview.artist"));
+        let _ = p.previews.draw_saved(
+            p.graphics,
+            ui.frame,
+            i,
+            &style.design,
+            &palette,
+            area,
+            title,
+            artist,
+        );
+        ui.text(
+            &style.name,
+            &ui.st.body_center,
+            Rect::new(
+                tile.x + 4.0,
+                tile.bottom() - LABEL_H - 2.0,
+                tile.w - 8.0,
+                LABEL_H,
+            ),
+            ui.theme.text,
+        );
+        let del = Rect::new(tile.right() - 38.0, tile.y + 6.0, 32.0, 32.0);
+        if (r.hovered || selected)
+            && ui.icon_button(id(&format!("style.del.{i}")), del, icon::DELETE)
+        {
+            remove = Some(i);
+        } else if r.clicked && !selected {
+            apply = Some(i);
+        }
+        ui.focus_ring(r, tile, 6.0);
+    }
+    if count > 0 {
+        p.y += count.div_ceil(cols) as f32 * (tile_h + gap) + 4.0;
+    }
+    if let Some(i) = apply {
+        let st = model.config.styles[i].clone();
+        let w = &mut model.config.widgets[index];
+        w.design = st.design;
+        w.design.preset = saved_key(&st.name);
+        w.appearance = st.appearance;
+        *p.confirm = None;
+        p.changed();
+    }
+    if let Some(i) = remove {
+        let name = model.config.styles.remove(i).name;
+        for w in &mut model.config.widgets {
+            if w.design.preset == saved_key(&name) {
+                w.design.preset = "custom".into();
+            }
+        }
+        p.changed();
+    }
+
+    // Salvar o estilo atual com um nome.
+    if model.config.styles.len() < MAX_STYLES {
+        let save = s.get("styles.save");
+        let save_w = ui.st.body.measure(save, 500.0).0 + 32.0;
+        let field_w = 200.0;
+        let (_, c) = setting_card(
+            ui,
+            p,
+            icon::SAVE,
+            s.get("styles.save.title"),
+            s.get("styles.save.desc"),
+            field_w + 8.0 + save_w,
+        );
+        let y = c.y + (c.h - 32.0) / 2.0;
+        let fallback = s.fmt(
+            "styles.default_name",
+            &[("n", &(model.config.styles.len() + 1).to_string())],
+        );
+        let typed = p
+            .editor
+            .style_name
+            .clone()
+            .unwrap_or_else(|| fallback.clone());
+        if let Some(t) = ui.text_box(
+            id("style.name"),
+            Rect::new(c.x, y, field_w, 32.0),
+            &typed,
+            40,
+        ) {
+            p.editor.style_name = Some(t);
+        }
+        if ui.button(
+            id("style.save"),
+            Rect::new(c.x + field_w + 8.0, y, save_w, 32.0),
+            save,
+            true,
+        ) {
+            let name = p.editor.style_name.take().unwrap_or(fallback);
+            let name = name.trim().to_string();
+            let w = &model.config.widgets[index];
+            let mut design = w.design.clone();
+            design.preset = "custom".into();
+            let style = SavedStyle {
+                name: name.clone(),
+                design,
+                appearance: w.appearance.clone(),
+            };
+            // O mesmo nome substitui o anterior.
+            match model.config.styles.iter().position(|x| x.name == name) {
+                Some(k) => model.config.styles[k] = style,
+                None => model.config.styles.push(style),
+            }
+            model.config.widgets[index].design.preset = saved_key(&name);
+            *p.notice = Some(s.fmt("styles.saved", &[("name", &name)]));
+            p.changed();
+        }
     }
 }

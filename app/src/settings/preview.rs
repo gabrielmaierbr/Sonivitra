@@ -15,6 +15,8 @@ pub struct Previews {
     pub presets: Vec<MediaWidget>,
     /// O desenho do widget aberto na central.
     current: Option<MediaWidget>,
+    /// Prévias dos estilos salvos, refeitas quando o desenho muda.
+    saved: Vec<MediaWidget>,
     levels: Vec<f32>,
 }
 
@@ -34,6 +36,7 @@ impl Previews {
         Ok(Self {
             presets,
             current: None,
+            saved: Vec::new(),
             levels,
             lyrics_sample: None,
         })
@@ -64,6 +67,31 @@ impl Previews {
         let result = self.draw(frame, &view, &palette, area, title, artist, max_scale);
         self.current = Some(view);
         Ok(result)
+    }
+
+    /// Desenha a prévia do estilo salvo `i` (cria ou atualiza o desenho
+    /// guardado para ele).
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_saved(
+        &mut self,
+        graphics: &Graphics,
+        frame: &Frame<'_>,
+        i: usize,
+        design: &Design,
+        palette: &Palette,
+        area: Rect,
+        title: &str,
+        artist: &str,
+    ) -> windows::core::Result<()> {
+        while self.saved.len() <= i {
+            self.saved.push(MediaWidget::new(graphics, design)?);
+        }
+        if self.saved[i].design() != design {
+            self.saved[i].set_design(graphics, design)?;
+        }
+        let view = &self.saved[i];
+        self.draw(frame, view, palette, area, title, artist, 1.0);
+        Ok(())
     }
 
     /// Letra de exemplo: linhas separadas por `|`, uma por segundo.

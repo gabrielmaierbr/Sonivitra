@@ -53,6 +53,7 @@ pub mod icon {
     pub const UPDATE: &str = "\u{E895}";
     pub const POWER: &str = "\u{E7E8}";
     pub const SYNC: &str = "\u{E895}";
+    pub const SAVE: &str = "\u{E74E}";
     pub const FONT: &str = "\u{E8D2}";
     pub const ALIGN: &str = "\u{E8E4}";
     pub const BOLD: &str = "\u{E8DD}";
