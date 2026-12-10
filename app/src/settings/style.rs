@@ -309,17 +309,39 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
         });
         p.changed();
     }
-    let blur = model.config.widgets[index].design.background.blur;
-    if let Some(v) = toggle_setting(
+    let shapes = sonivitra_storage::design::Background::SHAPES;
+    let keys: Vec<String> = shapes.iter().map(|k| format!("shape.{k}")).collect();
+    let options: Vec<String> = keys.iter().map(|k| s.get(k).to_string()).collect();
+    let current = &model.config.widgets[index].design.background.shape;
+    let sel = shapes.iter().position(|k| k == current).unwrap_or(0);
+    if let Some(i) = combo_setting(
         ui,
         p,
-        "blur",
+        "bg_shape",
         icon::BACKGROUND,
-        s.get("blur.title"),
-        s.get("blur.desc"),
-        blur,
-        s,
+        s.get("shape.title"),
+        s.get("shape.desc"),
+        &options,
+        sel,
     ) {
+        edit(model, index, |d| d.background.shape = shapes[i].into());
+        p.changed();
+    }
+    // O acrílico do Windows é retangular: só com o formato de sempre.
+    let bg = &model.config.widgets[index].design.background;
+    let blur = bg.blur;
+    if !bg.shaped()
+        && let Some(v) = toggle_setting(
+            ui,
+            p,
+            "blur",
+            icon::BACKGROUND,
+            s.get("blur.title"),
+            s.get("blur.desc"),
+            blur,
+            s,
+        )
+    {
         edit(model, index, |d| d.background.blur = v);
         p.changed();
     }

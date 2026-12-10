@@ -152,7 +152,10 @@ impl Instance {
         )?;
         view.bar_order = BarOrder::parse(&config.appearance.bar_order).unwrap_or_default();
         view.controls = controls;
-        if config.design.background.blur && taskbar.is_none() {
+        let blur = config.design.background.blur
+            && !config.design.background.shaped()
+            && taskbar.is_none();
+        if blur {
             host.set_blur(true);
         }
         Ok(Self {
@@ -183,7 +186,7 @@ impl Instance {
             shown: ControlsView::default(),
             colors: config.appearance.colors.clone(),
             custom_colors: config.appearance.custom.clone(),
-            blur: config.design.background.blur && taskbar.is_none(),
+            blur,
             palette: Palette::brand(),
             appearance: *appearance,
             taskbar,
@@ -331,7 +334,10 @@ impl Instance {
             }
         }
         self.interval = (config.fps > 0).then(|| Duration::from_secs_f64(1.0 / config.fps as f64));
-        let blur = config.design.background.blur && self.taskbar.is_none();
+        // O acrílico do Windows é retangular: só com o formato de sempre.
+        let blur = config.design.background.blur
+            && !config.design.background.shaped()
+            && self.taskbar.is_none();
         if blur != self.blur {
             self.blur = blur;
             self.host.set_blur(blur);
@@ -385,9 +391,19 @@ impl Instance {
     pub fn on_mouse(&mut self, event: Mouse, source: &Source) -> MouseOutcome {
         let scale = 96.0 / self.surface.dpi();
         let view = &self.view;
-        let at = |x: i32, y: i32| view.hit_test(x as f32 * scale, y as f32 * scale);
-        let link = |x: i32, y: i32| view.link_at(x as f32 * scale, y as f32 * scale);
-        let back = |x: i32, y: i32| view.lyrics_return_at(x as f32 * scale, y as f32 * scale);
+        let pt = |x: i32, y: i32| view.to_content(x as f32 * scale, y as f32 * scale);
+        let at = |x: i32, y: i32| {
+            let (x, y) = pt(x, y);
+            view.hit_test(x, y)
+        };
+        let link = |x: i32, y: i32| {
+            let (x, y) = pt(x, y);
+            view.link_at(x, y)
+        };
+        let back = |x: i32, y: i32| {
+            let (x, y) = pt(x, y);
+            view.lyrics_return_at(x, y)
+        };
         let mut outcome = MouseOutcome::None;
         match event {
             Mouse::Move(x, y) => {
@@ -634,6 +650,11 @@ impl Instance {
             self.opacity,
         );
         frame.present()?;
+        if self.taskbar.is_none() {
+            let b = &self.view.design().background;
+            let [w, h] = self.view.design().size;
+            self.host.set_shape(&b.shape, (w, h), b.radius);
+        }
         self.host.set_visible(true);
         self.drawn_settled = settled;
         self.frames += 1;

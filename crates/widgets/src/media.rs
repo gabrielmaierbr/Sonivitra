@@ -931,8 +931,27 @@ impl MediaWidget {
         } else {
             palette.background.with_alpha(d.background.opacity)
         };
-        frame.fill_round_rect(Rect::new(0.0, 0.0, w, h), bg_radius, fade(bg));
-        if palette.outline.a > 0.0 {
+        // Outros formatos: o fundo e tudo o mais ficam dentro do contorno.
+        let shape = (d.preset != "taskbar")
+            .then(|| outline(&d.background.shape, w, h, d.background.radius))
+            .flatten();
+        let clipped = match &shape {
+            Some(points) => {
+                frame.fill_polygon(points, fade(bg));
+                if palette.outline.a > 0.0 {
+                    frame.stroke_polygon(points, 4.0, fade(palette.outline));
+                }
+                frame.push_shape_clip(points)
+            }
+            None => {
+                frame.fill_round_rect(Rect::new(0.0, 0.0, w, h), bg_radius, fade(bg));
+                false
+            }
+        };
+        // O conteúdo encolhe o que for preciso para caber no formato.
+        let fit = shape.as_ref().map(|_| self.content_fit());
+        let before = fit.map(|(k, cx, cy)| frame.push_scale(k, cx, cy));
+        if shape.is_none() && palette.outline.a > 0.0 {
             frame.stroke_round_rect(
                 Rect::new(1.0, 1.0, w - 2.0, h - 2.0),
                 (bg_radius - 1.0).max(0.0),
@@ -1086,7 +1105,156 @@ impl MediaWidget {
                 }
             }
         }
+        if let Some(t) = before {
+            frame.restore(t);
+        }
+        if clipped {
+            frame.pop_shape_clip();
+        }
     }
+
+    /// Escala (e centro) que põe os elementos visíveis dentro do formato do
+    /// fundo; `(1, ..)` quando já cabem ou o formato é o retângulo.
+    fn content_fit(&self) -> (f32, f32, f32) {
+        let d = &self.design;
+        let (w, h) = self.size();
+        let (cx, cy) = (w / 2.0, h / 2.0);
+        let Some(poly) = (d.preset != "taskbar")
+            .then(|| outline(&d.background.shape, w, h, d.background.radius))
+            .flatten()
+        else {
+            return (1.0, cx, cy);
+        };
+        let mut samples = Vec::new();
+        for part in sonivitra_storage::design::PartId::ALL {
+            if !d.visible(part) {
+                continue;
+            }
+            let [x, y, pw, ph] = d.rect(part);
+            for (u, v) in [
+                (0.0, 0.0),
+                (1.0, 0.0),
+                (0.0, 1.0),
+                (1.0, 1.0),
+                (0.5, 0.0),
+                (0.5, 1.0),
+                (0.0, 0.5),
+                (1.0, 0.5),
+            ] {
+                samples.push((x + u * pw, y + v * ph));
+            }
+        }
+        // Margem de 4 DIP até a borda do formato.
+        let margin = 4.0;
+        let inside = |k: f32| {
+            samples.iter().all(|&(x, y)| {
+                let p = (cx + (x - cx) * k, cy + (y - cy) * k);
+                let (dx, dy) = (p.0 - cx, p.1 - cy);
+                let len = (dx * dx + dy * dy).sqrt().max(1e-3);
+                let q = (p.0 + dx / len * margin, p.1 + dy / len * margin);
+                point_in(&poly, q)
+            })
+        };
+        if inside(1.0) {
+            return (1.0, cx, cy);
+        }
+        let (mut lo, mut hi) = (0.4f32, 1.0f32);
+        for _ in 0..16 {
+            let mid = (lo + hi) / 2.0;
+            if inside(mid) {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        (lo, cx, cy)
+    }
+
+    /// Ponto do mouse (DIP da janela) nas coordenadas do desenho, desfazendo
+    /// a escala do formato.
+    pub fn to_content(&self, x: f32, y: f32) -> (f32, f32) {
+        let (k, cx, cy) = self.content_fit();
+        (cx + (x - cx) / k, cy + (y - cy) / k)
+    }
+}
+
+/// O ponto está dentro do polígono (regra par-ímpar)?
+fn point_in(poly: &[(f32, f32)], (x, y): (f32, f32)) -> bool {
+    let mut inside = false;
+    let mut j = poly.len() - 1;
+    for i in 0..poly.len() {
+        let (xi, yi) = poly[i];
+        let (xj, yj) = poly[j];
+        if (yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi {
+            inside = !inside;
+        }
+        j = i;
+    }
+    inside
+}
+
+/// Contorno do widget `w × h` num formato além do retângulo arredondado
+/// (`None` para ele). Usado no desenho e na área que recebe cliques.
+pub fn outline(shape: &str, w: f32, h: f32, radius: f32) -> Option<Vec<(f32, f32)>> {
+    use std::f32::consts::TAU;
+    let m = w.min(h);
+    let ring = |n: usize, f: &dyn Fn(f32) -> (f32, f32)| -> Vec<(f32, f32)> {
+        (0..n).map(|i| f(i as f32 * TAU / n as f32)).collect()
+    };
+    let (cx, cy, a, b) = (w / 2.0, h / 2.0, w / 2.0, h / 2.0);
+    Some(match shape {
+        "pill" => corners(w, h, [m / 2.0; 4]),
+        "leaf" => {
+            let big = m * 0.45;
+            let small = radius.clamp(0.0, m * 0.2);
+            corners(w, h, [big, small, big, small])
+        }
+        "ellipse" => ring(128, &|t| (cx + a * t.cos(), cy + b * t.sin())),
+        "squircle" => ring(128, &|t| {
+            // Superelipse de expoente 4: lados retos e cantos bem suaves.
+            let (c, s) = (t.cos(), t.sin());
+            (
+                cx + a * c.signum() * c.abs().sqrt(),
+                cy + b * s.signum() * s.abs().sqrt(),
+            )
+        }),
+        "hexagon" => {
+            let k = (h * 0.29).min(w * 0.25);
+            vec![
+                (k, 0.0),
+                (w - k, 0.0),
+                (w, h / 2.0),
+                (w - k, h),
+                (k, h),
+                (0.0, h / 2.0),
+            ]
+        }
+        _ => return None,
+    })
+}
+
+/// Retângulo `w × h` com raio próprio em cada canto (superior esquerdo,
+/// superior direito, inferior direito, inferior esquerdo).
+fn corners(w: f32, h: f32, r: [f32; 4]) -> Vec<(f32, f32)> {
+    use std::f32::consts::FRAC_PI_2;
+    let lim = w.min(h) / 2.0;
+    let r = r.map(|v| v.clamp(0.0, lim));
+    // Centro de cada arco e o ângulo onde ele começa (sentido horário).
+    let arcs = [
+        (r[0], r[0], 2.0 * FRAC_PI_2, r[0]),
+        (w - r[1], r[1], 3.0 * FRAC_PI_2, r[1]),
+        (w - r[2], h - r[2], 0.0, r[2]),
+        (r[3], h - r[3], FRAC_PI_2, r[3]),
+    ];
+    let mut points = Vec::new();
+    for (cx, cy, start, radius) in arcs {
+        let n = if radius > 0.0 { 16 } else { 1 };
+        for i in 0..n {
+            let t = start + FRAC_PI_2 * i as f32 / (n - 1).max(1) as f32;
+            points.push((cx + radius * t.cos(), cy + radius * t.sin()));
+        }
+    }
+    points
 }
 
 /// Altura (fração da área) onde fica a linha cantada.

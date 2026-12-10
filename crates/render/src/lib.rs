@@ -508,27 +508,83 @@ impl Frame<'_> {
         }
     }
 
-    /// Polígono convexo ou não, preenchido (ícones simples como triângulos).
-    pub fn fill_polygon(&self, points: &[(f32, f32)], color: Color) {
-        let Some((&first, rest)) = points.split_first() else {
-            return;
-        };
+    /// Caminho fechado pelos pontos.
+    fn polygon(
+        &self,
+        points: &[(f32, f32)],
+    ) -> Option<windows::Win32::Graphics::Direct2D::ID2D1PathGeometry1> {
+        let (&first, rest) = points.split_first()?;
         let point = |(x, y): (f32, f32)| Vector2 { x, y };
         unsafe {
-            let Ok(path) = self.factory.CreatePathGeometry() else {
-                return;
-            };
-            let Ok(sink) = path.Open() else {
-                return;
-            };
+            let path = self.factory.CreatePathGeometry().ok()?;
+            let sink = path.Open().ok()?;
             sink.BeginFigure(point(first), D2D1_FIGURE_BEGIN_FILLED);
             let rest: Vec<Vector2> = rest.iter().copied().map(point).collect();
             sink.AddLines(&rest);
             sink.EndFigure(D2D1_FIGURE_END_CLOSED);
-            if sink.Close().is_ok() {
+            sink.Close().ok()?;
+            Some(path)
+        }
+    }
+
+    /// Polígono convexo ou não, preenchido (ícones simples como triângulos).
+    pub fn fill_polygon(&self, points: &[(f32, f32)], color: Color) {
+        if let Some(path) = self.polygon(points) {
+            unsafe {
                 self.brush.SetColor(&color.d2d());
                 self.dc.FillGeometry(&path, self.brush, None);
             }
+        }
+    }
+
+    /// Contorno do polígono, com a linha centrada na borda.
+    pub fn stroke_polygon(&self, points: &[(f32, f32)], width: f32, color: Color) {
+        if let Some(path) = self.polygon(points) {
+            unsafe {
+                self.brush.SetColor(&color.d2d());
+                self.dc.DrawGeometry(&path, self.brush, width, None);
+            }
+        }
+    }
+
+    /// Daqui até [`Frame::pop_shape_clip`], só o que cair dentro do polígono
+    /// aparece (com borda suave). Devolve se o recorte foi aplicado.
+    pub fn push_shape_clip(&self, points: &[(f32, f32)]) -> bool {
+        use std::mem::ManuallyDrop;
+        use windows::Win32::Graphics::Direct2D::{
+            D2D1_LAYER_OPTIONS1_NONE, D2D1_LAYER_PARAMETERS1, ID2D1Geometry, ID2D1Layer,
+        };
+        let Some(path) = self.polygon(points) else {
+            return false;
+        };
+        let Ok(geometry) = path.cast::<ID2D1Geometry>() else {
+            return false;
+        };
+        let params = D2D1_LAYER_PARAMETERS1 {
+            contentBounds: D2D_RECT_F {
+                left: f32::MIN,
+                top: f32::MIN,
+                right: f32::MAX,
+                bottom: f32::MAX,
+            },
+            geometricMask: ManuallyDrop::new(Some(geometry)),
+            maskAntialiasMode: D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+            maskTransform: windows_numerics::Matrix3x2::identity(),
+            opacity: 1.0,
+            opacityBrush: ManuallyDrop::new(None),
+            layerOptions: D2D1_LAYER_OPTIONS1_NONE,
+        };
+        unsafe {
+            self.dc.PushLayer(&params, None::<&ID2D1Layer>);
+        }
+        // A camada guarda a própria referência à geometria.
+        drop(ManuallyDrop::into_inner(params.geometricMask));
+        true
+    }
+
+    pub fn pop_shape_clip(&self) {
+        unsafe {
+            self.dc.PopLayer();
         }
     }
 
@@ -614,6 +670,31 @@ impl Frame<'_> {
                 m31: dx,
                 m32: dy,
             });
+        }
+    }
+
+    /// Aplica uma escala `k` em volta de `(cx, cy)` por cima da
+    /// transformação atual; devolve a anterior para [`Frame::restore`].
+    pub fn push_scale(&self, k: f32, cx: f32, cy: f32) -> windows_numerics::Matrix3x2 {
+        unsafe {
+            let mut before = windows_numerics::Matrix3x2::identity();
+            self.dc.GetTransform(&mut before);
+            let m = windows_numerics::Matrix3x2 {
+                m11: k,
+                m12: 0.0,
+                m21: 0.0,
+                m22: k,
+                m31: cx - k * cx,
+                m32: cy - k * cy,
+            };
+            self.dc.SetTransform(&(m * before));
+            before
+        }
+    }
+
+    pub fn restore(&self, transform: windows_numerics::Matrix3x2) {
+        unsafe {
+            self.dc.SetTransform(&transform);
         }
     }
 

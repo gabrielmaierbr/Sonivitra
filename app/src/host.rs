@@ -139,6 +139,8 @@ pub struct Host {
     drag: Option<Drag>,
     /// Na barra de tarefas: onde ficar e a barra que o widget acompanha.
     taskbar: Option<OnTaskbar>,
+    /// Formato aplicado como região da janela, e para que tamanho.
+    region: Option<(String, i32, i32)>,
 }
 
 /// Lugar na barra de tarefas, em pixels de tela com a barra exibida.
@@ -215,6 +217,7 @@ impl Host {
                 visible: false,
                 drag: None,
                 taskbar: None,
+                region: None,
             })
         }
     }
@@ -334,6 +337,51 @@ impl Host {
                 size_of_val(&corner) as u32,
             );
         }
+    }
+
+    /// Só a parte dentro do formato recebe cliques; o resto passa para o que
+    /// estiver atrás. `shape` é o formato do fundo (ver
+    /// [`sonivitra_widgets::media::outline`]) num desenho de `size` DIP.
+    pub fn set_shape(&mut self, shape: &str, size: (f32, f32), radius: f32) {
+        use windows::Win32::Graphics::Gdi::{CreatePolygonRgn, SetWindowRgn, WINDING};
+        let mut r = RECT::default();
+        unsafe {
+            let _ = windows::Win32::UI::WindowsAndMessaging::GetClientRect(self.hwnd, &mut r);
+        }
+        let (cw, ch) = (r.right - r.left, r.bottom - r.top);
+        let key = (shape.to_string(), cw, ch);
+        if self.region.as_ref() == Some(&key) || cw <= 0 || ch <= 0 {
+            return;
+        }
+        let points = sonivitra_widgets::media::outline(shape, size.0, size.1, radius);
+        unsafe {
+            match points {
+                Some(p) => {
+                    let (sx, sy) = (cw as f32 / size.0, ch as f32 / size.1);
+                    let (mx, my) = (cw as f32 / 2.0, ch as f32 / 2.0);
+                    // Um pixel a mais para fora: a borda suave não é cortada.
+                    let pts: Vec<POINT> = p
+                        .iter()
+                        .map(|&(x, y)| {
+                            let (x, y) = (x * sx, y * sy);
+                            let (dx, dy) = (x - mx, y - my);
+                            let len = (dx * dx + dy * dy).sqrt().max(1.0);
+                            POINT {
+                                x: (x + dx / len * 1.5).round() as i32,
+                                y: (y + dy / len * 1.5).round() as i32,
+                            }
+                        })
+                        .collect();
+                    let rgn = CreatePolygonRgn(&pts, WINDING);
+                    // A janela fica dona da região.
+                    SetWindowRgn(self.hwnd, Some(rgn), true);
+                }
+                None => {
+                    SetWindowRgn(self.hwnd, None, true);
+                }
+            }
+        }
+        self.region = Some(key);
     }
 
     /// Novo tamanho em DIP (ex.: o tamanho do texto do Windows mudou).

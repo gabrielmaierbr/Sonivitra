@@ -47,6 +47,23 @@ pub struct Background {
     pub radius: f32,
     /// Desfoca o que está atrás do widget (acrílico) em vez de cor sólida.
     pub blur: bool,
+    /// Formato: `rounded` (retângulo com `radius`), `pill`, `ellipse`,
+    /// `squircle`, `hexagon` ou `leaf`.
+    #[serde(default = "rounded")]
+    pub shape: String,
+}
+
+fn rounded() -> String {
+    "rounded".into()
+}
+
+impl Background {
+    pub const SHAPES: [&str; 6] = ["rounded", "pill", "ellipse", "squircle", "hexagon", "leaf"];
+
+    /// Formato além do retângulo arredondado de sempre?
+    pub fn shaped(&self) -> bool {
+        self.shape != "rounded"
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -165,6 +182,7 @@ impl Default for Background {
             opacity: 0.86,
             radius: 12.0,
             blur: false,
+            shape: rounded(),
         }
     }
 }
@@ -290,6 +308,7 @@ impl Design {
                 opacity: 0.6,
                 radius: 10.0,
                 blur: true,
+                shape: rounded(),
             },
             cover: Cover {
                 rect: [10.0, 10.0, 52.0, 52.0],
@@ -353,6 +372,7 @@ impl Design {
                 opacity: 0.35,
                 radius: 20.0,
                 blur: true,
+                shape: rounded(),
             },
             cover: Cover {
                 rect: [40.0, 24.0, 180.0, 180.0],
@@ -390,6 +410,7 @@ impl Design {
                 opacity: 0.5,
                 radius: 16.0,
                 blur: true,
+                shape: rounded(),
             },
             cover: Cover {
                 rect: [12.0, 12.0, 96.0, 96.0],
@@ -529,6 +550,7 @@ impl Design {
                 opacity: 0.86,
                 radius: (h * 0.18).clamp(4.0, 8.0),
                 blur: false,
+                shape: rounded(),
             },
             cover: Cover {
                 visible: at("cover").is_some(),
@@ -678,6 +700,9 @@ impl Design {
             self.size[i] = finite(self.size[i], 200.0).clamp(MIN_SIZE, MAX_SIZE);
         }
         let [w, h] = self.size;
+        if !Background::SHAPES.contains(&self.background.shape.as_str()) {
+            self.background.shape = rounded();
+        }
         if self.progress.rect[2].is_nan() || self.progress.rect[2] <= 0.0 {
             let visible = self.progress.visible;
             self.progress = Progress {
