@@ -244,6 +244,11 @@ pub struct MediaWidget {
     pub bar_order: BarOrder,
     /// Na barra: a linha acende palavra a palavra (com tempos por palavra).
     pub bar_words: bool,
+    /// Na barra: título e artista longos rolam para mostrar o resto.
+    pub bar_marquee: bool,
+    /// Início da rolagem do título e do artista (volta ao começo quando a
+    /// música muda).
+    marquee: std::cell::RefCell<(String, std::time::Instant)>,
     pub controls: ControlsPlacement,
     /// Posição para a letra no próximo quadro (quem desenha atualiza).
     pub lyrics_at: std::cell::Cell<LyricsFrame>,
@@ -356,6 +361,8 @@ impl MediaWidget {
             design: design.clone(),
             bar_order: BarOrder::default(),
             bar_words: false,
+            bar_marquee: false,
+            marquee: std::cell::RefCell::new((String::new(), std::time::Instant::now())),
             controls: ControlsPlacement::default(),
             lyrics_at: std::cell::Cell::new(LyricsFrame::default()),
             picture: load_picture(graphics, &design.picture.file),
@@ -1127,8 +1134,23 @@ impl MediaWidget {
             }
         }
 
+        let marquee = self.bar_marquee && d.preset == "taskbar" && !self.lyrics_at.get().still;
+        let since = if marquee {
+            let mut m = self.marquee.borrow_mut();
+            let key = format!("{}\u{1}{}", now.title, now.artist);
+            if m.0 != key {
+                *m = (key, std::time::Instant::now());
+            }
+            Some(m.1.elapsed().as_secs_f32())
+        } else {
+            None
+        };
+        let text_line = |text: &str, style: &TextStyle, r: Rect, color: Color| match since {
+            Some(t) => marquee_text(frame, text, style, r, color, t),
+            None => frame.text(text, style, r, color),
+        };
         if d.title.visible && !now.title.is_empty() {
-            frame.text(
+            text_line(
                 &now.title,
                 &self.title,
                 self.text_rect(&d.title),
@@ -1141,7 +1163,7 @@ impl MediaWidget {
             if d.title.visible && now.title.is_empty() {
                 r.y = d.title.rect[1];
             }
-            frame.text(&now.artist, &self.artist, r, fade(palette.secondary));
+            text_line(&now.artist, &self.artist, r, fade(palette.secondary));
         }
 
         if d.lyrics.visible && d.preset == "taskbar" {
@@ -1900,4 +1922,39 @@ mod tests {
         assert_eq!(regroup(&l, 64).len(), 64);
         assert!(regroup(&[], 8).is_empty());
     }
+}
+
+/// Texto numa linha que, sem caber, vai e volta devagar para mostrar o resto:
+/// parado 2 s no começo, anda até o fim, parado 2 s e volta. `t` é o tempo
+/// desde que o texto apareceu, em segundos.
+fn marquee_text(frame: &Frame<'_>, text: &str, style: &TextStyle, r: Rect, color: Color, t: f32) {
+    const PAUSE: f32 = 2.0;
+    const SPEED: f32 = 30.0;
+    let full = style.measure(text, 100_000.0).0;
+    let overflow = full - r.w;
+    if overflow <= 0.5 {
+        frame.text(text, style, r, color);
+        return;
+    }
+    let travel = overflow / SPEED;
+    let period = 2.0 * (PAUSE + travel);
+    let p = t % period;
+    let k = if p < PAUSE {
+        0.0
+    } else if p < PAUSE + travel {
+        (p - PAUSE) / travel
+    } else if p < 2.0 * PAUSE + travel {
+        1.0
+    } else {
+        1.0 - (p - 2.0 * PAUSE - travel) / travel
+    };
+    let k = k * k * (3.0 - 2.0 * k);
+    frame.push_clip(r);
+    frame.text(
+        text,
+        style,
+        Rect::new(r.x - overflow * k, r.y, full + 2.0, r.h),
+        color,
+    );
+    frame.pop_clip();
 }

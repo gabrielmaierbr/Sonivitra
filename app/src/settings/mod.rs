@@ -929,6 +929,20 @@ fn section_place(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) 
     if let Some(v) = toggle_setting(
         ui,
         p,
+        "bar_marquee",
+        icon::FONT,
+        s.get("bar_marquee.title"),
+        s.get("bar_marquee.desc"),
+        wp.taskbar_marquee,
+        s,
+    ) {
+        model.config.widgets[index].placement.taskbar_marquee = v;
+        p.changed();
+    }
+    let wp = &model.config.widgets[index].placement;
+    if let Some(v) = toggle_setting(
+        ui,
+        p,
         "bar_lyrics",
         icon::LYRICS,
         s.get("bar_lyrics.title"),
@@ -1003,6 +1017,36 @@ fn section_place(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) 
                 sel,
             ) {
                 model.config.widgets[index].placement.taskbar_lyrics_align = aligns[i].into();
+                p.changed();
+            }
+            // Largura do título e do artista: começo do slider = automática.
+            let (lo, hi) = sonivitra_storage::BAR_INFO;
+            const STEP: f32 = 10.0;
+            let span = (hi - lo) / STEP + 1.0;
+            let width = model.config.widgets[index].placement.taskbar_info_width;
+            let label = if width > 0.0 {
+                format!("{width:.0} px")
+            } else {
+                s.get("bar_font.auto").to_string()
+            };
+            let pos = if width > 0.0 {
+                ((width - lo) / STEP + 1.0) / span
+            } else {
+                0.0
+            };
+            if let Some(v) = slider_setting(
+                ui,
+                p,
+                "bar_info_width",
+                icon::RESIZE,
+                s.get("bar_info_width.title"),
+                &label,
+                pos,
+                1.0 / span,
+            ) {
+                let n = (v * span).round();
+                model.config.widgets[index].placement.taskbar_info_width =
+                    if n < 1.0 { 0.0 } else { lo + (n - 1.0) * STEP };
                 p.changed();
             }
         }

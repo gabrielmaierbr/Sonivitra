@@ -243,6 +243,13 @@ pub struct Placement {
     /// Na barra: a linha acende palavra a palavra.
     #[serde(default)]
     pub taskbar_lyrics_words: bool,
+    /// Na barra: título e artista longos rolam para mostrar o resto.
+    #[serde(default)]
+    pub taskbar_marquee: bool,
+    /// Na barra, letra ao lado: largura do título e do artista em DIP
+    /// (0 = automática).
+    #[serde(default)]
+    pub taskbar_info_width: f32,
 }
 
 fn beside() -> String {
@@ -255,6 +262,8 @@ fn center() -> String {
 
 /// Tamanhos de fonte aceitos na barra (fora disso, automático).
 pub const BAR_FONT: (f32, f32) = (8.0, 22.0);
+/// Largura manual do título e do artista na barra, em DIP.
+pub const BAR_INFO: (f32, f32) = (60.0, 400.0);
 /// Ocultar sem música: de 0,1 s a 1 min, com uma casa decimal.
 pub const IDLE_LIMITS: (f32, f32) = (0.1, 60.0);
 
@@ -285,6 +294,7 @@ impl Placement {
             fonts: self.taskbar_fonts,
             below: self.taskbar_lyrics_place == "below",
             left: self.taskbar_lyrics_align == "left",
+            info_w: self.taskbar_info_width,
         }
     }
 
@@ -313,6 +323,14 @@ impl Placement {
         let ok = |v: f32, d: f32| if v.is_finite() { v } else { d };
         self.taskbar_width = ok(self.taskbar_width, d.taskbar_width).clamp(120.0, 800.0);
         self.taskbar_min = ok(self.taskbar_min, d.taskbar_min).clamp(80.0, self.taskbar_width);
+        self.taskbar_info_width =
+            if self.taskbar_info_width.is_finite() && self.taskbar_info_width > 0.0 {
+                self.taskbar_info_width
+                    .round()
+                    .clamp(BAR_INFO.0, BAR_INFO.1)
+            } else {
+                0.0
+            };
         for f in &mut self.taskbar_fonts {
             *f = if f.is_finite() && *f > 0.0 {
                 f.round().clamp(BAR_FONT.0, BAR_FONT.1)
@@ -341,6 +359,8 @@ impl Default for Placement {
             taskbar_lyrics_place: beside(),
             taskbar_lyrics_align: center(),
             taskbar_lyrics_words: false,
+            taskbar_marquee: false,
+            taskbar_info_width: 0.0,
         }
     }
 }

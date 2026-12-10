@@ -71,6 +71,9 @@ pub struct BarStyle {
     pub below: bool,
     /// Letra ao lado alinhada à esquerda (senão, centrada).
     pub left: bool,
+    /// Largura do título e do artista com a letra ao lado, em DIP; 0 =
+    /// automática.
+    pub info_w: f32,
 }
 
 impl Background {
@@ -557,23 +560,24 @@ impl Design {
     pub fn neon() -> Self {
         Self {
             preset: "neon".into(),
-            size: [340.0, 120.0],
+            size: [360.0, 140.0],
             background: Background {
                 opacity: 0.85,
                 radius: 14.0,
                 blur: false,
                 shape: rounded(),
             },
+            // Folga de 10 px em volta da capa para o brilho.
             cover: Cover {
-                rect: [14.0, 14.0, 92.0, 92.0],
+                rect: [24.0, 24.0, 92.0, 92.0],
                 radius: 12.0,
                 glow: true,
                 ..Cover::default()
             },
-            title: text([120.0, 16.0, 206.0, 24.0], 17.0, "left", true),
-            artist: text([120.0, 40.0, 206.0, 20.0], 13.0, "left", false),
+            title: text([140.0, 26.0, 200.0, 24.0], 17.0, "left", true),
+            artist: text([140.0, 50.0, 200.0, 20.0], 13.0, "left", false),
             spectrum: Spectrum {
-                rect: [120.0, 66.0, 206.0, 40.0],
+                rect: [140.0, 76.0, 200.0, 40.0],
                 style: "mirrored".into(),
                 bands: 40,
                 gap: 3.0,
@@ -581,10 +585,10 @@ impl Design {
                 ..Spectrum::default()
             },
             controls: Part {
-                rect: [226.0, 10.0, 100.0, 40.0],
+                rect: [240.0, 20.0, 100.0, 40.0],
                 locked: false,
             },
-            lyrics: no_lyrics([340.0, 120.0]),
+            lyrics: no_lyrics([360.0, 140.0]),
             font: String::new(),
             progress: Progress::default(),
             picture: Picture::default(),
@@ -742,7 +746,9 @@ impl Design {
         // resto, centrada na altura. Letra embaixo: no lugar do artista. É a
         // escolha do usuário, não depende da largura.
         let split = lyrics && !style.below;
-        let info_w = if split {
+        let info_w = if split && style.info_w > 0.0 {
+            style.info_w.min(text_w - 40.0).max(MIN_PART * 4.0)
+        } else if split {
             (text_w * 0.38).clamp(96.0, 170.0)
         } else {
             text_w
