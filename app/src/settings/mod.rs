@@ -908,7 +908,108 @@ fn section_place(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) 
         model.config.widgets[index].placement.taskbar_align = aligns[i].into();
         p.changed();
     }
+    bar_items(ui, p, model, index);
+    let wp = &model.config.widgets[index].placement;
+    if let Some(v) = toggle_setting(
+        ui,
+        p,
+        "bar_lyrics",
+        icon::LYRICS,
+        s.get("bar_lyrics.title"),
+        s.get("bar_lyrics.desc"),
+        wp.taskbar_lyrics,
+        s,
+    ) {
+        model.config.widgets[index].placement.taskbar_lyrics = v;
+        p.changed();
+    }
     true
+}
+
+/// Itens do widget na barra: mostrar, esconder e mudar a ordem.
+fn bar_items(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    use sonivitra_storage::BAR_ITEMS;
+    let s = model.strings;
+    let shown = model.config.widgets[index].placement.taskbar_items.clone();
+    // Os visíveis na ordem escolhida; depois os escondidos.
+    let mut rows: Vec<(String, bool)> = shown.iter().map(|k| (k.clone(), true)).collect();
+    for k in BAR_ITEMS {
+        if !shown.iter().any(|x| x == k) {
+            rows.push((k.to_string(), false));
+        }
+    }
+    let row_h = 40.0;
+    let (head_h, text_w) = card_height(ui, p.w, s.get("bar_items.desc"), 0.0);
+    let card = Rect::new(p.x, p.y, p.w, head_h + rows.len() as f32 * row_h + 8.0);
+    ui.card(card);
+    card_text(
+        ui,
+        Rect::new(card.x, card.y, card.w, head_h),
+        icon::TILES,
+        s.get("bar_items.title"),
+        s.get("bar_items.desc"),
+        text_w,
+    );
+    let mut action = None;
+    for (i, (key, visible)) in rows.iter().enumerate() {
+        let y = card.y + head_h + i as f32 * row_h;
+        ui.frame.fill_rect(
+            Rect::new(card.x + 56.0, y, card.w - 72.0, 1.0),
+            ui.theme.divider,
+        );
+        let color = if *visible {
+            ui.theme.text
+        } else {
+            ui.theme.text2
+        };
+        ui.text(
+            s.get(&format!("bar_items.{key}")),
+            &ui.st.body,
+            Rect::new(card.x + 56.0, y, card.w - 220.0, row_h),
+            color,
+        );
+        let right = card.right() - 16.0;
+        let b = |n: f32| Rect::new(right - n * 36.0, y + 4.0, 32.0, 32.0);
+        let eye = if *visible { icon::VIEW } else { icon::HIDE };
+        if ui.icon_button(id(&format!("bar_items.eye.{key}")), b(1.0), eye) {
+            action = Some((key.clone(), 0));
+        }
+        let last_shown = shown.len().saturating_sub(1);
+        if *visible
+            && i < last_shown
+            && ui.icon_button(
+                id(&format!("bar_items.down.{key}")),
+                b(2.0),
+                icon::CHEVRON_DOWN,
+            )
+        {
+            action = Some((key.clone(), 1));
+        }
+        if *visible
+            && i > 0
+            && ui.icon_button(id(&format!("bar_items.up.{key}")), b(3.0), icon::CHEVRON_UP)
+        {
+            action = Some((key.clone(), -1));
+        }
+    }
+    p.y += card.h + 4.0;
+    if let Some((key, step)) = action {
+        let items = &mut model.config.widgets[index].placement.taskbar_items;
+        match items.iter().position(|k| *k == key) {
+            Some(at) if step == 0 => {
+                // Pelo menos um item fica na barra.
+                if items.len() > 1 {
+                    items.remove(at);
+                }
+            }
+            Some(at) => {
+                let to = (at as isize + step).clamp(0, items.len() as isize - 1) as usize;
+                items.swap(at, to);
+            }
+            None => items.push(key),
+        }
+        p.changed();
+    }
 }
 
 fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {

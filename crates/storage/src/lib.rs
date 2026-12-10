@@ -204,6 +204,21 @@ pub struct Placement {
     /// Na barra: `start` (junto aos aplicativos), `center` ou `end` (junto à
     /// bandeja), dentro do espaço livre.
     pub taskbar_align: String,
+    /// Na barra: os itens, da esquerda para a direita (`cover`, `text`,
+    /// `spectrum`, `controls`). Os que faltam ficam escondidos.
+    #[serde(default = "default_bar_items")]
+    pub taskbar_items: Vec<String>,
+    /// Na barra: a segunda linha mostra a linha cantada da letra (o artista
+    /// volta quando não há letra).
+    #[serde(default)]
+    pub taskbar_lyrics: bool,
+}
+
+/// Itens que podem ir na barra, na ordem padrão.
+pub const BAR_ITEMS: [&str; 4] = ["cover", "text", "spectrum", "controls"];
+
+fn default_bar_items() -> Vec<String> {
+    BAR_ITEMS.iter().map(|s| s.to_string()).collect()
 }
 
 impl Placement {
@@ -218,8 +233,15 @@ impl Placement {
             self.surface = d.surface;
         }
         if !["start", "center", "end"].contains(&self.taskbar_align.as_str()) {
-            self.taskbar_align = d.taskbar_align;
+            self.taskbar_align = d.taskbar_align.clone();
         }
+        let mut seen = Vec::new();
+        self.taskbar_items.retain(|k| {
+            BAR_ITEMS.contains(&k.as_str()) && !seen.contains(k) && {
+                seen.push(k.clone());
+                true
+            }
+        });
         let ok = |v: f32, d: f32| if v.is_finite() { v } else { d };
         self.taskbar_width = ok(self.taskbar_width, d.taskbar_width).clamp(120.0, 800.0);
         self.taskbar_min = ok(self.taskbar_min, d.taskbar_min).clamp(80.0, self.taskbar_width);
@@ -238,6 +260,8 @@ impl Default for Placement {
             taskbar_width: 360.0,
             taskbar_min: 160.0,
             taskbar_align: "end".into(),
+            taskbar_items: default_bar_items(),
+            taskbar_lyrics: false,
         }
     }
 }

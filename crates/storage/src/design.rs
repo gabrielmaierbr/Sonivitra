@@ -366,35 +366,53 @@ impl Design {
     /// esquerda, título e artista em duas linhas e um espectro pequeno à
     /// direita (dando lugar aos botões quando eles ficam fixos). Calculado a
     /// cada mudança de tamanho; não é editável.
-    pub fn taskbar(w: f32, h: f32, inline_controls: bool) -> Self {
+    /// Desenho para a barra de tarefas: os itens de `items` (`cover`,
+    /// `text`, `spectrum`, `controls`) lado a lado, nessa ordem; o texto fica
+    /// com o que sobra. Com `lyrics`, a segunda linha mostra a linha cantada.
+    pub fn taskbar(w: f32, h: f32, items: &[String], lyrics: bool) -> Self {
         let w = w.max(MIN_PART * 4.0);
         let h = h.max(MIN_PART * 2.0);
+        let has = |k: &str| items.iter().any(|i| i == k);
         let pad = (h * 0.1).clamp(2.0, 6.0);
-        let cover = h - 2.0 * pad;
-        let text_x = pad + cover + 8.0;
-        let controls_w = if inline_controls {
-            (h * 2.2).min(w * 0.4)
-        } else {
-            0.0
+        let gap = 8.0;
+        let cover_w = h - 2.0 * pad;
+        let controls_w = (h * 2.2).min(w * 0.4);
+        let spectrum_w = (w * 0.22).clamp(36.0, 80.0);
+        let width = |k: &str, spectrum: bool| match k {
+            "cover" => cover_w,
+            "controls" => controls_w,
+            "spectrum" if spectrum => spectrum_w,
+            _ => 0.0,
+        };
+        let fixed = |spectrum: bool| -> f32 {
+            items
+                .iter()
+                .filter(|k| width(k, spectrum) > 0.0)
+                .map(|k| width(k, spectrum) + gap)
+                .sum()
         };
         // O espectro só entra se sobrar lugar para o texto ser lido.
-        let spectrum_w = (w * 0.22).clamp(36.0, 80.0);
-        let spectrum_w = if w - text_x - controls_w - spectrum_w - 8.0 - pad >= 110.0 {
-            spectrum_w
-        } else {
-            0.0
-        };
-        let right = w
-            - pad
-            - controls_w
-            - if spectrum_w > 0.0 {
-                spectrum_w + 8.0
+        let spectrum = has("spectrum") && (!has("text") || w - 2.0 * pad - fixed(true) >= 110.0);
+        let text_w = (w - 2.0 * pad - fixed(spectrum)).max(MIN_PART);
+        let mut x = pad;
+        let mut place = std::collections::HashMap::new();
+        for k in items {
+            let kw = if k == "text" {
+                text_w
             } else {
-                0.0
+                width(k, spectrum)
             };
-        let text_w = (right - text_x).max(MIN_PART);
+            if kw <= 0.0 || place.contains_key(k.as_str()) {
+                continue;
+            }
+            place.insert(k.as_str(), x.min(w - kw).max(0.0));
+            x += kw + gap;
+        }
+        let at = |k: &str| place.get(k).copied();
+        let text_x = at("text").unwrap_or(pad);
         let title_size = (h * 0.3).clamp(10.0, 15.0);
         let artist_size = (h * 0.25).clamp(9.0, 13.0);
+        let second = [text_x, h * 0.5, text_w, artist_size * 1.4];
         let mut d = Self {
             preset: "taskbar".into(),
             size: [w, h],
@@ -404,25 +422,32 @@ impl Design {
                 blur: false,
             },
             cover: Cover {
-                rect: [pad, pad, cover, cover],
+                visible: at("cover").is_some(),
+                rect: [at("cover").unwrap_or(pad), pad, cover_w, cover_w],
                 radius: 4.0,
                 ..Cover::default()
             },
-            title: text(
-                [text_x, h * 0.5 - title_size * 1.3, text_w, title_size * 1.4],
-                title_size,
-                "left",
-                true,
-            ),
-            artist: text(
-                [text_x, h * 0.5, text_w, artist_size * 1.4],
-                artist_size,
-                "left",
-                false,
-            ),
+            title: Text {
+                visible: at("text").is_some(),
+                ..text(
+                    [text_x, h * 0.5 - title_size * 1.3, text_w, title_size * 1.4],
+                    title_size,
+                    "left",
+                    true,
+                )
+            },
+            artist: Text {
+                visible: at("text").is_some() && !lyrics,
+                ..text(second, artist_size, "left", false)
+            },
             spectrum: Spectrum {
-                visible: spectrum_w > 0.0,
-                rect: [right + 8.0, h * 0.22, spectrum_w.max(MIN_PART), h * 0.56],
+                visible: at("spectrum").is_some(),
+                rect: [
+                    at("spectrum").unwrap_or(pad),
+                    h * 0.22,
+                    spectrum_w.max(MIN_PART),
+                    h * 0.56,
+                ],
                 bands: 12,
                 gap: 2.0,
                 peaks: false,
@@ -430,14 +455,19 @@ impl Design {
             },
             controls: Part {
                 rect: [
-                    w - pad - controls_w.max(MIN_PART),
+                    at("controls")
+                        .unwrap_or(w - pad - controls_w)
+                        .min(w - controls_w.max(MIN_PART)),
                     0.0,
                     controls_w.max(MIN_PART),
                     h,
                 ],
                 locked: false,
             },
-            lyrics: no_lyrics([w, h]),
+            lyrics: Text {
+                visible: at("text").is_some() && lyrics,
+                ..text(second, artist_size, "left", false)
+            },
             font: String::new(),
         };
         d.sanitize();
@@ -648,12 +678,14 @@ mod tests {
 
     #[test]
     fn desenho_da_barra_cabe_na_barra() {
-        for (w, h, inline) in [
-            (320.0, 48.0, false),
-            (160.0, 32.0, true),
-            (500.0, 48.0, true),
+        let items = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let all = items(&["cover", "text", "spectrum", "controls"]);
+        for (w, h, list) in [
+            (320.0, 48.0, items(&["cover", "text", "spectrum"])),
+            (160.0, 32.0, all.clone()),
+            (500.0, 48.0, all.clone()),
         ] {
-            let d = Design::taskbar(w, h, inline);
+            let d = Design::taskbar(w, h, &list, false);
             assert_eq!(d.size, [w, h]);
             for part in PartId::ALL {
                 let r = d.rect(part);
@@ -667,7 +699,22 @@ mod tests {
             assert!(d.title.rect[0] >= d.cover.rect[0] + d.cover.rect[2]);
         }
         // Estreita: sem espectro.
-        assert!(!Design::taskbar(200.0, 48.0, false).spectrum.visible);
+        assert!(
+            !Design::taskbar(200.0, 48.0, &items(&["cover", "text", "spectrum"]), false)
+                .spectrum
+                .visible
+        );
+        // Outra ordem: botões à esquerda, capa depois deles.
+        let d = Design::taskbar(400.0, 48.0, &items(&["controls", "cover", "text"]), true);
+        assert!(d.controls.rect[0] < d.cover.rect[0]);
+        assert!(d.title.rect[0] > d.cover.rect[0]);
+        assert!(d.lyrics.visible && !d.artist.visible);
+        // Sem a capa na lista, ela some.
+        assert!(
+            !Design::taskbar(400.0, 48.0, &items(&["text"]), false)
+                .cover
+                .visible
+        );
     }
 
     #[test]

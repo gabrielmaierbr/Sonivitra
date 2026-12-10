@@ -430,6 +430,59 @@ impl MediaWidget {
         r
     }
 
+    /// Barra de tarefas: só a linha cantada, no lugar do artista. Sem letra
+    /// (ou num trecho sem canto), o artista volta.
+    fn paint_lyric_line(
+        &self,
+        frame: &Frame<'_>,
+        palette: &Palette,
+        now: &NowPlaying,
+        fade: impl Fn(Color) -> Color,
+    ) {
+        let r = self.text_rect(&self.design.lyrics);
+        let at = self.lyrics_at.get();
+        let pos = at.position_ms;
+        let line = now
+            .lyrics
+            .as_deref()
+            .filter(|l| l.sync != sonivitra_lyrics::Sync::None)
+            .and_then(|l| {
+                let i = l.current(pos)?;
+                let quiet = at.gaps != Gaps::Off && l.gap(pos) > 0.5;
+                let line = &l.lines[i];
+                if line.text.trim().is_empty() || quiet {
+                    return None;
+                }
+                // Numa linha só não cabem as duas: "ambas" fica com o original.
+                let text = match (at.romanization, line.roman.as_deref()) {
+                    (Romanization::Only, Some(r)) => r,
+                    _ => &line.text,
+                };
+                Some((text, line.time_ms.unwrap_or(0)))
+            });
+        match line {
+            Some((text, start)) => {
+                // A linha nova aparece em 250 ms.
+                let k = if at.still {
+                    1.0
+                } else {
+                    ((pos - start) as f32 / 250.0).clamp(0.0, 1.0)
+                };
+                let c = palette.lyrics;
+                frame.text(
+                    text,
+                    &self.artist,
+                    r,
+                    fade(c.with_alpha(c.a * (0.35 + 0.65 * k))),
+                );
+            }
+            None if !now.artist.is_empty() => {
+                frame.text(&now.artist, &self.artist, r, fade(palette.secondary));
+            }
+            None => {}
+        }
+    }
+
     /// Letra: a linha cantada em foco, as vizinhas atenuadas, rolando
     /// suavemente para a próxima. Sem tempos, o texto fica parado do começo.
     /// A roda do mouse rola por cima disso ([`LyricsFrame::scroll`]).
@@ -847,7 +900,9 @@ impl MediaWidget {
             frame.text(&now.artist, &self.artist, r, fade(palette.secondary));
         }
 
-        if d.lyrics.visible {
+        if d.lyrics.visible && d.preset == "taskbar" {
+            self.paint_lyric_line(frame, palette, now, fade);
+        } else if d.lyrics.visible {
             self.paint_lyrics(frame, palette, now, opacity);
         }
 

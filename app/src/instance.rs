@@ -82,6 +82,9 @@ pub struct Instance {
     appearance: Appearance,
     /// Na barra de tarefas: largura pedida e mínima (DIP) e alinhamento.
     taskbar: Option<(f32, f32, Align)>,
+    /// Na barra: itens em ordem e a letra no lugar do artista.
+    bar_items: Vec<String>,
+    bar_lyrics: bool,
     /// Como mostrar a romanização das letras (opção geral).
     pub romanization: Romanization,
     pub word_sync: WordSync,
@@ -111,7 +114,12 @@ impl Instance {
             Some((width, ..)) => (
                 MediaWidget::new(
                     graphics,
-                    &Design::taskbar(width, 48.0, controls != ControlsPlacement::None),
+                    &Design::taskbar(
+                        width,
+                        48.0,
+                        &config.placement.taskbar_items,
+                        config.placement.taskbar_lyrics,
+                    ),
                 )?,
                 Host::create_on_taskbar()?,
             ),
@@ -167,6 +175,8 @@ impl Instance {
             palette: Palette::brand(),
             appearance: *appearance,
             taskbar,
+            bar_items: config.placement.taskbar_items.clone(),
+            bar_lyrics: config.placement.taskbar_lyrics,
             romanization: Romanization::Off,
             word_sync: WordSync::default(),
             gaps: Default::default(),
@@ -208,8 +218,7 @@ impl Instance {
                 (r.right - r.left) as f32 / snap.scale,
                 (r.bottom - r.top) as f32 / snap.scale,
             );
-            let inline = self.view.controls != ControlsPlacement::None;
-            let fresh = Design::taskbar(size.0, size.1, inline);
+            let fresh = Design::taskbar(size.0, size.1, &self.bar_items, self.bar_lyrics);
             if fresh != *self.view.design() {
                 self.view.set_design(graphics, &fresh)?;
             }
@@ -295,6 +304,19 @@ impl Instance {
         self.view.bar_order = BarOrder::parse(&config.appearance.bar_order).unwrap_or_default();
         self.view.controls = controls_for(config);
         self.taskbar = taskbar_request(config);
+        let (items, lyrics) = (
+            &config.placement.taskbar_items,
+            config.placement.taskbar_lyrics,
+        );
+        if *items != self.bar_items || lyrics != self.bar_lyrics {
+            self.bar_items = items.clone();
+            self.bar_lyrics = lyrics;
+            if self.taskbar.is_some() {
+                let [w, h] = self.view.design().size;
+                let fresh = Design::taskbar(w, h, &self.bar_items, lyrics);
+                self.view.set_design(graphics, &fresh)?;
+            }
+        }
         self.interval = (config.fps > 0).then(|| Duration::from_secs_f64(1.0 / config.fps as f64));
         let blur = config.design.background.blur && self.taskbar.is_none();
         if blur != self.blur {
@@ -599,15 +621,21 @@ fn taskbar_request(config: &WidgetConfig) -> Option<(f32, f32, Align)> {
     })
 }
 
-/// Na barra a capa é pequena demais para os botões por cima dela: eles ficam
-/// sempre à direita.
+/// Na barra os botões são um item da lista, sempre à vista.
 fn controls_for(config: &WidgetConfig) -> ControlsPlacement {
-    let c = ControlsPlacement::parse(&config.appearance.controls).unwrap_or_default();
-    if config.placement.on_taskbar() && c == ControlsPlacement::Cover {
-        ControlsPlacement::Inline
-    } else {
-        c
+    if config.placement.on_taskbar() {
+        return if config
+            .placement
+            .taskbar_items
+            .iter()
+            .any(|i| i == "controls")
+        {
+            ControlsPlacement::Inline
+        } else {
+            ControlsPlacement::None
+        };
     }
+    ControlsPlacement::parse(&config.appearance.controls).unwrap_or_default()
 }
 
 /// Tamanho do widget com o tamanho do texto do Windows aplicado.
