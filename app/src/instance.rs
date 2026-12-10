@@ -7,6 +7,7 @@ use sonivitra_platform::appearance::Appearance;
 use sonivitra_platform::monitor::Anchor;
 use sonivitra_platform::taskbar::{Align, OverlayPlacement, OverlayRequest, Snapshot};
 use sonivitra_render::{Color, Graphics, Surface};
+use sonivitra_storage::design::BarStyle;
 use sonivitra_storage::{Design, WidgetConfig};
 use sonivitra_widgets::media::{
     BarOrder, Button, ControlsPlacement, ControlsView, LyricsFrame, MediaWidget, Romanization,
@@ -95,7 +96,7 @@ pub struct Instance {
     /// Na barra: itens em ordem e a letra no lugar do artista.
     bar_items: Vec<String>,
     bar_lyrics: bool,
-    bar_fonts: [f32; 3],
+    bar_style: BarStyle,
     /// Como mostrar a romanização das letras (opção geral).
     pub romanization: Romanization,
     pub word_sync: WordSync,
@@ -130,7 +131,7 @@ impl Instance {
                         48.0,
                         &config.placement.taskbar_items,
                         config.placement.taskbar_lyrics,
-                        config.placement.taskbar_fonts,
+                        config.placement.bar_style(),
                     ),
                 )?,
                 Host::create_on_taskbar()?,
@@ -198,7 +199,7 @@ impl Instance {
             taskbar,
             bar_items: config.placement.taskbar_items.clone(),
             bar_lyrics: config.placement.taskbar_lyrics,
-            bar_fonts: config.placement.taskbar_fonts,
+            bar_style: config.placement.bar_style(),
             romanization: Romanization::Off,
             word_sync: WordSync::default(),
             gaps: Default::default(),
@@ -245,7 +246,7 @@ impl Instance {
                 size.1,
                 &self.bar_items,
                 self.bar_lyrics,
-                self.bar_fonts,
+                self.bar_style,
             );
             if fresh != *self.view.design() {
                 self.view.set_design(graphics, &fresh)?;
@@ -349,18 +350,18 @@ impl Instance {
         self.view.bar_order = BarOrder::parse(&config.appearance.bar_order).unwrap_or_default();
         self.view.controls = controls_for(config);
         self.taskbar = taskbar_request(config);
-        let (items, lyrics, fonts) = (
+        let (items, lyrics, style) = (
             &config.placement.taskbar_items,
             config.placement.taskbar_lyrics,
-            config.placement.taskbar_fonts,
+            config.placement.bar_style(),
         );
-        if *items != self.bar_items || lyrics != self.bar_lyrics || fonts != self.bar_fonts {
+        if *items != self.bar_items || lyrics != self.bar_lyrics || style != self.bar_style {
             self.bar_items = items.clone();
             self.bar_lyrics = lyrics;
-            self.bar_fonts = fonts;
+            self.bar_style = style;
             if self.taskbar.is_some() {
                 let [w, h] = self.view.design().size;
-                let fresh = Design::taskbar(w, h, &self.bar_items, lyrics, fonts);
+                let fresh = Design::taskbar(w, h, &self.bar_items, lyrics, style);
                 self.view.set_design(graphics, &fresh)?;
             }
         }
@@ -717,7 +718,7 @@ fn overflow_of(design: &Design) -> f32 {
 }
 
 fn idle_after(config: &WidgetConfig) -> Option<Duration> {
-    (config.hide_idle > 0).then(|| Duration::from_secs(config.hide_idle as u64))
+    (config.hide_idle > 0.0).then(|| Duration::from_secs_f32(config.hide_idle))
 }
 
 fn taskbar_request(config: &WidgetConfig) -> Option<(f32, f32, Align)> {

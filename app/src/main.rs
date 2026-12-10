@@ -864,7 +864,10 @@ fn update_lyrics(
                             l.sync,
                             l.provider
                         ),
-                        Err(e) => println!("letra de \"{}\": {e:?}", q.title),
+                        Err(e) => println!(
+                            "letra de \"{}\" ({} · {} · {} s): {e:?}",
+                            q.title, q.artist, q.album, q.duration_s
+                        ),
                     }
                     apply_lyrics(s, outcome.clone(), strings);
                     changed.push(key.clone());

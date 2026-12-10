@@ -510,7 +510,7 @@ impl MediaWidget {
                 r.x = start;
             }
         }
-        let style = if beside { &self.lyrics } else { &self.artist };
+        let style = &self.lyrics;
         let at = self.lyrics_at.get();
         let pos = at.position_ms;
         let line = now

@@ -932,6 +932,58 @@ fn section_place(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) 
         model.config.widgets[index].placement.taskbar_lyrics = v;
         p.changed();
     }
+    // Onde a letra fica: escolha fixa, não muda com a largura.
+    let wp = &model.config.widgets[index].placement;
+    if wp.taskbar_lyrics {
+        let places = ["beside", "below"];
+        let options: Vec<String> = ["bar_lyrics.beside", "bar_lyrics.below"]
+            .iter()
+            .map(|k| s.get(k).to_string())
+            .collect();
+        let sel = places
+            .iter()
+            .position(|k| *k == wp.taskbar_lyrics_place)
+            .unwrap_or(0);
+        let below = sel == 1;
+        if let Some(i) = combo_setting(
+            ui,
+            p,
+            "bar_lyrics_place",
+            icon::LYRICS,
+            s.get("bar_lyrics.place"),
+            s.get(if below { "bar_lyrics.below_desc" } else { "" }),
+            &options,
+            sel,
+        ) {
+            model.config.widgets[index].placement.taskbar_lyrics_place = places[i].into();
+            p.changed();
+        }
+        let wp = &model.config.widgets[index].placement;
+        if wp.taskbar_lyrics_place != "below" {
+            let aligns = ["center", "left"];
+            let options: Vec<String> = ["bar_lyrics.center", "bar_lyrics.left"]
+                .iter()
+                .map(|k| s.get(k).to_string())
+                .collect();
+            let sel = aligns
+                .iter()
+                .position(|k| *k == wp.taskbar_lyrics_align)
+                .unwrap_or(0);
+            if let Some(i) = combo_setting(
+                ui,
+                p,
+                "bar_lyrics_align",
+                icon::ALIGN,
+                s.get("bar_lyrics.align"),
+                "",
+                &options,
+                sel,
+            ) {
+                model.config.widgets[index].placement.taskbar_lyrics_align = aligns[i].into();
+                p.changed();
+            }
+        }
+    }
     // Fontes: o começo do slider é "automático"; depois, de 8 a 22.
     let (lo, hi) = sonivitra_storage::BAR_FONT;
     for (i, key) in ["bar_font.title", "bar_font.artist", "bar_font.lyrics"]
@@ -1307,13 +1359,19 @@ fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
         model.config.widgets[index].placement.click_through = v;
         p.changed();
     }
-    // Segundos à vontade; 0 = nunca. Fora dos limites, fica no mais próximo.
+    // Segundos com uma casa decimal; 0 = nunca. Fora dos limites, fica no
+    // mais próximo. Vírgula ou ponto, como o usuário digitar.
     let idle = model.config.widgets[index].hide_idle;
     let (min, max) = sonivitra_storage::IDLE_LIMITS;
-    let desc = s.fmt(
-        "idle.desc",
-        &[("min", &min.to_string()), ("max", &max.to_string())],
-    );
+    let sep = s.get("decimal_sep");
+    let show = |v: f32| {
+        if v.fract() == 0.0 {
+            format!("{v:.0}")
+        } else {
+            format!("{v:.1}").replace('.', sep)
+        }
+    };
+    let desc = s.fmt("idle.desc", &[("min", &show(min)), ("max", &show(max))]);
     let field_w = 96.0;
     let unit = s.get("idle.unit");
     let unit_w = ui.st.body.measure(unit, 200.0).0;
@@ -1327,11 +1385,15 @@ fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
     );
     let cy = c.y + c.h / 2.0;
     let field = Rect::new(c.x, cy - 16.0, field_w, 32.0);
-    if let Some(t) = ui.text_box(id("hide_idle"), field, &idle.to_string(), 5) {
-        let digits: String = t.chars().filter(|c| c.is_ascii_digit()).collect();
-        let n = match digits.parse::<u64>() {
-            Ok(0) => 0,
-            Ok(n) => n.clamp(min as u64, max as u64) as u32,
+    if let Some(t) = ui.text_box(id("hide_idle"), field, &show(idle), 5) {
+        let typed: String = t
+            .trim()
+            .replace(',', ".")
+            .chars()
+            .filter(|c| c.is_ascii_digit() || *c == '.')
+            .collect();
+        let n = match typed.parse::<f32>() {
+            Ok(v) => sonivitra_storage::idle_seconds(v),
             Err(_) => idle,
         };
         if n != idle {

@@ -62,6 +62,17 @@ fn rounded() -> String {
     "rounded".into()
 }
 
+/// Opções do texto no widget da barra.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct BarStyle {
+    /// Título, artista e letra em DIP; 0 = automático.
+    pub fonts: [f32; 3],
+    /// Letra embaixo do título, no lugar do artista (senão, ao lado).
+    pub below: bool,
+    /// Letra ao lado alinhada à esquerda (senão, centrada).
+    pub left: bool,
+}
+
 impl Background {
     pub const SHAPES: [&str; 5] = ["rounded", "pill", "squircle", "hexagon", "leaf"];
 
@@ -532,8 +543,9 @@ impl Design {
     /// Desenho para a barra de tarefas: os itens de `items` (`cover`,
     /// `text`, `spectrum`, `controls`) lado a lado, nessa ordem; o texto fica
     /// com o que sobra. Com `lyrics`, a segunda linha mostra a linha cantada.
-    /// `fonts`: título, artista e letra em DIP; 0 = automático.
-    pub fn taskbar(w: f32, h: f32, items: &[String], lyrics: bool, fonts: [f32; 3]) -> Self {
+    /// Widget da barra de tarefas com os itens na ordem dada.
+    pub fn taskbar(w: f32, h: f32, items: &[String], lyrics: bool, style: BarStyle) -> Self {
+        let fonts = style.fonts;
         let w = w.max(MIN_PART * 4.0);
         let h = h.max(MIN_PART * 2.0);
         let has = |k: &str| items.iter().any(|i| i == k);
@@ -584,10 +596,10 @@ impl Design {
         } else {
             (h * 0.25).clamp(9.0, 13.0)
         };
-        // Com letra e espaço de sobra, título e artista ficam à esquerda e a
-        // letra ocupa o resto, centrada na altura. Sem espaço, a letra toma o
-        // lugar do artista.
-        let split = lyrics && text_w >= 240.0;
+        // Letra ao lado: título e artista ficam à esquerda e a letra ocupa o
+        // resto, centrada na altura. Letra embaixo: no lugar do artista. É a
+        // escolha do usuário, não depende da largura.
+        let split = lyrics && !style.below;
         let info_w = if split {
             (text_w * 0.38).clamp(96.0, 170.0)
         } else {
@@ -602,7 +614,7 @@ impl Design {
         let lyric_rect = if split {
             let x = text_x + info_w + gap;
             let lh = lyric_size * 1.5;
-            [x, (h - lh) / 2.0, text_w - info_w - gap, lh]
+            [x, (h - lh) / 2.0, (text_w - info_w - gap).max(MIN_PART), lh]
         } else {
             second
         };
@@ -661,10 +673,17 @@ impl Design {
             lyrics: Text {
                 visible: at("text").is_some() && lyrics,
                 ..if split {
-                    // Centrada no espaço entre o artista e o próximo item.
-                    text(lyric_rect, lyric_size, "center", false)
+                    // No espaço entre o artista e o próximo item.
+                    let align = if style.left { "left" } else { "center" };
+                    text(lyric_rect, lyric_size, align, false)
                 } else {
-                    text(lyric_rect, artist_size, "left", false)
+                    let r = [
+                        lyric_rect[0],
+                        lyric_rect[1],
+                        lyric_rect[2],
+                        lyric_size * 1.4,
+                    ];
+                    text(r, lyric_size, "left", false)
                 }
             },
             font: String::new(),
@@ -962,7 +981,7 @@ mod tests {
             (160.0, 32.0, all.clone()),
             (500.0, 48.0, all.clone()),
         ] {
-            let d = Design::taskbar(w, h, &list, false, [0.0; 3]);
+            let d = Design::taskbar(w, h, &list, false, BarStyle::default());
             assert_eq!(d.size, [w, h]);
             for part in PartId::ALL {
                 let r = d.rect(part);
@@ -982,7 +1001,7 @@ mod tests {
                 48.0,
                 &items(&["cover", "text", "spectrum"]),
                 false,
-                [0.0; 3]
+                BarStyle::default()
             )
             .spectrum
             .visible
@@ -993,14 +1012,17 @@ mod tests {
             48.0,
             &items(&["controls", "cover", "text"]),
             true,
-            [0.0; 3],
+            BarStyle {
+                below: true,
+                ..BarStyle::default()
+            },
         );
         assert!(d.controls.rect[0] < d.cover.rect[0]);
         assert!(d.title.rect[0] > d.cover.rect[0]);
         assert!(d.lyrics.visible && !d.artist.visible);
         // Sem a capa na lista, ela some.
         assert!(
-            !Design::taskbar(400.0, 48.0, &items(&["text"]), false, [0.0; 3])
+            !Design::taskbar(400.0, 48.0, &items(&["text"]), false, BarStyle::default())
                 .cover
                 .visible
         );

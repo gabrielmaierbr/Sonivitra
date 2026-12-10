@@ -151,7 +151,7 @@ pub struct WidgetConfig {
     /// Quadros por segundo; 0 = frequência do monitor.
     pub fps: u32,
     /// Some depois de tantos segundos sem música tocando; 0 = nunca.
-    pub hide_idle: u32,
+    pub hide_idle: f32,
 }
 
 impl Default for WidgetConfig {
@@ -171,7 +171,7 @@ impl WidgetConfig {
             appearance: Appearance::default(),
             design: Design::default(),
             fps: 60,
-            hide_idle: 0,
+            hide_idle: 0.0,
         }
     }
 }
@@ -224,12 +224,36 @@ pub struct Placement {
     /// (0 = automático, conforme a altura da barra).
     #[serde(default)]
     pub taskbar_fonts: [f32; 3],
+    /// Na barra: letra `beside` (ao lado do título e do artista) ou `below`
+    /// (embaixo do título, no lugar do artista).
+    #[serde(default = "beside")]
+    pub taskbar_lyrics_place: String,
+    /// Na barra, letra ao lado: `center` ou `left`.
+    #[serde(default = "center")]
+    pub taskbar_lyrics_align: String,
+}
+
+fn beside() -> String {
+    "beside".into()
+}
+
+fn center() -> String {
+    "center".into()
 }
 
 /// Tamanhos de fonte aceitos na barra (fora disso, automático).
 pub const BAR_FONT: (f32, f32) = (8.0, 22.0);
-/// Ocultar sem música: de 3 s (a troca de faixa não pisca) a 24 h.
-pub const IDLE_LIMITS: (u32, u32) = (3, 86_400);
+/// Ocultar sem música: de 0,1 s a 1 min, com uma casa decimal.
+pub const IDLE_LIMITS: (f32, f32) = (0.1, 60.0);
+
+/// Tempo para ocultar aceito: 0 (nunca) ou dentro dos limites, arredondado
+/// a 0,1 s.
+pub fn idle_seconds(v: f32) -> f32 {
+    if !v.is_finite() || v <= 0.0 {
+        return 0.0;
+    }
+    ((v * 10.0).round() / 10.0).clamp(IDLE_LIMITS.0, IDLE_LIMITS.1)
+}
 
 /// Itens que podem ir na barra, na ordem padrão.
 pub const BAR_ITEMS: [&str; 4] = ["cover", "text", "spectrum", "controls"];
@@ -243,11 +267,26 @@ impl Placement {
         self.surface == "taskbar"
     }
 
+    /// Opções do texto no widget da barra.
+    pub fn bar_style(&self) -> design::BarStyle {
+        design::BarStyle {
+            fonts: self.taskbar_fonts,
+            below: self.taskbar_lyrics_place == "below",
+            left: self.taskbar_lyrics_align == "left",
+        }
+    }
+
     /// Valores desconhecidos voltam ao padrão.
     pub fn sanitize(&mut self) {
         let d = Self::default();
         if !["desktop", "taskbar"].contains(&self.surface.as_str()) {
             self.surface = d.surface;
+        }
+        if !["beside", "below"].contains(&self.taskbar_lyrics_place.as_str()) {
+            self.taskbar_lyrics_place = beside();
+        }
+        if !["center", "left"].contains(&self.taskbar_lyrics_align.as_str()) {
+            self.taskbar_lyrics_align = center();
         }
         if !["start", "center", "end"].contains(&self.taskbar_align.as_str()) {
             self.taskbar_align = d.taskbar_align.clone();
@@ -287,6 +326,8 @@ impl Default for Placement {
             taskbar_items: default_bar_items(),
             taskbar_lyrics: false,
             taskbar_fonts: [0.0; 3],
+            taskbar_lyrics_place: beside(),
+            taskbar_lyrics_align: center(),
         }
     }
 }
@@ -522,9 +563,7 @@ impl Config {
             w.design.sanitize();
             w.appearance.sanitize();
             w.placement.sanitize();
-            if w.hide_idle > 0 {
-                w.hide_idle = w.hide_idle.clamp(IDLE_LIMITS.0, IDLE_LIMITS.1);
-            }
+            w.hide_idle = idle_seconds(w.hide_idle);
         }
         Ok(config)
     }
@@ -562,6 +601,19 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ocultar_sem_musica_em_decimos() {
+        let text = "version = 1\n[[widget]]\nid = 1\nhide_idle = 5\n\
+                    [[widget]]\nid = 2\nhide_idle = 1000\n\
+                    [[widget]]\nid = 3\nhide_idle = 0.04\n\
+                    [[widget]]\nid = 4\nhide_idle = 2.37\n";
+        let c = Config::parse(text).expect("config");
+        let v: Vec<f32> = c.widgets.iter().map(|w| w.hide_idle).collect();
+        assert_eq!(v, vec![5.0, 60.0, 0.1, 2.4]);
+        assert_eq!(idle_seconds(0.0), 0.0);
+        assert_eq!(idle_seconds(f32::NAN), 0.0);
+    }
 
     #[test]
     fn padrao_sem_widgets() {
