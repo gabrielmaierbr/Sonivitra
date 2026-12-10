@@ -430,6 +430,49 @@ pub fn default_path() -> PathBuf {
     data_dir(&dir).join("config.toml")
 }
 
+static PICTURES: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Onde ficam as imagens escolhidas para os widgets: `images` ao lado do
+/// arquivo de configuração. Chamado uma vez, no início.
+pub fn set_config_path(config: &Path) {
+    let dir = config.parent().unwrap_or(Path::new(".")).join("images");
+    let _ = PICTURES.set(dir);
+}
+
+/// Pasta das imagens dos widgets.
+pub fn pictures_dir() -> PathBuf {
+    PICTURES
+        .get()
+        .cloned()
+        .unwrap_or_else(|| default_path().with_file_name("images"))
+}
+
+/// Copia a imagem escolhida para a pasta de imagens e devolve o nome dado a
+/// ela (o conteúdo decide o nome: a mesma imagem não é copiada duas vezes).
+pub fn import_picture(source: &Path) -> std::io::Result<String> {
+    let bytes = std::fs::read(source)?;
+    // FNV-1a: só para dar nome, sem pretensão criptográfica.
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in &bytes {
+        hash ^= *b as u64;
+        hash = hash.wrapping_mul(0x100_0000_01b3);
+    }
+    let ext = source
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_lowercase)
+        .filter(|e| e.len() <= 5 && e.chars().all(|c| c.is_ascii_alphanumeric()))
+        .unwrap_or_else(|| "img".into());
+    let name = format!("{hash:016x}.{ext}");
+    let dir = pictures_dir();
+    std::fs::create_dir_all(&dir)?;
+    let target = dir.join(&name);
+    if !target.exists() {
+        std::fs::write(&target, &bytes)?;
+    }
+    Ok(name)
+}
+
 /// Pasta de dados dentro de `dir`, migrando o nome antigo se preciso.
 pub fn data_dir(dir: &Path) -> PathBuf {
     let new = dir.join(DATA_DIR);

@@ -67,6 +67,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let config_path = value("--config")
         .map(PathBuf::from)
         .unwrap_or_else(sonivitra_storage::default_path);
+    sonivitra_storage::set_config_path(&config_path);
     let quit_at = value("--seconds")
         .and_then(|s| s.parse().ok())
         .map(|s| Instant::now() + Duration::from_secs(s));

@@ -1,5 +1,5 @@
 //! Caixas de diálogo do Windows para escolher onde salvar ou o que abrir
-//! (presets). Modais: enquanto abertas, o laço principal espera.
+//! (presets e imagens). Modais: enquanto abertas, o laço principal espera.
 
 use std::path::PathBuf;
 
@@ -13,14 +13,23 @@ use windows::Win32::UI::Shell::{
 use windows::core::{HSTRING, Interface, PCWSTR, w};
 
 fn prepare(dialog: &IFileDialog, title: &str, kind: &str) -> windows::core::Result<()> {
+    prepare_with(dialog, title, kind, w!("*.sonivitra-preset"))?;
+    unsafe { dialog.SetDefaultExtension(w!("sonivitra-preset")) }
+}
+
+fn prepare_with(
+    dialog: &IFileDialog,
+    title: &str,
+    kind: &str,
+    spec: PCWSTR,
+) -> windows::core::Result<()> {
     let kind = HSTRING::from(kind);
     unsafe {
         dialog.SetTitle(&HSTRING::from(title))?;
         dialog.SetFileTypes(&[COMDLG_FILTERSPEC {
             pszName: PCWSTR(kind.as_ptr()),
-            pszSpec: w!("*.sonivitra-preset"),
+            pszSpec: spec,
         }])?;
-        dialog.SetDefaultExtension(w!("sonivitra-preset"))?;
     }
     Ok(())
 }
@@ -45,6 +54,23 @@ pub fn save(owner: HWND, title: &str, kind: &str, file_name: &str) -> Option<Pat
         let base: IFileDialog = dialog.cast().ok()?;
         prepare(&base, title, kind).ok()?;
         let _ = base.SetFileName(&HSTRING::from(file_name));
+        run(&base, owner)
+    }
+}
+
+/// "Abrir" uma imagem (PNG, JPEG, GIF, WebP, BMP).
+pub fn open_image(owner: HWND, title: &str, kind: &str) -> Option<PathBuf> {
+    unsafe {
+        let dialog: IFileOpenDialog =
+            CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+        let base: IFileDialog = dialog.cast().ok()?;
+        prepare_with(
+            &base,
+            title,
+            kind,
+            w!("*.png;*.jpg;*.jpeg;*.gif;*.webp;*.bmp"),
+        )
+        .ok()?;
         run(&base, owner)
     }
 }

@@ -34,6 +34,8 @@ pub struct Design {
     pub lyrics: Text,
     /// Barra de progresso da música.
     pub progress: Progress,
+    /// Imagem ou GIF escolhido pelo usuário.
+    pub picture: Picture,
     /// Família de fonte dos textos; vazio = a do Windows (Segoe UI Variable).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub font: String,
@@ -132,6 +134,37 @@ impl Progress {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Picture {
+    pub visible: bool,
+    /// Largura zero = ainda sem lugar: vai para o canto do widget.
+    pub rect: Rect,
+    /// Nome do arquivo copiado para a pasta de imagens (só o nome, sem
+    /// caminho); vazio = nenhuma imagem escolhida.
+    pub file: String,
+    /// `contain` (inteira, sem cortar) ou `cover` (preenche, cortando).
+    pub fit: String,
+    /// Raio dos cantos.
+    pub radius: f32,
+    pub locked: bool,
+}
+
+impl Picture {
+    /// Oculta, num quadrado no canto superior direito.
+    pub fn corner(size: [f32; 2]) -> Self {
+        let side = (size[0].min(size[1]) * 0.4).clamp(MIN_PART, 96.0);
+        Self {
+            visible: false,
+            rect: [size[0] - side - 12.0, 12.0, side, side],
+            file: String::new(),
+            fit: "contain".into(),
+            radius: 0.0,
+            locked: false,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Part {
@@ -149,10 +182,11 @@ pub enum PartId {
     Controls,
     Lyrics,
     Progress,
+    Picture,
 }
 
 impl PartId {
-    pub const ALL: [PartId; 7] = [
+    pub const ALL: [PartId; 8] = [
         Self::Cover,
         Self::Title,
         Self::Artist,
@@ -160,6 +194,7 @@ impl PartId {
         Self::Controls,
         Self::Lyrics,
         Self::Progress,
+        Self::Picture,
     ];
 }
 
@@ -295,6 +330,7 @@ impl Design {
             lyrics: no_lyrics([360.0, 136.0]),
             font: String::new(),
             progress: Progress::default(),
+            picture: Picture::default(),
         }
         .with_progress()
     }
@@ -329,6 +365,7 @@ impl Design {
             lyrics: no_lyrics([300.0, 72.0]),
             font: String::new(),
             progress: Progress::default(),
+            picture: Picture::default(),
         }
         .with_progress()
     }
@@ -359,6 +396,7 @@ impl Design {
             lyrics: no_lyrics([360.0, 128.0]),
             font: String::new(),
             progress: Progress::default(),
+            picture: Picture::default(),
         }
         .with_progress()
     }
@@ -396,6 +434,7 @@ impl Design {
             lyrics: no_lyrics([260.0, 330.0]),
             font: String::new(),
             progress: Progress::default(),
+            picture: Picture::default(),
         }
         .with_progress()
     }
@@ -434,6 +473,7 @@ impl Design {
             lyrics: no_lyrics([340.0, 120.0]),
             font: String::new(),
             progress: Progress::default(),
+            picture: Picture::default(),
         }
         .with_progress()
     }
@@ -471,6 +511,7 @@ impl Design {
             lyrics: text([12.0, 80.0, 336.0, 124.0], 17.0, "left", true),
             font: String::new(),
             progress: Progress::default(),
+            picture: Picture::default(),
         }
         .with_progress()
     }
@@ -605,6 +646,7 @@ impl Design {
             },
             font: String::new(),
             progress: Progress::default(),
+            picture: Picture::default(),
         };
         d.sanitize();
         // `sanitize` não conhece este nome: o desenho da barra não vira "custom".
@@ -616,6 +658,9 @@ impl Design {
     fn with_progress(mut self) -> Self {
         if self.progress.rect[2].is_nan() || self.progress.rect[2] <= 0.0 {
             self.progress = Progress::below(self.size);
+        }
+        if self.picture.rect[2].is_nan() || self.picture.rect[2] <= 0.0 {
+            self.picture = Picture::corner(self.size);
         }
         self
     }
@@ -629,6 +674,7 @@ impl Design {
             PartId::Controls => self.controls.rect,
             PartId::Lyrics => self.lyrics.rect,
             PartId::Progress => self.progress.rect,
+            PartId::Picture => self.picture.rect,
         }
     }
 
@@ -641,6 +687,7 @@ impl Design {
             PartId::Controls => &mut self.controls.rect,
             PartId::Lyrics => &mut self.lyrics.rect,
             PartId::Progress => &mut self.progress.rect,
+            PartId::Picture => &mut self.picture.rect,
         }
     }
 
@@ -653,6 +700,7 @@ impl Design {
             PartId::Controls => true,
             PartId::Lyrics => self.lyrics.visible,
             PartId::Progress => self.progress.visible,
+            PartId::Picture => self.picture.visible,
         }
     }
 
@@ -665,6 +713,7 @@ impl Design {
             PartId::Controls => {}
             PartId::Lyrics => self.lyrics.visible = on,
             PartId::Progress => self.progress.visible = on,
+            PartId::Picture => self.picture.visible = on,
         }
     }
 
@@ -677,6 +726,7 @@ impl Design {
             PartId::Controls => self.controls.locked,
             PartId::Lyrics => self.lyrics.locked,
             PartId::Progress => self.progress.locked,
+            PartId::Picture => self.picture.locked,
         }
     }
 
@@ -689,6 +739,7 @@ impl Design {
             PartId::Controls => self.controls.locked = on,
             PartId::Lyrics => self.lyrics.locked = on,
             PartId::Progress => self.progress.locked = on,
+            PartId::Picture => self.picture.locked = on,
         }
     }
 
@@ -710,6 +761,24 @@ impl Design {
                 ..Progress::below(self.size)
             };
         }
+        if self.picture.rect[2].is_nan() || self.picture.rect[2] <= 0.0 {
+            let keep = self.picture.clone();
+            self.picture = Picture {
+                visible: keep.visible,
+                file: keep.file,
+                ..Picture::corner(self.size)
+            };
+        }
+        if !["contain", "cover"].contains(&self.picture.fit.as_str()) {
+            self.picture.fit = "contain".into();
+        }
+        // Só o nome: nada de caminhos vindos de presets importados.
+        if let Some(name) = std::path::Path::new(&self.picture.file).file_name() {
+            self.picture.file = name.to_string_lossy().into_owned();
+        } else {
+            self.picture.file.clear();
+        }
+        self.picture.radius = finite(self.picture.radius, 0.0).clamp(0.0, 200.0);
         for part in PartId::ALL {
             let r = self.rect_mut(part);
             for v in r.iter_mut() {
@@ -808,6 +877,17 @@ impl PresetFile {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn imagem_guarda_so_o_nome() {
+        let mut d = Design::default();
+        d.picture.file = r"C:\Users\alguem\gif.gif".into();
+        d.picture.fit = "estranho".into();
+        d.sanitize();
+        assert_eq!(d.picture.file, "gif.gif");
+        assert_eq!(d.picture.fit, "contain");
+        assert!(d.picture.rect[2] > 0.0);
+    }
+
     use super::*;
 
     #[test]

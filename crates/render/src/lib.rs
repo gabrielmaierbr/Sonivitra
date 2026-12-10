@@ -241,6 +241,146 @@ impl Graphics {
         }
     }
 
+    /// Imagem do disco do usuário: estática (PNG, JPEG, WebP…) ou GIF
+    /// animado, com os quadros já compostos e o tempo de cada um.
+    pub fn animation(&self, bytes: &[u8]) -> Result<Animation> {
+        use windows::Win32::Graphics::Imaging::IWICMetadataQueryReader;
+        use windows::Win32::System::Com::StructuredStorage::{PROPVARIANT, PropVariantClear};
+        // Número inteiro (UI1/UI2/UI4) de um metadado, se houver.
+        let read = |q: &IWICMetadataQueryReader, name: &str| -> Option<u32> {
+            let name = windows::core::HSTRING::from(name);
+            let mut v = PROPVARIANT::default();
+            unsafe {
+                q.GetMetadataByName(&name, &mut v).ok()?;
+                let inner = &v.Anonymous.Anonymous;
+                let n = match inner.vt.0 {
+                    17 => Some(inner.Anonymous.bVal as u32),
+                    18 => Some(inner.Anonymous.uiVal as u32),
+                    19 => Some(inner.Anonymous.ulVal),
+                    _ => None,
+                };
+                let _ = PropVariantClear(&mut v);
+                n
+            }
+        };
+        unsafe {
+            let stream = self.wic.CreateStream()?;
+            stream.InitializeFromMemory(bytes)?;
+            let decoder = self.wic.CreateDecoderFromStream(
+                &stream,
+                std::ptr::null(),
+                WICDecodeMetadataCacheOnDemand,
+            )?;
+            let count = decoder.GetFrameCount()?;
+            if count <= 1 {
+                let image = self.image(bytes)?;
+                let (width, height) = (image.width, image.height);
+                return Ok(Animation {
+                    frames: vec![(image, 0)],
+                    width,
+                    height,
+                });
+            }
+            let first = decoder.GetFrame(0)?;
+            let (mut w, mut h) = (0u32, 0u32);
+            first.GetSize(&mut w, &mut h)?;
+            if let Ok(q) = decoder.GetMetadataQueryReader() {
+                w = read(&q, "/logscrdesc/Width").unwrap_or(w);
+                h = read(&q, "/logscrdesc/Height").unwrap_or(h);
+            }
+            let (w, h) = (w.clamp(1, 4096), h.clamp(1, 4096));
+            // Até ~256 MB de quadros: GIFs enormes ficam com o começo.
+            let budget = (256 * 1024 * 1024 / (w as usize * h as usize * 4)).max(1);
+            let mut canvas = vec![0u8; w as usize * h as usize * 4];
+            let mut frames = Vec::new();
+            for i in 0..count.min(budget as u32).min(1000) {
+                let frame = decoder.GetFrame(i)?;
+                let q = frame.GetMetadataQueryReader().ok();
+                let get = |n: &str| q.as_ref().and_then(|q| read(q, n));
+                let (left, top) = (
+                    get("/imgdesc/Left").unwrap_or(0),
+                    get("/imgdesc/Top").unwrap_or(0),
+                );
+                let delay = get("/grctlext/Delay").unwrap_or(10) * 10;
+                let disposal = get("/grctlext/Disposal").unwrap_or(0);
+                let (mut fw, mut fh) = (0u32, 0u32);
+                frame.GetSize(&mut fw, &mut fh)?;
+                let converter = self.wic.CreateFormatConverter()?;
+                converter.Initialize(
+                    &frame,
+                    &GUID_WICPixelFormat32bppPBGRA,
+                    WICBitmapDitherTypeNone,
+                    None,
+                    0.0,
+                    WICBitmapPaletteTypeMedianCut,
+                )?;
+                let mut px = vec![0u8; fw as usize * fh as usize * 4];
+                converter.CopyPixels(std::ptr::null(), fw * 4, &mut px)?;
+                let saved = (disposal == 3).then(|| canvas.clone());
+                // Por cima do que já está (alfa pré-multiplicado).
+                let fits = |x: u32, y: u32| left + x < w && top + y < h;
+                for y in 0..fh {
+                    for x in 0..fw {
+                        if !fits(x, y) {
+                            continue;
+                        }
+                        let s = ((y * fw + x) * 4) as usize;
+                        let d = (((top + y) * w + left + x) * 4) as usize;
+                        let a = px[s + 3] as u32;
+                        if a == 0 {
+                            continue;
+                        }
+                        for c in 0..4 {
+                            let under = canvas[d + c] as u32 * (255 - a) / 255;
+                            canvas[d + c] = (px[s + c] as u32 + under).min(255) as u8;
+                        }
+                    }
+                }
+                let bitmap = self.wic.CreateBitmapFromMemory(
+                    w,
+                    h,
+                    &GUID_WICPixelFormat32bppPBGRA,
+                    w * 4,
+                    &canvas,
+                )?;
+                let d2d = self.resources.CreateBitmapFromWicBitmap(&bitmap, None)?;
+                // Atraso zero ou quase: os navegadores usam 100 ms.
+                let ms = if delay < 20 { 100 } else { delay };
+                frames.push((
+                    Image {
+                        bitmap: d2d,
+                        width: w,
+                        height: h,
+                    },
+                    ms,
+                ));
+                match disposal {
+                    2 => {
+                        for y in 0..fh {
+                            for x in 0..fw {
+                                if fits(x, y) {
+                                    let d = (((top + y) * w + left + x) * 4) as usize;
+                                    canvas[d..d + 4].fill(0);
+                                }
+                            }
+                        }
+                    }
+                    3 => {
+                        if let Some(s) = saved {
+                            canvas = s;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            Ok(Animation {
+                frames,
+                width: w,
+                height: h,
+            })
+        }
+    }
+
     /// Pixels RGB de uma miniatura `side`×`side` da imagem (para tirar cores).
     /// Pixels quase transparentes ficam de fora.
     pub fn thumbnail_pixels(&self, bytes: &[u8], side: u32) -> Result<Vec<(u8, u8, u8)>> {
@@ -389,6 +529,37 @@ pub struct Image {
     bitmap: ID2D1Bitmap1,
     pub width: u32,
     pub height: u32,
+}
+
+/// Imagem com um ou mais quadros e quanto cada um fica na tela (ms; 0 =
+/// estática).
+pub struct Animation {
+    pub frames: Vec<(Image, u32)>,
+    pub width: u32,
+    pub height: u32,
+}
+
+impl Animation {
+    /// Duração de uma volta inteira, em ms (0 = estática).
+    pub fn cycle_ms(&self) -> u64 {
+        self.frames.iter().map(|f| f.1 as u64).sum()
+    }
+
+    /// Quadro a mostrar `elapsed_ms` depois do início (repete sem parar).
+    pub fn frame_at(&self, elapsed_ms: u64) -> Option<&Image> {
+        let cycle = self.cycle_ms();
+        if cycle == 0 {
+            return self.frames.first().map(|f| &f.0);
+        }
+        let mut t = elapsed_ms % cycle;
+        for (image, ms) in &self.frames {
+            if t < *ms as u64 {
+                return Some(image);
+            }
+            t -= *ms as u64;
+        }
+        self.frames.last().map(|f| &f.0)
+    }
 }
 
 /// O que é desenhado numa janela.

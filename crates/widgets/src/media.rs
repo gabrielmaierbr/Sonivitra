@@ -245,6 +245,9 @@ pub struct MediaWidget {
     pub controls: ControlsPlacement,
     /// Posição para a letra no próximo quadro (quem desenha atualiza).
     pub lyrics_at: std::cell::Cell<LyricsFrame>,
+    /// Imagem do elemento Imagem (arquivo e quadros) e desde quando anima.
+    picture: Option<(String, sonivitra_render::Animation)>,
+    picture_start: std::time::Instant,
 }
 
 fn rect([x, y, w, h]: [f32; 4]) -> Rect {
@@ -342,7 +345,18 @@ impl MediaWidget {
             bar_order: BarOrder::default(),
             controls: ControlsPlacement::default(),
             lyrics_at: std::cell::Cell::new(LyricsFrame::default()),
+            picture: load_picture(graphics, &design.picture.file),
+            picture_start: std::time::Instant::now(),
         })
+    }
+
+    /// O elemento Imagem é um GIF animado à vista: precisa de quadros.
+    pub fn animating(&self) -> bool {
+        self.design.picture.visible
+            && self
+                .picture
+                .as_ref()
+                .is_some_and(|(_, a)| a.frames.len() > 1)
     }
 
     /// Troca o desenho; os estilos de texto só são refeitos se mudaram.
@@ -362,6 +376,10 @@ impl MediaWidget {
             self.lyrics = lyrics_style(graphics, &design.lyrics, &design.font)?;
             self.roman = roman_style(graphics, &design.lyrics, &design.font)?;
             *self.heights.borrow_mut() = Default::default();
+        }
+        if self.picture.as_ref().map(|p| p.0.as_str()) != Some(design.picture.file.as_str()) {
+            self.picture = load_picture(graphics, &design.picture.file);
+            self.picture_start = std::time::Instant::now();
         }
         self.design = design.clone();
         Ok(())
@@ -1084,6 +1102,34 @@ impl MediaWidget {
             }
         }
 
+        if d.picture.visible
+            && let Some((_, anim)) = &self.picture
+        {
+            let still = self.lyrics_at.get().still;
+            let ms = if still {
+                0
+            } else {
+                self.picture_start.elapsed().as_millis() as u64
+            };
+            if let Some(image) = anim.frame_at(ms) {
+                let area = rect(d.picture.rect);
+                let r = if d.picture.fit == "cover" {
+                    area
+                } else {
+                    // Inteira, centrada, sem distorcer.
+                    let k = (area.w / image.width as f32).min(area.h / image.height as f32);
+                    let (iw, ih) = (image.width as f32 * k, image.height as f32 * k);
+                    Rect::new(
+                        area.x + (area.w - iw) / 2.0,
+                        area.y + (area.h - ih) / 2.0,
+                        iw,
+                        ih,
+                    )
+                };
+                frame.image(image, r, d.picture.radius, opacity);
+            }
+        }
+
         if d.progress.visible {
             let at = self.lyrics_at.get();
             let frac = if at.duration_ms > 0 {
@@ -1191,6 +1237,22 @@ fn point_in(poly: &[(f32, f32)], (x, y): (f32, f32)) -> bool {
         j = i;
     }
     inside
+}
+
+/// Lê a imagem `file` da pasta de imagens; `None` sem arquivo ou ilegível.
+fn load_picture(graphics: &Graphics, file: &str) -> Option<(String, sonivitra_render::Animation)> {
+    if file.is_empty() {
+        return None;
+    }
+    let path = sonivitra_storage::pictures_dir().join(file);
+    let bytes = std::fs::read(&path).ok()?;
+    match graphics.animation(&bytes) {
+        Ok(a) => Some((file.to_string(), a)),
+        Err(e) => {
+            eprintln!("imagem ilegível ({file}): {e}");
+            None
+        }
+    }
 }
 
 /// Contorno do widget `w × h` num formato além do retângulo arredondado

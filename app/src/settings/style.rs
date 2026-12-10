@@ -130,6 +130,8 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
         p.changed();
     }
 
+    picture_section(ui, p, model, index);
+
     // Fonte dos textos do widget.
     section(ui, p, s.get("section.text"));
     static FONTS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
@@ -375,6 +377,94 @@ fn labels(s: &crate::i18n::Strings, keys: &[&str]) -> Vec<String> {
 }
 
 /// Ajuste guiado: altera o desenho e o marca como personalizado.
+/// Imagem ou GIF do computador, como mais um elemento do widget.
+fn picture_section(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    let s = model.strings;
+    section(ui, p, s.get("section.picture"));
+    let pic = model.config.widgets[index].design.picture.clone();
+    let has = !pic.file.is_empty();
+    let (choose, remove) = (s.get("picture.choose"), s.get("picture.remove"));
+    let bw = |ui: &Ui, t: &str| ui.st.body.measure(t, 500.0).0 + 32.0;
+    let cw = bw(ui, choose);
+    let rw = if has { bw(ui, remove) } else { 0.0 };
+    let control = cw + if has { rw + 8.0 } else { 0.0 };
+    let desc = if has {
+        s.get("picture.chosen")
+    } else {
+        s.get("picture.desc")
+    };
+    let (_, c) = setting_card(ui, p, icon::PICTURE, s.get("picture.title"), desc, control);
+    let y = c.y + (c.h - 32.0) / 2.0;
+    if ui.button(
+        id("picture.choose"),
+        Rect::new(c.x, y, cw, 32.0),
+        choose,
+        !has,
+    ) && let Some(path) =
+        super::files::open_image(p.hwnd, s.get("picture.choose"), s.get("picture.kind"))
+    {
+        match sonivitra_storage::import_picture(&path) {
+            Ok(name) => {
+                edit(model, index, |d| {
+                    d.picture.file = name;
+                    d.picture.visible = true;
+                });
+                p.changed();
+            }
+            Err(e) => {
+                eprintln!("imagem não copiada: {e}");
+                *p.notice = Some(s.get("picture.error").to_string());
+            }
+        }
+    }
+    if has
+        && ui.button(
+            id("picture.remove"),
+            Rect::new(c.x + cw + 8.0, y, rw, 32.0),
+            remove,
+            false,
+        )
+    {
+        edit(model, index, |d| {
+            d.picture.file.clear();
+            d.picture.visible = false;
+        });
+        p.changed();
+    }
+    if !has {
+        return;
+    }
+    if let Some(v) = toggle_setting(
+        ui,
+        p,
+        "picture.visible",
+        icon::VIEW,
+        s.get("picture.show"),
+        "",
+        pic.visible,
+        s,
+    ) {
+        edit(model, index, |d| d.picture.visible = v);
+        p.changed();
+    }
+    let fits = ["contain", "cover"];
+    let options = labels(s, &["picture.contain", "picture.cover"]);
+    let sel = fits.iter().position(|f| *f == pic.fit).unwrap_or(0);
+    if let Some(i) = combo_setting(
+        ui,
+        p,
+        "picture.fit",
+        icon::RESIZE,
+        s.get("picture.fit"),
+        "",
+        &options,
+        sel,
+    ) {
+        edit(model, index, |d| d.picture.fit = fits[i].into());
+        p.changed();
+    }
+}
+
 fn edit(model: &mut Model, index: usize, f: impl FnOnce(&mut Design)) {
     let d = &mut model.config.widgets[index].design;
     f(d);

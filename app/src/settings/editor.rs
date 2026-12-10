@@ -88,6 +88,7 @@ fn part_name(part: PartId) -> &'static str {
         PartId::Controls => "part.controls",
         PartId::Lyrics => "part.lyrics",
         PartId::Progress => "part.progress",
+        PartId::Picture => "part.picture",
     }
 }
 
@@ -418,8 +419,9 @@ fn hit(
     if near(widget_corner) {
         return Some((Target::Widget, Mode::Corner(2)));
     }
-    const TOP_FIRST: [PartId; 7] = [
+    const TOP_FIRST: [PartId; 8] = [
         PartId::Controls,
+        PartId::Picture,
         PartId::Progress,
         PartId::Lyrics,
         PartId::Title,
@@ -664,6 +666,7 @@ fn glyph(part: PartId) -> &'static str {
         PartId::Controls => icon::PLAY,
         PartId::Lyrics => icon::LYRICS,
         PartId::Progress => icon::PROGRESS,
+        PartId::Picture => icon::PICTURE,
     }
 }
 

@@ -590,7 +590,8 @@ impl Instance {
             && self.opacity == target
             && source.idle
             && source.state != PlaybackState::Playing
-            && !lyrics_returning;
+            && !lyrics_returning
+            && !self.view.animating();
         // Capa girando: uma volta a cada 8 s, só com a música tocando.
         let spin = self.view.design().cover.spin;
         let angle = if !spin {
