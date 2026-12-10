@@ -107,6 +107,20 @@ impl Palette {
         })
     }
 
+    /// Paleta a partir de uma cor só (destaque do Windows, papel de parede).
+    /// `None` para cores neutras: fica a da marca.
+    pub fn from_color(rgb: Rgb) -> Option<Self> {
+        Self::from_cover(&[rgb])
+    }
+
+    /// Cor marcante de uma imagem (miniatura), se houver.
+    pub fn dominant_color(pixels: &[Rgb]) -> Option<Rgb> {
+        let (h, s) = dominant_hue(pixels)?;
+        let (r, g, b) = hsl(h, s, 0.5);
+        let u = |v: f32| (v * 255.0).round().clamp(0.0, 255.0) as u8;
+        Some((u(r), u(g), u(b)))
+    }
+
     /// Fundo sem transparência (efeitos de transparência desligados).
     pub fn opaque(mut self) -> Self {
         let bg = self.background;

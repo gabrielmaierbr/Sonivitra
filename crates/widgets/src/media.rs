@@ -37,8 +37,8 @@ pub struct LyricsFrame {
     /// Rolagem feita com a roda do mouse, em DIP (0 = a automática).
     pub scroll: f32,
     pub gaps: Gaps,
-    /// Desfoca as linhas que não estão sendo cantadas.
-    pub blur: bool,
+    /// Desfoque das linhas que não estão sendo cantadas, de 0 (nenhum) a 1.
+    pub blur: f32,
 }
 
 /// O que fazer nos trechos sem canto.
@@ -49,6 +49,12 @@ pub enum Gaps {
     Note,
     /// A letra some até a próxima linha.
     Hide,
+    /// A letra dá lugar a três pontos pulsando.
+    Dots,
+    /// A letra dá lugar a uma barra que enche até a próxima linha.
+    Countdown,
+    /// A letra fica mais apagada.
+    Dim,
     /// A letra fica como está.
     Off,
 }
@@ -57,6 +63,9 @@ impl Gaps {
     pub fn parse(s: &str) -> Self {
         match s {
             "hide" => Self::Hide,
+            "dots" => Self::Dots,
+            "countdown" => Self::Countdown,
+            "dim" => Self::Dim,
             "off" => Self::Off,
             _ => Self::Note,
         }
@@ -560,7 +569,11 @@ impl MediaWidget {
         if at.still {
             gap_k = gap_k.round();
         }
-        let shown = 1.0 - gap_k;
+        let shown = if at.gaps == Gaps::Dim {
+            1.0 - 0.6 * gap_k
+        } else {
+            1.0 - gap_k
+        };
 
         frame.push_clip(area);
         let mut y = top;
@@ -578,8 +591,8 @@ impl MediaWidget {
                         0.9
                     };
                 // Desfoque das vizinhas: cresce com a distância da cantada.
-                let blur = if at.blur && synced && at.scroll == 0.0 {
-                    1.3 * distance.min(1.5)
+                let blur = if at.blur > 0.0 && synced && at.scroll == 0.0 {
+                    2.6 * at.blur * distance.min(1.5)
                 } else {
                     0.0
                 };
@@ -646,8 +659,24 @@ impl MediaWidget {
             }
             y += h + gap;
         }
-        if at.gaps == Gaps::Note && gap_k > 0.0 {
-            self.paint_gap_note(frame, palette, area, pos, gap_k * opacity, at.still);
+        if gap_k > 0.0 {
+            let alpha = gap_k * opacity;
+            match at.gaps {
+                Gaps::Note | Gaps::Dots => self.paint_gap_note(
+                    frame,
+                    palette,
+                    area,
+                    pos,
+                    alpha,
+                    at.still,
+                    at.gaps == Gaps::Note,
+                ),
+                Gaps::Countdown => {
+                    let frac = lyrics.gap_progress(pos).unwrap_or(0.0);
+                    self.paint_gap_countdown(frame, palette, area, frac, alpha);
+                }
+                _ => {}
+            }
         }
         frame.pop_clip();
         // Rolada à mão: botão que volta para a linha cantada, com a seta
@@ -708,6 +737,7 @@ impl MediaWidget {
 
     /// Símbolo dos intervalos: ♪ e três pontos que pulsam, onde ficaria a
     /// linha cantada, com o alinhamento da letra.
+    #[allow(clippy::too_many_arguments)]
     fn paint_gap_note(
         &self,
         frame: &Frame<'_>,
@@ -716,10 +746,14 @@ impl MediaWidget {
         pos: i64,
         alpha: f32,
         still: bool,
+        with_note: bool,
     ) {
         let size = self.design.lyrics.size;
         let note = "\u{266A}";
-        let (nw, nh) = self.lyrics.measure(note, 1_000.0);
+        let (mut nw, nh) = self.lyrics.measure(note, 1_000.0);
+        if !with_note {
+            nw = -6.0;
+        }
         let r = size * 0.13;
         let step = r * 3.2;
         let total = nw + 6.0 + 3.0 * step;
@@ -730,12 +764,14 @@ impl MediaWidget {
         };
         let y = area.y + (area.h * 0.3).max(0.0);
         let color = palette.lyrics;
-        frame.text(
-            note,
-            &self.lyrics,
-            Rect::new(x0, y, nw + 2.0, nh + 2.0),
-            color.with_alpha(color.a * alpha),
-        );
+        if with_note {
+            frame.text(
+                note,
+                &self.lyrics,
+                Rect::new(x0, y, nw + 2.0, nh + 2.0),
+                color.with_alpha(color.a * alpha),
+            );
+        }
         let cy = y + nh * 0.58;
         let t = pos as f32 / 1000.0;
         for j in 0..3 {
@@ -751,6 +787,26 @@ impl MediaWidget {
                 color.with_alpha(color.a * alpha * pulse),
             );
         }
+    }
+
+    /// Barra que enche até a próxima linha cantada.
+    fn paint_gap_countdown(
+        &self,
+        frame: &Frame<'_>,
+        palette: &Palette,
+        area: Rect,
+        frac: f32,
+        alpha: f32,
+    ) {
+        let (_, nh) = self.lyrics.measure("\u{266A}", 1_000.0);
+        let w = (area.w * 0.45).clamp(40.0, 180.0).min(area.w);
+        let x = match self.design.lyrics.align.as_str() {
+            "center" => area.x + (area.w - w) / 2.0,
+            "right" => area.right() - w,
+            _ => area.x,
+        };
+        let y = area.y + (area.h * 0.3).max(0.0) + nh * 0.58 - 2.0;
+        paint_progress(frame, palette, Rect::new(x, y, w, 4.0), frac, alpha);
     }
 
     /// O botão "voltar à linha cantada" está sob o ponto (DIP)?

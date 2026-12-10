@@ -86,11 +86,14 @@ pub struct LyricsConfig {
     /// Destaque por sílaba, só com os tempos que a letra traz: `on` ou
     /// `off`.
     pub word_sync: String,
-    /// Trechos sem canto: `note` (símbolo musical), `hide` (a letra some) ou
-    /// `off` (a letra fica como está).
+    /// Trechos sem canto: `note` (símbolo musical), `dots` (três pontos),
+    /// `countdown` (barra até a próxima linha), `dim` (a letra esmaece),
+    /// `hide` (a letra some) ou `off` (a letra fica como está).
     pub gaps: String,
     /// Desfoca as linhas anterior e seguinte à cantada.
     pub blur_neighbors: bool,
+    /// Intensidade do desfoque, de 0 a 1.
+    pub blur_amount: f32,
 }
 
 impl Default for LyricsConfig {
@@ -102,6 +105,7 @@ impl Default for LyricsConfig {
             word_sync: "on".into(),
             gaps: "note".into(),
             blur_neighbors: false,
+            blur_amount: 0.5,
         }
     }
 }
@@ -146,6 +150,8 @@ pub struct WidgetConfig {
     pub design: Design,
     /// Quadros por segundo; 0 = frequência do monitor.
     pub fps: u32,
+    /// Some depois de tantos segundos sem música tocando; 0 = nunca.
+    pub hide_idle: u32,
 }
 
 impl Default for WidgetConfig {
@@ -165,6 +171,7 @@ impl WidgetConfig {
             appearance: Appearance::default(),
             design: Design::default(),
             fps: 60,
+            hide_idle: 0,
         }
     }
 }
@@ -275,7 +282,8 @@ pub struct Appearance {
     /// Botões de reprodução: `cover` (sobre a capa, ao passar o mouse),
     /// `inline` (fixos, à direita do título) ou `none`.
     pub controls: String,
-    /// Cores: `cover` (tiradas da capa do álbum) ou `brand` (da marca).
+    /// Cores: `cover` (tiradas da capa do álbum), `accent` (destaque do
+    /// Windows), `wallpaper` (do papel de parede) ou `brand` (da marca).
     pub colors: String,
     /// Cor própria de cada elemento (`#RRGGBB`); vazio segue `colors`.
     #[serde(default)]
@@ -352,7 +360,7 @@ impl Appearance {
         if !["cover", "hover", "inline", "none"].contains(&self.controls.as_str()) {
             self.controls = d.controls;
         }
-        if !["cover", "brand"].contains(&self.colors.as_str()) {
+        if !["cover", "accent", "wallpaper", "brand"].contains(&self.colors.as_str()) {
             self.colors = d.colors;
         }
         for key in ElementColors::KEYS {

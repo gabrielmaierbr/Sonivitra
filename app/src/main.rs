@@ -109,8 +109,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     // `--preview-appearance` simula preferências sem mexer no Windows, para
     // conferir a interface (ex.: `contrast,text=1.5,still,opaque,light`).
     let preview = value("--preview-appearance").cloned();
+    // Papel de parede: lido de novo só quando o arquivo muda.
+    let wallpaper_cache = std::cell::RefCell::new(None);
     let read_appearance = || {
-        let a = sonivitra_platform::appearance::read();
+        let mut a = sonivitra_platform::appearance::read();
+        a.wallpaper = wallpaper_color(&graphics, &wallpaper_cache);
         match &preview {
             Some(spec) => preview_appearance(a, spec),
             None => a,
@@ -547,7 +550,16 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             sonivitra_widgets::media::Romanization::parse(&config.lyrics.romanization);
         let word_sync = sonivitra_widgets::media::WordSync::parse(&config.lyrics.word_sync);
         let gaps = sonivitra_widgets::media::Gaps::parse(&config.lyrics.gaps);
-        let blur = config.lyrics.blur_neighbors;
+        let blur = if config.lyrics.blur_neighbors {
+            let a = config.lyrics.blur_amount;
+            if a.is_finite() {
+                a.clamp(0.05, 1.0)
+            } else {
+                0.5
+            }
+        } else {
+            0.0
+        };
         for w in &mut widgets {
             if w.romanization != romanization
                 || w.word_sync != word_sync
@@ -657,6 +669,40 @@ fn known_apps(sources: &HashMap<String, Source>) -> Vec<String> {
         .collect();
     apps.sort_by_key(|a| a.to_lowercase());
     apps
+}
+
+type WallpaperCache = std::cell::RefCell<
+    Option<(
+        Option<(std::path::PathBuf, std::time::SystemTime)>,
+        Option<sonivitra_platform::appearance::Rgb>,
+    )>,
+>;
+
+/// Cor marcante do papel de parede (ou a cor sólida da área de trabalho).
+fn wallpaper_color(
+    graphics: &Graphics,
+    cache: &WallpaperCache,
+) -> Option<sonivitra_platform::appearance::Rgb> {
+    use sonivitra_platform::appearance::{desktop_color, wallpaper_file};
+    let key = wallpaper_file().and_then(|p| {
+        let t = std::fs::metadata(&p).and_then(|m| m.modified()).ok()?;
+        Some((p, t))
+    });
+    if let Some((k, c)) = &*cache.borrow()
+        && *k == key
+        && key.is_some()
+    {
+        return *c;
+    }
+    let color = match &key {
+        Some((p, _)) => std::fs::read(p)
+            .ok()
+            .and_then(|b| graphics.thumbnail_pixels(&b, 32).ok())
+            .and_then(|px| Palette::dominant_color(&px)),
+        None => Some(desktop_color()),
+    };
+    *cache.borrow_mut() = Some((key, color));
+    color
 }
 
 /// Deixa os widgets em execução iguais à configuração: cria os novos, remove

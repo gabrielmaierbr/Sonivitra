@@ -51,6 +51,8 @@ pub struct Appearance {
     pub reduce_motion: bool,
     /// Cor de destaque do Windows.
     pub accent: Rgb,
+    /// Cor marcante do papel de parede (preenchida por quem lê a imagem).
+    pub wallpaper: Option<Rgb>,
 }
 
 impl Default for Appearance {
@@ -62,8 +64,38 @@ impl Default for Appearance {
             text_scale: 1.0,
             reduce_motion: false,
             accent: (0x00, 0x78, 0xD4),
+            wallpaper: None,
         }
     }
+}
+
+/// Arquivo do papel de parede atual; `None` com cor sólida.
+pub fn wallpaper_file() -> Option<std::path::PathBuf> {
+    use windows::Win32::UI::WindowsAndMessaging::SPI_GETDESKWALLPAPER;
+    let mut buf = [0u16; 1024];
+    unsafe {
+        SystemParametersInfoW(
+            SPI_GETDESKWALLPAPER,
+            buf.len() as u32,
+            Some(buf.as_mut_ptr().cast()),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        )
+        .ok()?;
+    }
+    let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    let path = String::from_utf16_lossy(&buf[..len]);
+    (!path.trim().is_empty()).then(|| path.into())
+}
+
+/// Cor sólida da área de trabalho (sem imagem de fundo).
+pub fn desktop_color() -> Rgb {
+    use windows::Win32::Graphics::Gdi::COLOR_BACKGROUND;
+    let c = unsafe { GetSysColor(COLOR_BACKGROUND) };
+    (
+        (c & 0xFF) as u8,
+        ((c >> 8) & 0xFF) as u8,
+        ((c >> 16) & 0xFF) as u8,
+    )
 }
 
 fn dword(key: PCWSTR, value: PCWSTR) -> Option<u32> {
@@ -146,5 +178,6 @@ pub fn read() -> Appearance {
         .map_or(1.0, |p| (p as f32 / 100.0).clamp(1.0, 2.25)),
         reduce_motion: !animations.as_bool(),
         accent,
+        wallpaper: None,
     }
 }

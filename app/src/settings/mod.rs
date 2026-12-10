@@ -601,7 +601,13 @@ fn slider_setting(
     value: f32,
     step: f32,
 ) -> Option<f32> {
-    let label_w = ui.st.body.measure("300%", 500.0).0 + 8.0;
+    let label_w = ui
+        .st
+        .body
+        .measure("300%", 500.0)
+        .0
+        .max(ui.st.body.measure(label, 500.0).0)
+        + 8.0;
     let (_, c) = setting_card(ui, p, glyph, title, "", 220.0 + label_w);
     let cy = c.y + c.h / 2.0;
     ui.text(
@@ -867,29 +873,25 @@ fn section_place(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) 
     if !wp.on_taskbar() {
         return false;
     }
-    const WIDTHS: [f32; 8] = [240.0, 280.0, 320.0, 360.0, 400.0, 480.0, 560.0, 640.0];
-    let options: Vec<String> = WIDTHS
-        .iter()
-        .map(|w| s.fmt("width.value", &[("n", &format!("{w:.0}"))]))
-        .collect();
-    let sel = WIDTHS
-        .iter()
-        .position(|&w| (w - wp.taskbar_width).abs() < 0.5)
-        .unwrap_or(3);
-    if let Some(i) = combo_setting(
+    // Qualquer largura de 120 a 800, de 10 em 10.
+    let (lo, hi) = (120.0f32, 800.0f32);
+    let width = wp.taskbar_width.clamp(lo, hi);
+    let label = s.fmt("width.value", &[("n", &format!("{width:.0}"))]);
+    if let Some(v) = slider_setting(
         ui,
         p,
         "bar_width",
         icon::RESIZE,
         s.get("width.title"),
-        s.get("width.desc"),
-        &options,
-        sel,
+        &label,
+        (width - lo) / (hi - lo),
+        10.0 / (hi - lo),
     ) {
+        let w = ((lo + v * (hi - lo)) / 10.0).round() * 10.0;
         let wp = &mut model.config.widgets[index].placement;
-        wp.taskbar_width = WIDTHS[i];
+        wp.taskbar_width = w;
         // Abaixo da metade fica apertado demais: melhor sumir.
-        wp.taskbar_min = (WIDTHS[i] * 0.5).max(120.0);
+        wp.taskbar_min = (w * 0.5).max(120.0).min(w);
         p.changed();
     }
     let wp = &model.config.widgets[index].placement;
@@ -1193,11 +1195,16 @@ fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
     // Cores.
     section(ui, p, s.get("section.colors"));
     let wc = &model.config.widgets[index];
-    let schemes = ["cover", "brand"];
-    let options: Vec<String> = ["colors.cover", "colors.brand"]
-        .iter()
-        .map(|k| s.get(k).to_string())
-        .collect();
+    let schemes = ["cover", "accent", "wallpaper", "brand"];
+    let options: Vec<String> = [
+        "colors.cover",
+        "colors.accent",
+        "colors.wallpaper",
+        "colors.brand",
+    ]
+    .iter()
+    .map(|k| s.get(k).to_string())
+    .collect();
     let sel = schemes
         .iter()
         .position(|c| *c == wc.appearance.colors)
@@ -1272,6 +1279,30 @@ fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
         )
     {
         model.config.widgets[index].placement.click_through = v;
+        p.changed();
+    }
+    const IDLE: [u32; 7] = [0, 5, 10, 30, 60, 300, 900];
+    let options: Vec<String> = IDLE
+        .iter()
+        .map(|&n| match n {
+            0 => s.get("idle.never").to_string(),
+            n if n < 60 => s.fmt("idle.seconds", &[("n", &n.to_string())]),
+            n => s.fmt("idle.minutes", &[("n", &(n / 60).to_string())]),
+        })
+        .collect();
+    let idle = model.config.widgets[index].hide_idle;
+    let sel = IDLE.iter().position(|&n| n == idle).unwrap_or(0);
+    if let Some(i) = combo_setting(
+        ui,
+        p,
+        "hide_idle",
+        icon::HIDE,
+        s.get("idle.title"),
+        s.get("idle.desc"),
+        &options,
+        sel,
+    ) {
+        model.config.widgets[index].hide_idle = IDLE[i];
         p.changed();
     }
     const FPS: [u32; 8] = [30, 60, 120, 144, 165, 180, 240, 0];
@@ -1490,11 +1521,18 @@ fn page_lyrics(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
             model.config.lyrics.word_sync = if v { "on" } else { "off" }.into();
             p.changed();
         }
-        let modes = ["note", "hide", "off"];
-        let options: Vec<String> = ["gaps.note", "gaps.hide", "gaps.off"]
-            .iter()
-            .map(|k| s.get(k).to_string())
-            .collect();
+        let modes = ["note", "dots", "countdown", "dim", "hide", "off"];
+        let options: Vec<String> = [
+            "gaps.note",
+            "gaps.dots",
+            "gaps.countdown",
+            "gaps.dim",
+            "gaps.hide",
+            "gaps.off",
+        ]
+        .iter()
+        .map(|k| s.get(k).to_string())
+        .collect();
         let sel = modes
             .iter()
             .position(|m| *m == model.config.lyrics.gaps)
@@ -1524,6 +1562,23 @@ fn page_lyrics(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         ) {
             model.config.lyrics.blur_neighbors = v;
             p.changed();
+        }
+        if model.config.lyrics.blur_neighbors {
+            let amount = model.config.lyrics.blur_amount.clamp(0.05, 1.0);
+            let label = format!("{:.0}%", amount * 100.0);
+            if let Some(v) = slider_setting(
+                ui,
+                p,
+                "blur_amount",
+                icon::LYRICS,
+                s.get("lyrics_blur.amount"),
+                &label,
+                amount,
+                0.05,
+            ) {
+                model.config.lyrics.blur_amount = ((v * 20.0).round() / 20.0).max(0.05);
+                p.changed();
+            }
         }
     }
     lyrics_credits(ui, p, s);

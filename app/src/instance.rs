@@ -49,6 +49,10 @@ pub struct Instance {
     /// `None` = nenhuma sessão permitida.
     pub source_key: Option<String>,
     hidden: bool,
+    /// Some depois deste tempo sem música tocando.
+    hide_idle: Option<Duration>,
+    /// Desde quando nada toca.
+    idle_since: Option<Instant>,
     /// Pausado por tela cheia: não desenha nem pede análise.
     paused: bool,
     /// Posição travada: sem arraste.
@@ -75,7 +79,8 @@ pub struct Instance {
     /// Estado dos botões como está na tela, aproximando-se do alvo a cada quadro.
     shown: ControlsView,
     /// Cores da capa (`true`) ou da marca.
-    cover_colors: bool,
+    /// Paleta: `cover`, `brand`, `accent` ou `wallpaper`.
+    colors: String,
     custom_colors: sonivitra_storage::ElementColors,
     /// Fundo desfocado aplicado à janela agora.
     blur: bool,
@@ -92,7 +97,7 @@ pub struct Instance {
     pub romanization: Romanization,
     pub word_sync: WordSync,
     pub gaps: sonivitra_widgets::media::Gaps,
-    pub blur_lyrics: bool,
+    pub blur_lyrics: f32,
     /// Rolagem da letra com a roda do mouse (DIP), quando rolou por último
     /// e de qual letra (outra letra zera a rolagem).
     lyrics_scroll: f32,
@@ -156,6 +161,8 @@ impl Instance {
             mode: Mode::from_config(&config.source),
             source_key: None,
             hidden: config.hidden,
+            hide_idle: idle_after(config),
+            idle_since: None,
             paused: false,
             locked: config.placement.locked || taskbar.is_some(),
             host,
@@ -174,7 +181,7 @@ impl Instance {
             return_hover: false,
             link_hover: false,
             shown: ControlsView::default(),
-            cover_colors: config.appearance.colors != "brand",
+            colors: config.appearance.colors.clone(),
             custom_colors: config.appearance.custom.clone(),
             blur: config.design.background.blur && taskbar.is_none(),
             palette: Palette::brand(),
@@ -185,7 +192,7 @@ impl Instance {
             romanization: Romanization::Off,
             word_sync: WordSync::default(),
             gaps: Default::default(),
-            blur_lyrics: false,
+            blur_lyrics: 0.0,
             lyrics_scroll: 0.0,
             lyrics_scrolled_at: Instant::now(),
             lyrics_seen: 0,
@@ -270,10 +277,13 @@ impl Instance {
         if let Some(hc) = self.appearance.high_contrast {
             return Palette::high_contrast(hc.window, hc.text, hc.highlight);
         }
-        match source.now.palette {
-            Some(p) if self.cover_colors => p,
-            _ => Palette::brand(),
+        match self.colors.as_str() {
+            "brand" => None,
+            "accent" => Palette::from_color(self.appearance.accent),
+            "wallpaper" => self.appearance.wallpaper.and_then(Palette::from_color),
+            _ => source.now.palette,
         }
+        .unwrap_or_else(Palette::brand)
         // A transparência do fundo é escolha do widget ("Fundo"): vale mesmo
         // com os efeitos de transparência do Windows desligados.
         .with_custom(&self.custom_colors)
@@ -301,6 +311,7 @@ impl Instance {
             self.source_key = None;
         }
         self.hidden = config.hidden;
+        self.hide_idle = idle_after(config);
         self.locked = config.placement.locked || self.taskbar.is_some();
         self.host.set_click_through(config.placement.click_through);
         self.view.bar_order = BarOrder::parse(&config.appearance.bar_order).unwrap_or_default();
@@ -325,7 +336,7 @@ impl Instance {
             self.blur = blur;
             self.host.set_blur(blur);
         }
-        self.cover_colors = config.appearance.colors != "brand";
+        self.colors = config.appearance.colors.clone();
         self.custom_colors = config.appearance.custom.clone();
         self.next_frame = Instant::now();
         self.drawn_settled = false;
@@ -500,7 +511,18 @@ impl Instance {
             // Coberto pela tela cheia: o último quadro fica como está.
             return Ok(None);
         }
-        let target = if source.present && !self.hidden {
+        // Nada tocando há um tempo: some, se pedido.
+        if source.state == PlaybackState::Playing {
+            self.idle_since = None;
+        } else if self.idle_since.is_none() {
+            self.idle_since = Some(now);
+        }
+        let idle_until = self
+            .hide_idle
+            .zip(self.idle_since)
+            .map(|(after, since)| since + after);
+        let idle_out = idle_until.is_some_and(|t| now >= t);
+        let target = if source.present && !self.hidden && !idle_out {
             1.0
         } else {
             0.0
@@ -564,7 +586,8 @@ impl Instance {
         };
         self.view.cover_angle.set(angle);
         if settled && self.drawn_settled {
-            return Ok(None);
+            // Acorda na hora de sumir por falta de música.
+            return Ok(idle_until.filter(|&t| t > now));
         }
         if now < self.next_frame {
             return Ok(Some(self.next_frame));
@@ -623,6 +646,10 @@ impl Instance {
 }
 
 /// Pedido de espaço na barra, se o widget fica nela.
+fn idle_after(config: &WidgetConfig) -> Option<Duration> {
+    (config.hide_idle > 0).then(|| Duration::from_secs(config.hide_idle as u64))
+}
+
 fn taskbar_request(config: &WidgetConfig) -> Option<(f32, f32, Align)> {
     let p = &config.placement;
     p.on_taskbar().then(|| {

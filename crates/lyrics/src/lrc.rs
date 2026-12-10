@@ -194,12 +194,30 @@ impl Lyrics {
     /// Sobe e desce aos poucos e volta a 0 um pouco antes da próxima linha,
     /// para dar tempo de ler.
     pub fn gap(&self, pos_ms: i64) -> f32 {
-        if self.sync == Sync::None {
-            return 0.0;
-        }
-        const MIN: i64 = 3_000;
         const IN: f32 = 400.0;
         const OUT: f32 = 600.0;
+        let Some((a, b)) = self.gap_span(pos_ms) else {
+            return 0.0;
+        };
+        let up = ((pos_ms - a) as f32 / IN).min(1.0);
+        let down = ((b - pos_ms) as f32 / OUT).min(1.0);
+        let k = up.min(down);
+        k * k * (3.0 - 2.0 * k)
+    }
+
+    /// Quanto do trecho sem canto atual já passou (0..1), se houver um com
+    /// fim conhecido.
+    pub fn gap_progress(&self, pos_ms: i64) -> Option<f32> {
+        let (a, b) = self.gap_span(pos_ms)?;
+        (b < i64::MAX / 8).then(|| ((pos_ms - a) as f32 / (b - a) as f32).clamp(0.0, 1.0))
+    }
+
+    /// Começo e fim do trecho sem canto que contém `pos_ms`.
+    fn gap_span(&self, pos_ms: i64) -> Option<(i64, i64)> {
+        if self.sync == Sync::None {
+            return None;
+        }
+        const MIN: i64 = 3_000;
         const EARLY: i64 = 700;
         let interval = match self.current(pos_ms) {
             None => {
@@ -221,15 +239,9 @@ impl Lyrics {
                 }
             }
         };
-        let Some((a, b)) = interval else { return 0.0 };
+        let (a, b) = interval?;
         let b = b - EARLY;
-        if b - a < MIN || pos_ms < a || pos_ms >= b {
-            return 0.0;
-        }
-        let up = ((pos_ms - a) as f32 / IN).min(1.0);
-        let down = ((b - pos_ms) as f32 / OUT).min(1.0);
-        let k = up.min(down);
-        k * k * (3.0 - 2.0 * k)
+        (b - a >= MIN && pos_ms >= a && pos_ms < b).then_some((a, b))
     }
 }
 
@@ -329,6 +341,17 @@ fn parse_time(tag: &str) -> Option<i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn progresso_do_trecho_sem_canto() {
+        // Linha vazia de 10 s a 20 s: o trecho vai até 700 ms antes da próxima.
+        let l = Lyrics::parse_lrc("[00:05.00]Um\n[00:10.00]\n[00:20.00]Dois\n", "teste").unwrap();
+        assert_eq!(l.gap_progress(8_000), None);
+        assert_eq!(l.gap_progress(10_000), Some(0.0));
+        let meio = l.gap_progress(14_650).unwrap();
+        assert!((meio - 0.5).abs() < 0.01, "{meio}");
+        assert_eq!(l.gap_progress(19_500), None);
+    }
 
     #[test]
     fn le_lrc() {
