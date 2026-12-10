@@ -253,9 +253,12 @@ pub struct Placement {
     /// (0 = automática).
     #[serde(default)]
     pub taskbar_info_width: f32,
-    /// Na barra: capa redonda girando.
+    /// Na barra: capa redonda.
     #[serde(default)]
     pub taskbar_round_cover: bool,
+    /// Na barra: capa girando.
+    #[serde(default)]
+    pub taskbar_spin_cover: bool,
 }
 
 fn beside() -> String {
@@ -302,6 +305,7 @@ impl Placement {
             left: self.taskbar_lyrics_align == "left",
             info_w: self.taskbar_info_width,
             round_cover: self.taskbar_round_cover,
+            spin_cover: self.taskbar_spin_cover,
         }
     }
 
@@ -369,6 +373,7 @@ impl Default for Placement {
             taskbar_marquee: false,
             taskbar_info_width: 0.0,
             taskbar_round_cover: false,
+            taskbar_spin_cover: false,
         }
     }
 }

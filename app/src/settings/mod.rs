@@ -942,6 +942,22 @@ fn section_place(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) 
         p.changed();
     }
     let wp = &model.config.widgets[index].placement;
+    if wp.taskbar_items.iter().any(|k| k == "cover")
+        && let Some(v) = toggle_setting(
+            ui,
+            p,
+            "bar_spin_cover",
+            icon::SYNC,
+            s.get("bar_spin_cover.title"),
+            "",
+            wp.taskbar_spin_cover,
+            s,
+        )
+    {
+        model.config.widgets[index].placement.taskbar_spin_cover = v;
+        p.changed();
+    }
+    let wp = &model.config.widgets[index].placement;
     if let Some(v) = toggle_setting(
         ui,
         p,

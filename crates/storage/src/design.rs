@@ -84,8 +84,10 @@ pub struct BarStyle {
     /// Largura do título e do artista com a letra ao lado, em DIP; 0 =
     /// automática.
     pub info_w: f32,
-    /// Capa redonda, girando como um disco.
+    /// Capa redonda.
     pub round_cover: bool,
+    /// Capa girando como um disco.
+    pub spin_cover: bool,
 }
 
 impl Background {
@@ -916,7 +918,7 @@ impl Design {
                     "rounded"
                 }
                 .into(),
-                spin: style.round_cover,
+                spin: style.spin_cover,
                 ..Cover::default()
             },
             title: Text {
