@@ -189,7 +189,7 @@
 "roman.both" = "Original y romanización"
 "roman.only" = "Solo la romanización"
 "about.data" = "Datos de terceros"
-"about.data_desc" = "Letras de Better Lyrics (better-lyrics.boidu.dev), Unison y LRCLIB. Romanización con UniDic (BSD), CC-CEDICT (CC BY-SA 4.0) y pinyin-data (MIT). Avisos completos en la carpeta licenses."
+"about.data_desc" = "Letras de Better Lyrics (better-lyrics.boidu.dev), Unison y LRCLIB. Romanización con UniDic (BSD), CC-CEDICT (CC BY-SA 4.0) y pinyin-data (MIT). Avisos completos en la carpeta licenses. Para letras y actualizaciones, solo se envían título, artista, álbum, duración y la versión del programa; nunca el audio."
 "words.title" = "Resaltado por sílaba"
 "words.desc" = ""
 "words.off" = "Desactivado"

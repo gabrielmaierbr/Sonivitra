@@ -189,7 +189,7 @@
 "roman.both" = "Original and romanization"
 "roman.only" = "Romanization only"
 "about.data" = "Third-party data"
-"about.data_desc" = "Lyrics from Better Lyrics (better-lyrics.boidu.dev), Unison and LRCLIB. Romanization with UniDic (BSD), CC-CEDICT (CC BY-SA 4.0) and pinyin-data (MIT). Full notices in the licenses folder."
+"about.data_desc" = "Lyrics from Better Lyrics (better-lyrics.boidu.dev), Unison and LRCLIB. Romanization with UniDic (BSD), CC-CEDICT (CC BY-SA 4.0) and pinyin-data (MIT). Full notices in the licenses folder. For lyrics and updates, only title, artist, album, duration and the app version are sent; never audio."
 "words.title" = "Syllable highlight"
 "words.desc" = ""
 "words.off" = "Off"
