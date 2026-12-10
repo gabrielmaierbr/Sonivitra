@@ -87,6 +87,7 @@ fn part_name(part: PartId) -> &'static str {
         PartId::Spectrum => "part.spectrum",
         PartId::Controls => "part.controls",
         PartId::Lyrics => "part.lyrics",
+        PartId::Progress => "part.progress",
     }
 }
 
@@ -272,8 +273,15 @@ fn canvas(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
         }
         let r = to_screen(rect(d.rect(part)));
         if p.editor.selected == Some(part) {
-            ui.frame
-                .stroke_round_rect(inset(r, -1.0), 2.0, 2.0, t.accent);
+            let raw = d.rect(part);
+            let mid =
+                |axis: usize| (raw[axis] + raw[axis + 2] / 2.0 - d.size[axis] / 2.0).abs() < 0.5;
+            let edge = if mid(0) || mid(1) {
+                CENTER_COLOR
+            } else {
+                t.accent
+            };
+            ui.frame.stroke_round_rect(inset(r, -1.0), 2.0, 2.0, edge);
             for (hx, hy) in corners(r) {
                 let h = Rect::new(hx - HANDLE / 2.0, hy - HANDLE / 2.0, HANDLE, HANDLE);
                 ui.frame.fill_rect(h, t.accent);
@@ -290,14 +298,35 @@ fn canvas(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     ui.frame.fill_round_rect(wh, 6.0, t.text);
     ui.frame.stroke_round_rect(wh, 6.0, 1.5, t.card);
 
-    // Guias de encaixe.
+    // Centro do widget: linha forte, numa cor que chama atenção, quando o
+    // elemento selecionado (ou o arrastado) está centralizado nesse eixo.
+    let centered = |axis: usize| {
+        p.editor.selected.is_some_and(|part| {
+            let r = d.rect(part);
+            (r[axis] + r[axis + 2] / 2.0 - d.size[axis] / 2.0).abs() < 0.5
+        })
+    };
+    let (cx, cy) = (ox + dw / 2.0 * scale, oy + dh / 2.0 * scale);
+    if centered(0) {
+        ui.frame
+            .line((cx, area.y), (cx, area.bottom()), 2.0, CENTER_COLOR);
+    }
+    if centered(1) {
+        ui.frame
+            .line((area.x, cy), (area.right(), cy), 2.0, CENTER_COLOR);
+    }
+    // Guias de encaixe (as do centro já estão desenhadas acima).
     if let Some(drag) = &p.editor.drag {
-        if let Some(gx) = drag.guides.0 {
+        if let Some(gx) = drag.guides.0
+            && !centered(0)
+        {
             let x = ox + gx * scale;
             ui.frame
                 .line((x, area.y), (x, area.bottom()), 1.0, t.accent);
         }
-        if let Some(gy) = drag.guides.1 {
+        if let Some(gy) = drag.guides.1
+            && !centered(1)
+        {
             let y = oy + gy * scale;
             ui.frame.line((area.x, y), (area.right(), y), 1.0, t.accent);
         }
@@ -389,8 +418,9 @@ fn hit(
     if near(widget_corner) {
         return Some((Target::Widget, Mode::Corner(2)));
     }
-    const TOP_FIRST: [PartId; 6] = [
+    const TOP_FIRST: [PartId; 7] = [
         PartId::Controls,
+        PartId::Progress,
         PartId::Lyrics,
         PartId::Title,
         PartId::Artist,
@@ -424,6 +454,9 @@ fn hit(
 
 /// Guias de um eixo: bordas e centro do widget, a margem interna e as bordas e
 /// centros dos outros elementos visíveis.
+/// Cor do elemento centralizado no widget (destaca-se do tom de destaque).
+const CENTER_COLOR: Color = Color::rgba(255, 64, 200, 1.0);
+
 fn guides(d: &Design, skip: Option<PartId>, axis: usize) -> Vec<f32> {
     let len = d.size[axis];
     let mut g = vec![0.0, MARGIN, len / 2.0, len - MARGIN, len];
@@ -630,6 +663,7 @@ fn glyph(part: PartId) -> &'static str {
         PartId::Spectrum => icon::BARS,
         PartId::Controls => icon::PLAY,
         PartId::Lyrics => icon::LYRICS,
+        PartId::Progress => icon::PROGRESS,
     }
 }
 

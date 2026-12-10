@@ -139,6 +139,7 @@ impl Previews {
         // Segunda linha em foco, sem animação.
         view.lyrics_at.set(sonivitra_widgets::media::LyricsFrame {
             position_ms: 1500,
+            duration_ms: 4000,
             still: true,
             ..Default::default()
         });

@@ -34,6 +34,7 @@ pub mod icon {
     pub const FULL_SCREEN: &str = "\u{E740}";
     pub const PLAY: &str = "\u{E768}";
     pub const MUSIC: &str = "\u{EC4F}";
+    pub const PROGRESS: &str = "\u{E916}";
     pub const AUDIO: &str = "\u{E8D6}";
     pub const STOPWATCH: &str = "\u{E916}";
     pub const MOUSE: &str = "\u{E962}";

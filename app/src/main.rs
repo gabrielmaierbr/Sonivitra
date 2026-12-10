@@ -1,6 +1,6 @@
 //! Sonivitra — widgets de música para o Windows 11.
 //!
-//! Lê `dados\config.toml` (ao lado do executável; criado na primeira execução)
+//! Lê `data\config.toml` (ao lado do executável; criado na primeira execução)
 //! e abre até quatro widgets de mídia no desktop. Cada widget segue um
 //! aplicativo (fixo, um de uma lista ou o atual do Windows); widgets do mesmo
 //! aplicativo compartilham uma captura e uma análise.
@@ -138,6 +138,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut windows_current: Option<String> = None;
     let mut reselect = true;
     let mut last_fullscreen_check = Instant::now();
+    // Tela cheia vista agora e desde quando (só conta depois de um tempo).
+    let mut fullscreen_seen: Option<(windows::Win32::Graphics::Gdi::HMONITOR, Instant)> = None;
 
     let mut strings = Strings::new(Lang::resolve(config.language.as_deref()));
     // `--demo`: todos os widgets seguem uma faixa fictícia.
@@ -485,7 +487,17 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         let check_fullscreen = fullscreen_pause != FullscreenPause::Off || on_bar;
         if check_fullscreen && last_fullscreen_check.elapsed() >= Duration::from_millis(500) {
             last_fullscreen_check = Instant::now();
-            let occupied = sonivitra_platform::fullscreen::occupied_monitor();
+            // Só vale a tela cheia que dura: algo que cobre a tela por um
+            // instante não faz o widget da barra sumir e voltar, piscando.
+            let seen = sonivitra_platform::fullscreen::occupied_monitor();
+            fullscreen_seen = match (seen, fullscreen_seen) {
+                (Some(m), Some((was, since))) if m == was => Some((m, since)),
+                (Some(m), _) => Some((m, Instant::now())),
+                (None, _) => None,
+            };
+            let occupied = fullscreen_seen
+                .filter(|(_, since)| since.elapsed() >= FULLSCREEN_AFTER)
+                .map(|(m, _)| m);
             // Os da barra ficam acima de tudo: somem com qualquer tela cheia
             // no monitor deles, mesmo com a pausa desligada.
             for w in widgets.iter_mut().filter(|w| w.on_taskbar()) {
@@ -842,6 +854,8 @@ fn apply_lyrics(s: &mut Source, outcome: sonivitra_lyrics::Outcome, strings: &St
 
 /// De quanto em quanto tempo os widgets da barra conferem se ela deslizou
 /// ("ocultar automaticamente") ou ficou por cima deles.
+/// Quanto uma tela cheia precisa durar para esconder ou pausar os widgets.
+const FULLSCREEN_AFTER: Duration = Duration::from_millis(1500);
 const BAR_TRACK: Duration = Duration::from_millis(50);
 
 /// Distribui os widgets da barra pelos espaços livres, na ordem da configuração.

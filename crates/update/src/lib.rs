@@ -4,7 +4,7 @@
 //! usuário pede. O ZIP baixado é conferido pelo SHA-256 publicado e pela
 //! assinatura minisign (Ed25519) feita com a chave do projeto; a chave
 //! pública vai embutida (não é segredo). A instalação troca os arquivos ao
-//! lado do executável e nunca toca na pasta `dados`.
+//! lado do executável e nunca toca na pasta `data` (nem na `dados` antiga).
 
 use std::fs;
 use std::io::Read;
@@ -27,7 +27,10 @@ pub const PUBLIC_KEY: &str = "RWSmzKtC2YsvxSEAIAiD/hWi0QlS3eXkLLG9sbqaFTIGgBAAJB
 const MAX_ZIP: u64 = 800 * 1024 * 1024;
 
 /// Pasta que a atualização nunca toca.
-const DATA_DIR: &str = "dados";
+const DATA_DIRS: [&str; 2] = ["data", "dados"];
+/// Pasta de dados atual (usada nos testes).
+#[cfg(test)]
+const DATA_DIR: &str = DATA_DIRS[0];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Asset {
@@ -277,7 +280,7 @@ fn old_path(p: &Path) -> PathBuf {
 
 /// Instala o ZIP (já conferido) na pasta de `exe`: extrai em `work`, troca
 /// cada arquivo guardando o anterior como `.old` (o executável aberto pode
-/// ser renomeado) e, se algo falhar, desfaz. A pasta `dados` fica intacta.
+/// ser renomeado) e, se algo falhar, desfaz. As pastas de dados ficam intactas.
 pub fn install(zip: &Path, exe: &Path, work: &Path) -> Result<(), String> {
     let target_dir = exe.parent().ok_or("pasta do executável")?;
     let unpack = work.join("novo");
@@ -318,7 +321,7 @@ pub fn install(zip: &Path, exe: &Path, work: &Path) -> Result<(), String> {
             if rel
                 .components()
                 .next()
-                .is_some_and(|c| c.as_os_str() == DATA_DIR)
+                .is_some_and(|c| DATA_DIRS.iter().any(|d| c.as_os_str() == *d))
             {
                 continue;
             }
@@ -351,14 +354,14 @@ pub fn install(zip: &Path, exe: &Path, work: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Apaga os `.old` deixados pela última atualização (fora de `dados`).
+/// Apaga os `.old` deixados pela última atualização (fora das pastas de dados).
 pub fn cleanup(dir: &Path) {
     let Ok(files) = files_under(dir) else { return };
     for rel in files {
         if rel
             .components()
             .next()
-            .is_some_and(|c| c.as_os_str() == DATA_DIR)
+            .is_some_and(|c| DATA_DIRS.iter().any(|d| c.as_os_str() == *d))
         {
             continue;
         }
@@ -494,14 +497,14 @@ trusted comment: {trusted}
         let _ = fs::remove_dir_all(&base);
         let app = base.join("app");
         let pkg = base.join("pkg").join("Sonivitra");
-        fs::create_dir_all(app.join("dados")).unwrap();
+        fs::create_dir_all(app.join(DATA_DIR)).unwrap();
         fs::create_dir_all(pkg.join("licenses")).unwrap();
-        fs::create_dir_all(pkg.join("dados")).unwrap();
+        fs::create_dir_all(pkg.join(DATA_DIR)).unwrap();
         fs::write(app.join("sonivitra.exe"), b"velho").unwrap();
-        fs::write(app.join("dados").join("config.toml"), b"meu").unwrap();
+        fs::write(app.join(DATA_DIR).join("config.toml"), b"meu").unwrap();
         fs::write(pkg.join("sonivitra.exe"), b"novo").unwrap();
         fs::write(pkg.join("licenses").join("A.txt"), b"a").unwrap();
-        fs::write(pkg.join("dados").join("config.toml"), b"pacote").unwrap();
+        fs::write(pkg.join(DATA_DIR).join("config.toml"), b"pacote").unwrap();
         let zip = base.join("p.zip");
         let ok = Command::new("tar")
             .args(["-a", "-cf"])
@@ -518,7 +521,7 @@ trusted comment: {trusted}
         assert_eq!(fs::read(app.join("sonivitra.exe.old")).unwrap(), b"velho");
         assert_eq!(fs::read(app.join("licenses").join("A.txt")).unwrap(), b"a");
         assert_eq!(
-            fs::read(app.join("dados").join("config.toml")).unwrap(),
+            fs::read(app.join(DATA_DIR).join("config.toml")).unwrap(),
             b"meu"
         );
         cleanup(&app);

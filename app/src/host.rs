@@ -527,9 +527,13 @@ impl Host {
         let moved = offset != t.offset || shown != t.bar_shown;
         t.offset = offset;
         t.bar_shown = shown;
+        let bar_hwnd = t.bar.map(|b| b.hwnd);
         if force || moved {
             self.show();
-        } else if self.shown() {
+        } else if self.shown() && !bar_hwnd.is_some_and(|b| above(self.hwnd, b)) {
+            // Só quando a barra passou por cima: reordenar a janela sob o
+            // cursor faz o Windows avisar que o mouse saiu, e o destaque dos
+            // botões piscava.
             unsafe {
                 let _ = SetWindowPos(
                     self.hwnd,
@@ -550,6 +554,30 @@ impl Drop for Host {
         unsafe {
             let _ = windows::Win32::UI::WindowsAndMessaging::DestroyWindow(self.hwnd);
         }
+    }
+}
+
+/// `hwnd` está acima de `other` na ordem Z?
+fn above(hwnd: HWND, other: HWND) -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{GW_HWNDNEXT, GetWindow};
+    let mut h = hwnd;
+    // As janelas "sempre no topo" vêm primeiro; a barra fica perto.
+    for _ in 0..256 {
+        match unsafe { GetWindow(h, GW_HWNDNEXT) } {
+            Ok(next) if next == other => return true,
+            Ok(next) if !next.is_invalid() => h = next,
+            _ => return false,
+        }
+    }
+    false
+}
+
+/// O cursor está sobre esta janela (e não sobre outra por cima dela)?
+fn cursor_inside(hwnd: HWND) -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::WindowFromPoint;
+    unsafe {
+        let mut p = POINT::default();
+        GetCursorPos(&mut p).is_ok() && WindowFromPoint(p) == hwnd
     }
 }
 
@@ -588,7 +616,18 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
                 LRESULT(0)
             }
             WM_MOUSELEAVE => {
-                push_mouse(hwnd, Mouse::Leave);
+                // Aviso falso (a janela mudou de lugar na ordem Z com o mouse
+                // em cima): continua acompanhando em vez de apagar o destaque.
+                if cursor_inside(hwnd) {
+                    let _ = TrackMouseEvent(&mut TRACKMOUSEEVENT {
+                        cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
+                        dwFlags: TME_LEAVE,
+                        hwndTrack: hwnd,
+                        dwHoverTime: 0,
+                    });
+                } else {
+                    push_mouse(hwnd, Mouse::Leave);
+                }
                 LRESULT(0)
             }
             WM_LBUTTONDOWN => {

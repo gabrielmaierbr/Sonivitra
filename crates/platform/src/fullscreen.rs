@@ -34,6 +34,19 @@ const CAPTURE_TOOLS: [&str; 3] = [
     "screensketch.exe",
 ];
 
+/// Processos do shell do Windows 11 cujos painéis (bandeja expandida,
+/// configurações rápidas, Iniciar, pesquisa, notificações) moram em janelas
+/// transparentes do tamanho da tela: não são tela cheia, e o widget da barra
+/// piscava ao abri-los.
+const SHELL_PROCESSES: [&str; 6] = [
+    "explorer.exe",
+    "shellexperiencehost.exe",
+    "startmenuexperiencehost.exe",
+    "searchhost.exe",
+    "shellhost.exe",
+    "lockapp.exe",
+];
+
 /// Monitor ocupado por uma janela em tela cheia, se houver.
 pub fn occupied_monitor() -> Option<HMONITOR> {
     unsafe {
@@ -44,7 +57,9 @@ pub fn occupied_monitor() -> Option<HMONITOR> {
         if SHELL_CLASSES.contains(&class_name(hwnd).as_str()) {
             return None;
         }
-        if process_name(hwnd).is_some_and(|n| CAPTURE_TOOLS.contains(&n.as_str())) {
+        if process_name(hwnd).is_some_and(|n| {
+            CAPTURE_TOOLS.contains(&n.as_str()) || SHELL_PROCESSES.contains(&n.as_str())
+        }) {
             return None;
         }
         let mut r = RECT::default();

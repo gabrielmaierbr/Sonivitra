@@ -1,7 +1,7 @@
 //! Configuração versionada dos widgets.
 //!
 //! Fica num arquivo TOML legível (`config.toml`), por padrão na pasta
-//! `dados` ao lado do executável — assim a distribuição em ZIP é portátil.
+//! `data` ao lado do executável — assim a distribuição em ZIP é portátil.
 //! Nenhum segredo é gravado aqui.
 //!
 //! O campo `version` permite migrar arquivos antigos; um arquivo de uma versão
@@ -407,13 +407,29 @@ impl From<std::io::Error> for Error {
     }
 }
 
-/// Caminho padrão: `dados\config.toml` ao lado do executável.
+/// Pasta dos dados do usuário, ao lado do executável.
+pub const DATA_DIR: &str = "data";
+/// Nome da pasta até a versão 1.0.0; renomeada para [`DATA_DIR`] ao abrir.
+pub const OLD_DATA_DIR: &str = "dados";
+
+/// Caminho padrão: `data\config.toml` ao lado do executável. Se só existir a
+/// pasta antiga (`dados`), ela é renomeada; se não der, continua sendo usada.
 pub fn default_path() -> PathBuf {
     let dir = std::env::current_exe()
         .ok()
         .and_then(|p| p.parent().map(Path::to_path_buf))
         .unwrap_or_else(|| PathBuf::from("."));
-    dir.join("dados").join("config.toml")
+    data_dir(&dir).join("config.toml")
+}
+
+/// Pasta de dados dentro de `dir`, migrando o nome antigo se preciso.
+pub fn data_dir(dir: &Path) -> PathBuf {
+    let new = dir.join(DATA_DIR);
+    let old = dir.join(OLD_DATA_DIR);
+    if !new.exists() && old.is_dir() && std::fs::rename(&old, &new).is_err() {
+        return old;
+    }
+    new
 }
 
 impl Config {
@@ -554,11 +570,23 @@ mod tests {
     #[test]
     fn salva_de_forma_atomica() {
         let dir = std::env::temp_dir().join(format!("sonivitra-teste-{}", std::process::id()));
-        let path = dir.join("dados").join("config.toml");
+        let path = dir.join(DATA_DIR).join("config.toml");
         let c = Config::default();
         c.save(&path).unwrap();
         assert_eq!(Config::load(&path).unwrap(), c);
         assert!(!path.with_extension("toml.tmp").exists());
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn renomeia_a_pasta_antiga() {
+        let dir = std::env::temp_dir().join(format!("sonivitra-pasta-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join(OLD_DATA_DIR)).unwrap();
+        std::fs::write(dir.join(OLD_DATA_DIR).join("config.toml"), b"x").unwrap();
+        assert_eq!(data_dir(&dir), dir.join(DATA_DIR));
+        assert!(dir.join(DATA_DIR).join("config.toml").is_file());
+        assert!(!dir.join(OLD_DATA_DIR).exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

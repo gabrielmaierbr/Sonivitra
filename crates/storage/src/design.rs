@@ -32,6 +32,8 @@ pub struct Design {
     pub controls: Part,
     /// Letra sincronizada (só aparece com as letras ligadas em Geral).
     pub lyrics: Text,
+    /// Barra de progresso da música.
+    pub progress: Progress,
     /// Família de fonte dos textos; vazio = a do Windows (Segoe UI Variable).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub font: String,
@@ -91,6 +93,26 @@ pub struct Spectrum {
     pub locked: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Progress {
+    pub visible: bool,
+    /// Largura zero = ainda sem lugar (arquivo antigo): vai para o pé do widget.
+    pub rect: Rect,
+    pub locked: bool,
+}
+
+impl Progress {
+    /// Oculta, no pé do widget, caso seja ligada no editor.
+    pub fn below(size: [f32; 2]) -> Self {
+        Self {
+            visible: false,
+            rect: [12.0, size[1] - 16.0, size[0] - 24.0, MIN_PART],
+            locked: false,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Part {
@@ -107,16 +129,18 @@ pub enum PartId {
     Spectrum,
     Controls,
     Lyrics,
+    Progress,
 }
 
 impl PartId {
-    pub const ALL: [PartId; 6] = [
+    pub const ALL: [PartId; 7] = [
         Self::Cover,
         Self::Title,
         Self::Artist,
         Self::Spectrum,
         Self::Controls,
         Self::Lyrics,
+        Self::Progress,
     ];
 }
 
@@ -249,7 +273,9 @@ impl Design {
             controls: Part::default(),
             lyrics: no_lyrics([360.0, 136.0]),
             font: String::new(),
+            progress: Progress::default(),
         }
+        .with_progress()
     }
 
     /// Faixa compacta: capa pequena e texto, sem espectro.
@@ -280,7 +306,9 @@ impl Design {
             },
             lyrics: no_lyrics([300.0, 72.0]),
             font: String::new(),
+            progress: Progress::default(),
         }
+        .with_progress()
     }
 
     /// O espectro em destaque, espelhado; sem capa.
@@ -308,7 +336,9 @@ impl Design {
             },
             lyrics: no_lyrics([360.0, 128.0]),
             font: String::new(),
+            progress: Progress::default(),
         }
+        .with_progress()
     }
 
     /// Capa circular com brilho, texto centralizado e curva suave; fundo leve.
@@ -342,7 +372,9 @@ impl Design {
             },
             lyrics: no_lyrics([260.0, 330.0]),
             font: String::new(),
+            progress: Progress::default(),
         }
+        .with_progress()
     }
 
     /// Disco: capa redonda girando à esquerda, texto ao lado e pontos
@@ -377,7 +409,9 @@ impl Design {
             },
             lyrics: no_lyrics([340.0, 120.0]),
             font: String::new(),
+            progress: Progress::default(),
         }
+        .with_progress()
     }
 
     /// A letra em destaque: capa pequena, título e artista em cima, três
@@ -412,7 +446,9 @@ impl Design {
             },
             lyrics: text([12.0, 80.0, 336.0, 124.0], 17.0, "left", true),
             font: String::new(),
+            progress: Progress::default(),
         }
+        .with_progress()
     }
 
     /// Desenho para a barra de tarefas: altura da barra, capa quadrada à
@@ -465,7 +501,24 @@ impl Design {
         let text_x = at("text").unwrap_or(pad);
         let title_size = (h * 0.3).clamp(10.0, 15.0);
         let artist_size = (h * 0.25).clamp(9.0, 13.0);
-        let second = [text_x, h * 0.5, text_w, artist_size * 1.4];
+        // Com letra e espaço de sobra, título e artista ficam à esquerda e a
+        // letra ocupa o resto, centrada na altura. Sem espaço, a letra toma o
+        // lugar do artista.
+        let split = lyrics && text_w >= 240.0;
+        let info_w = if split {
+            (text_w * 0.38).clamp(96.0, 170.0)
+        } else {
+            text_w
+        };
+        let second = [text_x, h * 0.5, info_w, artist_size * 1.4];
+        let lyric_size = (h * 0.28).clamp(10.0, 14.0);
+        let lyric_rect = if split {
+            let x = text_x + info_w + gap;
+            let lh = lyric_size * 1.5;
+            [x, (h - lh) / 2.0, text_w - info_w - gap, lh]
+        } else {
+            second
+        };
         let mut d = Self {
             preset: "taskbar".into(),
             size: [w, h],
@@ -483,14 +536,14 @@ impl Design {
             title: Text {
                 visible: at("text").is_some(),
                 ..text(
-                    [text_x, h * 0.5 - title_size * 1.3, text_w, title_size * 1.4],
+                    [text_x, h * 0.5 - title_size * 1.3, info_w, title_size * 1.4],
                     title_size,
                     "left",
                     true,
                 )
             },
             artist: Text {
-                visible: at("text").is_some() && !lyrics,
+                visible: at("text").is_some() && (!lyrics || split),
                 ..text(second, artist_size, "left", false)
             },
             spectrum: Spectrum {
@@ -519,14 +572,27 @@ impl Design {
             },
             lyrics: Text {
                 visible: at("text").is_some() && lyrics,
-                ..text(second, artist_size, "left", false)
+                ..if split {
+                    text(lyric_rect, lyric_size, "left", false)
+                } else {
+                    text(lyric_rect, artist_size, "left", false)
+                }
             },
             font: String::new(),
+            progress: Progress::default(),
         };
         d.sanitize();
         // `sanitize` não conhece este nome: o desenho da barra não vira "custom".
         d.preset = "taskbar".into();
         d
+    }
+
+    /// Põe a barra de progresso (oculta) no pé do widget, se ainda não tem lugar.
+    fn with_progress(mut self) -> Self {
+        if self.progress.rect[2].is_nan() || self.progress.rect[2] <= 0.0 {
+            self.progress = Progress::below(self.size);
+        }
+        self
     }
 
     pub fn rect(&self, part: PartId) -> Rect {
@@ -537,6 +603,7 @@ impl Design {
             PartId::Spectrum => self.spectrum.rect,
             PartId::Controls => self.controls.rect,
             PartId::Lyrics => self.lyrics.rect,
+            PartId::Progress => self.progress.rect,
         }
     }
 
@@ -548,6 +615,7 @@ impl Design {
             PartId::Spectrum => &mut self.spectrum.rect,
             PartId::Controls => &mut self.controls.rect,
             PartId::Lyrics => &mut self.lyrics.rect,
+            PartId::Progress => &mut self.progress.rect,
         }
     }
 
@@ -559,6 +627,7 @@ impl Design {
             PartId::Spectrum => self.spectrum.visible,
             PartId::Controls => true,
             PartId::Lyrics => self.lyrics.visible,
+            PartId::Progress => self.progress.visible,
         }
     }
 
@@ -570,6 +639,7 @@ impl Design {
             PartId::Spectrum => self.spectrum.visible = on,
             PartId::Controls => {}
             PartId::Lyrics => self.lyrics.visible = on,
+            PartId::Progress => self.progress.visible = on,
         }
     }
 
@@ -581,6 +651,7 @@ impl Design {
             PartId::Spectrum => self.spectrum.locked,
             PartId::Controls => self.controls.locked,
             PartId::Lyrics => self.lyrics.locked,
+            PartId::Progress => self.progress.locked,
         }
     }
 
@@ -592,6 +663,7 @@ impl Design {
             PartId::Spectrum => self.spectrum.locked = on,
             PartId::Controls => self.controls.locked = on,
             PartId::Lyrics => self.lyrics.locked = on,
+            PartId::Progress => self.progress.locked = on,
         }
     }
 
@@ -603,6 +675,13 @@ impl Design {
             self.size[i] = finite(self.size[i], 200.0).clamp(MIN_SIZE, MAX_SIZE);
         }
         let [w, h] = self.size;
+        if self.progress.rect[2].is_nan() || self.progress.rect[2] <= 0.0 {
+            let visible = self.progress.visible;
+            self.progress = Progress {
+                visible,
+                ..Progress::below(self.size)
+            };
+        }
         for part in PartId::ALL {
             let r = self.rect_mut(part);
             for v in r.iter_mut() {

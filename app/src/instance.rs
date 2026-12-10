@@ -26,7 +26,7 @@ const CONTROLS_TAU: f32 = 0.06;
 const MORPH_TAU: f32 = 0.09;
 /// Depois de rolar a letra sincronizada à mão, quanto tempo até ela voltar
 /// a acompanhar a música.
-const LYRICS_RETURN: Duration = Duration::from_secs(4);
+const LYRICS_RETURN: Duration = Duration::from_secs(8);
 /// Troca de cores entre faixas.
 const PALETTE_TAU: f32 = 0.25;
 
@@ -68,6 +68,9 @@ pub struct Instance {
     pressed: Option<Button>,
     /// Link do crédito da letra apertado (abre ao soltar em cima dele).
     pressed_link: Option<String>,
+    /// Clique começou no botão que volta a letra para a linha cantada.
+    pressed_return: bool,
+    return_hover: bool,
     link_hover: bool,
     /// Estado dos botões como está na tela, aproximando-se do alvo a cada quadro.
     shown: ControlsView,
@@ -167,6 +170,8 @@ impl Instance {
             hover: None,
             pressed: None,
             pressed_link: None,
+            pressed_return: false,
+            return_hover: false,
             link_hover: false,
             shown: ControlsView::default(),
             cover_colors: config.appearance.colors != "brand",
@@ -371,6 +376,7 @@ impl Instance {
         let view = &self.view;
         let at = |x: i32, y: i32| view.hit_test(x as f32 * scale, y as f32 * scale);
         let link = |x: i32, y: i32| view.link_at(x as f32 * scale, y as f32 * scale);
+        let back = |x: i32, y: i32| view.lyrics_return_at(x as f32 * scale, y as f32 * scale);
         let mut outcome = MouseOutcome::None;
         match event {
             Mouse::Move(x, y) => {
@@ -380,6 +386,7 @@ impl Instance {
                 } else {
                     self.hover = at(x, y);
                     self.link_hover = link(x, y).is_some();
+                    self.return_hover = back(x, y);
                 }
             }
             Mouse::Leave => {
@@ -387,10 +394,12 @@ impl Instance {
                     self.mouse_inside = false;
                     self.hover = None;
                     self.link_hover = false;
+                    self.return_hover = false;
                 }
             }
             Mouse::Down(x, y) => match at(x, y) {
                 Some(b) => self.pressed = Some(b).filter(|&b| enabled(source, b)),
+                None if back(x, y) => self.pressed_return = true,
                 None if link(x, y).is_some() => self.pressed_link = link(x, y),
                 None if !self.locked => {
                     self.hover = None;
@@ -413,6 +422,11 @@ impl Instance {
                         outcome = MouseOutcome::Moved(p);
                     }
                     self.hover = at(x, y);
+                } else if std::mem::take(&mut self.pressed_return) {
+                    if back(x, y) {
+                        self.lyrics_scroll = 0.0;
+                        self.next_frame = Instant::now();
+                    }
                 } else if let Some(url) = self.pressed_link.take() {
                     if link(x, y).as_ref() == Some(&url) {
                         open_url(&url);
@@ -431,7 +445,7 @@ impl Instance {
             }
         }
         let cursor = match self.hover {
-            None if self.link_hover => Cursor::Hand,
+            None if self.link_hover || self.return_hover => Cursor::Hand,
             Some(b) if enabled(source, b) => Cursor::Hand,
             Some(_) => Cursor::Arrow,
             None if !self.locked => Cursor::Move,
@@ -578,6 +592,7 @@ impl Instance {
         }
         self.view.lyrics_at.set(LyricsFrame {
             position_ms: source.position_ms(),
+            duration_ms: source.duration_ms,
             still,
             romanization: self.romanization,
             words: self.word_sync,

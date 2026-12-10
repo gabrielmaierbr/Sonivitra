@@ -28,6 +28,8 @@ pub struct NowPlaying {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct LyricsFrame {
     pub position_ms: i64,
+    /// Duração da faixa (0 = desconhecida: a barra de progresso fica vazia).
+    pub duration_ms: i64,
     /// Sem efeitos de animação: a troca de linha é imediata.
     pub still: bool,
     pub romanization: Romanization,
@@ -224,6 +226,8 @@ pub struct MediaWidget {
     /// Quanto os botões estão à vista no quadro em desenho (0..1).
     reveal: std::cell::Cell<f32>,
     pointer: std::cell::Cell<f32>,
+    /// Botão "voltar à linha cantada", visível com a letra rolada à mão.
+    lyrics_return: std::cell::Cell<Option<Rect>>,
     /// Atribuição do provedor, pequena, no canto da letra.
     credit: TextStyle,
     /// Posição e estilo de cada elemento.
@@ -317,6 +321,7 @@ impl MediaWidget {
             credit_links: Default::default(),
             reveal: Default::default(),
             pointer: Default::default(),
+            lyrics_return: Default::default(),
             credit: graphics.text_style_with(
                 "Segoe UI Variable Text",
                 FontWeight::Regular,
@@ -431,8 +436,9 @@ impl MediaWidget {
         r
     }
 
-    /// Barra de tarefas: só a linha cantada, no lugar do artista. Sem letra
-    /// (ou num trecho sem canto), o artista volta.
+    /// Barra de tarefas: só a linha cantada. Com espaço, ela fica ao lado do
+    /// título e do artista; sem espaço, no lugar do artista, que volta sem
+    /// letra (ou num trecho sem canto).
     fn paint_lyric_line(
         &self,
         frame: &Frame<'_>,
@@ -441,6 +447,9 @@ impl MediaWidget {
         fade: impl Fn(Color) -> Color,
     ) {
         let r = self.text_rect(&self.design.lyrics);
+        // Ao lado do artista (ele já está à vista) ou no lugar dele.
+        let beside = self.design.artist.visible;
+        let style = if beside { &self.lyrics } else { &self.artist };
         let at = self.lyrics_at.get();
         let pos = at.position_ms;
         let line = now
@@ -470,14 +479,9 @@ impl MediaWidget {
                     ((pos - start) as f32 / 250.0).clamp(0.0, 1.0)
                 };
                 let c = palette.lyrics;
-                frame.text(
-                    text,
-                    &self.artist,
-                    r,
-                    fade(c.with_alpha(c.a * (0.35 + 0.65 * k))),
-                );
+                frame.text(text, style, r, fade(c.with_alpha(c.a * (0.35 + 0.65 * k))));
             }
-            None if !now.artist.is_empty() => {
+            None if !beside && !now.artist.is_empty() => {
                 frame.text(&now.artist, &self.artist, r, fade(palette.secondary));
             }
             None => {}
@@ -525,9 +529,13 @@ impl MediaWidget {
                     ((pos - start) as f32 / LYRICS_SCROLL_MS).clamp(0.0, 1.0)
                 };
                 let eased = 1.0 - (1.0 - t).powi(3);
-                (i as f32 - 1.0 + eased, 0.3)
+                // A primeira linha não rola de baixo: já espera na âncora.
+                ((i as f32 - 1.0 + eased).max(0.0), LYRICS_ANCHOR)
             }
-            // Antes da primeira linha (ou sem tempos): do começo.
+            // Antes da primeira linha cantada: ela já fica onde vai ser
+            // cantada, para a letra não saltar quando a voz começa.
+            None if synced => (0.0, LYRICS_ANCHOR),
+            // Sem tempos: do começo.
             None => (0.0, 0.0),
         };
         // Topo da primeira linha, sem a rolagem manual.
@@ -642,6 +650,21 @@ impl MediaWidget {
             self.paint_gap_note(frame, palette, area, pos, gap_k * opacity, at.still);
         }
         frame.pop_clip();
+        // Rolada à mão: botão que volta para a linha cantada, com a seta
+        // para o lado onde ela está.
+        self.lyrics_return.set(None);
+        if synced && at.scroll != 0.0 && area.h >= 40.0 {
+            let r = 11.0;
+            let (cx, cy) = (area.right() - r - 2.0, area.bottom() - r - 2.0);
+            frame.fill_circle(cx, cy, r, palette.button.with_alpha(0.92 * opacity));
+            let c = palette.on_button.with_alpha(opacity);
+            let d = if at.scroll < 0.0 { 1.0 } else { -1.0 };
+            let (w, h) = (4.5, 2.6);
+            frame.line((cx - w, cy - h * d), (cx, cy + h * d), 1.8, c);
+            frame.line((cx, cy + h * d), (cx + w, cy - h * d), 1.8, c);
+            self.lyrics_return
+                .set(Some(Rect::new(cx - r, cy - r, r * 2.0, r * 2.0)));
+        }
         let mut links = self.credit_links.borrow_mut();
         links.clear();
         let shown = self.pointer.get();
@@ -728,6 +751,13 @@ impl MediaWidget {
                 color.with_alpha(color.a * alpha * pulse),
             );
         }
+    }
+
+    /// O botão "voltar à linha cantada" está sob o ponto (DIP)?
+    pub fn lyrics_return_at(&self, x: f32, y: f32) -> bool {
+        self.lyrics_return.get().is_some_and(|r| {
+            x >= r.x - 2.0 && x <= r.right() + 2.0 && y >= r.y - 2.0 && y <= r.bottom() + 2.0
+        })
     }
 
     /// Link do crédito da letra sob o ponto (DIP), se houver.
@@ -963,6 +993,16 @@ impl MediaWidget {
             }
         }
 
+        if d.progress.visible {
+            let at = self.lyrics_at.get();
+            let frac = if at.duration_ms > 0 {
+                (at.position_ms as f32 / at.duration_ms as f32).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            paint_progress(frame, palette, rect(d.progress.rect), frac, opacity);
+        }
+
         if controls.reveal > 0.0 {
             if self.on_cover() {
                 let a = controls.reveal * opacity;
@@ -974,6 +1014,22 @@ impl MediaWidget {
                 }
             }
         }
+    }
+}
+
+/// Altura (fração da área) onde fica a linha cantada.
+const LYRICS_ANCHOR: f32 = 0.3;
+
+/// Barra de progresso: trilho fino e a parte tocada, centrados na altura.
+fn paint_progress(frame: &Frame<'_>, palette: &Palette, area: Rect, frac: f32, opacity: f32) {
+    let h = area.h.clamp(2.0, 4.0);
+    let track = Rect::new(area.x, area.y + (area.h - h) / 2.0, area.w, h);
+    let c = palette.secondary;
+    frame.fill_round_rect(track, h / 2.0, c.with_alpha(c.a * 0.25 * opacity));
+    if frac > 0.0 {
+        let done = Rect::new(track.x, track.y, (track.w * frac).max(h), h);
+        let f = palette.bar_high;
+        frame.fill_round_rect(done, h / 2.0, f.with_alpha(f.a * opacity));
     }
 }
 

@@ -43,7 +43,7 @@ Electron. Available in **English**, **Spanish** and **Brazilian Portuguese**.
 
 Get the `.zip` from **[Releases](https://github.com/gabrielmaierbr/Sonivitra/releases/latest)**,
 extract it anywhere and run `Sonivitra.exe`. Settings open on the first run; after that, use the
-tray icon. Settings live in a `dados` folder next to the program, so the whole folder is portable.
+tray icon. Settings live in a `data` folder next to the program, so the whole folder is portable.
 
 Sonivitra updates itself with one click. Before installing, every update is checked against its
 SHA-256 sum and a [minisign](https://jedisct1.github.io/minisign/) signature.
