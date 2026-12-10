@@ -19,6 +19,9 @@ pub struct NowPlaying {
     /// O que mostrar no lugar da letra quando não há uma (já traduzido):
     /// procurando, não encontrada, instrumental…
     pub lyrics_note: Option<String>,
+    /// O aviso é um resultado (não encontrada, instrumental…): aparece por
+    /// alguns segundos e depois só com o mouse sobre o widget.
+    pub lyrics_note_brief: bool,
     /// Crédito exigido pelo provedor, já traduzido, em duas partes com link
     /// ("Letra do Unison", "enviada por fulano").
     pub lyrics_credit: Option<(String, String)>,
@@ -176,14 +179,12 @@ impl Button {
         self as usize
     }
 
-    /// Lugar na fileira, do centro: aleatório e repetir nas pontas.
+    /// Lugar na fileira dos botões de reprodução, a partir do centro.
     fn slot(self) -> f32 {
         match self {
-            Self::Shuffle => -2.0,
             Self::Previous => -1.0,
-            Self::PlayPause => 0.0,
             Self::Next => 1.0,
-            Self::Repeat => 2.0,
+            _ => 0.0,
         }
     }
 }
@@ -258,6 +259,8 @@ pub struct MediaWidget {
     /// Quanto os botões estão à vista no quadro em desenho (0..1).
     reveal: std::cell::Cell<f32>,
     pointer: std::cell::Cell<f32>,
+    /// Aviso da letra mostrado agora e desde quando.
+    note_since: std::cell::RefCell<(String, std::time::Instant)>,
     /// Botão "voltar à linha cantada", visível com a letra rolada à mão.
     lyrics_return: std::cell::Cell<Option<Rect>>,
     /// Atribuição do provedor, pequena, no canto da letra.
@@ -373,6 +376,7 @@ impl MediaWidget {
             credit_links: Default::default(),
             reveal: Default::default(),
             pointer: Default::default(),
+            note_since: std::cell::RefCell::new((String::new(), std::time::Instant::now())),
             lyrics_return: Default::default(),
             credit: graphics.text_style_with(
                 "Segoe UI Variable Text",
@@ -396,11 +400,17 @@ impl MediaWidget {
 
     /// O elemento Imagem é um GIF animado à vista: precisa de quadros.
     pub fn animating(&self) -> bool {
-        self.design.picture.visible
+        let gif = self.design.picture.visible
             && self
                 .picture
                 .as_ref()
-                .is_some_and(|(_, a)| a.frames.len() > 1)
+                .is_some_and(|(_, a)| a.frames.len() > 1);
+        // O aviso da letra ainda vai sumir: continua desenhando até lá.
+        let note = {
+            let n = self.note_since.borrow();
+            !n.0.is_empty() && n.1.elapsed().as_secs_f32() < NOTE_SECONDS + 0.5
+        };
+        gif || note
     }
 
     /// Troca o desenho; os estilos de texto só são refeitos se mudaram.
@@ -450,9 +460,17 @@ impl MediaWidget {
 
     /// Centro e raio de cada botão, em DIP; `None` sem botões.
     fn button_circle(&self, b: Button) -> Option<(f32, f32, f32)> {
-        let extras = self.design.controls.extras && !self.on_cover();
-        if matches!(b, Button::Shuffle | Button::Repeat) && !extras {
-            return None;
+        if matches!(b, Button::Shuffle | Button::Repeat) {
+            // Elemento à parte: aleatório na metade esquerda, repetir na direita.
+            let e = &self.design.extras;
+            if !e.visible || self.controls == ControlsPlacement::None {
+                return None;
+            }
+            let a = rect(e.rect);
+            let half = a.w / 2.0;
+            let r = (a.h / 2.0).min(half / 2.0) * 0.8;
+            let k = if b == Button::Shuffle { 0.5 } else { 1.5 };
+            return Some((a.x + half * k, a.y + a.h / 2.0, r));
         }
         let i = b.slot();
         let play = b == Button::PlayPause;
@@ -468,15 +486,9 @@ impl MediaWidget {
             let r = if play { 20.0 } else { 15.0 } * k;
             Some((cx + i * 36.0 * k, cy, r))
         } else {
-            let step = area.w / if extras { 5.0 } else { 3.0 };
+            let step = area.w / 3.0;
             let max = (area.h / 2.0).min(step / 2.0);
-            let r = if play {
-                max
-            } else if extras {
-                max * 0.7
-            } else {
-                max * 0.8
-            };
+            let r = if play { max } else { max * 0.8 };
             Some((cx + i * step, cy, r))
         }
     }
@@ -681,7 +693,22 @@ impl MediaWidget {
         let fade = |c: Color, a: f32| c.with_alpha(c.a * opacity * a);
         let Some(lyrics) = now.lyrics.as_deref().filter(|l| !l.lines.is_empty()) else {
             if let Some(note) = &now.lyrics_note {
-                frame.text(note, &self.artist, full, fade(palette.secondary, 0.8));
+                // Resultado: visível por alguns segundos, depois só com o mouse.
+                let k = if now.lyrics_note_brief {
+                    let mut since = self.note_since.borrow_mut();
+                    let key = format!("{}\u{1}{note}", now.title);
+                    if since.0 != key {
+                        *since = (key, std::time::Instant::now());
+                    }
+                    let t = since.1.elapsed().as_secs_f32();
+                    let alone = 1.0 - ((t - NOTE_SECONDS) / 0.4).clamp(0.0, 1.0);
+                    alone.max(self.pointer.get())
+                } else {
+                    1.0
+                };
+                if k > 0.0 {
+                    frame.text(note, &self.artist, full, fade(palette.secondary, 0.8 * k));
+                }
             }
             return;
         };
@@ -1620,6 +1647,9 @@ fn paint_progress(frame: &Frame<'_>, palette: &Palette, area: Rect, frac: f32, o
     }
 }
 
+/// Por quanto tempo o aviso da letra (não encontrada…) fica sem o mouse.
+const NOTE_SECONDS: f32 = 5.0;
+
 /// Espaço entre a capa e o anel, e o comprimento máximo das barras em
 /// relação ao raio da capa.
 const RING_GAP: f32 = 3.0;
@@ -1731,7 +1761,7 @@ fn paint_button(
             } else {
                 icon_color.with_alpha(icon_color.a * 0.75)
             };
-            paint_shuffle(frame, cx, cy, s, c);
+            paint_shuffle(frame, cx, cy, r * 1.2, c);
         }
         Button::Repeat => {
             let c = if view.repeat > 0 {
@@ -1739,7 +1769,7 @@ fn paint_button(
             } else {
                 icon_color.with_alpha(icon_color.a * 0.75)
             };
-            paint_repeat(frame, cx, cy, s, view.repeat == 1, c);
+            paint_repeat(frame, cx, cy, r * 1.2, view.repeat == 1, c);
         }
         Button::Next | Button::Previous => {
             // Desenhado como "próxima"; "anterior" é o espelho.

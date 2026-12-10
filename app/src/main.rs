@@ -849,6 +849,7 @@ fn update_lyrics(
             if s.now.lyrics.is_some() || s.now.lyrics_note != note {
                 s.now.lyrics = None;
                 s.now.lyrics_note = note;
+                s.now.lyrics_note_brief = false;
                 s.lyrics_query = None;
                 changed.push(key.clone());
             }
@@ -875,7 +876,10 @@ fn update_lyrics(
         });
         match f.get(&q) {
             Some(outcome) => apply_lyrics(s, outcome, strings),
-            None => s.now.lyrics_note = Some(strings.get("lyrics.searching").to_string()),
+            None => {
+                s.now.lyrics_note = Some(strings.get("lyrics.searching").to_string());
+                s.now.lyrics_note_brief = false;
+            }
         }
     }
     if let Some(f) = fetcher {
@@ -914,6 +918,7 @@ fn update_lyrics(
 fn apply_lyrics(s: &mut Source, outcome: sonivitra_lyrics::Outcome, strings: &Strings) {
     use sonivitra_lyrics::Error;
     let note = |k: &str| Some(strings.get(k).to_string());
+    s.now.lyrics_note_brief = true;
     match outcome {
         Ok(l) if l.instrumental => {
             s.now.lyrics = None;

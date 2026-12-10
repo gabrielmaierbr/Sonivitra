@@ -36,6 +36,8 @@ pub struct Design {
     pub progress: Progress,
     /// Imagem ou GIF escolhido pelo usuário.
     pub picture: Picture,
+    /// Botões de aleatório e repetir, à parte dos de reprodução.
+    pub extras: Extras,
     /// Efeitos (espectro, anel e brilho da capa) podem passar das bordas.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub overflow: bool,
@@ -203,14 +205,38 @@ impl Picture {
     }
 }
 
+/// Botões de aleatório (à esquerda) e repetir (à direita) num elemento só.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Extras {
+    pub visible: bool,
+    /// Largura zero = ainda sem lugar: vai para o canto do widget.
+    pub rect: Rect,
+    pub locked: bool,
+}
+
+impl Extras {
+    /// Oculto, no canto superior direito.
+    pub fn corner(size: [f32; 2]) -> Self {
+        let w = 88.0_f32.min(size[0] - 24.0).max(MIN_PART * 2.0);
+        Self {
+            visible: false,
+            rect: [
+                size[0] - w - 12.0,
+                12.0,
+                w,
+                36.0_f32.min(size[1] - 24.0).max(MIN_PART),
+            ],
+            locked: false,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Part {
     pub rect: Rect,
     pub locked: bool,
-    /// Botões: também aleatório e repetir, nas pontas.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub extras: bool,
 }
 
 /// Elementos que o editor move e redimensiona.
@@ -224,10 +250,11 @@ pub enum PartId {
     Lyrics,
     Progress,
     Picture,
+    Extras,
 }
 
 impl PartId {
-    pub const ALL: [PartId; 8] = [
+    pub const ALL: [PartId; 9] = [
         Self::Cover,
         Self::Title,
         Self::Artist,
@@ -236,6 +263,7 @@ impl PartId {
         Self::Lyrics,
         Self::Progress,
         Self::Picture,
+        Self::Extras,
     ];
 }
 
@@ -314,7 +342,6 @@ impl Default for Part {
         Self {
             rect: [228.0, 12.0, 120.0, 44.0],
             locked: false,
-            extras: false,
         }
     }
 }
@@ -390,6 +417,7 @@ impl Design {
                 times: false,
             },
             picture: Picture::default(),
+            extras: Extras::default(),
             overflow: false,
         }
         .with_progress()
@@ -423,12 +451,12 @@ impl Design {
             controls: Part {
                 rect: [200.0, 16.0, 90.0, 40.0],
                 locked: false,
-                extras: false,
             },
             lyrics: no_lyrics([300.0, 72.0]),
             font: String::new(),
             progress: Progress::default(),
             picture: Picture::default(),
+            extras: Extras::default(),
             overflow: false,
         }
         .with_progress()
@@ -456,12 +484,12 @@ impl Design {
             controls: Part {
                 rect: [244.0, 8.0, 100.0, 40.0],
                 locked: false,
-                extras: false,
             },
             lyrics: no_lyrics([360.0, 128.0]),
             font: String::new(),
             progress: Progress::default(),
             picture: Picture::default(),
+            extras: Extras::default(),
             overflow: false,
         }
         .with_progress()
@@ -498,12 +526,12 @@ impl Design {
             controls: Part {
                 rect: [80.0, 94.0, 100.0, 40.0],
                 locked: false,
-                extras: false,
             },
             lyrics: no_lyrics([260.0, 330.0]),
             font: String::new(),
             progress: Progress::default(),
             picture: Picture::default(),
+            extras: Extras::default(),
             overflow: false,
         }
         .with_progress()
@@ -541,12 +569,12 @@ impl Design {
             controls: Part {
                 rect: [12.0, 36.0, 96.0, 48.0],
                 locked: false,
-                extras: false,
             },
             lyrics: no_lyrics([340.0, 120.0]),
             font: String::new(),
             progress: Progress::default(),
             picture: Picture::default(),
+            extras: Extras::default(),
             overflow: false,
         }
         .with_progress()
@@ -581,7 +609,6 @@ impl Design {
             controls: Part {
                 rect: [216.0, 12.0, 132.0, 48.0],
                 locked: false,
-                extras: false,
             },
             lyrics: text([12.0, 80.0, 336.0, 124.0], 17.0, "left", true),
             font: String::new(),
@@ -593,6 +620,7 @@ impl Design {
                 times: false,
             },
             picture: Picture::default(),
+            extras: Extras::default(),
             overflow: false,
         }
         .with_progress()
@@ -630,12 +658,12 @@ impl Design {
             controls: Part {
                 rect: [240.0, 20.0, 100.0, 40.0],
                 locked: false,
-                extras: false,
             },
             lyrics: no_lyrics([360.0, 140.0]),
             font: String::new(),
             progress: Progress::default(),
             picture: Picture::default(),
+            extras: Extras::default(),
             overflow: false,
         }
         .with_progress()
@@ -671,7 +699,6 @@ impl Design {
             controls: Part {
                 rect: [70.0, 96.0, 100.0, 40.0],
                 locked: false,
-                extras: false,
             },
             lyrics: no_lyrics([240.0, 316.0]),
             font: String::new(),
@@ -683,6 +710,7 @@ impl Design {
                 times: false,
             },
             picture: Picture::default(),
+            extras: Extras::default(),
             overflow: false,
         }
         .with_progress()
@@ -716,7 +744,6 @@ impl Design {
             controls: Part {
                 rect: [312.0, 8.0, 96.0, 40.0],
                 locked: false,
-                extras: false,
             },
             lyrics: Text {
                 single: true,
@@ -731,14 +758,15 @@ impl Design {
                 times: false,
             },
             picture: Picture::default(),
+            extras: Extras::default(),
             overflow: false,
         }
         .with_progress()
     }
 
     /// Player: capa redonda grande saindo do cartão pela esquerda; no
-    /// cartão, nome e artista, os cinco botões (com aleatório e repetir) e a
-    /// barra de progresso com bolinha, tempo e duração.
+    /// cartão, nome e artista, os botões e a barra de progresso com bolinha,
+    /// tempo e duração.
     pub fn player() -> Self {
         let size = [520.0, 170.0];
         Self {
@@ -757,17 +785,16 @@ impl Design {
                 shape: "circle".into(),
                 ..Cover::default()
             },
-            title: text([186.0, 40.0, 140.0, 30.0], 22.0, "left", true),
-            artist: text([186.0, 70.0, 140.0, 22.0], 16.0, "left", false),
+            title: text([186.0, 40.0, 164.0, 30.0], 22.0, "left", true),
+            artist: text([186.0, 70.0, 164.0, 22.0], 16.0, "left", false),
             spectrum: Spectrum {
                 visible: false,
                 rect: [186.0, 100.0, 316.0, 20.0],
                 ..Spectrum::default()
             },
             controls: Part {
-                rect: [328.0, 34.0, 180.0, 52.0],
+                rect: [360.0, 38.0, 140.0, 46.0],
                 locked: false,
-                extras: true,
             },
             lyrics: no_lyrics(size),
             font: String::new(),
@@ -779,6 +806,7 @@ impl Design {
                 times: true,
             },
             picture: Picture::default(),
+            extras: Extras::default(),
             overflow: false,
         }
         .with_progress()
@@ -927,7 +955,6 @@ impl Design {
                     h,
                 ],
                 locked: false,
-                extras: false,
             },
             lyrics: Text {
                 visible: at("text").is_some() && lyrics,
@@ -948,6 +975,7 @@ impl Design {
             font: String::new(),
             progress: Progress::default(),
             picture: Picture::default(),
+            extras: Extras::default(),
             overflow: false,
         };
         d.sanitize();
@@ -964,6 +992,9 @@ impl Design {
         if self.picture.rect[2].is_nan() || self.picture.rect[2] <= 0.0 {
             self.picture = Picture::corner(self.size);
         }
+        if self.extras.rect[2].is_nan() || self.extras.rect[2] <= 0.0 {
+            self.extras = Extras::corner(self.size);
+        }
         self
     }
 
@@ -977,6 +1008,7 @@ impl Design {
             PartId::Lyrics => self.lyrics.rect,
             PartId::Progress => self.progress.rect,
             PartId::Picture => self.picture.rect,
+            PartId::Extras => self.extras.rect,
         }
     }
 
@@ -990,6 +1022,7 @@ impl Design {
             PartId::Lyrics => &mut self.lyrics.rect,
             PartId::Progress => &mut self.progress.rect,
             PartId::Picture => &mut self.picture.rect,
+            PartId::Extras => &mut self.extras.rect,
         }
     }
 
@@ -1003,6 +1036,7 @@ impl Design {
             PartId::Lyrics => self.lyrics.visible,
             PartId::Progress => self.progress.visible,
             PartId::Picture => self.picture.visible,
+            PartId::Extras => self.extras.visible,
         }
     }
 
@@ -1016,6 +1050,7 @@ impl Design {
             PartId::Lyrics => self.lyrics.visible = on,
             PartId::Progress => self.progress.visible = on,
             PartId::Picture => self.picture.visible = on,
+            PartId::Extras => self.extras.visible = on,
         }
     }
 
@@ -1029,6 +1064,7 @@ impl Design {
             PartId::Lyrics => self.lyrics.locked,
             PartId::Progress => self.progress.locked,
             PartId::Picture => self.picture.locked,
+            PartId::Extras => self.extras.locked,
         }
     }
 
@@ -1042,6 +1078,7 @@ impl Design {
             PartId::Lyrics => self.lyrics.locked = on,
             PartId::Progress => self.progress.locked = on,
             PartId::Picture => self.picture.locked = on,
+            PartId::Extras => self.extras.locked = on,
         }
     }
 

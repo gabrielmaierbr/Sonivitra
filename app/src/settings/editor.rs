@@ -89,6 +89,7 @@ fn part_name(part: PartId) -> &'static str {
         PartId::Lyrics => "part.lyrics",
         PartId::Progress => "part.progress",
         PartId::Picture => "part.picture",
+        PartId::Extras => "part.extras",
     }
 }
 
@@ -419,8 +420,9 @@ fn hit(
     if near(widget_corner) {
         return Some((Target::Widget, Mode::Corner(2)));
     }
-    const TOP_FIRST: [PartId; 8] = [
+    const TOP_FIRST: [PartId; 9] = [
         PartId::Controls,
+        PartId::Extras,
         PartId::Picture,
         PartId::Progress,
         PartId::Lyrics,
@@ -667,6 +669,7 @@ fn glyph(part: PartId) -> &'static str {
         PartId::Lyrics => icon::LYRICS,
         PartId::Progress => icon::PROGRESS,
         PartId::Picture => icon::PICTURE,
+        PartId::Extras => icon::SYNC,
     }
 }
 
@@ -726,19 +729,6 @@ fn properties(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
         if let Some(c) = super::controls_combo(ui, p, model, index) {
             model.config.widgets[index].appearance.controls = c.into();
             p.changed();
-        }
-        let extras = model.config.widgets[index].design.controls.extras;
-        if let Some(v) = toggle_setting(
-            ui,
-            p,
-            "controls_extras",
-            icon::SYNC,
-            s.get("controls_extras.title"),
-            s.get("controls_extras.desc"),
-            extras,
-            s,
-        ) {
-            change(p, model, index, |d| d.controls.extras = v);
         }
         return;
     }
