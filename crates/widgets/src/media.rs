@@ -489,9 +489,27 @@ impl MediaWidget {
         now: &NowPlaying,
         fade: impl Fn(Color) -> Color,
     ) {
-        let r = self.text_rect(&self.design.lyrics);
+        let mut r = self.text_rect(&self.design.lyrics);
         // Ao lado do artista (ele já está à vista) ou no lugar dele.
         let beside = self.design.artist.visible;
+        if beside {
+            // Centrada no espaço livre de verdade: do fim do título/artista
+            // (o espaço deles é reservado, mas o texto costuma ser menor) até
+            // o próximo item.
+            let d = &self.design;
+            let slot = rect(d.title.rect);
+            let used = self
+                .title
+                .measure(&now.title, slot.w)
+                .0
+                .max(self.artist.measure(&now.artist, slot.w).0)
+                .min(slot.w);
+            let start = slot.x + used + 12.0;
+            if start < r.x {
+                r.w += r.x - start;
+                r.x = start;
+            }
+        }
         let style = if beside { &self.lyrics } else { &self.artist };
         let at = self.lyrics_at.get();
         let pos = at.position_ms;

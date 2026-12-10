@@ -137,8 +137,14 @@ pub struct Graphics {
 }
 
 impl Graphics {
-    pub fn new() -> Result<Self> {
-        let (d3d, software) = match create_d3d(D3D_DRIVER_TYPE_HARDWARE) {
+    /// `force_software`: desenha sem a placa de vídeo (WARP), para comparar.
+    pub fn new(force_software: bool) -> Result<Self> {
+        let hardware = if force_software {
+            Err(windows::core::Error::empty())
+        } else {
+            create_d3d(D3D_DRIVER_TYPE_HARDWARE)
+        };
+        let (d3d, software) = match hardware {
             Ok(d) => (d, false),
             Err(_) => (create_d3d(D3D_DRIVER_TYPE_WARP)?, true),
         };

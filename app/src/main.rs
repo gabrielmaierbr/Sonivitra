@@ -100,8 +100,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     }
-    let graphics = Graphics::new()?;
-    if graphics.software {
+    // `--software`: sem aceleração da placa de vídeo (diagnóstico).
+    let force_software = args.iter().any(|a| a == "--software");
+    let graphics = Graphics::new(force_software)?;
+    if force_software {
+        println!("--software: desenhando sem a placa de vídeo");
+    } else if graphics.software {
         println!("sem GPU compatível: usando o rasterizador por software");
     }
 
