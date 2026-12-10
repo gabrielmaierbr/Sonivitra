@@ -932,6 +932,32 @@ fn section_place(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) 
         model.config.widgets[index].placement.taskbar_lyrics = v;
         p.changed();
     }
+    // Fontes: o começo do slider é "automático"; depois, de 8 a 22.
+    let (lo, hi) = sonivitra_storage::BAR_FONT;
+    for (i, key) in ["bar_font.title", "bar_font.artist", "bar_font.lyrics"]
+        .into_iter()
+        .enumerate()
+    {
+        let size = model.config.widgets[index].placement.taskbar_fonts[i];
+        let label = if size > 0.0 {
+            format!("{size:.0} px")
+        } else {
+            s.get("bar_font.auto").to_string()
+        };
+        let span = hi - lo + 1.0;
+        let pos = if size > 0.0 {
+            (size - lo + 1.0) / span
+        } else {
+            0.0
+        };
+        if let Some(v) = slider_setting(ui, p, key, icon::FONT, s.get(key), &label, pos, 1.0 / span)
+        {
+            let n = (v * span).round();
+            model.config.widgets[index].placement.taskbar_fonts[i] =
+                if n < 1.0 { 0.0 } else { lo + n - 1.0 };
+            p.changed();
+        }
+    }
     true
 }
 
@@ -1281,30 +1307,44 @@ fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
         model.config.widgets[index].placement.click_through = v;
         p.changed();
     }
-    const IDLE: [u32; 7] = [0, 5, 10, 30, 60, 300, 900];
-    let options: Vec<String> = IDLE
-        .iter()
-        .map(|&n| match n {
-            0 => s.get("idle.never").to_string(),
-            n if n < 60 => s.fmt("idle.seconds", &[("n", &n.to_string())]),
-            n => s.fmt("idle.minutes", &[("n", &(n / 60).to_string())]),
-        })
-        .collect();
+    // Segundos à vontade; 0 = nunca. Fora dos limites, fica no mais próximo.
     let idle = model.config.widgets[index].hide_idle;
-    let sel = IDLE.iter().position(|&n| n == idle).unwrap_or(0);
-    if let Some(i) = combo_setting(
+    let (min, max) = sonivitra_storage::IDLE_LIMITS;
+    let desc = s.fmt(
+        "idle.desc",
+        &[("min", &min.to_string()), ("max", &max.to_string())],
+    );
+    let field_w = 96.0;
+    let unit = s.get("idle.unit");
+    let unit_w = ui.st.body.measure(unit, 200.0).0;
+    let (_, c) = setting_card(
         ui,
         p,
-        "hide_idle",
         icon::HIDE,
         s.get("idle.title"),
-        s.get("idle.desc"),
-        &options,
-        sel,
-    ) {
-        model.config.widgets[index].hide_idle = IDLE[i];
-        p.changed();
+        &desc,
+        field_w + 8.0 + unit_w,
+    );
+    let cy = c.y + c.h / 2.0;
+    let field = Rect::new(c.x, cy - 16.0, field_w, 32.0);
+    if let Some(t) = ui.text_box(id("hide_idle"), field, &idle.to_string(), 5) {
+        let digits: String = t.chars().filter(|c| c.is_ascii_digit()).collect();
+        let n = match digits.parse::<u64>() {
+            Ok(0) => 0,
+            Ok(n) => n.clamp(min as u64, max as u64) as u32,
+            Err(_) => idle,
+        };
+        if n != idle {
+            model.config.widgets[index].hide_idle = n;
+            p.changed();
+        }
     }
+    ui.text(
+        unit,
+        &ui.st.body,
+        Rect::new(field.right() + 8.0, cy - 12.0, unit_w + 2.0, 24.0),
+        ui.theme.text2,
+    );
     const FPS: [u32; 8] = [30, 60, 120, 144, 165, 180, 240, 0];
     let wc = &model.config.widgets[index];
     let options: Vec<String> = FPS

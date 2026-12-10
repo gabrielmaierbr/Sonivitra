@@ -532,7 +532,8 @@ impl Design {
     /// Desenho para a barra de tarefas: os itens de `items` (`cover`,
     /// `text`, `spectrum`, `controls`) lado a lado, nessa ordem; o texto fica
     /// com o que sobra. Com `lyrics`, a segunda linha mostra a linha cantada.
-    pub fn taskbar(w: f32, h: f32, items: &[String], lyrics: bool) -> Self {
+    /// `fonts`: título, artista e letra em DIP; 0 = automático.
+    pub fn taskbar(w: f32, h: f32, items: &[String], lyrics: bool, fonts: [f32; 3]) -> Self {
         let w = w.max(MIN_PART * 4.0);
         let h = h.max(MIN_PART * 2.0);
         let has = |k: &str| items.iter().any(|i| i == k);
@@ -573,8 +574,16 @@ impl Design {
         }
         let at = |k: &str| place.get(k).copied();
         let text_x = at("text").unwrap_or(pad);
-        let title_size = (h * 0.3).clamp(10.0, 15.0);
-        let artist_size = (h * 0.25).clamp(9.0, 13.0);
+        let title_size = if fonts[0] > 0.0 {
+            fonts[0]
+        } else {
+            (h * 0.3).clamp(10.0, 15.0)
+        };
+        let artist_size = if fonts[1] > 0.0 {
+            fonts[1]
+        } else {
+            (h * 0.25).clamp(9.0, 13.0)
+        };
         // Com letra e espaço de sobra, título e artista ficam à esquerda e a
         // letra ocupa o resto, centrada na altura. Sem espaço, a letra toma o
         // lugar do artista.
@@ -585,7 +594,11 @@ impl Design {
             text_w
         };
         let second = [text_x, h * 0.5, info_w, artist_size * 1.4];
-        let lyric_size = (h * 0.28).clamp(10.0, 14.0);
+        let lyric_size = if fonts[2] > 0.0 {
+            fonts[2]
+        } else {
+            (h * 0.28).clamp(10.0, 14.0)
+        };
         let lyric_rect = if split {
             let x = text_x + info_w + gap;
             let lh = lyric_size * 1.5;
@@ -949,7 +962,7 @@ mod tests {
             (160.0, 32.0, all.clone()),
             (500.0, 48.0, all.clone()),
         ] {
-            let d = Design::taskbar(w, h, &list, false);
+            let d = Design::taskbar(w, h, &list, false, [0.0; 3]);
             assert_eq!(d.size, [w, h]);
             for part in PartId::ALL {
                 let r = d.rect(part);
@@ -964,18 +977,30 @@ mod tests {
         }
         // Estreita: sem espectro.
         assert!(
-            !Design::taskbar(200.0, 48.0, &items(&["cover", "text", "spectrum"]), false)
-                .spectrum
-                .visible
+            !Design::taskbar(
+                200.0,
+                48.0,
+                &items(&["cover", "text", "spectrum"]),
+                false,
+                [0.0; 3]
+            )
+            .spectrum
+            .visible
         );
         // Outra ordem: botões à esquerda, capa depois deles.
-        let d = Design::taskbar(400.0, 48.0, &items(&["controls", "cover", "text"]), true);
+        let d = Design::taskbar(
+            400.0,
+            48.0,
+            &items(&["controls", "cover", "text"]),
+            true,
+            [0.0; 3],
+        );
         assert!(d.controls.rect[0] < d.cover.rect[0]);
         assert!(d.title.rect[0] > d.cover.rect[0]);
         assert!(d.lyrics.visible && !d.artist.visible);
         // Sem a capa na lista, ela some.
         assert!(
-            !Design::taskbar(400.0, 48.0, &items(&["text"]), false)
+            !Design::taskbar(400.0, 48.0, &items(&["text"]), false, [0.0; 3])
                 .cover
                 .visible
         );

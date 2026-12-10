@@ -220,7 +220,16 @@ pub struct Placement {
     /// volta quando não há letra).
     #[serde(default)]
     pub taskbar_lyrics: bool,
+    /// Na barra: tamanho da fonte do título, do artista e da letra, em DIP
+    /// (0 = automático, conforme a altura da barra).
+    #[serde(default)]
+    pub taskbar_fonts: [f32; 3],
 }
+
+/// Tamanhos de fonte aceitos na barra (fora disso, automático).
+pub const BAR_FONT: (f32, f32) = (8.0, 22.0);
+/// Ocultar sem música: de 3 s (a troca de faixa não pisca) a 24 h.
+pub const IDLE_LIMITS: (u32, u32) = (3, 86_400);
 
 /// Itens que podem ir na barra, na ordem padrão.
 pub const BAR_ITEMS: [&str; 4] = ["cover", "text", "spectrum", "controls"];
@@ -253,6 +262,13 @@ impl Placement {
         let ok = |v: f32, d: f32| if v.is_finite() { v } else { d };
         self.taskbar_width = ok(self.taskbar_width, d.taskbar_width).clamp(120.0, 800.0);
         self.taskbar_min = ok(self.taskbar_min, d.taskbar_min).clamp(80.0, self.taskbar_width);
+        for f in &mut self.taskbar_fonts {
+            *f = if f.is_finite() && *f > 0.0 {
+                f.round().clamp(BAR_FONT.0, BAR_FONT.1)
+            } else {
+                0.0
+            };
+        }
     }
 }
 
@@ -270,6 +286,7 @@ impl Default for Placement {
             taskbar_align: "end".into(),
             taskbar_items: default_bar_items(),
             taskbar_lyrics: false,
+            taskbar_fonts: [0.0; 3],
         }
     }
 }
@@ -505,6 +522,9 @@ impl Config {
             w.design.sanitize();
             w.appearance.sanitize();
             w.placement.sanitize();
+            if w.hide_idle > 0 {
+                w.hide_idle = w.hide_idle.clamp(IDLE_LIMITS.0, IDLE_LIMITS.1);
+            }
         }
         Ok(config)
     }
