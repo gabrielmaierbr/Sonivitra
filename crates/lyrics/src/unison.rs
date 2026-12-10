@@ -157,13 +157,16 @@ fn attr<'a>(attrs: &'a str, name: &str) -> Option<&'a str> {
     None
 }
 
+/// Início e fim (se houver) de um `<span>`, em ms.
+type Timing = (i64, Option<i64>);
+
 /// Texto de um `<p>` e o início (tempo, byte) de cada `<span>` com tempo.
 fn spans(inner: &str) -> (String, Vec<Word>) {
     let mut text = String::new();
     let mut words = Vec::new();
     // Pilha de spans abertos: (início e fim ainda não usados, conteúdo
     // ignorado).
-    let mut stack: Vec<(Option<(i64, Option<i64>)>, bool)> = Vec::new();
+    let mut stack: Vec<(Option<Timing>, bool)> = Vec::new();
     let mut rest = inner;
     while !rest.is_empty() {
         if let Some(stripped) = rest.strip_prefix('<') {
