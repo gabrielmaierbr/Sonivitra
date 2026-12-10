@@ -33,6 +33,27 @@ pub struct Query {
     pub only: Provider,
 }
 
+/// Título sem os complementos que mudam de um álbum para outro ("- Ao Vivo",
+/// "(Live)", "[Remastered]", "(feat. ...)"), se houver algum.
+pub fn bare_title(title: &str) -> Option<String> {
+    let mut out = String::new();
+    let mut depth = 0i32;
+    for c in title.chars() {
+        match c {
+            '(' | '[' => depth += 1,
+            ')' | ']' => depth = (depth - 1).max(0),
+            _ if depth == 0 => out.push(c),
+            _ => {}
+        }
+    }
+    // Complemento depois de " - " (o título em si raramente tem um).
+    if let Some(i) = out.find(" - ") {
+        out.truncate(i);
+    }
+    let bare = out.split_whitespace().collect::<Vec<_>>().join(" ");
+    (!bare.is_empty() && bare != title.trim()).then_some(bare)
+}
+
 /// Fonte das letras escolhida pelo usuário.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Provider {
@@ -220,6 +241,39 @@ mod tests {
     use super::*;
 
     /// Consulta real ao LRCLIB (precisa de internet): `cargo test -- --ignored`.
+    #[test]
+    fn titulo_sem_complementos() {
+        assert_eq!(
+            bare_title("Acima do Sol - Ao Vivo").as_deref(),
+            Some("Acima do Sol")
+        );
+        assert_eq!(
+            bare_title("Danza Kuduro (feat. Lucenzo)").as_deref(),
+            Some("Danza Kuduro")
+        );
+        assert_eq!(
+            bare_title("Heaven [Remastered 2009] - Live").as_deref(),
+            Some("Heaven")
+        );
+        assert_eq!(bare_title("Borboletas"), None);
+        assert_eq!(bare_title("(Intro)"), None);
+    }
+
+    #[test]
+    #[ignore]
+    fn lrclib_por_busca_real() {
+        let q = Query {
+            title: "Acima do Sol - Ao Vivo".into(),
+            artist: "Skank".into(),
+            album: "MTV Ao Vivo".into(),
+            duration_s: 246,
+            ..Default::default()
+        };
+        let l = lrclib::get("Sonivitra (teste)", &q).expect("letra");
+        assert_eq!(l.sync, Sync::Line);
+        println!("{} linhas", l.lines.len());
+    }
+
     #[test]
     #[ignore]
     fn consulta_real() {

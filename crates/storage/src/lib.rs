@@ -31,6 +31,10 @@ pub struct Config {
     /// monitor ocupado), `all` (todos) ou `off` (nunca).
     #[serde(default = "default_fullscreen")]
     pub fullscreen_pause: String,
+    /// Ao arrastar um widget: encaixa numa grade e prende nas bordas da tela
+    /// e dos outros widgets.
+    #[serde(default = "yes")]
+    pub snap: bool,
     /// Letras sincronizadas pela internet. Desligadas até o usuário ligar,
     /// depois de ver o que é enviado.
     #[serde(default)]
@@ -65,6 +69,7 @@ impl Default for Config {
             version: VERSION,
             language: None,
             fullscreen_pause: default_fullscreen(),
+            snap: true,
             lyrics: LyricsConfig::default(),
             updates: UpdatesConfig::default(),
             widgets: Vec::new(),
@@ -129,6 +134,10 @@ impl Default for UpdatesConfig {
             skip: String::new(),
         }
     }
+}
+
+fn yes() -> bool {
+    true
 }
 
 fn default_fullscreen() -> String {

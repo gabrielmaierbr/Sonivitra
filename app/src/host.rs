@@ -183,6 +183,9 @@ impl Host {
     pub fn create(size_dip: (f32, f32), placement: Placement) -> Result<Self> {
         let host = Self::new_window(size_dip, placement, false)?;
         host.attach()?;
+        if let Ok(mut list) = DESKTOP.lock() {
+            list.push((host.hwnd.0 as isize, 0.0));
+        }
         Ok(host)
     }
 
@@ -302,6 +305,11 @@ impl Host {
     pub fn set_margin_dip(&mut self, margin: f32) {
         if margin != self.margin_dip {
             self.margin_dip = margin;
+            if let Ok(mut list) = DESKTOP.lock()
+                && let Some(e) = list.iter_mut().find(|e| e.0 == self.hwnd.0 as isize)
+            {
+                e.1 = margin;
+            }
             self.region = None;
             self.apply(Changes {
                 layout: true,
@@ -531,23 +539,76 @@ impl Host {
         self.drag.is_some()
     }
 
-    /// Acompanha o cursor durante o arraste.
+    /// Acompanha o cursor durante o arraste. Com o ímã ligado, o widget
+    /// encaixa na grade e prende nas bordas da tela e dos outros widgets.
     pub fn drag_to_cursor(&self) {
         let Some(d) = self.drag else { return };
         unsafe {
             let mut p = POINT::default();
             if GetCursorPos(&mut p).is_ok() {
+                let mut x = d.window.left + p.x - d.cursor.x;
+                let mut y = d.window.top + p.y - d.cursor.y;
+                if SNAP.load(Ordering::Relaxed) {
+                    (x, y) = self.snapped(x, y, &d.window);
+                }
                 let _ = SetWindowPos(
                     self.hwnd,
                     None,
-                    d.window.left + p.x - d.cursor.x,
-                    d.window.top + p.y - d.cursor.y,
+                    x,
+                    y,
                     0,
                     0,
                     SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
                 );
             }
         }
+    }
+
+    /// Posição da janela `(x, y)` presa à grade e às bordas próximas.
+    fn snapped(&self, x: i32, y: i32, window: &RECT) -> (i32, i32) {
+        let (w, h) = (window.right - window.left, window.bottom - window.top);
+        let e = self.margin_px(&self.monitor());
+        // O widget em si, sem a margem dos efeitos.
+        let body = |x: i32, y: i32| (x + e, y + e, x + w - e, y + h - e);
+        let (l, t, r, b) = body(x, y);
+        let Some(m) = monitor::at_point((l + r) / 2, (t + b) / 2) else {
+            return (x, y);
+        };
+        let k = m.scale();
+        let grid = (GRID_DIP * k).round().max(1.0) as i32;
+        let reach = (SNAP_DIP * k).round() as i32;
+        let work = m.work;
+        // Bordas onde prender: as da área útil e as dos outros widgets
+        // (encostado ou alinhado).
+        let mut xs = vec![work.left, work.right];
+        let mut ys = vec![work.top, work.bottom];
+        let others = DESKTOP.lock().map(|l| l.clone()).unwrap_or_default();
+        for (h, margin) in others {
+            if h == self.hwnd.0 as isize {
+                continue;
+            }
+            let mut o = RECT::default();
+            if unsafe { GetWindowRect(HWND(h as *mut _), &mut o) }.is_err() {
+                continue;
+            }
+            let oe = (margin * k).round() as i32;
+            xs.extend([o.left + oe, o.right - oe]);
+            ys.extend([o.top + oe, o.bottom - oe]);
+        }
+        let near = |a: i32, b: i32, lines: &[i32]| -> Option<i32> {
+            // Deslocamento que encosta a borda `a` ou `b` na linha mais perto.
+            lines
+                .iter()
+                .flat_map(|&c| [c - a, c - b])
+                .filter(|d| d.abs() <= reach)
+                .min_by_key(|d| d.abs())
+        };
+        let to_grid = |v: i32, origin: i32| {
+            origin + ((v - origin) as f32 / grid as f32).round() as i32 * grid
+        };
+        let dx = near(l, r, &xs).unwrap_or_else(|| to_grid(l, work.left) - l);
+        let dy = near(t, b, &ys).unwrap_or_else(|| to_grid(t, work.top) - t);
+        (x + dx, y + dy)
     }
 
     /// Termina o arraste e devolve a nova posição (âncora mais próxima, no
@@ -728,11 +789,22 @@ impl Drop for Host {
         if let Ok(mut list) = OVERLAYS.lock() {
             list.retain(|&h| h != self.hwnd.0 as isize);
         }
+        if let Ok(mut list) = DESKTOP.lock() {
+            list.retain(|e| e.0 != self.hwnd.0 as isize);
+        }
         unsafe {
             let _ = windows::Win32::UI::WindowsAndMessaging::DestroyWindow(self.hwnd);
         }
     }
 }
+
+/// Ímã ao arrastar: grade de [`GRID_DIP`] e bordas a até [`SNAP_DIP`].
+pub static SNAP: AtomicBool = AtomicBool::new(true);
+const GRID_DIP: f32 = 16.0;
+const SNAP_DIP: f32 = 12.0;
+/// Widgets da área de trabalho (janela e margem dos efeitos, em DIP), para
+/// prender um no outro ao arrastar.
+static DESKTOP: std::sync::Mutex<Vec<(isize, f32)>> = std::sync::Mutex::new(Vec::new());
 
 /// Janelas na barra de tarefas, para voltarem por cima dela na hora.
 static OVERLAYS: std::sync::Mutex<Vec<isize>> = std::sync::Mutex::new(Vec::new());

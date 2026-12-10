@@ -10,8 +10,8 @@ use sonivitra_update::Release;
 
 /// Intervalo entre procuras automáticas.
 const EVERY: u64 = 24 * 60 * 60;
-/// Espera depois de abrir o programa antes da primeira procura.
-const AFTER_START: Duration = Duration::from_secs(20);
+/// Espera depois de abrir o programa antes da procura (toda abertura).
+const AFTER_START: Duration = Duration::from_secs(8);
 
 /// O que a central mostra.
 #[derive(Debug, Clone, PartialEq)]
@@ -45,6 +45,10 @@ pub struct Updater {
     started: Instant,
     busy: bool,
     user_agent: String,
+    /// Já procurou nesta execução (a cada abertura procura uma vez).
+    checked: bool,
+    /// Versão já avisada por notificação nesta execução.
+    pub notified: Option<String>,
 }
 
 fn now_unix() -> u64 {
@@ -70,6 +74,8 @@ impl Updater {
             started: Instant::now(),
             busy: false,
             user_agent: format!("Sonivitra/{}", env!("CARGO_PKG_VERSION")),
+            checked: false,
+            notified: None,
         }
     }
 
@@ -79,6 +85,7 @@ impl Updater {
             return;
         }
         self.busy = true;
+        self.checked = true;
         self.status = Status::Checking;
         config.updates.last_check = now_unix();
         let tx = self.tx.clone();
@@ -144,9 +151,9 @@ impl Updater {
         let mut changed = false;
         if config.updates.check == "on"
             && !self.busy
-            && self.status == Status::Idle
+            && matches!(self.status, Status::Idle | Status::UpToDate)
             && self.started.elapsed() >= AFTER_START
-            && now_unix().saturating_sub(config.updates.last_check) >= EVERY
+            && (!self.checked || now_unix().saturating_sub(config.updates.last_check) >= EVERY)
         {
             self.check(config);
             changed = true;

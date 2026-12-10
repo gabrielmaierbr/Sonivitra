@@ -10,8 +10,9 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::{GetDpiForSystem, GetSystemMetricsForDpi};
 use windows::Win32::UI::Shell::{
-    NIF_ICON, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_SETVERSION,
-    NOTIFYICON_VERSION_4, NOTIFYICONDATAW, Shell_NotifyIconW,
+    NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIIF_LARGE_ICON, NIIF_USER, NIM_ADD,
+    NIM_DELETE, NIM_MODIFY, NIM_SETVERSION, NOTIFYICON_VERSION_4, NOTIFYICONDATAW,
+    Shell_NotifyIconW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyIcon, DestroyMenu,
@@ -30,6 +31,8 @@ const WM_TRAY: u32 = WM_APP + 1;
 const WM_SHOW_SETTINGS: u32 = WM_APP + 2;
 const NIN_SELECT: u32 = WM_USER;
 const NIN_KEYSELECT: u32 = WM_USER + 1;
+/// Clique na notificação.
+const NIN_BALLOONUSERCLICK: u32 = WM_USER + 5;
 
 static TASKBAR_CREATED: AtomicU32 = AtomicU32::new(0);
 
@@ -39,6 +42,8 @@ pub enum TrayEvent {
     OpenSettings,
     /// Botão direito: mostrar o menu.
     Menu,
+    /// Clique na notificação de atualização: abrir a central em Geral.
+    OpenUpdate,
     /// O Explorer reiniciou: o ícone precisa ser recolocado.
     Recreate,
     /// Alguma preferência do Windows mudou (tema, contraste, texto, animações).
@@ -190,6 +195,28 @@ impl Tray {
         data
     }
 
+    /// Notificação do Windows saindo do ícone (o clique vira
+    /// [`TrayEvent::OpenUpdate`]).
+    pub fn notify(&self, title: &str, text: &str) {
+        let mut data = self.data();
+        data.uFlags |= NIF_INFO;
+        data.dwInfoFlags = NIIF_USER | NIIF_LARGE_ICON;
+        data.hBalloonIcon = app_icon(256).unwrap_or_default();
+        for (dst, src) in data
+            .szInfoTitle
+            .iter_mut()
+            .zip(title.encode_utf16().take(63))
+        {
+            *dst = src;
+        }
+        for (dst, src) in data.szInfo.iter_mut().zip(text.encode_utf16().take(255)) {
+            *dst = src;
+        }
+        unsafe {
+            let _ = Shell_NotifyIconW(NIM_MODIFY, &data);
+        }
+    }
+
     /// Coloca o ícone (de novo, depois de o Explorer reiniciar).
     pub fn add(&self) {
         let data = self.data();
@@ -252,6 +279,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
         WM_TRAY => {
             match (lp.0 & 0xFFFF) as u32 {
                 NIN_SELECT | NIN_KEYSELECT => push(TrayEvent::OpenSettings),
+                NIN_BALLOONUSERCLICK => push(TrayEvent::OpenUpdate),
                 WM_CONTEXTMENU => push(TrayEvent::Menu),
                 _ => {}
             }

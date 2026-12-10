@@ -214,6 +214,17 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         let mut config_changed = false;
         for event in tray::take_events() {
             match event {
+                TrayEvent::OpenUpdate => {
+                    if settings.is_none() {
+                        match Settings::open(&graphics, &strings, &appearance) {
+                            Ok(s) => settings = Some(s),
+                            Err(e) => eprintln!("não foi possível abrir a central: {e}"),
+                        }
+                    }
+                    if let Some(s) = &mut settings {
+                        s.show_general();
+                    }
+                }
                 TrayEvent::OpenSettings => match &settings {
                     Some(s) => s.show(),
                     None => match Settings::open(&graphics, &strings, &appearance) {
@@ -290,6 +301,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
 
+        host::SNAP.store(config.snap, std::sync::atomic::Ordering::Relaxed);
+
         // Atualizações: resultado das threads e a procura diária.
         let before = updater.status.clone();
         if updater.tick(&mut config) {
@@ -299,6 +312,17 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             && let Some(s) = &mut settings
         {
             s.invalidate();
+        }
+        // Versão nova: avisa uma vez por execução, com notificação do Windows.
+        if let Some(r) = updater.offer(&config)
+            && updater.notified.as_deref() != Some(r.version.as_str())
+        {
+            let version = r.version.clone();
+            tray.notify(
+                &strings.fmt("update.notify.title", &[("version", &version)]),
+                strings.get("update.notify.text"),
+            );
+            updater.notified = Some(version);
         }
         if updater.installed() {
             restart = true;

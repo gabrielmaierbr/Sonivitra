@@ -215,8 +215,8 @@ impl PartId {
 /// Máximo de barras do espectro (é também o número de bandas analisadas).
 pub const MAX_BANDS: u32 = 128;
 
-pub const PRESETS: [&str; 6] = [
-    "fluent", "minimal", "spectrum", "ambient", "vinyl", "lyrics",
+pub const PRESETS: [&str; 8] = [
+    "fluent", "minimal", "spectrum", "ambient", "vinyl", "lyrics", "neon", "card",
 ];
 
 impl Default for Design {
@@ -322,6 +322,8 @@ impl Design {
             "ambient" => Some(Self::ambient()),
             "vinyl" => Some(Self::vinyl()),
             "lyrics" => Some(Self::lyrics_preset()),
+            "neon" => Some(Self::neon()),
+            "card" => Some(Self::card()),
             _ => None,
         }
     }
@@ -334,16 +336,24 @@ impl Design {
             background: Background {
                 opacity: 0.7,
                 blur: true,
+                shape: "squircle".into(),
                 ..Background::default()
             },
             cover: Cover::default(),
             title: text([136.0, 14.0, 212.0, 26.0], 18.0, "left", true),
             artist: text([136.0, 40.0, 212.0, 20.0], 14.0, "left", false),
-            spectrum: Spectrum::default(),
+            spectrum: Spectrum {
+                rect: [136.0, 66.0, 212.0, 44.0],
+                ..Spectrum::default()
+            },
             controls: Part::default(),
             lyrics: no_lyrics([360.0, 136.0]),
             font: String::new(),
-            progress: Progress::default(),
+            progress: Progress {
+                visible: true,
+                rect: [136.0, 116.0, 212.0, MIN_PART],
+                locked: false,
+            },
             picture: Picture::default(),
             overflow: false,
         }
@@ -359,11 +369,12 @@ impl Design {
                 opacity: 0.6,
                 radius: 10.0,
                 blur: true,
-                shape: rounded(),
+                shape: "pill".into(),
             },
             cover: Cover {
                 rect: [10.0, 10.0, 52.0, 52.0],
-                radius: 6.0,
+                shape: "circle".into(),
+                spin: true,
                 ..Cover::default()
             },
             title: text([72.0, 13.0, 216.0, 24.0], 16.0, "left", true),
@@ -391,7 +402,11 @@ impl Design {
         Self {
             preset: "spectrum".into(),
             size: [360.0, 128.0],
-            background: Background::default(),
+            background: Background {
+                shape: "leaf".into(),
+                radius: 20.0,
+                ..Background::default()
+            },
             cover: Cover {
                 visible: false,
                 ..Cover::default()
@@ -413,7 +428,7 @@ impl Design {
             font: String::new(),
             progress: Progress::default(),
             picture: Picture::default(),
-            overflow: false,
+            overflow: true,
         }
         .with_progress()
     }
@@ -434,6 +449,7 @@ impl Design {
                 shape: "circle".into(),
                 glow: true,
                 spin: true,
+                ring: true,
                 ..Cover::default()
             },
             title: text([16.0, 216.0, 228.0, 26.0], 18.0, "center", true),
@@ -467,18 +483,19 @@ impl Design {
                 opacity: 0.5,
                 radius: 16.0,
                 blur: true,
-                shape: rounded(),
+                shape: "pill".into(),
             },
             cover: Cover {
                 rect: [12.0, 12.0, 96.0, 96.0],
                 shape: "circle".into(),
                 spin: true,
+                ring: true,
                 ..Cover::default()
             },
-            title: text([122.0, 16.0, 206.0, 24.0], 17.0, "left", true),
-            artist: text([122.0, 40.0, 206.0, 20.0], 13.0, "left", false),
+            title: text([122.0, 18.0, 180.0, 24.0], 17.0, "left", true),
+            artist: text([122.0, 42.0, 180.0, 20.0], 13.0, "left", false),
             spectrum: Spectrum {
-                rect: [122.0, 70.0, 206.0, 36.0],
+                rect: [122.0, 70.0, 180.0, 32.0],
                 style: "dots".into(),
                 bands: 24,
                 peaks: false,
@@ -506,6 +523,7 @@ impl Design {
             background: Background {
                 opacity: 0.6,
                 blur: true,
+                shape: "squircle".into(),
                 ..Background::default()
             },
             cover: Cover {
@@ -516,7 +534,7 @@ impl Design {
             title: text([78.0, 15.0, 270.0, 24.0], 16.0, "left", true),
             artist: text([78.0, 39.0, 270.0, 20.0], 13.0, "left", false),
             spectrum: Spectrum {
-                rect: [12.0, 210.0, 336.0, 16.0],
+                rect: [12.0, 204.0, 336.0, 14.0],
                 style: "line".into(),
                 bands: 48,
                 peaks: false,
@@ -529,7 +547,95 @@ impl Design {
             },
             lyrics: text([12.0, 80.0, 336.0, 124.0], 17.0, "left", true),
             font: String::new(),
+            progress: Progress {
+                visible: true,
+                rect: [12.0, 222.0, 336.0, MIN_PART],
+                locked: false,
+            },
+            picture: Picture::default(),
+            overflow: false,
+        }
+        .with_progress()
+    }
+
+    /// Fundo escuro em folha, capa com brilho e espectro espelhado que
+    /// passam das bordas.
+    pub fn neon() -> Self {
+        Self {
+            preset: "neon".into(),
+            size: [340.0, 120.0],
+            background: Background {
+                opacity: 0.85,
+                radius: 24.0,
+                blur: false,
+                shape: "leaf".into(),
+            },
+            cover: Cover {
+                rect: [14.0, 14.0, 92.0, 92.0],
+                radius: 12.0,
+                glow: true,
+                ..Cover::default()
+            },
+            title: text([120.0, 16.0, 206.0, 24.0], 17.0, "left", true),
+            artist: text([120.0, 40.0, 206.0, 20.0], 13.0, "left", false),
+            spectrum: Spectrum {
+                rect: [120.0, 66.0, 206.0, 40.0],
+                style: "mirrored".into(),
+                bands: 40,
+                gap: 3.0,
+                sensitivity: 1.3,
+                ..Spectrum::default()
+            },
+            controls: Part {
+                rect: [226.0, 10.0, 100.0, 40.0],
+                locked: false,
+            },
+            lyrics: no_lyrics([340.0, 120.0]),
+            font: String::new(),
             progress: Progress::default(),
+            picture: Picture::default(),
+            overflow: true,
+        }
+        .with_progress()
+    }
+
+    /// Cartão em pé: capa grande, texto centralizado, barra de progresso e
+    /// curva suave embaixo.
+    pub fn card() -> Self {
+        Self {
+            preset: "card".into(),
+            size: [240.0, 316.0],
+            background: Background {
+                opacity: 0.55,
+                radius: 18.0,
+                blur: true,
+                shape: "squircle".into(),
+            },
+            cover: Cover {
+                rect: [24.0, 20.0, 192.0, 192.0],
+                radius: 14.0,
+                ..Cover::default()
+            },
+            title: text([16.0, 222.0, 208.0, 24.0], 17.0, "center", true),
+            artist: text([16.0, 246.0, 208.0, 18.0], 13.0, "center", false),
+            spectrum: Spectrum {
+                rect: [24.0, 272.0, 192.0, 18.0],
+                style: "curve".into(),
+                bands: 32,
+                peaks: false,
+                ..Spectrum::default()
+            },
+            controls: Part {
+                rect: [70.0, 96.0, 100.0, 40.0],
+                locked: false,
+            },
+            lyrics: no_lyrics([240.0, 316.0]),
+            font: String::new(),
+            progress: Progress {
+                visible: true,
+                rect: [24.0, 296.0, 192.0, MIN_PART],
+                locked: false,
+            },
             picture: Picture::default(),
             overflow: false,
         }

@@ -35,17 +35,7 @@ fn fetch(user_agent: &str, path: &str) -> Result<http::Response, Error> {
 /// Letra pelo título, artista, álbum e duração, como o player informa (o
 /// cache do serviço usa esses valores).
 pub fn get(user_agent: &str, q: &Query) -> Result<Lyrics, Error> {
-    let mut path = format!(
-        "?s={}&a={}",
-        http::encode(&q.title),
-        http::encode(&q.artist)
-    );
-    if !q.album.is_empty() {
-        path.push_str(&format!("&al={}", http::encode(&q.album)));
-    }
-    if q.duration_s > 0 {
-        path.push_str(&format!("&d={}", q.duration_s));
-    }
+    let path = params(q);
     // 401: fora do cache (pediria chave). Players com chave (o próprio
     // Better Lyrics, por exemplo) põem a música no cache logo que ela começa,
     // às vezes um instante depois da nossa consulta: pergunta de novo antes
@@ -60,8 +50,7 @@ pub fn get(user_agent: &str, q: &Query) -> Result<Lyrics, Error> {
     }
     match r.status {
         200 => {}
-        // Fora do cache: tenta o cache do provedor QQ do mesmo serviço.
-        401 | 404 => return qq(user_agent, &path, q),
+        401 | 404 => return fallback(user_agent, q),
         429 => return Err(Error::RateLimited(r.retry_after.unwrap_or(60))),
         s => return Err(Error::Unavailable(format!("HTTP {s}"))),
     }
@@ -71,6 +60,44 @@ pub fn get(user_agent: &str, q: &Query) -> Result<Lyrics, Error> {
         return Err(Error::NotFound);
     }
     unison::parse_ttml(&reply.ttml, NAME).ok_or(Error::NotFound)
+}
+
+/// `?s=...&a=...&al=...&d=...`
+fn params(q: &Query) -> String {
+    let mut path = format!(
+        "?s={}&a={}",
+        http::encode(&q.title),
+        http::encode(&q.artist)
+    );
+    if !q.album.is_empty() {
+        path.push_str(&format!("&al={}", http::encode(&q.album)));
+    }
+    if q.duration_s > 0 {
+        path.push_str(&format!("&d={}", q.duration_s));
+    }
+    path
+}
+
+/// Fora do cache: o título sem complementos ("- Ao Vivo", "(Live)"...) e o
+/// cache do provedor QQ do mesmo serviço, com os dois títulos.
+fn fallback(user_agent: &str, q: &Query) -> Result<Lyrics, Error> {
+    let bare = crate::bare_title(&q.title).map(|t| Query {
+        title: t,
+        ..q.clone()
+    });
+    if let Some(b) = &bare {
+        let r = fetch(user_agent, &format!("/getLyrics{}", params(b)))?;
+        if r.status == 200
+            && let Ok(reply) = serde_json::from_slice::<Reply>(&r.body)
+            && let Some(l) = unison::parse_ttml(&reply.ttml, NAME)
+        {
+            return Ok(l);
+        }
+    }
+    match (qq(user_agent, &params(q), q), &bare) {
+        (Err(Error::NotFound), Some(b)) => qq(user_agent, &params(b), b),
+        (other, _) => other,
+    }
 }
 
 /// Letra pelo provedor QQ do Better Lyrics (também só o que está no cache dele), conferindo se é a

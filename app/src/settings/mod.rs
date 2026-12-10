@@ -186,6 +186,13 @@ impl Settings {
         self.window.show();
     }
 
+    /// Vai para a aba Geral (onde fica a atualização).
+    pub fn show_general(&mut self) {
+        self.go(Page::General);
+        self.needs_frame = true;
+        self.window.show();
+    }
+
     /// Quer desenhar outro quadro (entrada nova ou animação em andamento).
     pub fn wants_frame(&self) -> bool {
         self.needs_frame
@@ -1526,6 +1533,19 @@ fn page_general(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         sel,
     ) {
         model.config.fullscreen_pause = modes[i].into();
+        p.changed();
+    }
+    if let Some(v) = toggle_setting(
+        ui,
+        p,
+        "snap",
+        icon::ALIGN,
+        s.get("snap.title"),
+        s.get("snap.desc"),
+        model.config.snap,
+        s,
+    ) {
+        model.config.snap = v;
         p.changed();
     }
 
