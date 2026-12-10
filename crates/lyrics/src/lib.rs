@@ -287,6 +287,27 @@ mod tests {
     /// início e fim. `cargo test -- --ignored`.
     #[test]
     #[ignore]
+    fn better_lyrics_qq_real() {
+        // Fora do cache do provedor principal: vem pelo QQ, sem chave.
+        let q = Query {
+            title: "Tem Que Ser Você".into(),
+            artist: "Victor & Leo".into(),
+            album: "Borboletas".into(),
+            duration_s: 187,
+            prefer_words: true,
+            ..Default::default()
+        };
+        let l = betterlyrics::get("Sonivitra (teste)", &q).expect("letra");
+        assert_eq!(l.sync, Sync::Word);
+        println!(
+            "{} linhas; {:?}",
+            l.lines.len(),
+            l.lines.first().map(|x| &x.text)
+        );
+    }
+
+    #[test]
+    #[ignore]
     fn better_lyrics_real() {
         let q = Query {
             title: "Danza Kuduro (feat. Lucenzo)".into(),
