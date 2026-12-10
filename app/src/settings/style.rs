@@ -329,6 +329,22 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
         edit(model, index, |d| d.background.shape = shapes[i].into());
         p.changed();
     }
+    let overflow = model.config.widgets[index].design.overflow;
+    if !model.config.widgets[index].placement.on_taskbar()
+        && let Some(v) = toggle_setting(
+            ui,
+            p,
+            "overflow",
+            icon::AUDIO,
+            s.get("overflow.title"),
+            s.get("overflow.desc"),
+            overflow,
+            s,
+        )
+    {
+        edit(model, index, |d| d.overflow = v);
+        p.changed();
+    }
     // O acrílico do Windows é retangular: só com o formato de sempre.
     let bg = &model.config.widgets[index].design.background;
     let blur = bg.blur;

@@ -36,6 +36,9 @@ pub struct Design {
     pub progress: Progress,
     /// Imagem ou GIF escolhido pelo usuário.
     pub picture: Picture,
+    /// Efeitos (espectro, anel e brilho da capa) podem passar das bordas.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub overflow: bool,
     /// Família de fonte dos textos; vazio = a do Windows (Segoe UI Variable).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub font: String,
@@ -331,6 +334,7 @@ impl Design {
             font: String::new(),
             progress: Progress::default(),
             picture: Picture::default(),
+            overflow: false,
         }
         .with_progress()
     }
@@ -366,6 +370,7 @@ impl Design {
             font: String::new(),
             progress: Progress::default(),
             picture: Picture::default(),
+            overflow: false,
         }
         .with_progress()
     }
@@ -397,6 +402,7 @@ impl Design {
             font: String::new(),
             progress: Progress::default(),
             picture: Picture::default(),
+            overflow: false,
         }
         .with_progress()
     }
@@ -435,6 +441,7 @@ impl Design {
             font: String::new(),
             progress: Progress::default(),
             picture: Picture::default(),
+            overflow: false,
         }
         .with_progress()
     }
@@ -474,6 +481,7 @@ impl Design {
             font: String::new(),
             progress: Progress::default(),
             picture: Picture::default(),
+            overflow: false,
         }
         .with_progress()
     }
@@ -512,6 +520,7 @@ impl Design {
             font: String::new(),
             progress: Progress::default(),
             picture: Picture::default(),
+            overflow: false,
         }
         .with_progress()
     }
@@ -647,6 +656,7 @@ impl Design {
             font: String::new(),
             progress: Progress::default(),
             picture: Picture::default(),
+            overflow: false,
         };
         d.sanitize();
         // `sanitize` não conhece este nome: o desenho da barra não vira "custom".

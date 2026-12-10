@@ -131,6 +131,8 @@
 "shape.squircle" = "Squircle"
 "shape.hexagon" = "Hexagon"
 "shape.leaf" = "Leaf"
+"overflow.title" = "Effects beyond the edges"
+"overflow.desc" = "The spectrum, the spectrum around the cover and the glow can go outside the widget"
 "size.title" = "Size"
 "size.desc" = "{w} × {h}"
 "size.smaller" = "Smaller"

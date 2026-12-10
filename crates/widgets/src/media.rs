@@ -248,6 +248,9 @@ pub struct MediaWidget {
     /// Imagem do elemento Imagem (arquivo e quadros) e desde quando anima.
     picture: Option<(String, sonivitra_render::Animation)>,
     picture_start: std::time::Instant,
+    /// Margem em volta do widget onde os efeitos podem desenhar (DIP); 0 =
+    /// tudo fica dentro das bordas.
+    pub overflow: f32,
 }
 
 fn rect([x, y, w, h]: [f32; 4]) -> Rect {
@@ -347,6 +350,7 @@ impl MediaWidget {
             lyrics_at: std::cell::Cell::new(LyricsFrame::default()),
             picture: load_picture(graphics, &design.picture.file),
             picture_start: std::time::Instant::now(),
+            overflow: 0.0,
         })
     }
 
@@ -959,7 +963,8 @@ impl MediaWidget {
                 if palette.outline.a > 0.0 {
                     frame.stroke_polygon(points, 4.0, fade(palette.outline));
                 }
-                frame.push_shape_clip(points)
+                // Efeitos além das bordas: nada de recorte.
+                self.overflow <= 0.0 && frame.push_shape_clip(points)
             }
             None => {
                 frame.fill_round_rect(Rect::new(0.0, 0.0, w, h), bg_radius, fade(bg));
@@ -986,9 +991,11 @@ impl MediaWidget {
             // A capa encolhe o que for preciso para o anel caber no widget.
             let (cx, cy) = (cover.x + cover.w / 2.0, cover.y + cover.h / 2.0);
             let r = cover.w.min(cover.h) / 2.0;
-            let room = cx.min(cy).min(w - cx).min(h - cy) - r - RING_GAP;
-            let small = r.min((room + r) / (1.0 + RING_SHARE)).max(r * 0.6);
-            ring_len = (small * RING_SHARE).min(room + r - small).max(4.0);
+            let room = cx.min(cy).min(w - cx).min(h - cy) - r - RING_GAP + self.overflow;
+            // Com a margem dos efeitos, as barras podem ser mais longas.
+            let share = if self.overflow > 0.0 { 0.5 } else { RING_SHARE };
+            let small = r.min((room + r) / (1.0 + share)).max(r * 0.6);
+            ring_len = (small * share).min(room + r - small).max(4.0);
             cover = Rect::new(cx - small, cy - small, small * 2.0, small * 2.0);
             cover_radius = small;
         }
@@ -1051,12 +1058,20 @@ impl MediaWidget {
         }
 
         if d.spectrum.visible {
+            let area = rect(d.spectrum.rect);
+            // Além das bordas: com sensibilidade alta, os picos crescem para
+            // fora do espaço do espectro (e do widget, se ele estiver na borda).
             let gain = d.spectrum.sensitivity;
+            let limit = if self.overflow > 0.0 {
+                1.0 + self.overflow * 0.8 / area.h.max(1.0)
+            } else {
+                1.0
+            };
             let boost = |v: Vec<f32>| -> Vec<f32> {
-                if gain == 1.0 {
+                if gain == 1.0 && limit == 1.0 {
                     v
                 } else {
-                    v.into_iter().map(|x| (x * gain).min(1.0)).collect()
+                    v.into_iter().map(|x| (x * gain).min(limit)).collect()
                 }
             };
             let shown = boost(regroup(levels, d.spectrum.bands as usize));
@@ -1065,7 +1080,6 @@ impl MediaWidget {
             } else {
                 Vec::new()
             };
-            let area = rect(d.spectrum.rect);
             match d.spectrum.style.as_str() {
                 "mirrored" => paint_mirrored(
                     frame,
@@ -1293,6 +1307,11 @@ pub fn outline(shape: &str, w: f32, h: f32, radius: f32) -> Option<Vec<(f32, f32
         }
         _ => return None,
     })
+}
+
+/// Contorno do retângulo arredondado de sempre.
+pub fn rounded_outline(w: f32, h: f32, radius: f32) -> Vec<(f32, f32)> {
+    corners(w, h, [radius; 4])
 }
 
 /// Retângulo `w × h` com raio próprio em cada canto (superior esquerdo,
@@ -1535,7 +1554,7 @@ fn paint_bars(
     for (i, &level) in levels.iter().enumerate() {
         let x = area.x + slot(i, n, order) as f32 * (bar_w + gap);
         // Um traço mínimo mantém o espectro visível no silêncio.
-        let bar_h = (level.clamp(0.0, 1.0) * area.h).max(2.0);
+        let bar_h = (level.max(0.0) * area.h).max(2.0);
         let color = mix(palette.bar_low, palette.bar_high, level);
         frame.fill_round_rect(
             Rect::new(x, area.bottom() - bar_h, bar_w, bar_h),
@@ -1545,9 +1564,9 @@ fn paint_bars(
         if let Some(&peak) = peaks.get(i)
             && peak > 0.02
         {
-            let y = area.bottom() - peak.clamp(0.0, 1.0) * area.h - 2.0;
+            let y = area.bottom() - peak.max(0.0) * area.h - 2.0;
             frame.fill_rect(
-                Rect::new(x, y.max(area.y), bar_w, 1.5),
+                Rect::new(x, y, bar_w, 1.5),
                 palette.peak.with_alpha(palette.peak.a * opacity),
             );
         }
@@ -1572,7 +1591,7 @@ fn paint_mirrored(
     let mid = area.y + area.h / 2.0;
     for (i, &level) in levels.iter().enumerate() {
         let x = area.x + slot(i, n, order) as f32 * (bar_w + gap);
-        let bar_h = (level.clamp(0.0, 1.0) * area.h).max(2.0);
+        let bar_h = (level.max(0.0) * area.h).max(2.0);
         let color = mix(palette.bar_low, palette.bar_high, level);
         frame.fill_round_rect(
             Rect::new(x, mid - bar_h / 2.0, bar_w, bar_h),
@@ -1633,7 +1652,7 @@ fn paint_dots(
     let r = (step * 0.32).clamp(1.0, area.h / 4.0);
     for (i, &level) in levels.iter().enumerate() {
         let cx = area.x + (slot(i, n, order) as f32 + 0.5) * step;
-        let v = level.clamp(0.0, 1.0);
+        let v = level.max(0.0);
         let cy = area.bottom() - r - v * (area.h - 2.0 * r);
         frame.fill_circle(
             cx,
@@ -1655,7 +1674,7 @@ fn smooth(levels: &[f32], order: BarOrder, area: Rect) -> Vec<(f32, f32)> {
     let n = levels.len();
     let mut ordered = vec![0.0; n];
     for (i, &l) in levels.iter().enumerate() {
-        ordered[slot(i, n, order)] = l.clamp(0.0, 1.0);
+        ordered[slot(i, n, order)] = l.max(0.0);
     }
     let at = |i: isize| ordered[i.clamp(0, n as isize - 1) as usize];
     let step = area.w / (n - 1) as f32;
@@ -1670,7 +1689,7 @@ fn smooth(levels: &[f32], order: BarOrder, area: Rect) -> Vec<(f32, f32)> {
                     + (-p0 + p2) * t
                     + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
                     + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3);
-            out.push((area.x + (i as f32 + t) * step, v.clamp(0.0, 1.0)));
+            out.push((area.x + (i as f32 + t) * step, v.max(0.0)));
         }
     }
     out.push((area.right(), at(n as isize - 1)));
@@ -1745,7 +1764,7 @@ fn paint_curve(
     }
     let mut ordered = vec![0.0; n];
     for (i, &l) in levels.iter().enumerate() {
-        ordered[slot(i, n, order)] = l.clamp(0.0, 1.0);
+        ordered[slot(i, n, order)] = l.max(0.0);
     }
     // Catmull-Rom entre os pontos, 4 segmentos por intervalo.
     let at = |i: isize| ordered[i.clamp(0, n as isize - 1) as usize];
@@ -1762,7 +1781,7 @@ fn paint_curve(
                     + (-p0 + p2) * t
                     + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
                     + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3);
-            top.push((area.x + (i as f32 + t) * step, y(v.clamp(0.0, 1.0))));
+            top.push((area.x + (i as f32 + t) * step, y(v.max(0.0))));
         }
     }
     top.push((area.right(), y(at(n as isize - 1))));

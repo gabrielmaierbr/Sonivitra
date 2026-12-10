@@ -369,10 +369,15 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         if on_bar && relayout {
             place_on_taskbar(&mut widgets, &graphics, bar.as_ref())?;
         }
-        if on_bar && last_bar_track.elapsed() >= BAR_TRACK {
+        let overflowing = widgets.iter().any(|w| w.overflows());
+        if (on_bar || overflowing) && last_bar_track.elapsed() >= BAR_TRACK {
             last_bar_track = Instant::now();
-            for w in widgets.iter_mut().filter(|w| w.on_taskbar()) {
-                w.track_taskbar();
+            for w in widgets.iter_mut() {
+                if w.on_taskbar() {
+                    w.track_taskbar();
+                } else if w.overflows() {
+                    w.track_margin();
+                }
             }
         }
 
@@ -625,7 +630,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             Some(t) => t.saturating_duration_since(Instant::now()),
             None => Duration::from_millis(100),
         };
-        if on_bar {
+        if on_bar || widgets.iter().any(|w| w.overflows()) {
             timeout = timeout.min(BAR_TRACK);
         }
         if !timeout.is_zero() {

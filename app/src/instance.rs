@@ -18,6 +18,8 @@ use crate::host::{Changes, Cursor, Host, Mouse, Placement};
 use crate::select::Mode;
 use crate::source::Source;
 
+/// Margem em volta do widget quando os efeitos podem passar das bordas.
+const OVERFLOW: f32 = 56.0;
 /// Duração do aparecer/sumir (ver estados visuais).
 const FADE: Duration = Duration::from_millis(400);
 /// Constante de tempo das transições dos botões (aparecer, destaque, toque,
@@ -118,7 +120,7 @@ impl Instance {
         };
         let taskbar = taskbar_request(config);
         let controls = controls_for(config);
-        let (mut view, host) = match taskbar {
+        let (mut view, mut host) = match taskbar {
             Some((width, ..)) => (
                 MediaWidget::new(
                     graphics,
@@ -132,8 +134,10 @@ impl Instance {
                 Host::create_on_taskbar()?,
             ),
             None => {
-                let view = MediaWidget::new(graphics, &config.design)?;
-                let host = Host::create(scaled(view.size(), appearance), placement)?;
+                let mut view = MediaWidget::new(graphics, &config.design)?;
+                let mut host = Host::create(scaled(view.size(), appearance), placement)?;
+                view.overflow = overflow_of(&config.design);
+                host.set_margin_dip(view.overflow * appearance.text_scale);
                 (view, host)
             }
         };
@@ -255,6 +259,15 @@ impl Instance {
         self.host.set_covered(covered);
     }
 
+    /// Efeitos além das bordas: a margem deixa os cliques passarem.
+    pub fn overflows(&self) -> bool {
+        self.view.overflow > 0.0 && self.taskbar.is_none()
+    }
+
+    pub fn track_margin(&mut self) {
+        self.host.track_margin();
+    }
+
     /// Acompanha a barra (ocultar automaticamente) e fica acima dela.
     pub fn track_taskbar(&mut self) {
         self.host.track_taskbar(false);
@@ -270,6 +283,8 @@ impl Instance {
         if rescale {
             // O widget inteiro cresce com o texto, mantendo as proporções.
             self.host.set_size_dip(scaled(self.view.size(), appearance));
+            self.host
+                .set_margin_dip(self.view.overflow * appearance.text_scale);
             self.apply_changes(Changes::default())?;
         }
         Ok(())
@@ -299,9 +314,14 @@ impl Instance {
         config: &WidgetConfig,
     ) -> windows::core::Result<()> {
         if self.taskbar.is_none() && config.design != *self.view.design() {
-            let resize = config.design.size != self.view.design().size;
+            let overflow = overflow_of(&config.design);
+            let resize =
+                config.design.size != self.view.design().size || overflow != self.view.overflow;
             self.view.set_design(graphics, &config.design)?;
+            self.view.overflow = overflow;
             if resize {
+                self.host
+                    .set_margin_dip(overflow * self.appearance.text_scale);
                 self.host
                     .set_size_dip(scaled(self.view.size(), &self.appearance));
                 self.apply_changes(Changes::default())?;
@@ -391,7 +411,8 @@ impl Instance {
     pub fn on_mouse(&mut self, event: Mouse, source: &Source) -> MouseOutcome {
         let scale = 96.0 / self.surface.dpi();
         let view = &self.view;
-        let pt = |x: i32, y: i32| view.to_content(x as f32 * scale, y as f32 * scale);
+        let m = view.overflow;
+        let pt = |x: i32, y: i32| view.to_content(x as f32 * scale - m, y as f32 * scale - m);
         let at = |x: i32, y: i32| {
             let (x, y) = pt(x, y);
             view.hit_test(x, y)
@@ -641,6 +662,9 @@ impl Instance {
             scroll: self.lyrics_scroll,
         });
         let frame = self.surface.begin(graphics, Color::TRANSPARENT);
+        // Com margem para os efeitos, o widget começa dentro dela.
+        let m = self.view.overflow;
+        frame.set_transform(1.0, m, m);
         self.view.paint(
             &frame,
             &self.palette,
@@ -650,11 +674,13 @@ impl Instance {
             &self.shown,
             self.opacity,
         );
+        frame.reset_transform();
         frame.present()?;
         if self.taskbar.is_none() {
             let b = &self.view.design().background;
             let [w, h] = self.view.design().size;
-            self.host.set_shape(&b.shape, (w, h), b.radius);
+            self.host
+                .set_shape(&b.shape, (w, h), b.radius, self.view.overflow);
         }
         self.host.set_visible(true);
         self.drawn_settled = settled;
@@ -668,6 +694,11 @@ impl Instance {
 }
 
 /// Pedido de espaço na barra, se o widget fica nela.
+/// Margem para os efeitos passarem das bordas (DIP do desenho).
+fn overflow_of(design: &Design) -> f32 {
+    if design.overflow { OVERFLOW } else { 0.0 }
+}
+
 fn idle_after(config: &WidgetConfig) -> Option<Duration> {
     (config.hide_idle > 0).then(|| Duration::from_secs(config.hide_idle as u64))
 }

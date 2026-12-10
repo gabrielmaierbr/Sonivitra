@@ -140,7 +140,16 @@ pub struct Host {
     /// Na barra de tarefas: onde ficar e a barra que o widget acompanha.
     taskbar: Option<OnTaskbar>,
     /// Formato aplicado como região da janela, e para que tamanho.
-    region: Option<(String, i32, i32)>,
+    region: Option<(String, i32, i32, i32)>,
+    /// Margem transparente em volta do widget (DIP), onde os efeitos podem
+    /// passar das bordas; não recebe cliques.
+    margin_dip: f32,
+    /// Com margem: contorno do widget em pixels da janela. Fora dele os
+    /// cliques atravessam (a região da janela cortaria o desenho).
+    body: Vec<(f32, f32)>,
+    /// Cliques atravessando: pedido do usuário e, agora, o cursor na margem.
+    through_user: bool,
+    through_now: bool,
 }
 
 /// Lugar na barra de tarefas, em pixels de tela com a barra exibida.
@@ -218,6 +227,10 @@ impl Host {
                 drag: None,
                 taskbar: None,
                 region: None,
+                margin_dip: 0.0,
+                body: Vec::new(),
+                through_user: false,
+                through_now: false,
             })
         }
     }
@@ -255,7 +268,31 @@ impl Host {
             };
         }
         let p = &self.placement;
-        monitor::anchored(&self.monitor(), self.size_dip, p.anchor, p.offset_dip)
+        let m = self.monitor();
+        let r = monitor::anchored(&m, self.size_dip, p.anchor, p.offset_dip);
+        let e = self.margin_px(&m);
+        RECT {
+            left: r.left - e,
+            top: r.top - e,
+            right: r.right + e,
+            bottom: r.bottom + e,
+        }
+    }
+
+    fn margin_px(&self, m: &MonitorInfo) -> i32 {
+        (self.margin_dip * m.dpi as f32 / 96.0).round() as i32
+    }
+
+    /// Nova margem em volta do widget, em DIP.
+    pub fn set_margin_dip(&mut self, margin: f32) {
+        if margin != self.margin_dip {
+            self.margin_dip = margin;
+            self.region = None;
+            self.apply(Changes {
+                layout: true,
+                ..Default::default()
+            });
+        }
     }
 
     fn attach(&self) -> Result<()> {
@@ -342,28 +379,65 @@ impl Host {
     /// Só a parte dentro do formato recebe cliques; o resto passa para o que
     /// estiver atrás. `shape` é o formato do fundo (ver
     /// [`sonivitra_widgets::media::outline`]) num desenho de `size` DIP.
-    pub fn set_shape(&mut self, shape: &str, size: (f32, f32), radius: f32) {
+    /// `margin` é a margem em volta, nas mesmas unidades de `size`.
+    pub fn set_shape(&mut self, shape: &str, size: (f32, f32), radius: f32, margin: f32) {
         use windows::Win32::Graphics::Gdi::{CreatePolygonRgn, SetWindowRgn, WINDING};
         let mut r = RECT::default();
         unsafe {
             let _ = windows::Win32::UI::WindowsAndMessaging::GetClientRect(self.hwnd, &mut r);
         }
         let (cw, ch) = (r.right - r.left, r.bottom - r.top);
-        let key = (shape.to_string(), cw, ch);
+        let key = (shape.to_string(), cw, ch, (margin * 10.0) as i32);
+        if margin > 0.0 {
+            // Região cortaria os efeitos: os cliques seguem o cursor.
+            if self.region.as_ref() != Some(&key) {
+                let poly = sonivitra_widgets::media::outline(shape, size.0, size.1, radius)
+                    .unwrap_or_else(|| {
+                        sonivitra_widgets::media::rounded_outline(size.0, size.1, radius)
+                    });
+                let (sx, sy) = (
+                    cw as f32 / (size.0 + 2.0 * margin),
+                    ch as f32 / (size.1 + 2.0 * margin),
+                );
+                self.body = poly
+                    .iter()
+                    .map(|&(x, y)| ((x + margin) * sx, (y + margin) * sy))
+                    .collect();
+                unsafe {
+                    windows::Win32::Graphics::Gdi::SetWindowRgn(self.hwnd, None, true);
+                }
+                self.region = Some(key);
+            }
+            return;
+        }
+        self.body.clear();
+        if self.through_now {
+            self.through_now = false;
+            self.apply_through(self.through_user);
+        }
         if self.region.as_ref() == Some(&key) || cw <= 0 || ch <= 0 {
             return;
         }
-        let points = sonivitra_widgets::media::outline(shape, size.0, size.1, radius);
+        // Com margem, até o retângulo de sempre precisa de região: fora do
+        // widget os cliques passam.
+        let points =
+            sonivitra_widgets::media::outline(shape, size.0, size.1, radius).or_else(|| {
+                (margin > 0.0)
+                    .then(|| sonivitra_widgets::media::rounded_outline(size.0, size.1, radius))
+            });
         unsafe {
             match points {
                 Some(p) => {
-                    let (sx, sy) = (cw as f32 / size.0, ch as f32 / size.1);
+                    let (sx, sy) = (
+                        cw as f32 / (size.0 + 2.0 * margin),
+                        ch as f32 / (size.1 + 2.0 * margin),
+                    );
                     let (mx, my) = (cw as f32 / 2.0, ch as f32 / 2.0);
                     // Um pixel a mais para fora: a borda suave não é cortada.
                     let pts: Vec<POINT> = p
                         .iter()
                         .map(|&(x, y)| {
-                            let (x, y) = (x * sx, y * sy);
+                            let (x, y) = ((x + margin) * sx, (y + margin) * sy);
                             let (dx, dy) = (x - mx, y - my);
                             let len = (dx * dx + dy * dy).sqrt().max(1.0);
                             POINT {
@@ -470,6 +544,14 @@ impl Host {
         if (r.left, r.top) == (d.window.left, d.window.top) {
             return None;
         }
+        // A posição guardada é a do widget, sem a margem dos efeitos.
+        let e = self.margin_px(&self.monitor());
+        let r = RECT {
+            left: r.left + e,
+            top: r.top + e,
+            right: r.right - e,
+            bottom: r.bottom - e,
+        };
         let m = monitor::at_point((r.left + r.right) / 2, (r.top + r.bottom) / 2)?;
         let (anchor, offset_dip) = monitor::placement_of(&m, r);
         self.placement = Placement {
@@ -486,7 +568,35 @@ impl Host {
     }
 
     /// Cliques atravessam o widget até a área de trabalho (sem botões nem arraste).
-    pub fn set_click_through(&self, on: bool) {
+    pub fn set_click_through(&mut self, on: bool) {
+        self.through_user = on;
+        self.apply_through(on || self.through_now);
+    }
+
+    /// Com margem para os efeitos: cliques atravessam enquanto o cursor está
+    /// na margem, fora do widget. Chamado de tempos em tempos.
+    pub fn track_margin(&mut self) {
+        if self.body.is_empty() {
+            return;
+        }
+        let mut p = POINT::default();
+        let mut r = RECT::default();
+        let outside = unsafe {
+            GetCursorPos(&mut p).is_ok()
+                && GetWindowRect(self.hwnd, &mut r).is_ok()
+                && p.x >= r.left
+                && p.x < r.right
+                && p.y >= r.top
+                && p.y < r.bottom
+                && !inside(&self.body, ((p.x - r.left) as f32, (p.y - r.top) as f32))
+        };
+        if outside != self.through_now {
+            self.through_now = outside;
+            self.apply_through(self.through_user || outside);
+        }
+    }
+
+    fn apply_through(&self, on: bool) {
         unsafe {
             let style = GetWindowLongPtrW(self.hwnd, GWL_EXSTYLE);
             let flags = (WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0) as isize;
@@ -603,6 +713,21 @@ impl Drop for Host {
             let _ = windows::Win32::UI::WindowsAndMessaging::DestroyWindow(self.hwnd);
         }
     }
+}
+
+/// O ponto está dentro do polígono (regra par-ímpar)?
+fn inside(poly: &[(f32, f32)], (x, y): (f32, f32)) -> bool {
+    let mut is_in = false;
+    let mut j = poly.len().saturating_sub(1);
+    for i in 0..poly.len() {
+        let (xi, yi) = poly[i];
+        let (xj, yj) = poly[j];
+        if (yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi {
+            is_in = !is_in;
+        }
+        j = i;
+    }
+    is_in
 }
 
 /// `hwnd` está acima de `other` na ordem Z?
