@@ -309,6 +309,7 @@ fn lyrics_style(
     graphics: &Graphics,
     t: &design::Text,
     font: &str,
+    wrap: bool,
 ) -> windows::core::Result<TextStyle> {
     let weight = if t.bold {
         FontWeight::Semibold
@@ -321,7 +322,8 @@ fn lyrics_style(
         _ => Align::Leading,
     };
     // Com quebra de linha: versos longos ocupam duas linhas em vez de cortar.
-    graphics.text_style_with(family(font, true), weight, t.size, align, true)
+    // Na barra de tarefas cabe uma linha só, com reticências.
+    graphics.text_style_with(family(font, true), weight, t.size, align, wrap)
 }
 
 impl MediaWidget {
@@ -329,7 +331,12 @@ impl MediaWidget {
         Ok(Self {
             title: text_style(graphics, &design.title, true, &design.font)?,
             artist: text_style(graphics, &design.artist, false, &design.font)?,
-            lyrics: lyrics_style(graphics, &design.lyrics, &design.font)?,
+            lyrics: lyrics_style(
+                graphics,
+                &design.lyrics,
+                &design.font,
+                design.preset != "taskbar",
+            )?,
             roman: roman_style(graphics, &design.lyrics, &design.font)?,
             cover_angle: Default::default(),
             heights: Default::default(),
@@ -377,7 +384,12 @@ impl MediaWidget {
             self.artist = text_style(graphics, &design.artist, false, &design.font)?;
         }
         if font || design.lyrics != self.design.lyrics {
-            self.lyrics = lyrics_style(graphics, &design.lyrics, &design.font)?;
+            self.lyrics = lyrics_style(
+                graphics,
+                &design.lyrics,
+                &design.font,
+                design.preset != "taskbar",
+            )?;
             self.roman = roman_style(graphics, &design.lyrics, &design.font)?;
             *self.heights.borrow_mut() = Default::default();
         }
@@ -1285,7 +1297,6 @@ pub fn outline(shape: &str, w: f32, h: f32, radius: f32) -> Option<Vec<(f32, f32
             let small = radius.clamp(0.0, m * 0.2);
             corners(w, h, [big, small, big, small])
         }
-        "ellipse" => ring(128, &|t| (cx + a * t.cos(), cy + b * t.sin())),
         "squircle" => ring(128, &|t| {
             // Superelipse de expoente 4: lados retos e cantos bem suaves.
             let (c, s) = (t.cos(), t.sin());

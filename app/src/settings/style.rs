@@ -329,16 +329,15 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
         edit(model, index, |d| d.background.shape = shapes[i].into());
         p.changed();
     }
-    // Cantos: no retângulo (sem desfoque, que o Windows arredonda a 8 px) e
-    // nos cantos pequenos da folha.
+    // Cantos: no retângulo e nos cantos pequenos da folha. Com o fundo
+    // desfocado o Windows fixa 8 px; mexer no slider desliga o desfoque.
     let bg = &model.config.widgets[index].design.background;
-    let corners = match bg.shape.as_str() {
-        "rounded" => !bg.blur,
-        "leaf" => true,
-        _ => false,
-    };
-    if corners {
-        let radius = bg.radius.clamp(0.0, 64.0);
+    if matches!(bg.shape.as_str(), "rounded" | "leaf") {
+        let radius = if bg.blur {
+            8.0
+        } else {
+            bg.radius.clamp(0.0, 64.0)
+        };
         let label = format!("{radius:.0} px");
         if let Some(v) = slider_setting(
             ui,
@@ -350,11 +349,21 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
             radius / 64.0,
             1.0 / 64.0,
         ) {
-            edit(model, index, |d| d.background.radius = (v * 64.0).round());
+            edit(model, index, |d| {
+                d.background.radius = (v * 64.0).round();
+                d.background.blur = false;
+            });
             p.changed();
         }
     }
-    let overflow = model.config.widgets[index].design.overflow;
+    // O desfoque do Windows ocuparia a margem toda: um ou outro.
+    let d = &model.config.widgets[index].design;
+    let overflow = d.overflow;
+    let desc = if d.background.blur {
+        "overflow.blur"
+    } else {
+        "overflow.desc"
+    };
     if !model.config.widgets[index].placement.on_taskbar()
         && let Some(v) = toggle_setting(
             ui,
@@ -362,12 +371,17 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
             "overflow",
             icon::AUDIO,
             s.get("overflow.title"),
-            s.get("overflow.desc"),
+            s.get(desc),
             overflow,
             s,
         )
     {
-        edit(model, index, |d| d.overflow = v);
+        edit(model, index, |d| {
+            d.overflow = v;
+            if v {
+                d.background.blur = false;
+            }
+        });
         p.changed();
     }
     // O acrílico do Windows é retangular: só com o formato de sempre.
@@ -385,7 +399,12 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
             s,
         )
     {
-        edit(model, index, |d| d.background.blur = v);
+        edit(model, index, |d| {
+            d.background.blur = v;
+            if v {
+                d.overflow = false;
+            }
+        });
         p.changed();
     }
 

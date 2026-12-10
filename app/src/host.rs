@@ -21,13 +21,13 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, GWL_EXSTYLE, GetCursorPos, GetWindowLongPtrW, GetWindowRect,
-    HTCLIENT, HWND_BOTTOM, HWND_TOPMOST, IDC_ARROW, IDC_HAND, IDC_SIZEALL, LWA_ALPHA, LoadCursorW,
-    MA_NOACTIVATE, RegisterClassW, RegisterWindowMessageW, SPI_SETWORKAREA, SW_HIDE,
+    HTCLIENT, HWND_BOTTOM, HWND_TOPMOST, IDC_ARROW, IDC_HAND, IDC_SIZEALL, KillTimer, LWA_ALPHA,
+    LoadCursorW, MA_NOACTIVATE, RegisterClassW, RegisterWindowMessageW, SPI_SETWORKAREA, SW_HIDE,
     SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetCursor,
-    SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindow, WINDOWPOS,
+    SetLayeredWindowAttributes, SetTimer, SetWindowLongPtrW, SetWindowPos, ShowWindow, WINDOWPOS,
     WM_DISPLAYCHANGE, WM_DPICHANGED, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE,
-    WM_MOUSEWHEEL, WM_SETCURSOR, WM_SETTINGCHANGE, WM_WINDOWPOSCHANGING, WNDCLASSW, WS_EX_LAYERED,
-    WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    WM_MOUSEWHEEL, WM_SETCURSOR, WM_SETTINGCHANGE, WM_TIMER, WM_WINDOWPOSCHANGING, WNDCLASSW,
+    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
     WS_EX_TRANSPARENT, WS_POPUP,
 };
 use windows::core::{Result, w};
@@ -45,6 +45,20 @@ static SHELL_RESTARTED: AtomicBool = AtomicBool::new(false);
 /// Janela sob o mouse com cursor próprio, e qual ([`Cursor`]).
 static CURSOR_HWND: AtomicIsize = AtomicIsize::new(0);
 static CURSOR_KIND: AtomicU8 = AtomicU8::new(0);
+/// `--log-mouse`: registra o mouse e a ordem das janelas (diagnóstico).
+pub static LOG_MOUSE: AtomicBool = AtomicBool::new(false);
+
+/// Linha do registro de diagnóstico do mouse, com o tempo em ms.
+pub fn log_mouse(text: std::fmt::Arguments) {
+    if LOG_MOUSE.load(Ordering::Relaxed) {
+        static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+        let t = START
+            .get_or_init(std::time::Instant::now)
+            .elapsed()
+            .as_millis();
+        eprintln!("[{t:>7}] {text}");
+    }
+}
 
 /// Cursor sobre o widget.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -182,6 +196,7 @@ impl Host {
         };
         let mut host = Self::new_window((1.0, 1.0), placement, true)?;
         host.taskbar = Some(OnTaskbar::default());
+        watch_foreground(host.hwnd);
         Ok(host)
     }
 
@@ -692,6 +707,7 @@ impl Host {
             // Só quando a barra passou por cima: reordenar a janela sob o
             // cursor faz o Windows avisar que o mouse saiu, e o destaque dos
             // botões piscava.
+            log_mouse(format_args!("barra por cima: volta para o topo"));
             unsafe {
                 let _ = SetWindowPos(
                     self.hwnd,
@@ -709,8 +725,61 @@ impl Host {
 
 impl Drop for Host {
     fn drop(&mut self) {
+        if let Ok(mut list) = OVERLAYS.lock() {
+            list.retain(|&h| h != self.hwnd.0 as isize);
+        }
         unsafe {
             let _ = windows::Win32::UI::WindowsAndMessaging::DestroyWindow(self.hwnd);
+        }
+    }
+}
+
+/// Janelas na barra de tarefas, para voltarem por cima dela na hora.
+static OVERLAYS: std::sync::Mutex<Vec<isize>> = std::sync::Mutex::new(Vec::new());
+
+/// Ao clicar na barra, ela vira a janela ativa e passa por cima de tudo que
+/// é "sempre no topo", inclusive dos widgets: sem esperar a próxima
+/// verificação, eles voltam para cima assim que o Windows avisa da troca.
+fn watch_foreground(hwnd: HWND) {
+    use windows::Win32::UI::Accessibility::SetWinEventHook;
+    use windows::Win32::UI::WindowsAndMessaging::{EVENT_SYSTEM_FOREGROUND, WINEVENT_OUTOFCONTEXT};
+    static HOOKED: AtomicBool = AtomicBool::new(false);
+    if let Ok(mut list) = OVERLAYS.lock() {
+        list.push(hwnd.0 as isize);
+    }
+    if !HOOKED.swap(true, Ordering::Relaxed) {
+        unsafe {
+            SetWinEventHook(
+                EVENT_SYSTEM_FOREGROUND,
+                EVENT_SYSTEM_FOREGROUND,
+                None,
+                Some(on_foreground),
+                0,
+                0,
+                WINEVENT_OUTOFCONTEXT,
+            );
+        }
+    }
+}
+
+unsafe extern "system" fn on_foreground(
+    _hook: windows::Win32::UI::Accessibility::HWINEVENTHOOK,
+    _event: u32,
+    _hwnd: HWND,
+    _object: i32,
+    _child: i32,
+    _thread: u32,
+    _time: u32,
+) {
+    use windows::Win32::UI::WindowsAndMessaging::IsWindowVisible;
+    log_mouse(format_args!(
+        "janela ativa mudou: widgets da barra voltam ao topo"
+    ));
+    let list = OVERLAYS.lock().map(|l| l.clone()).unwrap_or_default();
+    for h in list {
+        let h = HWND(h as *mut _);
+        if unsafe { IsWindowVisible(h) }.as_bool() {
+            raise(h);
         }
     }
 }
@@ -734,8 +803,9 @@ fn inside(poly: &[(f32, f32)], (x, y): (f32, f32)) -> bool {
 fn above(hwnd: HWND, other: HWND) -> bool {
     use windows::Win32::UI::WindowsAndMessaging::{GW_HWNDNEXT, GetWindow};
     let mut h = hwnd;
-    // As janelas "sempre no topo" vêm primeiro; a barra fica perto.
-    for _ in 0..256 {
+    // As janelas "sempre no topo" vêm primeiro; a barra fica perto (mas pode
+    // haver muitas dicas de ferramenta ocultas no caminho).
+    for _ in 0..10_000 {
         match unsafe { GetWindow(h, GW_HWNDNEXT) } {
             Ok(next) if next == other => return true,
             Ok(next) if !next.is_invalid() => h = next,
@@ -746,6 +816,49 @@ fn above(hwnd: HWND, other: HWND) -> bool {
 }
 
 /// O cursor está sobre esta janela (e não sobre outra por cima dela)?
+/// Temporizador que confere se o mouse saiu de fato (widget da barra).
+const LEAVE_TIMER: usize = 1;
+
+fn track_leave(hwnd: HWND) {
+    unsafe {
+        let _ = TrackMouseEvent(&mut TRACKMOUSEEVENT {
+            cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
+            dwFlags: TME_LEAVE,
+            hwndTrack: hwnd,
+            dwHoverTime: 0,
+        });
+    }
+}
+
+/// Põe a janela "sempre no topo" acima das outras, sem mexer no resto.
+fn raise(hwnd: HWND) {
+    unsafe {
+        let _ = SetWindowPos(
+            hwnd,
+            Some(HWND_TOPMOST),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+        );
+    }
+}
+
+/// O cursor está no retângulo da janela, coberta ou não?
+fn cursor_in_rect(hwnd: HWND) -> bool {
+    let mut p = POINT::default();
+    let mut r = RECT::default();
+    unsafe {
+        GetCursorPos(&mut p).is_ok()
+            && GetWindowRect(hwnd, &mut r).is_ok()
+            && p.x >= r.left
+            && p.x < r.right
+            && p.y >= r.top
+            && p.y < r.bottom
+    }
+}
+
 fn cursor_inside(hwnd: HWND) -> bool {
     use windows::Win32::UI::WindowsAndMessaging::WindowFromPoint;
     unsafe {
@@ -784,6 +897,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
                     hwndTrack: hwnd,
                     dwHoverTime: 0,
                 });
+                let _ = KillTimer(Some(hwnd), LEAVE_TIMER);
                 let (x, y) = mouse_point(lp);
                 push_mouse(hwnd, Mouse::Move(x, y));
                 LRESULT(0)
@@ -791,14 +905,31 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
             WM_MOUSELEAVE => {
                 // Aviso falso (a janela mudou de lugar na ordem Z com o mouse
                 // em cima): continua acompanhando em vez de apagar o destaque.
-                if cursor_inside(hwnd) {
-                    let _ = TrackMouseEvent(&mut TRACKMOUSEEVENT {
-                        cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
-                        dwFlags: TME_LEAVE,
-                        hwndTrack: hwnd,
-                        dwHoverTime: 0,
-                    });
+                let inside = cursor_inside(hwnd);
+                let topmost = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST.0 as isize != 0;
+                log_mouse(format_args!("WM_MOUSELEAVE, cursor dentro: {inside}"));
+                if inside {
+                    track_leave(hwnd);
+                } else if topmost && cursor_in_rect(hwnd) {
+                    // Na barra de tarefas: o Explorer pôs a barra por cima por um
+                    // instante. O mouse continua sobre o widget; ele volta para
+                    // cima e confere de novo daqui a pouco.
+                    log_mouse(format_args!("barra cobriu o widget sob o mouse"));
+                    raise(hwnd);
+                    SetTimer(Some(hwnd), LEAVE_TIMER, 80, None);
                 } else {
+                    push_mouse(hwnd, Mouse::Leave);
+                }
+                LRESULT(0)
+            }
+            WM_TIMER if wp.0 == LEAVE_TIMER => {
+                if cursor_inside(hwnd) {
+                    let _ = KillTimer(Some(hwnd), LEAVE_TIMER);
+                    track_leave(hwnd);
+                } else if cursor_in_rect(hwnd) {
+                    raise(hwnd);
+                } else {
+                    let _ = KillTimer(Some(hwnd), LEAVE_TIMER);
                     push_mouse(hwnd, Mouse::Leave);
                 }
                 LRESULT(0)

@@ -676,6 +676,12 @@ impl Instance {
         );
         frame.reset_transform();
         frame.present()?;
+        if self.taskbar.is_some() && self.shown.hover.iter().any(|&h| h > 0.0) {
+            crate::host::log_mouse(format_args!(
+                "quadro: destaque {:.2} {:.2} {:.2}",
+                self.shown.hover[0], self.shown.hover[1], self.shown.hover[2]
+            ));
+        }
         if self.taskbar.is_none() {
             let b = &self.view.design().background;
             let [w, h] = self.view.design().size;

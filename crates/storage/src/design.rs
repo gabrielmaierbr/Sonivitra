@@ -52,8 +52,8 @@ pub struct Background {
     pub radius: f32,
     /// Desfoca o que está atrás do widget (acrílico) em vez de cor sólida.
     pub blur: bool,
-    /// Formato: `rounded` (retângulo com `radius`), `pill`, `ellipse`,
-    /// `squircle`, `hexagon` ou `leaf`.
+    /// Formato: `rounded` (retângulo com `radius`), `pill`, `squircle`,
+    /// `hexagon` ou `leaf`.
     #[serde(default = "rounded")]
     pub shape: String,
 }
@@ -63,7 +63,7 @@ fn rounded() -> String {
 }
 
 impl Background {
-    pub const SHAPES: [&str; 6] = ["rounded", "pill", "ellipse", "squircle", "hexagon", "leaf"];
+    pub const SHAPES: [&str; 5] = ["rounded", "pill", "squircle", "hexagon", "leaf"];
 
     /// Formato além do retângulo arredondado de sempre?
     pub fn shaped(&self) -> bool {
@@ -648,7 +648,8 @@ impl Design {
             lyrics: Text {
                 visible: at("text").is_some() && lyrics,
                 ..if split {
-                    text(lyric_rect, lyric_size, "left", false)
+                    // Centrada no espaço entre o artista e o próximo item.
+                    text(lyric_rect, lyric_size, "center", false)
                 } else {
                     text(lyric_rect, artist_size, "left", false)
                 }
@@ -761,6 +762,14 @@ impl Design {
             self.size[i] = finite(self.size[i], 200.0).clamp(MIN_SIZE, MAX_SIZE);
         }
         let [w, h] = self.size;
+        // A elipse saiu da lista; a pílula é a mais parecida.
+        if self.background.shape == "ellipse" {
+            self.background.shape = "pill".into();
+        }
+        // O desfoque do Windows cobre a janela inteira, margem inclusive.
+        if self.background.blur {
+            self.overflow = false;
+        }
         if !Background::SHAPES.contains(&self.background.shape.as_str()) {
             self.background.shape = rounded();
         }

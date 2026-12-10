@@ -64,6 +64,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             .position(|a| a == flag)
             .and_then(|i| args.get(i + 1))
     };
+    if args.iter().any(|a| a == "--log-mouse") {
+        host::LOG_MOUSE.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
     let config_path = value("--config")
         .map(PathBuf::from)
         .unwrap_or_else(sonivitra_storage::default_path);
@@ -384,6 +387,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         // Mouse: botões de reprodução. O comando vai para a thread de mídia e o
         // resultado volta como evento quando o player reagir.
         for (hwnd, event) in host::take_mouse() {
+            host::log_mouse(format_args!("{event:?}"));
             let Some(i) = widgets.iter().position(|w| w.hwnd() == hwnd) else {
                 continue;
             };
