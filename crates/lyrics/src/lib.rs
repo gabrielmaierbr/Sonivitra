@@ -5,6 +5,7 @@
 //! nada é gravado em disco nem redistribuído.
 
 use sonivitra_platform::http;
+pub mod betterlyrics;
 pub mod lrc;
 pub mod lrclib;
 pub mod romanize;
@@ -117,10 +118,10 @@ impl Fetcher {
     }
 }
 
-/// Consulta as fontes na ordem certa. Com `prefer_words`, o Unison vem
-/// primeiro e vale se tiver tempo por palavra; senão, o LRCLIB, e o Unison
-/// por linha só se o LRCLIB não tiver. Sem `prefer_words`, o LRCLIB primeiro
-/// e o Unison como reserva.
+/// Consulta as fontes na ordem certa. Com `prefer_words`, primeiro as que
+/// trazem o tempo de cada sílaba (Better Lyrics, depois Unison), e só então
+/// o LRCLIB (por linha); o Unison por linha fica de reserva. Sem
+/// `prefer_words`, o LRCLIB primeiro e o Unison como reserva.
 fn lookup(user_agent: &str, q: &Query) -> Result<Lyrics, Error> {
     // Entre dois erros, o mais útil: "tente de novo" vence "não existe".
     fn worst(a: Error, b: Error) -> Error {
@@ -129,14 +130,21 @@ fn lookup(user_agent: &str, q: &Query) -> Result<Lyrics, Error> {
             (e, _) => e,
         }
     }
+    let pause = || std::thread::sleep(Duration::from_millis(150));
     if q.prefer_words {
+        if let Ok(l) = betterlyrics::get(user_agent, q)
+            && l.sync == Sync::Word
+        {
+            return Ok(l);
+        }
+        pause();
         let first = unison::get(user_agent, q);
         if let Ok(l) = &first
             && l.sync == Sync::Word
         {
             return first;
         }
-        std::thread::sleep(Duration::from_millis(150));
+        pause();
         match (lrclib::get(user_agent, q), first) {
             (Ok(l), _) => Ok(l),
             (Err(_), Ok(u)) => Ok(u),
@@ -146,7 +154,7 @@ fn lookup(user_agent: &str, q: &Query) -> Result<Lyrics, Error> {
         match lrclib::get(user_agent, q) {
             Ok(l) => Ok(l),
             Err(a) => {
-                std::thread::sleep(Duration::from_millis(150));
+                pause();
                 unison::get(user_agent, q).map_err(|b| worst(b, a))
             }
         }
@@ -240,6 +248,25 @@ mod tests {
             },
         );
         assert_eq!(ordem.map(|l| l.provider).ok(), Some(unison::NAME));
+    }
+
+    /// Consulta real ao Better Lyrics (precisa de internet): sílabas com
+    /// início e fim. `cargo test -- --ignored`.
+    #[test]
+    #[ignore]
+    fn better_lyrics_real() {
+        let q = Query {
+            title: "Danza Kuduro (feat. Lucenzo)".into(),
+            artist: "Don Omar".into(),
+            album: "Meet The Orphans".into(),
+            duration_s: 198,
+            prefer_words: true,
+        };
+        let l = betterlyrics::get("Sonivitra (teste)", &q).expect("letra");
+        assert_eq!(l.sync, Sync::Word);
+        let line = l.lines.iter().find(|x| x.words.len() > 2).unwrap();
+        println!("{} · {:?}", line.text, &line.words[..3]);
+        assert!(line.words.iter().all(|w| w.end_ms.is_some()));
     }
 
     /// Letras reais em japonês, chinês e coreano: toda linha que não está em

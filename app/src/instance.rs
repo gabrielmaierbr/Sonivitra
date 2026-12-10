@@ -265,16 +265,13 @@ impl Instance {
         if let Some(hc) = self.appearance.high_contrast {
             return Palette::high_contrast(hc.window, hc.text, hc.highlight);
         }
-        let p = match source.now.palette {
+        match source.now.palette {
             Some(p) if self.cover_colors => p,
             _ => Palette::brand(),
         }
-        .with_custom(&self.custom_colors);
-        if self.appearance.transparency {
-            p
-        } else {
-            p.opaque()
-        }
+        // A transparência do fundo é escolha do widget ("Fundo"): vale mesmo
+        // com os efeitos de transparência do Windows desligados.
+        .with_custom(&self.custom_colors)
     }
 
     /// Aplica a configuração alterada na central, sem recriar a janela.

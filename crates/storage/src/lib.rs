@@ -82,8 +82,8 @@ pub struct LyricsConfig {
     /// Letras em coreano ou japonês (kana): `off`, `both` (original e
     /// romanização embaixo) ou `only` (só a romanização).
     pub romanization: String,
-    /// Destaque por palavra: `off`, `real` (só com tempos da letra) ou
-    /// `estimate` (também estimando pela duração da linha).
+    /// Destaque por sílaba, só com os tempos que a letra traz: `on` ou
+    /// `off`.
     pub word_sync: String,
     /// Trechos sem canto: `note` (símbolo musical), `hide` (a letra some) ou
     /// `off` (a letra fica como está).
@@ -98,7 +98,7 @@ impl Default for LyricsConfig {
             enabled: false,
             provider: "lrclib".into(),
             romanization: "off".into(),
-            word_sync: "estimate".into(),
+            word_sync: "on".into(),
             gaps: "note".into(),
             blur_neighbors: false,
         }

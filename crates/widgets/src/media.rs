@@ -66,19 +66,16 @@ impl Gaps {
 pub enum WordSync {
     /// Só a linha inteira em destaque.
     Off,
-    /// Só quando a letra traz o tempo de cada palavra.
-    Real,
-    /// Também com tempos estimados pela duração da linha.
+    /// Sílaba a sílaba, quando a letra traz os tempos (nada é estimado).
     #[default]
-    Estimated,
+    On,
 }
 
 impl WordSync {
     pub fn parse(s: &str) -> Self {
         match s {
             "off" => Self::Off,
-            "real" => Self::Real,
-            _ => Self::Estimated,
+            _ => Self::On,
         }
     }
 }
@@ -585,8 +582,7 @@ impl MediaWidget {
                 let sung = (current == Some(i) && at.scroll == 0.0 && main == line.text)
                     .then(|| match at.words {
                         WordSync::Off => None,
-                        WordSync::Real if line.estimated => None,
-                        _ => lyrics.sung(i, pos),
+                        WordSync::On => lyrics.sung(i, pos),
                     })
                     .flatten();
                 match sung {

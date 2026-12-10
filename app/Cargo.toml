@@ -7,6 +7,11 @@ repository.workspace = true
 edition.workspace = true
 publish.workspace = true
 
+# O executável leva o nome do programa, com maiúscula.
+[[bin]]
+name = "Sonivitra"
+path = "src/main.rs"
+
 [build-dependencies]
 embed-resource = "3"
 

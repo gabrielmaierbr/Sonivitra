@@ -118,7 +118,9 @@ impl PartId {
     ];
 }
 
-pub const PRESETS: [&str; 5] = ["fluent", "minimal", "spectrum", "ambient", "lyrics"];
+pub const PRESETS: [&str; 6] = [
+    "fluent", "minimal", "spectrum", "ambient", "vinyl", "lyrics",
+];
 
 impl Default for Design {
     fn default() -> Self {
@@ -218,6 +220,7 @@ impl Design {
             "minimal" => Some(Self::minimal()),
             "spectrum" => Some(Self::spectrum_preset()),
             "ambient" => Some(Self::ambient()),
+            "vinyl" => Some(Self::vinyl()),
             "lyrics" => Some(Self::lyrics_preset()),
             _ => None,
         }
@@ -228,7 +231,11 @@ impl Design {
         Self {
             preset: "fluent".into(),
             size: [360.0, 136.0],
-            background: Background::default(),
+            background: Background {
+                opacity: 0.7,
+                blur: true,
+                ..Background::default()
+            },
             cover: Cover::default(),
             title: text([136.0, 14.0, 212.0, 26.0], 18.0, "left", true),
             artist: text([136.0, 40.0, 212.0, 20.0], 14.0, "left", false),
@@ -245,9 +252,9 @@ impl Design {
             preset: "minimal".into(),
             size: [300.0, 72.0],
             background: Background {
-                opacity: 0.86,
+                opacity: 0.6,
                 radius: 10.0,
-                blur: false,
+                blur: true,
             },
             cover: Cover {
                 rect: [10.0, 10.0, 52.0, 52.0],
@@ -284,8 +291,8 @@ impl Design {
             artist: text([16.0, 34.0, 328.0, 18.0], 12.0, "left", false),
             spectrum: Spectrum {
                 rect: [16.0, 58.0, 328.0, 58.0],
-                style: "mirrored".into(),
-                bands: 48,
+                style: "blocks".into(),
+                bands: 32,
                 peaks: false,
                 ..Spectrum::default()
             },
@@ -306,19 +313,20 @@ impl Design {
             background: Background {
                 opacity: 0.35,
                 radius: 20.0,
-                blur: false,
+                blur: true,
             },
             cover: Cover {
                 rect: [40.0, 24.0, 180.0, 180.0],
                 shape: "circle".into(),
                 glow: true,
+                spin: true,
                 ..Cover::default()
             },
             title: text([16.0, 216.0, 228.0, 26.0], 18.0, "center", true),
             artist: text([16.0, 242.0, 228.0, 20.0], 14.0, "center", false),
             spectrum: Spectrum {
                 rect: [24.0, 272.0, 212.0, 40.0],
-                style: "curve".into(),
+                style: "wave".into(),
                 peaks: false,
                 ..Spectrum::default()
             },
@@ -331,13 +339,52 @@ impl Design {
         }
     }
 
+    /// Disco: capa redonda girando à esquerda, texto ao lado e pontos
+    /// pulsando embaixo.
+    pub fn vinyl() -> Self {
+        Self {
+            preset: "vinyl".into(),
+            size: [340.0, 120.0],
+            background: Background {
+                opacity: 0.5,
+                radius: 16.0,
+                blur: true,
+            },
+            cover: Cover {
+                rect: [12.0, 12.0, 96.0, 96.0],
+                shape: "circle".into(),
+                spin: true,
+                ..Cover::default()
+            },
+            title: text([122.0, 16.0, 206.0, 24.0], 17.0, "left", true),
+            artist: text([122.0, 40.0, 206.0, 20.0], 13.0, "left", false),
+            spectrum: Spectrum {
+                rect: [122.0, 70.0, 206.0, 36.0],
+                style: "dots".into(),
+                bands: 24,
+                peaks: false,
+                ..Spectrum::default()
+            },
+            controls: Part {
+                rect: [12.0, 36.0, 96.0, 48.0],
+                locked: false,
+            },
+            lyrics: no_lyrics([340.0, 120.0]),
+            font: String::new(),
+        }
+    }
+
     /// A letra em destaque: capa pequena, título e artista em cima, três
     /// linhas de letra embaixo e um espectro discreto no rodapé.
     pub fn lyrics_preset() -> Self {
         Self {
             preset: "lyrics".into(),
             size: [360.0, 236.0],
-            background: Background::default(),
+            background: Background {
+                opacity: 0.6,
+                blur: true,
+                ..Background::default()
+            },
             cover: Cover {
                 rect: [12.0, 12.0, 56.0, 56.0],
                 radius: 6.0,
@@ -346,8 +393,8 @@ impl Design {
             title: text([78.0, 15.0, 270.0, 24.0], 16.0, "left", true),
             artist: text([78.0, 39.0, 270.0, 20.0], 13.0, "left", false),
             spectrum: Spectrum {
-                rect: [12.0, 212.0, 336.0, 14.0],
-                style: "mirrored".into(),
+                rect: [12.0, 210.0, 336.0, 16.0],
+                style: "line".into(),
                 bands: 48,
                 peaks: false,
                 ..Spectrum::default()

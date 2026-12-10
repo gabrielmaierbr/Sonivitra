@@ -36,7 +36,7 @@ $stage = Join-Path $dist 'Sonivitra'
 if (Test-Path $dist) { Remove-Item -Recurse -Force $dist }
 New-Item -ItemType Directory -Force $stage | Out-Null
 
-Copy-Item target\release\sonivitra.exe $stage
+Copy-Item target\release\Sonivitra.exe $stage
 Copy-Item target\release\sonivitra-diag.exe $stage
 Copy-Item LICENSE, README.md $stage
 Copy-Item -Recurse licenses (Join-Path $stage 'licenses')

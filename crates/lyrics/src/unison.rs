@@ -161,8 +161,9 @@ fn attr<'a>(attrs: &'a str, name: &str) -> Option<&'a str> {
 fn spans(inner: &str) -> (String, Vec<Word>) {
     let mut text = String::new();
     let mut words = Vec::new();
-    // Pilha de spans abertos: (tempo ainda não usado, conteúdo ignorado).
-    let mut stack: Vec<(Option<i64>, bool)> = Vec::new();
+    // Pilha de spans abertos: (início e fim ainda não usados, conteúdo
+    // ignorado).
+    let mut stack: Vec<(Option<(i64, Option<i64>)>, bool)> = Vec::new();
     let mut rest = inner;
     while !rest.is_empty() {
         if let Some(stripped) = rest.strip_prefix('<') {
@@ -179,7 +180,9 @@ fn spans(inner: &str) -> (String, Vec<Word>) {
                             "x-bg" | "x-translation" | "x-roman" | "x-transliteration"
                         )
                     });
-                let time = attr(attrs, "begin").and_then(parse_clock);
+                let time = attr(attrs, "begin")
+                    .and_then(parse_clock)
+                    .map(|b| (b, attr(attrs, "end").and_then(parse_clock)));
                 if !tag.ends_with('/') {
                     stack.push((time, skip));
                 }
@@ -196,11 +199,12 @@ fn spans(inner: &str) -> (String, Vec<Word>) {
         }
         if !chunk.trim().is_empty()
             && let Some(top) = stack.last_mut()
-            && let Some(t) = top.0.take()
+            && let Some((t, end)) = top.0.take()
         {
             let lead = chunk.len() - chunk.trim_start().len();
             words.push(Word {
                 time_ms: t,
+                end_ms: end,
                 start: text.len() + lead,
             });
         }
@@ -257,7 +261,7 @@ mod tests {
         let l = parse_ttml(doc, NAME).unwrap();
         assert_eq!(l.sync, Sync::Line);
         assert_eq!(l.lines[1].time_ms, Some(3_723_500));
-        assert!(l.lines[0].estimated);
+        assert!(l.lines[0].words.is_empty());
     }
 
     #[test]

@@ -12,15 +12,15 @@ pub struct Line {
     pub words: Vec<Word>,
     /// Quando a linha termina de ser cantada, se a letra disser.
     pub end_ms: Option<i64>,
-    /// Os tempos por palavra foram estimados pelo programa (a letra só tinha
-    /// o tempo da linha).
-    pub estimated: bool,
 }
 
 /// Uma palavra com tempo: começa no byte `start` de [`Line::text`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Word {
     pub time_ms: i64,
+    /// Fim da sílaba, quando a letra diz: nota longa se estica até aqui, e
+    /// depois dele (pausa) o destaque espera a próxima.
+    pub end_ms: Option<i64>,
     pub start: usize,
 }
 
@@ -136,7 +136,8 @@ impl Lyrics {
     }
 
     /// Letra com tempos por linha (e talvez por palavra): ordena, marca a
-    /// precisão, estima as palavras que faltam e romaniza.
+    /// precisão e romaniza. Sem tempos por palavra, a linha acende inteira:
+    /// nada é estimado.
     pub(crate) fn from_timed(mut lines: Vec<Line>, provider: &'static str) -> Self {
         lines.sort_by_key(|l| l.time_ms);
         let sync = if lines.iter().any(|l| !l.words.is_empty()) {
@@ -144,7 +145,6 @@ impl Lyrics {
         } else {
             Sync::Line
         };
-        estimate_words(&mut lines);
         crate::romanize::fill(&mut lines);
         Self {
             lines,
@@ -175,10 +175,9 @@ impl Lyrics {
         }
         let k = line.words.iter().rposition(|w| w.time_ms <= pos_ms)?;
         let w = line.words[k];
-        let t1 = line
-            .words
-            .get(k + 1)
-            .map_or(end, |n| n.time_ms)
+        let t1 = w
+            .end_ms
+            .unwrap_or_else(|| line.words.get(k + 1).map_or(end, |n| n.time_ms))
             .max(w.time_ms + 1);
         let frac = ((pos_ms - w.time_ms) as f32 / (t1 - w.time_ms) as f32).clamp(0.0, 1.0);
         Some(Sung {
@@ -214,11 +213,9 @@ impl Lyrics {
                 match next {
                     _ if line.text.trim().is_empty() => next.map(|n| (start, n)),
                     Some(n) => {
-                        // Depois do fim cantado: com tempos reais, logo; com
-                        // fim estimado, só em pausas bem longas.
+                        // Depois do fim cantado, se a letra disser quando é.
                         let end = line.end_ms.unwrap_or(n);
-                        let slack = if line.estimated { 3_000 } else { 600 };
-                        (n - end >= MIN + slack).then_some((end + slack, n))
+                        (n - end >= MIN + 600).then_some((end + 600, n))
                     }
                     None => line.end_ms.map(|e| (e + 1_500, i64::MAX / 4)),
                 }
@@ -262,6 +259,7 @@ fn parse_words(s: &str) -> (String, Vec<Word>, Option<i64>) {
                 } else {
                     words.push(Word {
                         time_ms: t,
+                        end_ms: None,
                         start: text.len(),
                     });
                 }
@@ -289,10 +287,7 @@ pub(crate) fn finish_line(text: String, words: Vec<Word>) -> (String, Vec<Word>)
             while trimmed[start..].starts_with(' ') {
                 start += 1;
             }
-            Word {
-                time_ms: w.time_ms,
-                start,
-            }
+            Word { start, ..w }
         })
         .filter(|w| w.start < trimmed.len())
         .collect();
@@ -308,154 +303,6 @@ pub(crate) fn parse_clock(s: &str) -> Option<i64> {
         total = total * 60.0 + part.parse::<f64>().ok()?;
     }
     (total >= 0.0).then(|| (total * 1000.0).round() as i64)
-}
-
-/// Escritas sem espaço entre palavras: cada caractere conta como uma.
-fn cjk(c: char) -> bool {
-    matches!(c as u32, 0x3040..=0x30FF | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xAC00..=0xD7A3)
-}
-
-/// Sílabas aproximadas de uma palavra: grupos de vogais (em CJK, cada
-/// caractere é uma sílaba). Canto acompanha sílabas, não letras.
-fn syllables(word: &str) -> f32 {
-    let mut n = 0u32;
-    let mut in_vowel = false;
-    for c in word.chars() {
-        if cjk(c) {
-            n += 1;
-            in_vowel = false;
-            continue;
-        }
-        let v = matches!(
-            c.to_lowercase().next().unwrap_or(c),
-            'a' | 'e'
-                | 'i'
-                | 'o'
-                | 'u'
-                | 'y'
-                | 'á'
-                | 'à'
-                | 'â'
-                | 'ã'
-                | 'ä'
-                | 'é'
-                | 'è'
-                | 'ê'
-                | 'ë'
-                | 'í'
-                | 'ì'
-                | 'î'
-                | 'ï'
-                | 'ó'
-                | 'ò'
-                | 'ô'
-                | 'õ'
-                | 'ö'
-                | 'ú'
-                | 'ù'
-                | 'û'
-                | 'ü'
-                | 'å'
-                | 'æ'
-                | 'ø'
-                | 'œ'
-        );
-        if v && !in_vowel {
-            n += 1;
-        }
-        in_vowel = v;
-    }
-    // "come", "these": o "e" final quase nunca é sílaba em inglês.
-    let lower = word.to_lowercase();
-    let alpha: String = lower.chars().filter(|c| c.is_alphabetic()).collect();
-    if n > 1 && alpha.ends_with('e') && !alpha.ends_with("le") && !alpha.ends_with("ee") {
-        let before = alpha.chars().rev().nth(1);
-        if before.is_some_and(|c| !"aeiouy".contains(c)) {
-            n -= 1;
-        }
-    }
-    n.max(1) as f32
-}
-
-/// Palavras (ou caracteres CJK) da linha com o início em bytes e as sílabas.
-fn units(text: &str) -> Vec<(usize, f32)> {
-    let mut out: Vec<(usize, usize)> = Vec::new();
-    let mut in_word = false;
-    for (b, c) in text.char_indices() {
-        if c.is_whitespace() {
-            in_word = false;
-        } else if cjk(c) {
-            out.push((b, b + c.len_utf8()));
-            in_word = false;
-        } else if in_word {
-            if let Some(u) = out.last_mut() {
-                u.1 = b + c.len_utf8();
-            }
-        } else {
-            out.push((b, b + c.len_utf8()));
-            in_word = true;
-        }
-    }
-    out.into_iter()
-        .map(|(a, z)| (a, syllables(&text[a..z])))
-        .collect()
-}
-
-/// Ritmo da música em ms por sílaba: a mediana entre as linhas, pela
-/// distância até a próxima (pausas longas ficam de fora). Baladas e rap
-/// ficam cada um no seu andamento.
-fn tempo(lines: &[Line]) -> f32 {
-    let mut rates: Vec<f32> = lines
-        .windows(2)
-        .filter_map(|w| {
-            let (t0, t1) = (w[0].time_ms?, w[1].time_ms?);
-            let syl: f32 = units(&w[0].text).iter().map(|u| u.1).sum();
-            let gap = (t1 - t0) as f32;
-            (syl >= 3.0 && gap > 0.0 && gap < 10_000.0).then_some(gap / syl)
-        })
-        .collect();
-    if rates.len() < 3 {
-        return 260.0;
-    }
-    rates.sort_by(|a, b| a.total_cmp(b));
-    // Um pouco abaixo da mediana: entre linhas há respiros.
-    (rates[rates.len() / 2] * 0.85).clamp(120.0, 600.0)
-}
-
-/// Para linhas só com o tempo da linha, estima o tempo de cada palavra
-/// repartindo a duração pelas sílabas. A duração cantada vem do ritmo da
-/// música, limitada pela distância até a próxima linha (uma linha curta
-/// seguida de pausa longa não se arrasta).
-fn estimate_words(lines: &mut [Line]) {
-    let rate = tempo(lines);
-    for i in 0..lines.len() {
-        let next = lines.get(i + 1).and_then(|n| n.time_ms);
-        let line = &mut lines[i];
-        let Some(t0) = line.time_ms else { continue };
-        if !line.words.is_empty() || line.text.is_empty() {
-            continue;
-        }
-        let units = units(&line.text);
-        // Cada palavra pesa as sílabas e um pequeno ataque.
-        let weight: f32 = units.iter().map(|u| u.1 + 0.25).sum();
-        let by_text = (weight * rate) as i64 + 150;
-        let dur = match next {
-            Some(n) if n > t0 => by_text.min((n - t0) * 92 / 100),
-            _ => by_text,
-        }
-        .max(300);
-        let mut acc = 0.0;
-        line.words = units
-            .iter()
-            .map(|&(start, w)| {
-                let t = t0 + (acc / weight * dur as f32) as i64;
-                acc += w + 0.25;
-                Word { time_ms: t, start }
-            })
-            .collect();
-        line.end_ms = Some(t0 + dur);
-        line.estimated = true;
-    }
 }
 
 /// `mm:ss`, `mm:ss.x`, `mm:ss.xx` ou `mm:ss.xxx` → milissegundos.
@@ -534,47 +381,12 @@ mod tests {
             vec![0, 6, 11]
         );
         assert_eq!(line.end_ms, Some(12_000));
-        assert!(!line.estimated);
         let s = l.sung(0, 10_750).unwrap();
         assert_eq!(s.word, (6, 10));
         assert!((s.frac - 0.5).abs() < 0.01);
         let s = l.sung(0, 12_500).unwrap();
         assert_eq!(s.word, (11, 16));
         assert_eq!(s.frac, 1.0);
-    }
-
-    #[test]
-    fn palavras_estimadas() {
-        let l = Lyrics::parse_lrc("[00:10.00]um dois tres\n[00:20.00]我爱你", "t").unwrap();
-        assert_eq!(l.sync, Sync::Line);
-        let a = &l.lines[0];
-        assert!(a.estimated);
-        assert_eq!(a.words.len(), 3);
-        assert!(a.words.windows(2).all(|w| w[0].time_ms < w[1].time_ms));
-        assert!(a.end_ms.unwrap() < 20_000);
-        assert_eq!(l.lines[1].words.len(), 3);
-    }
-
-    #[test]
-    fn silabas() {
-        assert_eq!(syllables("fantasies"), 3.0);
-        assert_eq!(syllables("come"), 1.0);
-        assert_eq!(syllables("what"), 1.0);
-        assert_eq!(syllables("religion"), 3.0);
-        assert_eq!(syllables("coração"), 3.0);
-        assert_eq!(syllables("我爱你"), 3.0);
-    }
-
-    #[test]
-    fn ritmo_da_musica() {
-        // Linhas de 6 sílabas a cada 3 s: 500 ms por sílaba, menos respiro.
-        let lrc: String = (0..6)
-            .map(|i| format!("[00:{:02}.00]la la la la la la\n", i * 3))
-            .collect();
-        let l = Lyrics::parse_lrc(&lrc, "t").unwrap();
-        let line = &l.lines[0];
-        let dur = line.end_ms.unwrap() - line.time_ms.unwrap();
-        assert!((2_400..=2_800).contains(&dur), "{dur}");
     }
 
     #[test]

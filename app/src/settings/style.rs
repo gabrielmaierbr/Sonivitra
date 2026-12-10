@@ -407,11 +407,10 @@ fn gallery(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
                 *p.confirm = Some(key.clone());
             } else {
                 let w = &mut model.config.widgets[index];
-                // Fonte e capa girando são escolhas do usuário, não do preset.
-                let (font, spin) = (w.design.font.clone(), w.design.cover.spin);
+                // A fonte é escolha do usuário, não do preset.
+                let font = w.design.font.clone();
                 w.design = Design::preset(name).unwrap_or_default();
                 w.design.font = font;
-                w.design.cover.spin = spin;
                 // No Letras a capa é pequena: os botões vão para o canto.
                 if *name == "lyrics" && w.appearance.controls == "cover" {
                     w.appearance.controls = "hover".into();
@@ -424,15 +423,6 @@ fn gallery(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let rows = PRESETS.len().div_ceil(cols);
     p.y += rows as f32 * (tile_h + gap) + 4.0;
     saved_styles(ui, p, model, index, cols, tile_w, preview_h);
-    if current == "custom" {
-        ui.text(
-            s.get("preset.custom_note"),
-            &ui.st.caption,
-            Rect::new(p.x, p.y, p.w, 18.0 * ui.st.k),
-            ui.theme.text2,
-        );
-        p.y += 18.0 * ui.st.k + 8.0;
-    }
 }
 
 /// Exporta o desenho e as cores do widget; devolve o aviso a mostrar.
