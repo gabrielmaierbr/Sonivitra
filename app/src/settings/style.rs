@@ -329,6 +329,31 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
         edit(model, index, |d| d.background.shape = shapes[i].into());
         p.changed();
     }
+    // Cantos: no retângulo (sem desfoque, que o Windows arredonda a 8 px) e
+    // nos cantos pequenos da folha.
+    let bg = &model.config.widgets[index].design.background;
+    let corners = match bg.shape.as_str() {
+        "rounded" => !bg.blur,
+        "leaf" => true,
+        _ => false,
+    };
+    if corners {
+        let radius = bg.radius.clamp(0.0, 64.0);
+        let label = format!("{radius:.0} px");
+        if let Some(v) = slider_setting(
+            ui,
+            p,
+            "bg_radius",
+            icon::BACKGROUND,
+            s.get("radius.title"),
+            &label,
+            radius / 64.0,
+            1.0 / 64.0,
+        ) {
+            edit(model, index, |d| d.background.radius = (v * 64.0).round());
+            p.changed();
+        }
+    }
     let overflow = model.config.widgets[index].design.overflow;
     if !model.config.widgets[index].placement.on_taskbar()
         && let Some(v) = toggle_setting(

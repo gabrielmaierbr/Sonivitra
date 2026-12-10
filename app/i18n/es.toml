@@ -131,6 +131,7 @@
 "shape.squircle" = "Squircle"
 "shape.hexagon" = "Hexágono"
 "shape.leaf" = "Hoja"
+"radius.title" = "Redondeo de las esquinas"
 "overflow.title" = "Efectos más allá de los bordes"
 "overflow.desc" = "El espectro, el espectro alrededor de la portada y el brillo pueden salir del widget"
 "size.title" = "Tamaño"
