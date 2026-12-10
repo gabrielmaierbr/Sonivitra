@@ -21,7 +21,7 @@ pub const REPO: &str = "gabrielmaierbr/Sonivitra";
 /// Chave pública minisign do projeto (a linha base64 do `minisign.pub`).
 /// Sem chave, nenhuma atualização é instalada pelo programa: ele só mostra a
 /// página do release.
-pub const PUBLIC_KEY: &str = "";
+pub const PUBLIC_KEY: &str = "RWSmzKtC2YsvxSEAIAiD/hWi0QlS3eXkLLG9sbqaFTIGgBAAJBHjLOJ2";
 
 /// Tamanho máximo aceito para o ZIP.
 const MAX_ZIP: u64 = 800 * 1024 * 1024;
@@ -537,5 +537,18 @@ trusted comment: {trusted}
         assert!(install(&bad, &app.join("sonivitra.exe"), &base.join("work")).is_err());
         assert_eq!(fs::read(app.join("sonivitra.exe")).unwrap(), b"novo");
         let _ = fs::remove_dir_all(&base);
+    }
+
+    /// Assinatura feita com a chave do projeto (minisign 2, Ed25519):
+    /// `SONIVITRA_SIG_TEST=<arquivo>` com `<arquivo>.minisig` ao lado.
+    #[test]
+    #[ignore]
+    fn assinatura_real() {
+        let Ok(file) = std::env::var("SONIVITRA_SIG_TEST") else {
+            return;
+        };
+        let path = Path::new(&file);
+        let sig = fs::read_to_string(format!("{file}.minisig")).unwrap();
+        verify_signature(path, &sig, PUBLIC_KEY).unwrap();
     }
 }

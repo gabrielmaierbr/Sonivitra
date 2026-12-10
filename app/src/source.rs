@@ -58,6 +58,8 @@ pub struct Source {
     /// Letra pedida para a faixa atual, e quando tentar de novo se falhou.
     pub lyrics_query: Option<sonivitra_lyrics::Query>,
     pub lyrics_retry: Option<Instant>,
+    /// Fonte de demonstração: espectro gerado, faixa repetindo sem fim.
+    demo: Option<crate::demo::Spectrum>,
 }
 
 impl Source {
@@ -84,7 +86,24 @@ impl Source {
             position: (0, Instant::now()),
             lyrics_query: None,
             lyrics_retry: None,
+            demo: None,
         }
+    }
+
+    /// Fonte de demonstração: tocando desde já, com a faixa e a letra dadas.
+    pub fn demo(now: NowPlaying, duration_ms: i64) -> Self {
+        let mut s = Self::new(crate::demo::KEY);
+        s.present = true;
+        s.state = PlaybackState::Playing;
+        s.started = Some(Instant::now());
+        s.now = now;
+        s.duration_ms = duration_ms;
+        s.demo = Some(crate::demo::Spectrum::new());
+        s
+    }
+
+    pub fn is_demo(&self) -> bool {
+        self.demo.is_some()
     }
 
     /// O que perguntar ao provedor de letras sobre a faixa atual.
@@ -130,6 +149,14 @@ impl Source {
 
     /// Avança a animação do espectro (uma vez por volta do laço principal).
     pub fn tick(&mut self, dt: f32) {
+        if let Some(d) = &self.demo {
+            d.fill(&mut self.levels, &mut self.peaks, dt);
+            self.idle = false;
+            if self.position_ms() >= self.duration_ms {
+                self.set_position(0);
+            }
+            return;
+        }
         if let Ok(mut a) = self.analyzer.lock() {
             a.update(dt);
             self.levels.copy_from_slice(a.levels());

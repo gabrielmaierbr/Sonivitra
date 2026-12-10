@@ -9,12 +9,14 @@
 //! Uma execução por arquivo de configuração: abrir de novo mostra a central.
 //!
 //! Opções: `--config <arquivo>`, `--settings` abre a central ao iniciar,
-//! `--seconds <s>` encerra depois de N segundos.
+//! `--seconds <s>` encerra depois de N segundos, `--demo` mostra uma faixa
+//! fictícia (capa, letra e espectro gerados) em todos os widgets.
 
 // Sem janela de console na versão final (as mensagens continuam indo para a
 // saída padrão quando ela é redirecionada).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod demo;
 mod host;
 mod i18n;
 mod instance;
@@ -138,6 +140,27 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut last_fullscreen_check = Instant::now();
 
     let mut strings = Strings::new(Lang::resolve(config.language.as_deref()));
+    // `--demo`: todos os widgets seguem uma faixa fictícia.
+    let demo = args.iter().any(|a| a == "--demo");
+    if demo {
+        let (lyrics, duration) = demo::lyrics(strings.get("demo.lyrics"));
+        let bytes = demo::cover();
+        let cover = graphics.image(&bytes).ok();
+        let palette = graphics
+            .thumbnail_pixels(&bytes, 32)
+            .ok()
+            .and_then(|px| Palette::from_cover(&px));
+        let now = sonivitra_widgets::media::NowPlaying {
+            title: strings.get("demo.title").to_string(),
+            artist: "Sonivitra".to_string(),
+            cover,
+            palette,
+            lyrics: Some(std::sync::Arc::new(lyrics)),
+            ..Default::default()
+        };
+        sources.insert(demo::KEY.to_string(), Source::demo(now, duration));
+        println!("modo de demonstração");
+    }
     println!("idioma da interface: {}", strings.lang.code());
     let tray = Tray::create(&config_key, "Sonivitra")?;
     let mut settings: Option<Settings> = None;
@@ -386,6 +409,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         // Eventos de mídia: cada um vai para a fonte do aplicativo (criada se for
         // novo) e, se mudou a faixa, os widgets dessa fonte redesenham.
         while let Some(event) = watcher.try_next() {
+            if demo {
+                continue;
+            }
             let Some(app_id) = event.app_id() else {
                 if let sonivitra_media::MediaEvent::Current(id) = event {
                     windows_current = id.map(|s| s.to_lowercase());
@@ -490,7 +516,16 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
         if reselect {
             reselect = false;
-            pick_sources(&mut widgets, &mut sources, windows_current.as_deref());
+            if demo {
+                for w in &mut widgets {
+                    if w.source_key.as_deref() != Some(demo::KEY) {
+                        w.source_key = Some(demo::KEY.to_string());
+                        w.invalidate();
+                    }
+                }
+            } else {
+                pick_sources(&mut widgets, &mut sources, windows_current.as_deref());
+            }
             // A lista de aplicativos abertos na central pode ter mudado.
             if let Some(s) = &mut settings {
                 s.invalidate();
@@ -705,7 +740,7 @@ fn update_lyrics(
     };
     let mut changed: Vec<String> = Vec::new();
     for (key, s) in sources.iter_mut() {
-        if !wanted(key) {
+        if !wanted(key) || s.is_demo() {
             continue;
         }
         if !config.lyrics.enabled {

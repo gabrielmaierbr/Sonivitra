@@ -1471,7 +1471,7 @@ checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
 
 [[package]]
 name = "sonivitra"
-version = "0.0.1"
+version = "1.0.0"
 dependencies = [
  "embed-resource",
  "sonivitra-audio",
@@ -1489,7 +1489,7 @@ dependencies = [
 
 [[package]]
 name = "sonivitra-audio"
-version = "0.0.1"
+version = "1.0.0"
 dependencies = [
  "windows",
  "windows-core",
@@ -1497,7 +1497,7 @@ dependencies = [
 
 [[package]]
 name = "sonivitra-diagnostics"
-version = "0.0.1"
+version = "1.0.0"
 dependencies = [
  "sonivitra-audio",
  "sonivitra-media",
@@ -1508,11 +1508,11 @@ dependencies = [
 
 [[package]]
 name = "sonivitra-editor"
-version = "0.0.1"
+version = "1.0.0"
 
 [[package]]
 name = "sonivitra-lyrics"
-version = "0.0.1"
+version = "1.0.0"
 dependencies = [
  "lindera",
  "pinyin",
@@ -1523,21 +1523,21 @@ dependencies = [
 
 [[package]]
 name = "sonivitra-media"
-version = "0.0.1"
+version = "1.0.0"
 dependencies = [
  "windows",
 ]
 
 [[package]]
 name = "sonivitra-platform"
-version = "0.0.1"
+version = "1.0.0"
 dependencies = [
  "windows",
 ]
 
 [[package]]
 name = "sonivitra-render"
-version = "0.0.1"
+version = "1.0.0"
 dependencies = [
  "windows",
  "windows-numerics",
@@ -1545,14 +1545,14 @@ dependencies = [
 
 [[package]]
 name = "sonivitra-spectrum"
-version = "0.0.1"
+version = "1.0.0"
 dependencies = [
  "rustfft",
 ]
 
 [[package]]
 name = "sonivitra-storage"
-version = "0.0.1"
+version = "1.0.0"
 dependencies = [
  "serde",
  "toml 0.9.12+spec-1.1.0",
@@ -1560,7 +1560,7 @@ dependencies = [
 
 [[package]]
 name = "sonivitra-update"
-version = "0.0.1"
+version = "1.0.0"
 dependencies = [
  "base64 0.22.1",
  "blake2",
@@ -1574,7 +1574,7 @@ dependencies = [
 
 [[package]]
 name = "sonivitra-widgets"
-version = "0.0.1"
+version = "1.0.0"
 dependencies = [
  "sonivitra-lyrics",
  "sonivitra-render",

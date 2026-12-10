@@ -182,6 +182,8 @@
 "part.lyrics" = "Letra"
 "preset.lyrics" = "Letras"
 "preview.lyrics" = "Primera línea de la letra|La línea que suena ahora|Y la siguiente llega enseguida|Una línea más"
+"demo.title" = "Noche de neón"
+"demo.lyrics" = "Las luces de la ciudad se encienden despacio|Y el sonido cruza la ventana|Cada latido pinta un color|En la pared de mi cuarto|Deja la música sonar|Hasta que llegue el día|Deja la música sonar|Que la noche es nuestra"
 "roman.title" = "Romanización"
 "roman.desc" = ""
 "roman.off" = "Desactivada"
