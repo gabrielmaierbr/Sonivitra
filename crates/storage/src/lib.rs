@@ -231,6 +231,9 @@ pub struct Placement {
     /// Na barra, letra ao lado: `center` ou `left`.
     #[serde(default = "center")]
     pub taskbar_lyrics_align: String,
+    /// Na barra: a linha acende palavra a palavra.
+    #[serde(default)]
+    pub taskbar_lyrics_words: bool,
 }
 
 fn beside() -> String {
@@ -328,6 +331,7 @@ impl Default for Placement {
             taskbar_fonts: [0.0; 3],
             taskbar_lyrics_place: beside(),
             taskbar_lyrics_align: center(),
+            taskbar_lyrics_words: false,
         }
     }
 }

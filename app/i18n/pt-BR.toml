@@ -307,6 +307,8 @@
 "bar_items.controls" = "Botões de reprodução"
 "bar_lyrics.title" = "Letra na barra"
 "bar_lyrics.desc" = ""
+"bar_lyrics.words" = "Acender palavra a palavra"
+"bar_lyrics.words_desc" = "Nas letras com tempo de cada palavra"
 "bar_lyrics.place" = "Posição da letra"
 "bar_lyrics.beside" = "Ao lado do nome da música"
 "bar_lyrics.below" = "Embaixo do nome da música"

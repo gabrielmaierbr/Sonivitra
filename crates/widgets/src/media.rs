@@ -242,6 +242,8 @@ pub struct MediaWidget {
     /// Posição e estilo de cada elemento.
     design: Design,
     pub bar_order: BarOrder,
+    /// Na barra: a linha acende palavra a palavra (com tempos por palavra).
+    pub bar_words: bool,
     pub controls: ControlsPlacement,
     /// Posição para a letra no próximo quadro (quem desenha atualiza).
     pub lyrics_at: std::cell::Cell<LyricsFrame>,
@@ -353,6 +355,7 @@ impl MediaWidget {
             )?,
             design: design.clone(),
             bar_order: BarOrder::default(),
+            bar_words: false,
             controls: ControlsPlacement::default(),
             lyrics_at: std::cell::Cell::new(LyricsFrame::default()),
             picture: load_picture(graphics, &design.picture.file),
@@ -529,10 +532,12 @@ impl MediaWidget {
                     (Romanization::Only, Some(r)) => r,
                     _ => &line.text,
                 };
-                Some((text, line.time_ms.unwrap_or(0)))
+                Some((l, i, text))
             });
         match line {
-            Some((text, start)) => {
+            Some((l, i, text)) => {
+                let line = &l.lines[i];
+                let start = line.time_ms.unwrap_or(0);
                 // A linha nova aparece em 250 ms.
                 let k = if at.still {
                     1.0
@@ -540,7 +545,61 @@ impl MediaWidget {
                     ((pos - start) as f32 / 250.0).clamp(0.0, 1.0)
                 };
                 let c = palette.lyrics;
-                frame.text(text, style, r, fade(c.with_alpha(c.a * (0.35 + 0.65 * k))));
+                let color = fade(c.with_alpha(c.a * (0.35 + 0.65 * k)));
+                // Palavra a palavra, se pedido e se a letra tiver os tempos.
+                let sung = (self.bar_words && at.words == WordSync::On && text == line.text)
+                    .then(|| l.sung(i, pos))
+                    .flatten();
+                let full = style.measure(text, 100_000.0).0;
+                let overflow = (full - r.w).max(0.0);
+                // Sem animação (ou cabendo), a linha fica parada, com reticências.
+                if (overflow <= 0.5 || at.still) && sung.is_none() {
+                    frame.text(text, style, r, color);
+                    return;
+                }
+                // Linha que não cabe: rola para a esquerda acompanhando o
+                // canto (pela palavra cantada ou, sem ela, pelo tempo da
+                // linha), parada um pouco no começo e no fim.
+                let box_w = if overflow > 0.5 { full + 2.0 } else { r.w };
+                let rects = sung.map(|s| self.sung_rects(text, box_w, s, at.still));
+                let offset = if overflow > 0.5 {
+                    let lead = match &rects {
+                        Some(rs) => rs.last().map_or(0.0, |q| q.right()) - r.w * 0.5,
+                        None => {
+                            let end = line
+                                .end_ms
+                                .or_else(|| l.lines.get(i + 1).and_then(|n| n.time_ms))
+                                .unwrap_or(start + 4_000);
+                            let t =
+                                ((pos - start) as f32 / (end - start).max(1) as f32 - 0.15) / 0.7;
+                            let t = t.clamp(0.0, 1.0);
+                            overflow * t * t * (3.0 - 2.0 * t)
+                        }
+                    };
+                    lead.clamp(0.0, overflow)
+                } else {
+                    0.0
+                };
+                let tr = Rect::new(r.x - offset, r.y, box_w, r.h);
+                frame.push_clip(r);
+                match rects {
+                    Some(rects) => {
+                        let dim = fade(
+                            mix(palette.lyrics_dim, palette.lyrics, 0.35)
+                                .with_alpha(c.a * 0.8 * (0.35 + 0.65 * k)),
+                        );
+                        frame.text(text, style, tr, dim);
+                        for q in &rects {
+                            // Uma linha só: vale a posição na horizontal (a medida
+                            // centra na vertical numa caixa alta).
+                            frame.push_clip(Rect::new(tr.x + q.x, tr.y, q.w, tr.h));
+                            frame.text(text, style, tr, color);
+                            frame.pop_clip();
+                        }
+                    }
+                    None => frame.text(text, style, tr, color),
+                }
+                frame.pop_clip();
             }
             None if !beside && !now.artist.is_empty() => {
                 frame.text(&now.artist, &self.artist, r, fade(palette.secondary));
@@ -657,12 +716,16 @@ impl MediaWidget {
                 let main_rect = Rect::new(area.x, y, area.w, mh + 2.0);
                 // Linha cantada com tempos por palavra: o trecho já cantado
                 // acende por cima da linha atenuada.
-                let sung = (current == Some(i) && at.scroll == 0.0 && main == line.text)
-                    .then(|| match at.words {
-                        WordSync::Off => None,
-                        WordSync::On => lyrics.sung(i, pos),
-                    })
-                    .flatten();
+                // Antes da primeira linha (introdução), ela já espera apagada
+                // no modo palavra a palavra: não aparece cheia e depois apaga.
+                let waiting = synced && current.is_none() && i == 0;
+                let sung =
+                    ((current == Some(i) || waiting) && at.scroll == 0.0 && main == line.text)
+                        .then(|| match at.words {
+                            WordSync::Off => None,
+                            WordSync::On => lyrics.sung(i, pos),
+                        })
+                        .flatten();
                 match sung {
                     Some(s) => {
                         let lit = fade(palette.lyrics, alpha);

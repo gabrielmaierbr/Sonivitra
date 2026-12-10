@@ -934,6 +934,22 @@ fn section_place(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) 
     }
     // Onde a letra fica: escolha fixa, não muda com a largura.
     let wp = &model.config.widgets[index].placement;
+    if wp.taskbar_lyrics
+        && let Some(v) = toggle_setting(
+            ui,
+            p,
+            "bar_lyrics_words",
+            icon::LYRICS,
+            s.get("bar_lyrics.words"),
+            s.get("bar_lyrics.words_desc"),
+            wp.taskbar_lyrics_words,
+            s,
+        )
+    {
+        model.config.widgets[index].placement.taskbar_lyrics_words = v;
+        p.changed();
+    }
+    let wp = &model.config.widgets[index].placement;
     if wp.taskbar_lyrics {
         let places = ["beside", "below"];
         let options: Vec<String> = ["bar_lyrics.beside", "bar_lyrics.below"]
