@@ -926,6 +926,22 @@ fn section_place(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) 
     }
     bar_items(ui, p, model, index);
     let wp = &model.config.widgets[index].placement;
+    if wp.taskbar_items.iter().any(|k| k == "cover")
+        && let Some(v) = toggle_setting(
+            ui,
+            p,
+            "bar_round_cover",
+            icon::MUSIC,
+            s.get("bar_round_cover.title"),
+            "",
+            wp.taskbar_round_cover,
+            s,
+        )
+    {
+        model.config.widgets[index].placement.taskbar_round_cover = v;
+        p.changed();
+    }
+    let wp = &model.config.widgets[index].placement;
     if let Some(v) = toggle_setting(
         ui,
         p,
@@ -1424,6 +1440,23 @@ fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
         )
     {
         model.config.widgets[index].placement.click_through = v;
+        p.changed();
+    }
+    // Romanização escolhida em Letras: este widget usa ou não.
+    if model.config.lyrics.enabled
+        && model.config.lyrics.romanization != "off"
+        && let Some(v) = toggle_setting(
+            ui,
+            p,
+            "widget_romanize",
+            icon::GLOBE,
+            s.get("widget_roman.title"),
+            s.get("widget_roman.desc"),
+            model.config.widgets[index].romanize,
+            s,
+        )
+    {
+        model.config.widgets[index].romanize = v;
         p.changed();
     }
     // Segundos com uma casa decimal; 0 = nunca. Fora dos limites, fica no

@@ -99,6 +99,8 @@ pub struct Instance {
     bar_style: BarStyle,
     /// Como mostrar a romanização das letras (opção geral).
     pub romanization: Romanization,
+    /// Este widget aplica a romanização (escolha do widget).
+    pub romanize: bool,
     pub word_sync: WordSync,
     pub gaps: sonivitra_widgets::media::Gaps,
     pub blur_lyrics: f32,
@@ -203,6 +205,7 @@ impl Instance {
             bar_lyrics: config.placement.taskbar_lyrics,
             bar_style: config.placement.bar_style(),
             romanization: Romanization::Off,
+            romanize: config.romanize,
             word_sync: WordSync::default(),
             gaps: Default::default(),
             blur_lyrics: 0.0,
@@ -347,6 +350,7 @@ impl Instance {
         }
         self.hidden = config.hidden;
         self.hide_idle = idle_after(config);
+        self.romanize = config.romanize;
         self.locked = config.placement.locked || self.taskbar.is_some();
         self.host.set_click_through(config.placement.click_through);
         self.view.bar_order = BarOrder::parse(&config.appearance.bar_order).unwrap_or_default();

@@ -434,6 +434,33 @@ impl Graphics {
         )
     }
 
+    /// A família está instalada? (Ex.: Segoe Fluent Icons só existe no
+    /// Windows 11; no 10 há a Segoe MDL2 Assets, com os mesmos códigos.)
+    pub fn has_font(&self, family: &str) -> bool {
+        unsafe {
+            let mut collection = None;
+            if self
+                .dwrite
+                .GetSystemFontCollection(&mut collection, false)
+                .is_err()
+            {
+                return false;
+            }
+            let Some(collection) = collection else {
+                return false;
+            };
+            let (mut index, mut exists) = (0u32, windows::core::BOOL(0));
+            collection
+                .FindFamilyName(
+                    &windows::core::HSTRING::from(family),
+                    &mut index,
+                    &mut exists,
+                )
+                .is_ok()
+                && exists.as_bool()
+        }
+    }
+
     /// Famílias de fonte instaladas, em ordem alfabética (nomes no idioma
     /// do sistema quando houver, senão em inglês).
     pub fn font_families(&self) -> Vec<String> {

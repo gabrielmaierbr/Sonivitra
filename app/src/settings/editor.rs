@@ -785,6 +785,20 @@ fn properties(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     if let Some(v) = toggle_setting(ui, p, "bold", icon::BOLD, s.get("text.bold"), "", t.bold, s) {
         change(p, model, index, |d| pick(d, part).bold = v);
     }
+    if part == PartId::Lyrics
+        && let Some(v) = toggle_setting(
+            ui,
+            p,
+            "lyrics_single",
+            icon::LYRICS,
+            s.get("lyrics_single.title"),
+            s.get("lyrics_single.desc"),
+            t.single,
+            s,
+        )
+    {
+        change(p, model, index, |d| d.lyrics.single = v);
+    }
 }
 
 #[cfg(test)]

@@ -608,10 +608,35 @@ impl MediaWidget {
                 }
                 frame.pop_clip();
             }
-            None if !beside && !now.artist.is_empty() => {
-                frame.text(&now.artist, &self.artist, r, fade(palette.secondary));
+            None => {
+                // Trecho sem canto: o mesmo símbolo dos widgets da área de
+                // trabalho, no lugar da linha.
+                let gap = now
+                    .lyrics
+                    .as_deref()
+                    .filter(|l| l.sync != sonivitra_lyrics::Sync::None)
+                    .map(|l| (l.gap(pos), l.gap_progress(pos)))
+                    .filter(|&(k, _)| k > 0.0);
+                let alpha = fade(Color::rgba(255, 255, 255, 1.0)).a;
+                match (at.gaps, gap) {
+                    (Gaps::Note | Gaps::Dots, Some((k, _))) => self.paint_gap_note(
+                        frame,
+                        palette,
+                        r,
+                        pos,
+                        alpha * if at.still { k.round() } else { k },
+                        at.still,
+                        at.gaps == Gaps::Note,
+                    ),
+                    (Gaps::Countdown, Some((k, frac))) => {
+                        self.paint_gap_countdown(frame, palette, r, frac.unwrap_or(0.0), alpha * k)
+                    }
+                    _ if !beside && !now.artist.is_empty() => {
+                        frame.text(&now.artist, &self.artist, r, fade(palette.secondary));
+                    }
+                    _ => {}
+                }
             }
-            None => {}
         }
     }
 
@@ -665,6 +690,18 @@ impl MediaWidget {
             // Sem tempos: do começo.
             None => (0.0, 0.0),
         };
+        // Só a linha cantada (com tempos): ela no alto, sem as vizinhas nem
+        // a rolagem.
+        let single = (self.design.lyrics.single && synced).then(|| current.unwrap_or(0));
+        let (focus, anchor_frac) = match single {
+            Some(i) => (i as f32, 0.0),
+            None => (focus, anchor_frac),
+        };
+        let at = if single.is_some() {
+            LyricsFrame { scroll: 0.0, ..at }
+        } else {
+            at
+        };
         // Topo da primeira linha, sem a rolagem manual.
         let base = focus.floor().max(0.0) as usize;
         let frac = focus - base as f32;
@@ -699,6 +736,10 @@ impl MediaWidget {
             let h = heights[i];
             if y > area.bottom() {
                 break;
+            }
+            if single.is_some_and(|c| c != i) {
+                y += h + gap;
+                continue;
             }
             if y + h > area.y {
                 let distance = (i as f32 - focus).abs();
@@ -884,7 +925,7 @@ impl MediaWidget {
             "right" => area.right() - total,
             _ => area.x,
         };
-        let y = area.y + (area.h * 0.3).max(0.0);
+        let y = gap_top(area, nh);
         let color = palette.lyrics;
         if with_note {
             frame.text(
@@ -927,7 +968,7 @@ impl MediaWidget {
             "right" => area.right() - w,
             _ => area.x,
         };
-        let y = area.y + (area.h * 0.3).max(0.0) + nh * 0.58 - 2.0;
+        let y = gap_top(area, nh) + nh * 0.58 - 2.0;
         paint_progress(frame, palette, Rect::new(x, y, w, 4.0), frac, alpha);
     }
 
@@ -1957,4 +1998,14 @@ fn marquee_text(frame: &Frame<'_>, text: &str, style: &TextStyle, r: Rect, color
         color,
     );
     frame.pop_clip();
+}
+
+/// Altura do símbolo de intervalo: num espaço baixo (a barra), centrado; num
+/// alto, perto do lugar da linha cantada.
+fn gap_top(area: Rect, line_h: f32) -> f32 {
+    if area.h < line_h * 2.0 {
+        area.y + (area.h - line_h) / 2.0
+    } else {
+        area.y + area.h * 0.3
+    }
 }

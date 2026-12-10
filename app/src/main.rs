@@ -599,6 +599,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             0.0
         };
         for w in &mut widgets {
+            let romanization = if w.romanize {
+                romanization
+            } else {
+                sonivitra_widgets::media::Romanization::Off
+            };
             if w.romanization != romanization
                 || w.word_sync != word_sync
                 || w.gaps != gaps

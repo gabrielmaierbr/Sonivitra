@@ -18,7 +18,7 @@ pub fn id(name: &str) -> Id {
     })
 }
 
-/// Ícones da fonte Segoe Fluent Icons.
+/// Ícones da fonte Segoe Fluent Icons (Segoe MDL2 Assets no Windows 10).
 pub mod icon {
     pub const MENU: &str = "\u{E700}";
     pub const SETTINGS: &str = "\u{E713}";
@@ -202,21 +202,34 @@ pub struct Styles {
 
 impl Styles {
     pub fn new(g: &Graphics, k: f32) -> windows::core::Result<Self> {
-        const DISPLAY: &str = "Segoe UI Variable Display";
-        const TEXT: &str = "Segoe UI Variable Text";
-        const SMALL: &str = "Segoe UI Variable Small";
-        const ICONS: &str = "Segoe Fluent Icons";
+        // Windows 10: sem a Segoe UI Variable nem a Segoe Fluent Icons; as
+        // de lá (Segoe UI e Segoe MDL2 Assets) têm os mesmos ícones.
+        let variable = g.has_font("Segoe UI Variable Text");
+        let (display, text, small) = if variable {
+            (
+                "Segoe UI Variable Display",
+                "Segoe UI Variable Text",
+                "Segoe UI Variable Small",
+            )
+        } else {
+            ("Segoe UI", "Segoe UI", "Segoe UI")
+        };
+        let icons = if g.has_font("Segoe Fluent Icons") {
+            "Segoe Fluent Icons"
+        } else {
+            "Segoe MDL2 Assets"
+        };
         use Align::*;
         use FontWeight::*;
         Ok(Self {
-            title: g.text_style_with(DISPLAY, Semibold, 28.0 * k, Leading, false)?,
-            body: g.text_style_with(TEXT, Regular, 14.0 * k, Leading, false)?,
-            body_strong: g.text_style_with(TEXT, Semibold, 14.0 * k, Leading, false)?,
-            body_center: g.text_style_with(TEXT, Regular, 14.0 * k, Center, false)?,
-            caption: g.text_style_with(SMALL, Regular, 12.0 * k, Leading, false)?,
-            caption_wrap: g.text_style_with(SMALL, Regular, 12.0 * k, Leading, true)?,
-            icon: g.text_style_with(ICONS, Regular, 16.0, Center, false)?,
-            icon_small: g.text_style_with(ICONS, Regular, 12.0, Center, false)?,
+            title: g.text_style_with(display, Semibold, 28.0 * k, Leading, false)?,
+            body: g.text_style_with(text, Regular, 14.0 * k, Leading, false)?,
+            body_strong: g.text_style_with(text, Semibold, 14.0 * k, Leading, false)?,
+            body_center: g.text_style_with(text, Regular, 14.0 * k, Center, false)?,
+            caption: g.text_style_with(small, Regular, 12.0 * k, Leading, false)?,
+            caption_wrap: g.text_style_with(small, Regular, 12.0 * k, Leading, true)?,
+            icon: g.text_style_with(icons, Regular, 16.0, Center, false)?,
+            icon_small: g.text_style_with(icons, Regular, 12.0, Center, false)?,
             k,
         })
     }

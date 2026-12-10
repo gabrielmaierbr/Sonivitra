@@ -74,6 +74,8 @@ pub struct BarStyle {
     /// Largura do título e do artista com a letra ao lado, em DIP; 0 =
     /// automática.
     pub info_w: f32,
+    /// Capa redonda, girando como um disco.
+    pub round_cover: bool,
 }
 
 impl Background {
@@ -113,6 +115,9 @@ pub struct Text {
     pub align: String,
     pub bold: bool,
     pub locked: bool,
+    /// Só na letra: mostra apenas a linha cantada, sem as vizinhas.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub single: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -263,6 +268,7 @@ impl Default for Text {
             align: "left".into(),
             bold: false,
             locked: false,
+            single: false,
         }
     }
 }
@@ -312,6 +318,7 @@ fn text(rect: Rect, size: f32, align: &str, bold: bool) -> Text {
         align: align.into(),
         bold,
         locked: false,
+        single: false,
     }
 }
 
@@ -669,7 +676,10 @@ impl Design {
                 rect: [312.0, 8.0, 96.0, 40.0],
                 locked: false,
             },
-            lyrics: text([104.0, 52.0, 304.0, 26.0], 16.0, "left", true),
+            lyrics: Text {
+                single: true,
+                ..text([104.0, 54.0, 304.0, 26.0], 16.0, "left", true)
+            },
             font: String::new(),
             progress: Progress {
                 visible: true,
@@ -779,6 +789,13 @@ impl Design {
                 visible: at("cover").is_some(),
                 rect: [at("cover").unwrap_or(pad), pad, cover_w, cover_w],
                 radius: 4.0,
+                shape: if style.round_cover {
+                    "circle"
+                } else {
+                    "rounded"
+                }
+                .into(),
+                spin: style.round_cover,
                 ..Cover::default()
             },
             title: Text {

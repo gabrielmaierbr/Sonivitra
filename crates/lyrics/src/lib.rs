@@ -166,10 +166,11 @@ impl Fetcher {
     }
 }
 
-/// Consulta as fontes na ordem certa. Com `prefer_words`, primeiro as que
-/// trazem o tempo de cada sílaba (Better Lyrics, depois Unison), e só então
-/// o LRCLIB (por linha); o Unison por linha fica de reserva. Sem
-/// `prefer_words`, o LRCLIB primeiro e o Unison como reserva.
+/// Consulta as fontes na ordem certa: o Better Lyrics sempre primeiro (a
+/// letra dele, com ou sem tempo por palavra, é a preferida). Sem ela, com
+/// `prefer_words`, o Unison com tempo por sílaba e então o LRCLIB (por
+/// linha), com o Unison por linha de reserva; sem `prefer_words`, o LRCLIB
+/// e o Unison de reserva.
 fn lookup(user_agent: &str, q: &Query) -> Result<Lyrics, Error> {
     // Entre dois erros, o mais útil: "tente de novo" vence "não existe".
     fn worst(a: Error, b: Error) -> Error {
@@ -185,13 +186,13 @@ fn lookup(user_agent: &str, q: &Query) -> Result<Lyrics, Error> {
         Provider::Lrclib => return lrclib::get(user_agent, q),
         Provider::Auto => {}
     }
+    if let Ok(l) = betterlyrics::get(user_agent, q)
+        && l.sync != Sync::None
+    {
+        return Ok(l);
+    }
+    pause();
     if q.prefer_words {
-        if let Ok(l) = betterlyrics::get(user_agent, q)
-            && l.sync == Sync::Word
-        {
-            return Ok(l);
-        }
-        pause();
         let first = unison::get(user_agent, q);
         if let Ok(l) = &first
             && l.sync == Sync::Word

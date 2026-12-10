@@ -161,6 +161,8 @@ pub struct WidgetConfig {
     pub fps: u32,
     /// Some depois de tantos segundos sem música tocando; 0 = nunca.
     pub hide_idle: f32,
+    /// Aplica a romanização escolhida em Letras (senão, só o original).
+    pub romanize: bool,
 }
 
 impl Default for WidgetConfig {
@@ -181,6 +183,7 @@ impl WidgetConfig {
             design: Design::default(),
             fps: 60,
             hide_idle: 0.0,
+            romanize: true,
         }
     }
 }
@@ -250,6 +253,9 @@ pub struct Placement {
     /// (0 = automática).
     #[serde(default)]
     pub taskbar_info_width: f32,
+    /// Na barra: capa redonda girando.
+    #[serde(default)]
+    pub taskbar_round_cover: bool,
 }
 
 fn beside() -> String {
@@ -295,6 +301,7 @@ impl Placement {
             below: self.taskbar_lyrics_place == "below",
             left: self.taskbar_lyrics_align == "left",
             info_w: self.taskbar_info_width,
+            round_cover: self.taskbar_round_cover,
         }
     }
 
@@ -361,6 +368,7 @@ impl Default for Placement {
             taskbar_lyrics_words: false,
             taskbar_marquee: false,
             taskbar_info_width: 0.0,
+            taskbar_round_cover: false,
         }
     }
 }
