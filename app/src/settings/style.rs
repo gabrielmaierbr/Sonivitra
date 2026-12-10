@@ -99,14 +99,16 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
 
     // Espectro.
     let d = &model.config.widgets[index].design;
-    let styles = ["bars", "mirrored", "curve", "hidden"];
+    let styles = [
+        "bars", "mirrored", "curve", "blocks", "dots", "wave", "line", "hidden",
+    ];
     let sel = if d.spectrum.visible {
         styles
             .iter()
             .position(|v| *v == d.spectrum.style)
             .unwrap_or(0)
     } else {
-        3
+        styles.len() - 1
     };
     let options = labels(
         s,
@@ -114,6 +116,10 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
             "spectrum.bars",
             "spectrum.mirrored",
             "spectrum.curve",
+            "spectrum.blocks",
+            "spectrum.dots",
+            "spectrum.wave",
+            "spectrum.line",
             "spectrum.hidden",
         ],
     );
@@ -128,8 +134,9 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
         sel,
     ) {
         edit(model, index, |d| {
-            d.spectrum.visible = i != 3;
-            if i != 3 {
+            let hidden = i == styles.len() - 1;
+            d.spectrum.visible = !hidden;
+            if !hidden {
                 d.spectrum.style = styles[i].into();
             }
         });

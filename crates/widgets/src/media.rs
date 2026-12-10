@@ -870,6 +870,18 @@ impl MediaWidget {
                     opacity,
                 ),
                 "curve" => paint_curve(frame, palette, area, &shown, self.bar_order, opacity),
+                "blocks" => paint_blocks(
+                    frame,
+                    palette,
+                    area,
+                    &shown,
+                    d.spectrum.gap,
+                    self.bar_order,
+                    opacity,
+                ),
+                "dots" => paint_dots(frame, palette, area, &shown, self.bar_order, opacity),
+                "wave" => paint_wave(frame, palette, area, &shown, self.bar_order, opacity),
+                "line" => paint_line(frame, palette, area, &shown, self.bar_order, opacity),
                 _ => paint_bars(
                     frame,
                     palette,
@@ -1087,6 +1099,154 @@ fn paint_mirrored(
             (bar_w / 2.0).min(2.0),
             color.with_alpha(opacity),
         );
+    }
+}
+
+/// Barras em blocos, como um medidor de LED.
+fn paint_blocks(
+    frame: &Frame<'_>,
+    palette: &Palette,
+    area: Rect,
+    levels: &[f32],
+    gap: f32,
+    order: BarOrder,
+    opacity: f32,
+) {
+    let n = levels.len();
+    if n == 0 {
+        return;
+    }
+    let bar_w = ((area.w - gap * (n - 1) as f32) / n as f32).max(1.0);
+    // Blocos quase quadrados, separados por uma fresta.
+    let seg_gap = (bar_w * 0.25).clamp(1.0, 2.0);
+    let rows = ((area.h + seg_gap) / (bar_w * 0.6 + seg_gap))
+        .floor()
+        .clamp(3.0, 24.0) as usize;
+    let seg_h = (area.h - seg_gap * (rows - 1) as f32) / rows as f32;
+    for (i, &level) in levels.iter().enumerate() {
+        let x = area.x + slot(i, n, order) as f32 * (bar_w + gap);
+        let lit = (level.clamp(0.0, 1.0) * rows as f32).ceil() as usize;
+        for r in 0..rows {
+            let y = area.bottom() - (r + 1) as f32 * seg_h - r as f32 * seg_gap;
+            let k = r as f32 / (rows - 1).max(1) as f32;
+            let color = mix(palette.bar_low, palette.bar_high, k);
+            let a = if r < lit { opacity } else { 0.12 * opacity };
+            frame.fill_round_rect(Rect::new(x, y, bar_w, seg_h), 1.0, color.with_alpha(a));
+        }
+    }
+}
+
+/// Um ponto por banda, na altura do nível, sobre uma trilha discreta.
+fn paint_dots(
+    frame: &Frame<'_>,
+    palette: &Palette,
+    area: Rect,
+    levels: &[f32],
+    order: BarOrder,
+    opacity: f32,
+) {
+    let n = levels.len();
+    if n == 0 {
+        return;
+    }
+    let step = area.w / n as f32;
+    let r = (step * 0.32).clamp(1.0, area.h / 4.0);
+    for (i, &level) in levels.iter().enumerate() {
+        let cx = area.x + (slot(i, n, order) as f32 + 0.5) * step;
+        let v = level.clamp(0.0, 1.0);
+        let cy = area.bottom() - r - v * (area.h - 2.0 * r);
+        frame.fill_circle(
+            cx,
+            area.bottom() - r,
+            r * 0.45,
+            palette.bar_low.with_alpha(0.25 * opacity),
+        );
+        frame.fill_circle(
+            cx,
+            cy,
+            r,
+            mix(palette.bar_low, palette.bar_high, v).with_alpha(opacity),
+        );
+    }
+}
+
+/// Pontos da curva suave (Catmull-Rom, 4 segmentos por intervalo): `(x, nível)`.
+fn smooth(levels: &[f32], order: BarOrder, area: Rect) -> Vec<(f32, f32)> {
+    let n = levels.len();
+    let mut ordered = vec![0.0; n];
+    for (i, &l) in levels.iter().enumerate() {
+        ordered[slot(i, n, order)] = l.clamp(0.0, 1.0);
+    }
+    let at = |i: isize| ordered[i.clamp(0, n as isize - 1) as usize];
+    let step = area.w / (n - 1) as f32;
+    let mut out = Vec::with_capacity(n * 4 + 1);
+    for i in 0..n as isize - 1 {
+        let (p0, p1, p2, p3) = (at(i - 1), at(i), at(i + 1), at(i + 2));
+        for k in 0..4 {
+            let t = k as f32 / 4.0;
+            let (t2, t3) = (t * t, t * t * t);
+            let v = 0.5
+                * (2.0 * p1
+                    + (-p0 + p2) * t
+                    + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
+                    + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3);
+            out.push((area.x + (i as f32 + t) * step, v.clamp(0.0, 1.0)));
+        }
+    }
+    out.push((area.right(), at(n as isize - 1)));
+    out
+}
+
+/// Onda espelhada em volta do meio, preenchida, com contorno claro.
+fn paint_wave(
+    frame: &Frame<'_>,
+    palette: &Palette,
+    area: Rect,
+    levels: &[f32],
+    order: BarOrder,
+    opacity: f32,
+) {
+    if levels.len() < 2 {
+        return;
+    }
+    let mid = area.y + area.h / 2.0;
+    let pts = smooth(levels, order, area);
+    let half = |v: f32| (v * area.h / 2.0).max(0.75);
+    let top: Vec<(f32, f32)> = pts.iter().map(|&(x, v)| (x, mid - half(v))).collect();
+    let mut shape = top.clone();
+    shape.extend(pts.iter().rev().map(|&(x, v)| (x, mid + half(v))));
+    frame.fill_polygon(&shape, palette.bar_low.with_alpha(0.6 * opacity));
+    for pair in top.windows(2) {
+        frame.line(pair[0], pair[1], 1.5, palette.bar_high.with_alpha(opacity));
+    }
+    for pair in shape[top.len()..].windows(2) {
+        frame.line(
+            pair[0],
+            pair[1],
+            1.5,
+            palette.bar_high.with_alpha(0.7 * opacity),
+        );
+    }
+}
+
+/// Só a linha da curva, fina, sem preenchimento.
+fn paint_line(
+    frame: &Frame<'_>,
+    palette: &Palette,
+    area: Rect,
+    levels: &[f32],
+    order: BarOrder,
+    opacity: f32,
+) {
+    if levels.len() < 2 {
+        return;
+    }
+    let pts = smooth(levels, order, area);
+    let y = |v: f32| area.bottom() - 1.0 - v * (area.h - 2.0);
+    for pair in pts.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        let color = mix(palette.bar_low, palette.bar_high, (a.1 + b.1) / 2.0);
+        frame.line((a.0, y(a.1)), (b.0, y(b.1)), 2.0, color.with_alpha(opacity));
     }
 }
 

@@ -545,7 +545,11 @@ impl Design {
             }
         }
         let s = &mut self.spectrum;
-        if !["bars", "mirrored", "curve"].contains(&s.style.as_str()) {
+        if ![
+            "bars", "mirrored", "curve", "blocks", "dots", "wave", "line",
+        ]
+        .contains(&s.style.as_str())
+        {
             s.style = "bars".into();
         }
         s.bands = s.bands.clamp(4, 96);

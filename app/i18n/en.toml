@@ -246,3 +246,7 @@
 "gaps.off" = "Leave the lyrics as they are"
 "lyrics_blur.title" = "Blur the other lines"
 "lyrics_blur.desc" = "Lines before and after the sung one are blurred, so your eye goes straight to it."
+"spectrum.blocks" = "Blocks (LED)"
+"spectrum.dots" = "Dots"
+"spectrum.wave" = "Mirrored wave"
+"spectrum.line" = "Line"

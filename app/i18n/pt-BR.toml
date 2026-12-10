@@ -246,3 +246,7 @@
 "gaps.off" = "Deixar a letra como está"
 "lyrics_blur.title" = "Desfocar as outras linhas"
 "lyrics_blur.desc" = "As linhas antes e depois da cantada ficam desfocadas, para o olho ir direto a ela."
+"spectrum.blocks" = "Blocos (LED)"
+"spectrum.dots" = "Pontos"
+"spectrum.wave" = "Onda espelhada"
+"spectrum.line" = "Linha"
