@@ -754,9 +754,11 @@ fn update_lyrics(
             continue;
         }
         let prefer_words = config.lyrics.word_sync != "off";
-        let q = s
-            .lyrics_query()
-            .map(|q| sonivitra_lyrics::Query { prefer_words, ..q });
+        let q = s.lyrics_query().map(|q| sonivitra_lyrics::Query {
+            prefer_words,
+            only: sonivitra_lyrics::Provider::parse(&config.lyrics.source),
+            ..q
+        });
         let retry = s.lyrics_retry.is_some_and(|t| Instant::now() >= t);
         if q == s.lyrics_query && !retry {
             continue;

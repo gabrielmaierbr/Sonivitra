@@ -29,6 +29,33 @@ pub struct Query {
     /// Preferir letras com o tempo de cada palavra (destaque por palavra
     /// ligado): consulta o Unison antes do LRCLIB.
     pub prefer_words: bool,
+    /// Fonte usada: todas na ordem automática ou só uma.
+    pub only: Provider,
+}
+
+/// Fonte das letras escolhida pelo usuário.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum Provider {
+    /// Todas, na ordem de [`Query::prefer_words`].
+    #[default]
+    Auto,
+    BetterLyrics,
+    Unison,
+    Lrclib,
+}
+
+impl Provider {
+    /// Valores da configuração: `auto`, `betterlyrics`, `unison`, `lrclib`.
+    pub const KEYS: [&str; 4] = ["auto", "betterlyrics", "unison", "lrclib"];
+
+    pub fn parse(s: &str) -> Self {
+        match s {
+            "betterlyrics" => Self::BetterLyrics,
+            "unison" => Self::Unison,
+            "lrclib" => Self::Lrclib,
+            _ => Self::Auto,
+        }
+    }
 }
 
 /// Crédito exigido pelo provedor: quem enviou a letra, com links para a
@@ -131,6 +158,12 @@ fn lookup(user_agent: &str, q: &Query) -> Result<Lyrics, Error> {
         }
     }
     let pause = || std::thread::sleep(Duration::from_millis(150));
+    match q.only {
+        Provider::BetterLyrics => return betterlyrics::get(user_agent, q),
+        Provider::Unison => return unison::get(user_agent, q),
+        Provider::Lrclib => return lrclib::get(user_agent, q),
+        Provider::Auto => {}
+    }
     if q.prefer_words {
         if let Ok(l) = betterlyrics::get(user_agent, q)
             && l.sync == Sync::Word
@@ -261,6 +294,7 @@ mod tests {
             album: "Meet The Orphans".into(),
             duration_s: 198,
             prefer_words: true,
+            ..Default::default()
         };
         let l = betterlyrics::get("Sonivitra (teste)", &q).expect("letra");
         assert_eq!(l.sync, Sync::Word);

@@ -39,7 +39,6 @@ pub mod icon {
     pub const MOUSE: &str = "\u{E962}";
     pub const TILES: &str = "\u{ECA5}";
     pub const APPS: &str = "\u{E71D}";
-    pub const DOCUMENT: &str = "\u{E8A5}";
     pub const RENAME: &str = "\u{E8AC}";
     pub const COLOR: &str = "\u{E790}";
     pub const PHOTO: &str = "\u{EB9F}";

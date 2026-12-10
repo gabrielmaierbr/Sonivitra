@@ -203,6 +203,8 @@ pub struct ControlsView {
     pub hover: [f32; 3],
     /// Por botão: afundado pelo clique.
     pub press: [f32; 3],
+    /// Mouse sobre o widget (mostra o crédito da letra).
+    pub pointer: f32,
 }
 
 /// Recursos de desenho do widget (estilos de texto) e opções de aparência.
@@ -221,6 +223,7 @@ pub struct MediaWidget {
     pub cover_angle: std::cell::Cell<f32>,
     /// Quanto os botões estão à vista no quadro em desenho (0..1).
     reveal: std::cell::Cell<f32>,
+    pointer: std::cell::Cell<f32>,
     /// Atribuição do provedor, pequena, no canto da letra.
     credit: TextStyle,
     /// Posição e estilo de cada elemento.
@@ -313,6 +316,7 @@ impl MediaWidget {
             heights: Default::default(),
             credit_links: Default::default(),
             reveal: Default::default(),
+            pointer: Default::default(),
             credit: graphics.text_style_with(
                 "Segoe UI Variable Text",
                 FontWeight::Regular,
@@ -492,8 +496,9 @@ impl MediaWidget {
             }
             return;
         };
-        // O rodapé só existe para o crédito que a fonte exige (Unison); o
-        // nome do provedor fica na página Sobre.
+        // O rodapé só existe para o crédito que a fonte exige (Unison) e só
+        // aparece com o mouse sobre o widget; o nome do provedor fica na
+        // página Sobre.
         let credit = full.h >= 40.0 && now.lyrics_credit.is_some() && lyrics.credit.is_some();
         let area = if credit {
             Rect::new(full.x, full.y, full.w, full.h - 12.0)
@@ -639,14 +644,15 @@ impl MediaWidget {
         frame.pop_clip();
         let mut links = self.credit_links.borrow_mut();
         links.clear();
-        if credit {
+        let shown = self.pointer.get();
+        if credit && shown > 0.0 {
             let row = Rect::new(full.x, full.bottom() - 12.0, full.w, 12.0);
-            let dim = fade(palette.secondary, 0.55);
+            let dim = fade(palette.secondary, 0.55 * shown);
             if let (Some((from, by)), Some(c)) = (&now.lyrics_credit, &lyrics.credit) {
                 {
                     // Da direita para a esquerda: "Letra do X · enviada por Y",
                     // cada parte com o seu link.
-                    let link = fade(palette.secondary, 0.8);
+                    let link = fade(palette.secondary, 0.8 * shown);
                     let sep = " · ";
                     let w = |t: &str| self.credit.measure(t, 10_000.0).0;
                     let parts: [(&str, Option<&str>); 3] = [
@@ -665,7 +671,9 @@ impl MediaWidget {
                             r,
                             if url.is_some() { link } else { dim },
                         );
-                        if let Some(u) = url {
+                        if let Some(u) = url
+                            && shown > 0.5
+                        {
                             links.push((r, u.to_string()));
                         }
                         x += pw;
@@ -816,6 +824,7 @@ impl MediaWidget {
         opacity: f32,
     ) {
         self.reveal.set(controls.reveal);
+        self.pointer.set(controls.pointer);
         let d = &self.design;
         let fade = |c: Color| c.with_alpha(c.a * opacity);
         let (w, h) = self.size();
@@ -1069,13 +1078,25 @@ fn paint_play_pause(frame: &Frame<'_>, cx: f32, cy: f32, s: f32, t: f32, color: 
         [(-a, -h), (-a + bw, -h), (-a + bw, h), (-a, h)],
         [(a - bw, -h), (a, -h), (a, h), (a - bw, h)],
     ];
-    for (p, q) in play.iter().zip(&pause) {
+    // Parado em "tocar": um triângulo só, sem a emenda das duas metades.
+    if t <= 0.0 {
+        frame.fill_polygon(&[(cx - l, cy - h), (cx + r, cy), (cx - l, cy + h)], color);
+        return;
+    }
+    // Na transição, a primeira metade passa um pouco da segunda para a
+    // suavização das bordas não deixar uma linha clara entre elas.
+    let overlap = 0.75 * (1.0 - t);
+    for (n, (p, q)) in play.iter().zip(&pause).enumerate() {
         let mut pts = [(0.0, 0.0); 4];
         for (k, pt) in pts.iter_mut().enumerate() {
             *pt = (
                 cx + p[k].0 + (q[k].0 - p[k].0) * t,
                 cy + p[k].1 + (q[k].1 - p[k].1) * t,
             );
+        }
+        if n == 0 {
+            pts[1].0 += overlap;
+            pts[2].0 += overlap;
         }
         frame.fill_polygon(&pts, color);
     }

@@ -1433,6 +1433,28 @@ fn page_lyrics(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         p.changed();
     }
     if model.config.lyrics.enabled {
+        let keys = sonivitra_lyrics::Provider::KEYS;
+        let options: Vec<String> = keys
+            .iter()
+            .map(|k| s.get(&format!("source.{k}")).to_string())
+            .collect();
+        let sel = keys
+            .iter()
+            .position(|k| *k == model.config.lyrics.source)
+            .unwrap_or(0);
+        if let Some(i) = combo_setting(
+            ui,
+            p,
+            "lyrics_source",
+            icon::LYRICS,
+            s.get("source.title"),
+            s.get("source.desc"),
+            &options,
+            sel,
+        ) {
+            model.config.lyrics.source = keys[i].into();
+            p.changed();
+        }
         let modes = ["off", "both", "only"];
         let options: Vec<String> = ["roman.off", "roman.both", "roman.only"]
             .iter()
@@ -1504,6 +1526,35 @@ fn page_lyrics(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
             p.changed();
         }
     }
+    lyrics_credits(ui, p, s);
+}
+
+/// Créditos das fontes de letras, com o site de cada uma.
+fn lyrics_credits(ui: &mut Ui, p: &mut PageCtx, s: &Strings) {
+    const SITES: [(&str, &str); 3] = [
+        ("Better Lyrics", "https://better-lyrics.boidu.dev/"),
+        ("Unison", "https://docs.betterlyrics.org/unison"),
+        ("LRCLIB", "https://lrclib.net/"),
+    ];
+    let button_w = |ui: &Ui, label: &str| ui.st.body.measure(label, 500.0).0 + 32.0;
+    let widths: Vec<f32> = SITES.iter().map(|(n, _)| button_w(ui, n)).collect();
+    let control_w = widths.iter().sum::<f32>() + 8.0 * (SITES.len() - 1) as f32;
+    let (_, c) = setting_card(
+        ui,
+        p,
+        icon::INFO,
+        s.get("credits.title"),
+        s.get("credits.desc"),
+        control_w,
+    );
+    let y = c.y + (c.h - 32.0) / 2.0;
+    let mut x = c.x;
+    for ((name, url), w) in SITES.iter().zip(widths) {
+        if ui.button(id(name), Rect::new(x, y, w, 32.0), name, false) {
+            crate::instance::open_url(url);
+        }
+        x += w + 8.0;
+    }
 }
 
 fn page_about(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, logo: Option<&Image>) {
@@ -1544,8 +1595,6 @@ fn page_about(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, logo: Option<&Ima
         ui.theme.text2,
     );
     p.y += h + 4.0;
-    let path = model.config_path.display().to_string();
-    setting_card(ui, p, icon::DOCUMENT, s.get("about.config"), &path, 0.0);
     setting_card(
         ui,
         p,
@@ -1670,21 +1719,6 @@ fn controls_combo(
     .map(|i| CONTROLS[i])
 }
 
-/// Primeira linha útil das notas da versão (sem marcação Markdown).
-fn notes_excerpt(notes: &str) -> String {
-    let text: Vec<&str> = notes
-        .lines()
-        .map(|l| l.trim().trim_start_matches(['#', '*', '-', '>', ' ']))
-        .filter(|l| !l.is_empty())
-        .take(3)
-        .collect();
-    let mut out = text.join(" · ");
-    if out.chars().count() > 220 {
-        out = out.chars().take(217).collect::<String>() + "…";
-    }
-    out
-}
-
 /// Cartões de atualização. Na página Widgets só aparecem a pergunta da
 /// primeira vez e uma versão nova não ignorada; em Geral, sempre o estado.
 fn update_cards(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, general: bool) {
@@ -1736,12 +1770,12 @@ fn update_cards(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, general: bool) 
             if !skipped(&r.version) {
                 b.push(("update.skip", s.get("update.skip"), false));
             }
-            let mut desc = notes_excerpt(&r.notes);
-            if !r.installable() {
-                desc = format!("{} {}", s.get("update.manual"), desc)
-                    .trim()
-                    .to_string();
-            }
+            // Só o aviso: as notas ficam no botão "Novidades".
+            let desc = if r.installable() {
+                String::new()
+            } else {
+                s.get("update.manual").to_string()
+            };
             (
                 s.fmt("update.available", &[("version", r.version.as_str())]),
                 desc,

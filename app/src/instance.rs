@@ -451,6 +451,7 @@ impl Instance {
                 _ => 1.0,
             },
             playing: if playing(source) { 1.0 } else { 0.0 },
+            pointer: if self.mouse_inside { 1.0 } else { 0.0 },
             ..Default::default()
         };
         for b in Button::ALL {
@@ -671,6 +672,7 @@ fn animate(shown: &mut ControlsView, target: &ControlsView, dt: f32) -> bool {
     step_with(&mut shown.playing, target.playing, MORPH_TAU);
     let mut step = |v: &mut f32, t: f32| step_with(v, t, CONTROLS_TAU);
     step(&mut shown.reveal, target.reveal);
+    step(&mut shown.pointer, target.pointer);
     for i in 0..3 {
         step(&mut shown.enabled[i], target.enabled[i]);
         step(&mut shown.hover[i], target.hover[i]);
