@@ -11,6 +11,7 @@ publish.workspace = true
 windows = { workspace = true, features = [
   "Foundation",
   "Foundation_Collections",
+  "Media",
   "Media_Control",
   "Storage_Streams",
 ] }

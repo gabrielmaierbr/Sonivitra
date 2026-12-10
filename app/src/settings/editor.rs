@@ -727,6 +727,48 @@ fn properties(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
             model.config.widgets[index].appearance.controls = c.into();
             p.changed();
         }
+        let extras = model.config.widgets[index].design.controls.extras;
+        if let Some(v) = toggle_setting(
+            ui,
+            p,
+            "controls_extras",
+            icon::SYNC,
+            s.get("controls_extras.title"),
+            s.get("controls_extras.desc"),
+            extras,
+            s,
+        ) {
+            change(p, model, index, |d| d.controls.extras = v);
+        }
+        return;
+    }
+    if p.editor.selected == Some(PartId::Progress) {
+        section(ui, p, s.get("part.progress"));
+        let pr = model.config.widgets[index].design.progress.clone();
+        if let Some(v) = toggle_setting(
+            ui,
+            p,
+            "progress_knob",
+            icon::PROGRESS,
+            s.get("progress_knob.title"),
+            "",
+            pr.knob,
+            s,
+        ) {
+            change(p, model, index, |d| d.progress.knob = v);
+        }
+        if let Some(v) = toggle_setting(
+            ui,
+            p,
+            "progress_times",
+            icon::STOPWATCH,
+            s.get("progress_times.title"),
+            s.get("progress_times.desc"),
+            pr.times,
+            s,
+        ) {
+            change(p, model, index, |d| d.progress.times = v);
+        }
         return;
     }
     let Some(part @ (PartId::Title | PartId::Artist | PartId::Lyrics)) = p.editor.selected else {

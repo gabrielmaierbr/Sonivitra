@@ -154,7 +154,7 @@ impl Previews {
             } else {
                 0.0
             },
-            enabled: [1.0; 3],
+            enabled: [1.0; 5],
             ..Default::default()
         };
         frame.set_transform(scale, ox, oy);

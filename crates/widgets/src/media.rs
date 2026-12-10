@@ -158,14 +158,33 @@ pub enum Button {
     Previous,
     PlayPause,
     Next,
+    Shuffle,
+    Repeat,
 }
 
 impl Button {
-    pub const ALL: [Button; 3] = [Self::Previous, Self::PlayPause, Self::Next];
+    pub const ALL: [Button; 5] = [
+        Self::Previous,
+        Self::PlayPause,
+        Self::Next,
+        Self::Shuffle,
+        Self::Repeat,
+    ];
 
-    /// Posição em listas de três (anterior, tocar/pausar, próxima).
+    /// Posição nas listas de [`ControlsView`].
     pub fn index(self) -> usize {
         self as usize
+    }
+
+    /// Lugar na fileira, do centro: aleatório e repetir nas pontas.
+    fn slot(self) -> f32 {
+        match self {
+            Self::Shuffle => -2.0,
+            Self::Previous => -1.0,
+            Self::PlayPause => 0.0,
+            Self::Next => 1.0,
+            Self::Repeat => 2.0,
+        }
     }
 }
 
@@ -209,11 +228,15 @@ pub struct ControlsView {
     /// 0 = ícone de tocar, 1 = ícone de pausar; intermediários transformam um no outro.
     pub playing: f32,
     /// Por botão: 1 = o player aceita o comando, 0 = esmaecido.
-    pub enabled: [f32; 3],
+    pub enabled: [f32; 5],
     /// Por botão: destaque do mouse.
-    pub hover: [f32; 3],
+    pub hover: [f32; 5],
     /// Por botão: afundado pelo clique.
-    pub press: [f32; 3],
+    pub press: [f32; 5],
+    /// Ordem aleatória ligada (0..1, animado).
+    pub shuffle: f32,
+    /// Repetição: 0 = não, 1 = a faixa, 2 = a lista.
+    pub repeat: u8,
     /// Mouse sobre o widget (mostra o crédito da letra).
     pub pointer: f32,
 }
@@ -427,7 +450,11 @@ impl MediaWidget {
 
     /// Centro e raio de cada botão, em DIP; `None` sem botões.
     fn button_circle(&self, b: Button) -> Option<(f32, f32, f32)> {
-        let i = b.index() as f32 - 1.0;
+        let extras = self.design.controls.extras && !self.on_cover();
+        if matches!(b, Button::Shuffle | Button::Repeat) && !extras {
+            return None;
+        }
+        let i = b.slot();
         let play = b == Button::PlayPause;
         let area = match self.controls {
             ControlsPlacement::None => return None,
@@ -441,9 +468,15 @@ impl MediaWidget {
             let r = if play { 20.0 } else { 15.0 } * k;
             Some((cx + i * 36.0 * k, cy, r))
         } else {
-            let step = area.w / 3.0;
+            let step = area.w / if extras { 5.0 } else { 3.0 };
             let max = (area.h / 2.0).min(step / 2.0);
-            let r = if play { max } else { max * 0.8 };
+            let r = if play {
+                max
+            } else if extras {
+                max * 0.7
+            } else {
+                max * 0.8
+            };
             Some((cx + i * step, cy, r))
         }
     }
@@ -952,6 +985,58 @@ impl MediaWidget {
         }
     }
 
+    /// Barra de progresso com bolinha na ponta e/ou o tempo tocado e a
+    /// duração embaixo (a barra fica no alto do espaço).
+    #[allow(clippy::too_many_arguments)]
+    fn paint_progress_full(
+        &self,
+        frame: &Frame<'_>,
+        palette: &Palette,
+        area: Rect,
+        frac: f32,
+        pos_ms: i64,
+        duration_ms: i64,
+        opacity: f32,
+    ) {
+        let p = &self.design.progress;
+        let knob_r = if p.knob {
+            6.0_f32.min(area.h / 2.0 + 2.0)
+        } else {
+            0.0
+        };
+        let bar_h = 14.0_f32.min(area.h);
+        let bar = if p.times {
+            Rect::new(area.x, area.y, area.w, bar_h)
+        } else {
+            area
+        };
+        paint_progress(frame, palette, bar, frac, opacity);
+        if p.knob {
+            let cy = bar.y + bar.h / 2.0;
+            let cx = bar.x + bar.w * frac;
+            frame.fill_circle(cx, cy, knob_r, palette.button.with_alpha(opacity));
+        }
+        if p.times && duration_ms > 0 {
+            let clock = |ms: i64| {
+                let s = (ms.max(0) / 1000) as i32;
+                format!("{}:{:02}", s / 60, s % 60)
+            };
+            let style = &self.artist;
+            let c = palette.secondary.with_alpha(palette.secondary.a * opacity);
+            let y = bar.bottom() + 4.0;
+            let th = (area.bottom() - y).max(12.0);
+            frame.text(
+                &clock(pos_ms),
+                style,
+                Rect::new(area.x, y, area.w / 2.0, th),
+                c,
+            );
+            let end = clock(duration_ms);
+            let ew = style.measure(&end, area.w).0 + 2.0;
+            frame.text(&end, style, Rect::new(area.right() - ew, y, ew, th), c);
+        }
+    }
+
     /// Barra que enche até a próxima linha cantada.
     fn paint_gap_countdown(
         &self,
@@ -1094,30 +1179,43 @@ impl MediaWidget {
         } else {
             palette.background.with_alpha(d.background.opacity)
         };
+        // Fundo recuado: um cartão menor que o widget; o que fica fora dele
+        // (a capa, por exemplo) sai do cartão.
+        let [il, it, ir, ib] = d.background.inset;
+        let card = Rect::new(il, it, (w - il - ir).max(1.0), (h - it - ib).max(1.0));
+        let inset = card.x > 0.0 || card.y > 0.0 || card.w < w || card.h < h;
         // Outros formatos: o fundo e tudo o mais ficam dentro do contorno.
         let shape = (d.preset != "taskbar")
-            .then(|| outline(&d.background.shape, w, h, d.background.radius))
-            .flatten();
+            .then(|| outline(&d.background.shape, card.w, card.h, d.background.radius))
+            .flatten()
+            .map(|p| {
+                p.into_iter()
+                    .map(|(x, y)| (x + card.x, y + card.y))
+                    .collect::<Vec<_>>()
+            });
         let clipped = match &shape {
             Some(points) => {
                 frame.fill_polygon(points, fade(bg));
                 if palette.outline.a > 0.0 {
                     frame.stroke_polygon(points, 4.0, fade(palette.outline));
                 }
-                // Efeitos além das bordas: nada de recorte.
-                self.overflow <= 0.0 && frame.push_shape_clip(points)
+                // Efeitos além das bordas (ou fundo recuado): nada de recorte.
+                self.overflow <= 0.0 && !inset && frame.push_shape_clip(points)
             }
             None => {
-                frame.fill_round_rect(Rect::new(0.0, 0.0, w, h), bg_radius, fade(bg));
+                frame.fill_round_rect(card, bg_radius, fade(bg));
                 false
             }
         };
         // O conteúdo encolhe o que for preciso para caber no formato.
-        let fit = shape.as_ref().map(|_| self.content_fit());
+        let fit = shape
+            .as_ref()
+            .filter(|_| !inset)
+            .map(|_| self.content_fit());
         let before = fit.map(|(k, cx, cy)| frame.push_scale(k, cx, cy));
         if shape.is_none() && palette.outline.a > 0.0 {
             frame.stroke_round_rect(
-                Rect::new(1.0, 1.0, w - 2.0, h - 2.0),
+                Rect::new(card.x + 1.0, card.y + 1.0, card.w - 2.0, card.h - 2.0),
                 (bg_radius - 1.0).max(0.0),
                 2.0,
                 fade(palette.outline),
@@ -1307,7 +1405,20 @@ impl MediaWidget {
             } else {
                 0.0
             };
-            paint_progress(frame, palette, rect(d.progress.rect), frac, opacity);
+            let area = rect(d.progress.rect);
+            if d.progress.times || d.progress.knob {
+                self.paint_progress_full(
+                    frame,
+                    palette,
+                    area,
+                    frac,
+                    at.position_ms,
+                    at.duration_ms,
+                    opacity,
+                );
+            } else {
+                paint_progress(frame, palette, area, frac, opacity);
+            }
         }
 
         if controls.reveal > 0.0 {
@@ -1614,6 +1725,22 @@ fn paint_button(
     let s = r * 0.8;
     match b {
         Button::PlayPause => paint_play_pause(frame, cx, cy, s, view.playing, icon_color),
+        Button::Shuffle => {
+            let c = if view.shuffle > 0.5 {
+                palette.bar_high.with_alpha(alpha)
+            } else {
+                icon_color.with_alpha(icon_color.a * 0.75)
+            };
+            paint_shuffle(frame, cx, cy, s, c);
+        }
+        Button::Repeat => {
+            let c = if view.repeat > 0 {
+                palette.bar_high.with_alpha(alpha)
+            } else {
+                icon_color.with_alpha(icon_color.a * 0.75)
+            };
+            paint_repeat(frame, cx, cy, s, view.repeat == 1, c);
+        }
         Button::Next | Button::Previous => {
             // Desenhado como "próxima"; "anterior" é o espelho.
             let d = if b == Button::Next { 1.0 } else { -1.0 };
@@ -2007,5 +2134,46 @@ fn gap_top(area: Rect, line_h: f32) -> f32 {
         area.y + (area.h - line_h) / 2.0
     } else {
         area.y + area.h * 0.3
+    }
+}
+
+/// Ícone de ordem aleatória: duas setas que se cruzam.
+fn paint_shuffle(frame: &Frame<'_>, cx: f32, cy: f32, s: f32, c: Color) {
+    let (x0, x1) = (cx - s * 0.5, cx + s * 0.42);
+    let (ya, yb) = (cy - s * 0.3, cy + s * 0.3);
+    let w = (s * 0.11).max(1.4);
+    frame.line((x0, yb), (cx - s * 0.1, yb), w, c);
+    frame.line((cx - s * 0.1, yb), (cx + s * 0.15, ya), w, c);
+    frame.line((cx + s * 0.15, ya), (x1, ya), w, c);
+    frame.line((x0, ya), (cx - s * 0.1, ya), w, c);
+    frame.line((cx - s * 0.1, ya), (cx + s * 0.15, yb), w, c);
+    frame.line((cx + s * 0.15, yb), (x1, yb), w, c);
+    for y in [ya, yb] {
+        let a = s * 0.16;
+        frame.fill_polygon(
+            &[
+                (x1 + a * 0.9, y),
+                (x1 - a * 0.2, y - a),
+                (x1 - a * 0.2, y + a),
+            ],
+            c,
+        );
+    }
+}
+
+/// Ícone de repetir: um laço com seta; `one` marca "repetir a faixa".
+fn paint_repeat(frame: &Frame<'_>, cx: f32, cy: f32, s: f32, one: bool, c: Color) {
+    let w = (s * 0.11).max(1.4);
+    let r = Rect::new(cx - s * 0.45, cy - s * 0.3, s * 0.9, s * 0.6);
+    frame.stroke_round_rect(r, s * 0.18, w, c);
+    // Seta no alto, apontando para a direita, sobre o laço.
+    let (ax, ay) = (cx + s * 0.12, r.y);
+    let a = s * 0.17;
+    frame.fill_polygon(
+        &[(ax + a, ay), (ax - a * 0.3, ay - a), (ax - a * 0.3, ay + a)],
+        c,
+    );
+    if one {
+        frame.fill_circle(cx, cy, s * 0.12, c);
     }
 }

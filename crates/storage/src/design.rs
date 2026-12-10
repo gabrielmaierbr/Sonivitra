@@ -56,6 +56,14 @@ pub struct Background {
     /// `hexagon` ou `leaf`.
     #[serde(default = "rounded")]
     pub shape: String,
+    /// Recuo do fundo em relação ao widget (esquerda, cima, direita, baixo),
+    /// em DIP: o que fica de fora (a capa, por exemplo) sai do cartão.
+    #[serde(default, skip_serializing_if = "no_inset")]
+    pub inset: [f32; 4],
+}
+
+fn no_inset(v: &[f32; 4]) -> bool {
+    v.iter().all(|&x| x == 0.0)
 }
 
 fn rounded() -> String {
@@ -143,6 +151,12 @@ pub struct Progress {
     /// Largura zero = ainda sem lugar (arquivo antigo): vai para o pé do widget.
     pub rect: Rect,
     pub locked: bool,
+    /// Bolinha na ponta do trecho tocado.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub knob: bool,
+    /// Tempo tocado e duração embaixo da barra.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub times: bool,
 }
 
 impl Progress {
@@ -152,6 +166,8 @@ impl Progress {
             visible: false,
             rect: [12.0, size[1] - 16.0, size[0] - 24.0, MIN_PART],
             locked: false,
+            knob: false,
+            times: false,
         }
     }
 }
@@ -192,6 +208,9 @@ impl Picture {
 pub struct Part {
     pub rect: Rect,
     pub locked: bool,
+    /// Botões: também aleatório e repetir, nas pontas.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub extras: bool,
 }
 
 /// Elementos que o editor move e redimensiona.
@@ -223,8 +242,9 @@ impl PartId {
 /// Máximo de barras do espectro (é também o número de bandas analisadas).
 pub const MAX_BANDS: u32 = 128;
 
-pub const PRESETS: [&str; 9] = [
+pub const PRESETS: [&str; 10] = [
     "fluent", "minimal", "spectrum", "ambient", "vinyl", "lyrics", "neon", "card", "strip",
+    "player",
 ];
 
 impl Default for Design {
@@ -240,6 +260,7 @@ impl Default for Background {
             radius: 12.0,
             blur: false,
             shape: rounded(),
+            inset: [0.0; 4],
         }
     }
 }
@@ -293,6 +314,7 @@ impl Default for Part {
         Self {
             rect: [228.0, 12.0, 120.0, 44.0],
             locked: false,
+            extras: false,
         }
     }
 }
@@ -335,6 +357,7 @@ impl Design {
             "neon" => Some(Self::neon()),
             "card" => Some(Self::card()),
             "strip" => Some(Self::strip()),
+            "player" => Some(Self::player()),
             _ => None,
         }
     }
@@ -363,6 +386,8 @@ impl Design {
                 visible: true,
                 rect: [136.0, 116.0, 212.0, MIN_PART],
                 locked: false,
+                knob: false,
+                times: false,
             },
             picture: Picture::default(),
             overflow: false,
@@ -380,6 +405,7 @@ impl Design {
                 radius: 10.0,
                 blur: true,
                 shape: "pill".into(),
+                inset: [0.0; 4],
             },
             cover: Cover {
                 rect: [10.0, 10.0, 52.0, 52.0],
@@ -397,6 +423,7 @@ impl Design {
             controls: Part {
                 rect: [200.0, 16.0, 90.0, 40.0],
                 locked: false,
+                extras: false,
             },
             lyrics: no_lyrics([300.0, 72.0]),
             font: String::new(),
@@ -429,6 +456,7 @@ impl Design {
             controls: Part {
                 rect: [244.0, 8.0, 100.0, 40.0],
                 locked: false,
+                extras: false,
             },
             lyrics: no_lyrics([360.0, 128.0]),
             font: String::new(),
@@ -449,6 +477,7 @@ impl Design {
                 radius: 20.0,
                 blur: true,
                 shape: rounded(),
+                inset: [0.0; 4],
             },
             cover: Cover {
                 rect: [40.0, 24.0, 180.0, 180.0],
@@ -469,6 +498,7 @@ impl Design {
             controls: Part {
                 rect: [80.0, 94.0, 100.0, 40.0],
                 locked: false,
+                extras: false,
             },
             lyrics: no_lyrics([260.0, 330.0]),
             font: String::new(),
@@ -490,6 +520,7 @@ impl Design {
                 radius: 16.0,
                 blur: true,
                 shape: "pill".into(),
+                inset: [0.0; 4],
             },
             cover: Cover {
                 rect: [12.0, 12.0, 96.0, 96.0],
@@ -510,6 +541,7 @@ impl Design {
             controls: Part {
                 rect: [12.0, 36.0, 96.0, 48.0],
                 locked: false,
+                extras: false,
             },
             lyrics: no_lyrics([340.0, 120.0]),
             font: String::new(),
@@ -549,6 +581,7 @@ impl Design {
             controls: Part {
                 rect: [216.0, 12.0, 132.0, 48.0],
                 locked: false,
+                extras: false,
             },
             lyrics: text([12.0, 80.0, 336.0, 124.0], 17.0, "left", true),
             font: String::new(),
@@ -556,6 +589,8 @@ impl Design {
                 visible: true,
                 rect: [12.0, 222.0, 336.0, MIN_PART],
                 locked: false,
+                knob: false,
+                times: false,
             },
             picture: Picture::default(),
             overflow: false,
@@ -573,6 +608,7 @@ impl Design {
                 radius: 14.0,
                 blur: false,
                 shape: rounded(),
+                inset: [0.0; 4],
             },
             // Folga de 10 px em volta da capa para o brilho.
             cover: Cover {
@@ -594,6 +630,7 @@ impl Design {
             controls: Part {
                 rect: [240.0, 20.0, 100.0, 40.0],
                 locked: false,
+                extras: false,
             },
             lyrics: no_lyrics([360.0, 140.0]),
             font: String::new(),
@@ -615,6 +652,7 @@ impl Design {
                 radius: 16.0,
                 blur: true,
                 shape: rounded(),
+                inset: [0.0; 4],
             },
             cover: Cover {
                 rect: [24.0, 20.0, 192.0, 192.0],
@@ -633,6 +671,7 @@ impl Design {
             controls: Part {
                 rect: [70.0, 96.0, 100.0, 40.0],
                 locked: false,
+                extras: false,
             },
             lyrics: no_lyrics([240.0, 316.0]),
             font: String::new(),
@@ -640,6 +679,8 @@ impl Design {
                 visible: true,
                 rect: [24.0, 296.0, 192.0, MIN_PART],
                 locked: false,
+                knob: false,
+                times: false,
             },
             picture: Picture::default(),
             overflow: false,
@@ -675,6 +716,7 @@ impl Design {
             controls: Part {
                 rect: [312.0, 8.0, 96.0, 40.0],
                 locked: false,
+                extras: false,
             },
             lyrics: Text {
                 single: true,
@@ -685,6 +727,56 @@ impl Design {
                 visible: true,
                 rect: [104.0, 88.0, 304.0, MIN_PART],
                 locked: false,
+                knob: false,
+                times: false,
+            },
+            picture: Picture::default(),
+            overflow: false,
+        }
+        .with_progress()
+    }
+
+    /// Player: capa redonda grande saindo do cartão pela esquerda; no
+    /// cartão, nome e artista, os cinco botões (com aleatório e repetir) e a
+    /// barra de progresso com bolinha, tempo e duração.
+    pub fn player() -> Self {
+        let size = [520.0, 170.0];
+        Self {
+            preset: "player".into(),
+            size,
+            background: Background {
+                opacity: 0.9,
+                radius: 18.0,
+                blur: false,
+                shape: rounded(),
+                // O cartão começa no meio da capa e é mais baixo que ela.
+                inset: [80.0, 26.0, 0.0, 26.0],
+            },
+            cover: Cover {
+                rect: [2.0, 2.0, 166.0, 166.0],
+                shape: "circle".into(),
+                ..Cover::default()
+            },
+            title: text([186.0, 40.0, 140.0, 30.0], 22.0, "left", true),
+            artist: text([186.0, 70.0, 140.0, 22.0], 16.0, "left", false),
+            spectrum: Spectrum {
+                visible: false,
+                rect: [186.0, 100.0, 316.0, 20.0],
+                ..Spectrum::default()
+            },
+            controls: Part {
+                rect: [328.0, 34.0, 180.0, 52.0],
+                locked: false,
+                extras: true,
+            },
+            lyrics: no_lyrics(size),
+            font: String::new(),
+            progress: Progress {
+                visible: true,
+                rect: [186.0, 98.0, 320.0, 38.0],
+                locked: false,
+                knob: true,
+                times: true,
             },
             picture: Picture::default(),
             overflow: false,
@@ -784,6 +876,7 @@ impl Design {
                 radius: (h * 0.18).clamp(4.0, 8.0),
                 blur: false,
                 shape: rounded(),
+                inset: [0.0; 4],
             },
             cover: Cover {
                 visible: at("cover").is_some(),
@@ -834,6 +927,7 @@ impl Design {
                     h,
                 ],
                 locked: false,
+                extras: false,
             },
             lyrics: Text {
                 visible: at("text").is_some() && lyrics,
@@ -1004,6 +1098,16 @@ impl Design {
             r[3] = r[3].clamp(MIN_PART, h);
             r[0] = r[0].clamp(0.0, w - r[2]);
             r[1] = r[1].clamp(0.0, h - r[3]);
+        }
+        // Recuo do fundo: no máximo um terço do widget de cada lado. O
+        // desfoque do Windows cobre a janela toda, então não combina com ele.
+        let [w, h] = self.size;
+        let limits = [w / 3.0, h / 3.0, w / 3.0, h / 3.0];
+        for (v, max) in self.background.inset.iter_mut().zip(limits) {
+            *v = finite(*v, 0.0).clamp(0.0, max.max(0.0));
+        }
+        if !no_inset(&self.background.inset) {
+            self.background.blur = false;
         }
         let b = &mut self.background;
         b.opacity = finite(b.opacity, 0.86).clamp(0.0, 1.0);

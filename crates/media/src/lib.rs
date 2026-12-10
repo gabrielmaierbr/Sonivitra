@@ -38,6 +38,10 @@ pub enum Control {
     Pause,
     Next,
     Previous,
+    /// Liga ou desliga a ordem aleatória.
+    Shuffle(bool),
+    /// Repetir: 0 = não, 1 = a faixa, 2 = a lista.
+    Repeat(u8),
 }
 
 /// Comandos que o player aceita agora (variam por player e por faixa).
@@ -47,6 +51,13 @@ pub struct Controls {
     pub pause: bool,
     pub next: bool,
     pub previous: bool,
+    /// O player aceita mudar a ordem aleatória / a repetição.
+    pub shuffle: bool,
+    pub repeat: bool,
+    /// Ordem aleatória ligada agora.
+    pub shuffle_on: bool,
+    /// Repetição agora: 0 = não, 1 = a faixa, 2 = a lista.
+    pub repeat_mode: u8,
 }
 
 /// Retrato de uma sessão de mídia num instante.
@@ -88,6 +99,15 @@ impl MediaSessions {
                     Control::Pause => s.TryPauseAsync()?,
                     Control::Next => s.TrySkipNextAsync()?,
                     Control::Previous => s.TrySkipPreviousAsync()?,
+                    Control::Shuffle(on) => s.TryChangeShuffleActiveAsync(on)?,
+                    Control::Repeat(m) => {
+                        use windows::Media::MediaPlaybackAutoRepeatMode as M;
+                        s.TryChangeAutoRepeatModeAsync(match m {
+                            1 => M::Track,
+                            2 => M::List,
+                            _ => M::None,
+                        })?
+                    }
                 };
                 return op.join();
             }
@@ -138,6 +158,20 @@ fn read_session(s: &Session, current_id: Option<&str>) -> windows::core::Result<
             pause: c.IsPauseEnabled().unwrap_or(false),
             next: c.IsNextEnabled().unwrap_or(false),
             previous: c.IsPreviousEnabled().unwrap_or(false),
+            shuffle: c.IsShuffleEnabled().unwrap_or(false),
+            repeat: c.IsRepeatEnabled().unwrap_or(false),
+            ..Default::default()
+        })
+        .map(|mut c| {
+            if let Some(i) = &info {
+                c.shuffle_on = i.IsShuffleActive().and_then(|r| r.Value()).unwrap_or(false);
+                c.repeat_mode = match i.AutoRepeatMode().and_then(|r| r.Value()) {
+                    Ok(windows::Media::MediaPlaybackAutoRepeatMode::Track) => 1,
+                    Ok(windows::Media::MediaPlaybackAutoRepeatMode::List) => 2,
+                    _ => 0,
+                };
+            }
+            c
         })
         .unwrap_or_default();
     let (position_ms, duration_ms) = s

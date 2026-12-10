@@ -638,6 +638,10 @@ fn gallery(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
                 if *name == "lyrics" && w.appearance.controls == "cover" {
                     w.appearance.controls = "hover".into();
                 }
+                // No Player os botões ficam sempre à vista, ao lado do nome.
+                if *name == "player" {
+                    w.appearance.controls = "inline".into();
+                }
                 *p.confirm = None;
                 p.changed();
             }

@@ -508,6 +508,13 @@ impl Instance {
                         Button::Next => Control::Next,
                         Button::PlayPause if playing(source) => Control::Pause,
                         Button::PlayPause => Control::Play,
+                        Button::Shuffle => Control::Shuffle(!source.controls.shuffle_on),
+                        // Não → a lista → a faixa → não, como nos players.
+                        Button::Repeat => Control::Repeat(match source.controls.repeat_mode {
+                            0 => 2,
+                            2 => 1,
+                            _ => 0,
+                        }),
                     });
                 }
             }
@@ -534,6 +541,8 @@ impl Instance {
             },
             playing: if playing(source) { 1.0 } else { 0.0 },
             pointer: if self.mouse_inside { 1.0 } else { 0.0 },
+            shuffle: if source.controls.shuffle_on { 1.0 } else { 0.0 },
+            repeat: source.controls.repeat_mode,
             ..Default::default()
         };
         for b in Button::ALL {
@@ -705,8 +714,14 @@ impl Instance {
         if self.taskbar.is_none() {
             let b = &self.view.design().background;
             let [w, h] = self.view.design().size;
+            // Fundo recuado: o que sai do cartão (a capa) também recebe cliques.
+            let shape = if b.inset.iter().any(|&v| v > 0.0) {
+                "rounded"
+            } else {
+                b.shape.as_str()
+            };
             self.host
-                .set_shape(&b.shape, (w, h), b.radius, self.view.overflow);
+                .set_shape(shape, (w, h), b.radius, self.view.overflow);
         }
         self.host.set_visible(true);
         self.drawn_settled = settled;
@@ -774,6 +789,8 @@ fn enabled(source: &Source, b: Button) -> bool {
         Button::Next => c.next,
         Button::PlayPause if playing(source) => c.pause,
         Button::PlayPause => c.play,
+        Button::Shuffle => c.shuffle,
+        Button::Repeat => c.repeat,
     }
 }
 
@@ -794,10 +811,15 @@ fn animate(shown: &mut ControlsView, target: &ControlsView, dt: f32) -> bool {
     let mut step = |v: &mut f32, t: f32| step_with(v, t, CONTROLS_TAU);
     step(&mut shown.reveal, target.reveal);
     step(&mut shown.pointer, target.pointer);
-    for i in 0..3 {
+    step(&mut shown.shuffle, target.shuffle);
+    for i in 0..target.enabled.len() {
         step(&mut shown.enabled[i], target.enabled[i]);
         step(&mut shown.hover[i], target.hover[i]);
         step(&mut shown.press[i], target.press[i]);
+    }
+    if shown.repeat != target.repeat {
+        shown.repeat = target.repeat;
+        done = false;
     }
     done
 }
