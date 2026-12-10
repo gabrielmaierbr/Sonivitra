@@ -62,6 +62,8 @@ pub struct Cover {
     pub glow: bool,
     /// Gira devagar enquanto a música toca (como um disco).
     pub spin: bool,
+    /// Capa redonda: barras do espectro em círculo, em volta dela.
+    pub ring: bool,
     pub locked: bool,
 }
 
@@ -176,6 +178,7 @@ impl Default for Cover {
             radius: 8.0,
             glow: false,
             spin: false,
+            ring: false,
             locked: false,
         }
     }

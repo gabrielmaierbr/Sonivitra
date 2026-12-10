@@ -239,6 +239,8 @@
 "controls.desc" = ""
 "cover.spin" = "Girar la portada"
 "cover.spin.desc" = ""
+"cover.ring" = "Espectro alrededor de la portada"
+"cover.ring.desc" = "Barras en círculo que salen de la portada redonda"
 "font.title" = "Fuente"
 "font.desc" = ""
 "font.default" = "Predeterminada de Windows"

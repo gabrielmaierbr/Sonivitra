@@ -941,8 +941,20 @@ impl MediaWidget {
             );
         }
 
-        let cover = rect(d.cover.rect);
-        let cover_radius = self.cover_radius();
+        let mut cover = rect(d.cover.rect);
+        let mut cover_radius = self.cover_radius();
+        let ring = d.cover.ring && d.cover.shape == "circle";
+        let mut ring_len = 0.0;
+        if ring {
+            // A capa encolhe o que for preciso para o anel caber no widget.
+            let (cx, cy) = (cover.x + cover.w / 2.0, cover.y + cover.h / 2.0);
+            let r = cover.w.min(cover.h) / 2.0;
+            let room = cx.min(cy).min(w - cx).min(h - cy) - r - RING_GAP;
+            let small = r.min((room + r) / (1.0 + RING_SHARE)).max(r * 0.6);
+            ring_len = (small * RING_SHARE).min(room + r - small).max(4.0);
+            cover = Rect::new(cx - small, cy - small, small * 2.0, small * 2.0);
+            cover_radius = small;
+        }
         if d.cover.visible {
             if d.cover.glow {
                 // Brilho: camadas cada vez maiores e mais fracas na cor da capa.
@@ -960,6 +972,10 @@ impl MediaWidget {
                         fade(palette.bar_low.with_alpha(0.07)),
                     );
                 }
+            }
+            if ring {
+                let gain = d.spectrum.sensitivity;
+                paint_cover_ring(frame, palette, cover, ring_len, levels, gain, opacity);
             }
             let draw = || match &now.cover {
                 Some(image) => frame.image(image, cover, cover_radius, opacity),
@@ -1086,6 +1102,48 @@ fn paint_progress(frame: &Frame<'_>, palette: &Palette, area: Rect, frac: f32, o
         let done = Rect::new(track.x, track.y, (track.w * frac).max(h), h);
         let f = palette.bar_high;
         frame.fill_round_rect(done, h / 2.0, f.with_alpha(f.a * opacity));
+    }
+}
+
+/// Espaço entre a capa e o anel, e o comprimento máximo das barras em
+/// relação ao raio da capa.
+const RING_GAP: f32 = 3.0;
+const RING_SHARE: f32 = 0.3;
+
+/// Barras do espectro em círculo, saindo da borda da capa redonda. Metade de
+/// um lado e o espelho do outro, com os graves embaixo.
+fn paint_cover_ring(
+    frame: &Frame<'_>,
+    palette: &Palette,
+    cover: Rect,
+    len: f32,
+    levels: &[f32],
+    gain: f32,
+    opacity: f32,
+) {
+    let (cx, cy) = (cover.x + cover.w / 2.0, cover.y + cover.h / 2.0);
+    let r = cover.w.min(cover.h) / 2.0;
+    const HALF: usize = 32;
+    let shown = regroup(levels, HALF);
+    let step = std::f32::consts::PI / HALF as f32;
+    let width = (r * step * 0.55).clamp(1.5, 4.0);
+    for (i, &v) in shown.iter().enumerate() {
+        let v = (v * gain).clamp(0.0, 1.0);
+        let l = 1.5 + v * (len - 1.5).max(0.0);
+        let color = mix(palette.bar_low, palette.bar_high, v);
+        let color = color.with_alpha(color.a * opacity);
+        // De baixo (graves) para cima, dos dois lados.
+        let a = (i as f32 + 0.5) * step;
+        for side in [-1.0f32, 1.0] {
+            let (dx, dy) = (side * a.sin(), a.cos());
+            let r0 = r + RING_GAP;
+            frame.line(
+                (cx + dx * r0, cy + dy * r0),
+                (cx + dx * (r0 + l), cy + dy * (r0 + l)),
+                width,
+                color,
+            );
+        }
     }
 }
 

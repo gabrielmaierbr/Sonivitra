@@ -112,6 +112,23 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
         edit(model, index, |d| d.cover.spin = v);
         p.changed();
     }
+    let d = &model.config.widgets[index].design;
+    if d.cover.visible
+        && d.cover.shape == "circle"
+        && let Some(v) = toggle_setting(
+            ui,
+            p,
+            "cover_ring",
+            icon::AUDIO,
+            s.get("cover.ring"),
+            s.get("cover.ring.desc"),
+            d.cover.ring,
+            s,
+        )
+    {
+        edit(model, index, |d| d.cover.ring = v);
+        p.changed();
+    }
 
     // Fonte dos textos do widget.
     section(ui, p, s.get("section.text"));
