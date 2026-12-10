@@ -140,12 +140,13 @@ pub(super) fn page_editor(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: 
         *p.target = Some(Page::Widget(wid));
     }
 
-    // Barra: desfazer, refazer, encaixe.
+    // Barra: desfazer e refazer à esquerda; encaixe e concluir à direita.
     let y = p.y;
-    let undo = Rect::new(p.x, y, 120.0, 32.0);
-    let redo = Rect::new(p.x + 128.0, y, 120.0, 32.0);
+    let undo = Rect::new(p.x, y, 40.0, 32.0);
+    let redo = Rect::new(p.x + 44.0, y, 40.0, 32.0);
     let typing = ui.editing();
-    if (ui.button(id("editor.undo"), undo, s.get("editor.undo"), false)
+    let (can_undo, can_redo) = (!p.editor.undo.is_empty(), !p.editor.redo.is_empty());
+    if (ui.tool_button(id("editor.undo"), undo, icon::UNDO, can_undo)
         || (!typing && ui.key(Key::Undo)))
         && let Some(prev) = p.editor.undo.pop()
     {
@@ -153,7 +154,7 @@ pub(super) fn page_editor(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: 
         p.editor.redo.push(now);
         p.changed();
     }
-    if (ui.button(id("editor.redo"), redo, s.get("editor.redo"), false)
+    if (ui.tool_button(id("editor.redo"), redo, icon::REDO, can_redo)
         || (!typing && ui.key(Key::Redo)))
         && let Some(next) = p.editor.redo.pop()
     {
@@ -161,10 +162,16 @@ pub(super) fn page_editor(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: 
         p.editor.undo.push(now);
         p.changed();
     }
+    let done = s.get("editor.done");
+    let done_w = ui.st.body.measure(done, 400.0).0 + 40.0;
+    let done_rect = Rect::new(p.x + p.w - done_w, y, done_w, 32.0);
+    if ui.button(id("editor.done"), done_rect, done, true) {
+        *p.target = Some(Page::Widget(wid));
+    }
     let snap_label = s.get("editor.snap");
     let label_w = ui.st.body.measure(snap_label, 400.0).0;
     let snap_box = Rect::new(
-        p.x + p.w - 40.0 - label_w - 8.0,
+        done_rect.x - 24.0 - 40.0 - label_w - 8.0,
         y,
         40.0 + label_w + 8.0,
         32.0,

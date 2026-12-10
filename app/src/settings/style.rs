@@ -5,7 +5,9 @@ use sonivitra_render::Rect;
 use sonivitra_storage::design::{Design, MAX_SIZE, MIN_SIZE, PRESETS};
 
 use super::ui::{Ui, icon, id};
-use super::{Model, Page, PageCtx, combo_setting, section, setting_card, toggle_setting};
+use super::{
+    Model, Page, PageCtx, combo_setting, section, setting_card, slider_setting, toggle_setting,
+};
 
 /// Altura da faixa de nome embaixo de cada prévia da galeria.
 const LABEL_H: f32 = 30.0;
@@ -15,7 +17,50 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
     section(ui, p, s.get("section.style"));
     gallery(ui, p, model, index);
 
+    // Editor avançado.
+    let (_, c) = setting_card(
+        ui,
+        p,
+        icon::EDIT,
+        s.get("editor.title"),
+        s.get("editor.desc"),
+        120.0,
+    );
+    let r = Rect::new(c.x, c.y + (c.h - 32.0) / 2.0, 120.0, 32.0);
+    if ui.button(id("editor.open"), r, s.get("editor.open"), true) {
+        *p.target = Some(Page::Editor(model.config.widgets[index].id));
+    }
+
+    // Compartilhar.
+    let desc = p
+        .notice
+        .clone()
+        .unwrap_or_else(|| s.get("share.desc").to_string());
+    let (_, c) = setting_card(ui, p, icon::SHARE, s.get("share.title"), &desc, 248.0);
+    let y = c.y + (c.h - 32.0) / 2.0;
+    if ui.button(
+        id("share.export"),
+        Rect::new(c.x, y, 120.0, 32.0),
+        s.get("share.export"),
+        false,
+    ) {
+        *p.notice = export(p, model, index);
+    }
+    if ui.button(
+        id("share.import"),
+        Rect::new(c.x + 128.0, y, 120.0, 32.0),
+        s.get("share.import"),
+        false,
+    ) {
+        let (notice, changed) = import(p, model, index);
+        *p.notice = notice;
+        if changed {
+            p.changed();
+        }
+    }
+
     // Capa.
+    section(ui, p, s.get("section.cover"));
     let d = &model.config.widgets[index].design;
     let shapes = ["rounded", "square", "circle", "hidden"];
     let sel = if d.cover.visible {
@@ -69,6 +114,7 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
     }
 
     // Fonte dos textos do widget.
+    section(ui, p, s.get("section.text"));
     static FONTS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
     let fonts = FONTS.get_or_init(|| p.graphics.font_families());
     let current = model.config.widgets[index].design.font.clone();
@@ -98,6 +144,7 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
     }
 
     // Espectro.
+    section(ui, p, s.get("section.spectrum"));
     let d = &model.config.widgets[index].design;
     let styles = [
         "bars", "mirrored", "curve", "blocks", "dots", "wave", "line", "hidden",
@@ -144,7 +191,7 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
     }
     let d = &model.config.widgets[index].design;
     if d.spectrum.visible {
-        const BANDS: [u32; 6] = [12, 16, 24, 32, 48, 64];
+        const BANDS: [u32; 8] = [12, 16, 24, 32, 48, 64, 96, 128];
         let options: Vec<String> = BANDS
             .iter()
             .map(|n| s.fmt("bands.value", &[("n", &n.to_string())]))
@@ -156,7 +203,7 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
                 BANDS
                     .iter()
                     .position(|&n| n >= d.spectrum.bands)
-                    .unwrap_or(5)
+                    .unwrap_or(BANDS.len() - 1)
             });
         if let Some(i) = combo_setting(
             ui,
@@ -187,32 +234,61 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
             edit(model, index, |d| d.spectrum.peaks = v);
             p.changed();
         }
+        // Sensibilidade: 25% a 300%, de 5 em 5.
+        let (lo, hi) = (0.25f32, 3.0f32);
+        let sens = model.config.widgets[index].design.spectrum.sensitivity;
+        let label = format!("{:.0}%", sens * 100.0);
+        if let Some(v) = slider_setting(
+            ui,
+            p,
+            "sensitivity",
+            icon::BARS,
+            s.get("sensitivity.title"),
+            &label,
+            (sens - lo) / (hi - lo),
+            0.05 / (hi - lo),
+        ) {
+            let v = ((lo + v * (hi - lo)) * 20.0).round() / 20.0;
+            edit(model, index, |d| d.spectrum.sensitivity = v);
+            p.changed();
+        }
+        let orders = ["low-high", "high-low"];
+        let options = labels(s, &["bars.low_high", "bars.high_low"]);
+        let sel = orders
+            .iter()
+            .position(|o| *o == model.config.widgets[index].appearance.bar_order)
+            .unwrap_or(0);
+        if let Some(i) = combo_setting(
+            ui,
+            p,
+            "bars",
+            icon::AUDIO,
+            s.get("bars.title"),
+            "",
+            &options,
+            sel,
+        ) {
+            model.config.widgets[index].appearance.bar_order = orders[i].into();
+            p.changed();
+        }
     }
 
     // Fundo.
-    let d = &model.config.widgets[index].design;
-    const OPACITY: [u32; 6] = [100, 86, 70, 50, 35, 0];
-    let options: Vec<String> = OPACITY
-        .iter()
-        .map(|n| s.fmt("background.value", &[("n", &n.to_string())]))
-        .collect();
-    let current = (d.background.opacity * 100.0).round() as u32;
-    let sel = OPACITY
-        .iter()
-        .position(|&n| n <= current)
-        .unwrap_or(OPACITY.len() - 1);
-    if let Some(i) = combo_setting(
+    section(ui, p, s.get("section.background"));
+    let opacity = model.config.widgets[index].design.background.opacity;
+    let label = format!("{:.0}%", opacity * 100.0);
+    if let Some(v) = slider_setting(
         ui,
         p,
         "background",
         icon::BACKGROUND,
         s.get("background.title"),
-        s.get("background.desc"),
-        &options,
-        sel,
+        &label,
+        opacity,
+        0.01,
     ) {
         edit(model, index, |d| {
-            d.background.opacity = OPACITY[i] as f32 / 100.0
+            d.background.opacity = (v * 100.0).round() / 100.0
         });
         p.changed();
     }
@@ -252,48 +328,6 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
     if ui.button(id("size.larger"), larger, s.get("size.larger"), false) && scale(model, index, 1.1)
     {
         p.changed();
-    }
-
-    // Editor avançado.
-    let (_, c) = setting_card(
-        ui,
-        p,
-        icon::EDIT,
-        s.get("editor.title"),
-        s.get("editor.desc"),
-        120.0,
-    );
-    let r = Rect::new(c.x, c.y + (c.h - 32.0) / 2.0, 120.0, 32.0);
-    if ui.button(id("editor.open"), r, s.get("editor.open"), true) {
-        *p.target = Some(Page::Editor(model.config.widgets[index].id));
-    }
-
-    // Compartilhar.
-    let desc = p
-        .notice
-        .clone()
-        .unwrap_or_else(|| s.get("share.desc").to_string());
-    let (_, c) = setting_card(ui, p, icon::SHARE, s.get("share.title"), &desc, 248.0);
-    let y = c.y + (c.h - 32.0) / 2.0;
-    if ui.button(
-        id("share.export"),
-        Rect::new(c.x, y, 120.0, 32.0),
-        s.get("share.export"),
-        false,
-    ) {
-        *p.notice = export(p, model, index);
-    }
-    if ui.button(
-        id("share.import"),
-        Rect::new(c.x + 128.0, y, 120.0, 32.0),
-        s.get("share.import"),
-        false,
-    ) {
-        let (notice, changed) = import(p, model, index);
-        *p.notice = notice;
-        if changed {
-            p.changed();
-        }
     }
 }
 

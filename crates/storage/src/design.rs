@@ -86,6 +86,8 @@ pub struct Spectrum {
     pub bands: u32,
     pub gap: f32,
     pub peaks: bool,
+    /// Ganho das barras: 1 = normal; maior deixa as ondas mais altas.
+    pub sensitivity: f32,
     pub locked: bool,
 }
 
@@ -117,6 +119,9 @@ impl PartId {
         Self::Lyrics,
     ];
 }
+
+/// Máximo de barras do espectro (é também o número de bandas analisadas).
+pub const MAX_BANDS: u32 = 128;
 
 pub const PRESETS: [&str; 6] = [
     "fluent", "minimal", "spectrum", "ambient", "vinyl", "lyrics",
@@ -174,6 +179,7 @@ impl Default for Spectrum {
             bands: 32,
             gap: 2.0,
             peaks: true,
+            sensitivity: 1.0,
             locked: false,
         }
     }
@@ -629,7 +635,12 @@ impl Design {
         {
             s.style = "bars".into();
         }
-        s.bands = s.bands.clamp(4, 96);
+        s.bands = s.bands.clamp(4, MAX_BANDS);
+        s.sensitivity = if s.sensitivity.is_finite() {
+            s.sensitivity.clamp(0.25, 3.0)
+        } else {
+            1.0
+        };
         s.gap = finite(s.gap, 2.0).clamp(0.0, 16.0);
         if !PRESETS.contains(&self.preset.as_str()) {
             self.preset = "custom".into();
@@ -718,7 +729,7 @@ mod tests {
         assert!(r[0] >= 0.0 && r[1] >= 0.0 && r[0] + r[2] <= 800.0 && r[1] + r[3] <= 200.0);
         assert_eq!(r[2], MIN_PART);
         assert_eq!(d.cover.shape, "rounded");
-        assert_eq!(d.spectrum.bands, 96);
+        assert_eq!(d.spectrum.bands, MAX_BANDS);
         assert_eq!(d.title.align, "left");
         assert_eq!(d.preset, "custom");
     }

@@ -61,6 +61,7 @@ enum Page {
     Widget(u32),
     /// Editor avançado do desenho de um widget.
     Editor(u32),
+    Lyrics,
     General,
     About,
 }
@@ -88,8 +89,6 @@ pub struct Settings {
     scroll_target: f32,
     content_height: f32,
     logo: Option<Image>,
-    /// Símbolo da marca, no alto da navegação.
-    symbol: Option<Image>,
     /// Primeiro clique em "Remover" de um widget; o segundo confirma.
     confirm_remove: Option<u32>,
     /// Primeiro clique numa ação que pede confirmação (trocar um desenho editado).
@@ -100,23 +99,6 @@ pub struct Settings {
     editor: editor::EditorState,
     needs_frame: bool,
     last: Instant,
-}
-
-/// Imagem PNG de um quadro do arquivo `.ico` (o menor com pelo menos `size` px).
-fn ico_frame(ico: &[u8], size: u32) -> Option<&[u8]> {
-    let count = u16::from_le_bytes(ico.get(4..6)?.try_into().ok()?) as usize;
-    let mut best: Option<(u32, &[u8])> = None;
-    for i in 0..count {
-        let e = ico.get(6 + 16 * i..22 + 16 * i)?;
-        let side = if e[0] == 0 { 256 } else { e[0] as u32 };
-        let len = u32::from_le_bytes(e[8..12].try_into().ok()?) as usize;
-        let off = u32::from_le_bytes(e[12..16].try_into().ok()?) as usize;
-        let data = ico.get(off..off + len)?;
-        if side >= size && best.is_none_or(|(s, _)| side < s) {
-            best = Some((side, data));
-        }
-    }
-    best.map(|(_, d)| d)
 }
 
 /// Nome curto de um aplicativo: `Spotify.exe` → `Spotify`;
@@ -159,8 +141,6 @@ impl Settings {
             scroll_target: 0.0,
             content_height: 0.0,
             logo: None,
-            symbol: ico_frame(include_bytes!("../../../assets/Sonivitra.ico"), 48)
-                .and_then(|png| graphics.image(png).ok()),
             confirm_remove: None,
             confirm: None,
             notice: None,
@@ -352,19 +332,6 @@ impl Settings {
         ) {
             self.nav_open = Some(!nav_open);
         }
-        // Símbolo e nome do programa ao lado do botão da navegação (aberta).
-        if nav_w > 120.0 {
-            if let Some(symbol) = &self.symbol {
-                ui.frame
-                    .image(symbol, Rect::new(56.0, 12.0, 20.0, 20.0), 0.0, 1.0);
-            }
-            ui.text(
-                "Sonivitra",
-                &ui.st.body_strong,
-                Rect::new(86.0, 4.0, nav_w - 96.0, 36.0),
-                ui.theme.text,
-            );
-        }
         let item = |i: f32| Rect::new(4.0, 48.0 + i * 40.0, nav_w - 8.0, 36.0);
         let mut target = None;
         let on_widgets = matches!(self.page, Page::Widgets | Page::Widget(_));
@@ -378,8 +345,17 @@ impl Settings {
             target = Some(Page::Widgets);
         }
         if ui.nav_item(
-            id("nav.general"),
+            id("nav.lyrics"),
             item(1.0),
+            icon::LYRICS,
+            s.get("section.lyrics"),
+            self.page == Page::Lyrics,
+        ) {
+            target = Some(Page::Lyrics);
+        }
+        if ui.nav_item(
+            id("nav.general"),
+            item(2.0),
             icon::SETTINGS,
             s.get("nav.general"),
             self.page == Page::General,
@@ -441,6 +417,7 @@ impl Settings {
             Page::Widgets => page_widgets(&mut ui, &mut page, model),
             Page::Widget(wid) => page_widget(&mut ui, &mut page, model, wid),
             Page::Editor(wid) => editor::page_editor(&mut ui, &mut page, model, wid),
+            Page::Lyrics => page_lyrics(&mut ui, &mut page, model),
             Page::General => page_general(&mut ui, &mut page, model),
             Page::About => page_about(&mut ui, &mut page, model, self.logo.as_ref()),
         }
@@ -609,6 +586,36 @@ fn combo_setting(
     let (_, c) = setting_card(ui, p, glyph, title, desc, control_w);
     let rect = Rect::new(c.x, c.y + (c.h - 32.0) / 2.0, c.w, 32.0);
     ui.combo(id(key), rect, options, selected)
+}
+
+/// Cartão com um controle deslizante (valor de 0 a 1) e o valor escrito ao
+/// lado; devolve o valor novo quando muda.
+#[allow(clippy::too_many_arguments)]
+fn slider_setting(
+    ui: &mut Ui,
+    p: &mut PageCtx,
+    key: &str,
+    glyph: &str,
+    title: &str,
+    label: &str,
+    value: f32,
+    step: f32,
+) -> Option<f32> {
+    let label_w = ui.st.body.measure("300%", 500.0).0 + 8.0;
+    let (_, c) = setting_card(ui, p, glyph, title, "", 220.0 + label_w);
+    let cy = c.y + c.h / 2.0;
+    ui.text(
+        label,
+        &ui.st.body,
+        Rect::new(c.x, cy - 16.0, label_w, 32.0),
+        ui.theme.text2,
+    );
+    ui.slider(
+        id(key),
+        Rect::new(c.x + label_w + 4.0, cy - 16.0, 216.0, 32.0),
+        value,
+        step,
+    )
 }
 
 /// Opção com interruptor; devolve o novo valor.
@@ -1040,11 +1047,6 @@ fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
         p.changed();
     }
 
-    // Na barra o desenho segue a altura da barra: sem galeria nem editor.
-    if !section_place(ui, p, model, index) {
-        style::section_style(ui, p, model, index);
-    }
-
     // Fonte.
     section(ui, p, s.get("section.source"));
     let modes = [
@@ -1183,8 +1185,13 @@ fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
         SourceConfig::General => {}
     }
 
-    // Aparência.
-    section(ui, p, s.get("section.appearance"));
+    // Na barra o desenho segue a altura da barra: sem galeria nem editor.
+    if !section_place(ui, p, model, index) {
+        style::section_style(ui, p, model, index);
+    }
+
+    // Cores.
+    section(ui, p, s.get("section.colors"));
     let wc = &model.config.widgets[index];
     let schemes = ["cover", "brand"];
     let options: Vec<String> = ["colors.cover", "colors.brand"]
@@ -1209,58 +1216,16 @@ fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
         p.changed();
     }
     element_colors(ui, p, model, index);
+
+    // Botões de reprodução (na barra, são um item da lista "Itens na barra").
     let on_bar = model.config.widgets[index].placement.on_taskbar();
+    if !on_bar {
+        section(ui, p, s.get("section.controls"));
+    }
     if !on_bar && let Some(c) = controls_combo(ui, p, model, index) {
         model.config.widgets[index].appearance.controls = c.into();
         p.changed();
     }
-    let wc = &model.config.widgets[index];
-    let orders = ["low-high", "high-low"];
-    let options: Vec<String> = ["bars.low_high", "bars.high_low"]
-        .iter()
-        .map(|k| s.get(k).to_string())
-        .collect();
-    let sel = orders
-        .iter()
-        .position(|o| *o == wc.appearance.bar_order)
-        .unwrap_or(0);
-    if let Some(i) = combo_setting(
-        ui,
-        p,
-        "bars",
-        icon::AUDIO,
-        s.get("bars.title"),
-        "",
-        &options,
-        sel,
-    ) {
-        model.config.widgets[index].appearance.bar_order = orders[i].into();
-        p.changed();
-    }
-    const FPS: [u32; 8] = [30, 60, 120, 144, 165, 180, 240, 0];
-    let wc = &model.config.widgets[index];
-    let options: Vec<String> = FPS
-        .iter()
-        .map(|&f| match f {
-            0 => s.get("fps.display").to_string(),
-            n => s.fmt("fps.value", &[("n", &n.to_string())]),
-        })
-        .collect();
-    let sel = FPS.iter().position(|&f| f == wc.fps).unwrap_or(1);
-    if let Some(i) = combo_setting(
-        ui,
-        p,
-        "fps",
-        icon::STOPWATCH,
-        s.get("fps.title"),
-        s.get("fps.desc"),
-        &options,
-        sel,
-    ) {
-        model.config.widgets[index].fps = FPS[i];
-        p.changed();
-    }
-
     // Comportamento.
     section(ui, p, s.get("section.behavior"));
     let wc = &model.config.widgets[index];
@@ -1309,6 +1274,30 @@ fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
         model.config.widgets[index].placement.click_through = v;
         p.changed();
     }
+    const FPS: [u32; 8] = [30, 60, 120, 144, 165, 180, 240, 0];
+    let wc = &model.config.widgets[index];
+    let options: Vec<String> = FPS
+        .iter()
+        .map(|&f| match f {
+            0 => s.get("fps.display").to_string(),
+            n => s.fmt("fps.value", &[("n", &n.to_string())]),
+        })
+        .collect();
+    let sel = FPS.iter().position(|&f| f == wc.fps).unwrap_or(1);
+    if let Some(i) = combo_setting(
+        ui,
+        p,
+        "fps",
+        icon::STOPWATCH,
+        s.get("fps.title"),
+        s.get("fps.desc"),
+        &options,
+        sel,
+    ) {
+        model.config.widgets[index].fps = FPS[i];
+        p.changed();
+    }
+
     let confirming = *p.confirm_remove == Some(wid);
     let label = if confirming {
         s.get("remove.confirm")
@@ -1340,8 +1329,7 @@ fn page_general(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
     let s = model.strings;
     page_title(ui, p, s.get("general.title"));
 
-    let system = Lang::from_windows();
-    let mut options = vec![s.fmt("language.system", &[("language", system.native_name())])];
+    let mut options = vec![s.get("language.system").to_string()];
     options.extend(Lang::ALL.iter().map(|l| l.native_name().to_string()));
     let selected = model
         .config
@@ -1410,7 +1398,27 @@ fn page_general(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
     }
 
     // Letras: desligadas até o usuário ler o que é enviado e ligar.
-    section(ui, p, s.get("section.lyrics"));
+    section(ui, p, s.get("section.updates"));
+    let on = model.config.updates.check == "on";
+    if let Some(v) = toggle_setting(
+        ui,
+        p,
+        "updates",
+        icon::UPDATE,
+        s.get("update.title"),
+        s.get("update.desc"),
+        on,
+        s,
+    ) {
+        model.config.updates.check = if v { "on" } else { "off" }.into();
+        p.changed();
+    }
+    update_cards(ui, p, model, true);
+}
+
+fn page_lyrics(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
+    let s = model.strings;
+    page_title(ui, p, s.get("section.lyrics"));
     if let Some(v) = toggle_setting(
         ui,
         p,
@@ -1496,23 +1504,6 @@ fn page_general(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
             p.changed();
         }
     }
-
-    section(ui, p, s.get("section.updates"));
-    let on = model.config.updates.check == "on";
-    if let Some(v) = toggle_setting(
-        ui,
-        p,
-        "updates",
-        icon::UPDATE,
-        s.get("update.title"),
-        s.get("update.desc"),
-        on,
-        s,
-    ) {
-        model.config.updates.check = if v { "on" } else { "off" }.into();
-        p.changed();
-    }
-    update_cards(ui, p, model, true);
 }
 
 fn page_about(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, logo: Option<&Image>) {
@@ -1575,7 +1566,6 @@ const SWATCHES: [&str; 8] = [
 fn element_colors(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     use sonivitra_storage::{ElementColors, parse_hex};
     let s = model.strings;
-    section(ui, p, s.get("section.element_colors"));
     for key in ElementColors::KEYS {
         let value = model.config.widgets[index]
             .appearance
@@ -1826,19 +1816,6 @@ fn update_cards(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, general: bool) 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn quadro_do_icone() {
-        let ico = include_bytes!("../../../assets/Sonivitra.ico");
-        let png = ico_frame(ico, 48).unwrap();
-        assert_eq!(&png[..4], &[0x89, b'P', b'N', b'G']);
-        // Largura no cabeçalho PNG.
-        assert_eq!(u32::from_be_bytes(png[16..20].try_into().unwrap()), 48);
-        assert_eq!(
-            u32::from_be_bytes(ico_frame(ico, 50).unwrap()[16..20].try_into().unwrap()),
-            60
-        );
-    }
 
     #[test]
     fn nome_curto_do_aplicativo() {

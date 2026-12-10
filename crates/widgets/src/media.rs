@@ -903,9 +903,17 @@ impl MediaWidget {
         }
 
         if d.spectrum.visible {
-            let shown = regroup(levels, d.spectrum.bands as usize);
+            let gain = d.spectrum.sensitivity;
+            let boost = |v: Vec<f32>| -> Vec<f32> {
+                if gain == 1.0 {
+                    v
+                } else {
+                    v.into_iter().map(|x| (x * gain).min(1.0)).collect()
+                }
+            };
+            let shown = boost(regroup(levels, d.spectrum.bands as usize));
             let shown_peaks = if d.spectrum.peaks {
-                regroup(peaks, d.spectrum.bands as usize)
+                boost(regroup(peaks, d.spectrum.bands as usize))
             } else {
                 Vec::new()
             };

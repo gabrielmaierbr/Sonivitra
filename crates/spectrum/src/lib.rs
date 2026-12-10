@@ -38,7 +38,8 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            bands: 32,
+            // O widget reagrupa para quantas barras quiser (até 128).
+            bands: 128,
             fft_size: 2048,
             min_hz: 40.0,
             max_hz: 16_000.0,
@@ -256,7 +257,7 @@ mod tests {
     #[test]
     fn bandas_cobrem_a_faixa_sem_buracos() {
         let a = Analyzer::new(RATE, Config::default());
-        assert_eq!(a.band_bins.len(), 32);
+        assert_eq!(a.band_bins.len(), 128);
         for w in a.band_bins.windows(2) {
             assert_eq!(w[0].1, w[1].0, "bandas devem ser contíguas");
         }
