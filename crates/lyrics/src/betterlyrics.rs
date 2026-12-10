@@ -60,7 +60,7 @@ pub fn get(user_agent: &str, q: &Query) -> Result<Lyrics, Error> {
     }
     match r.status {
         200 => {}
-        // Fora do cache: o provedor QQ do mesmo serviço não pede chave.
+        // Fora do cache: tenta o cache do provedor QQ do mesmo serviço.
         401 | 404 => return qq(user_agent, &path, q),
         429 => return Err(Error::RateLimited(r.retry_after.unwrap_or(60))),
         s => return Err(Error::Unavailable(format!("HTTP {s}"))),
@@ -73,7 +73,7 @@ pub fn get(user_agent: &str, q: &Query) -> Result<Lyrics, Error> {
     unison::parse_ttml(&reply.ttml, NAME).ok_or(Error::NotFound)
 }
 
-/// Letra pelo provedor QQ do Better Lyrics (sem chave), conferindo se é a
+/// Letra pelo provedor QQ do Better Lyrics (também só o que está no cache dele), conferindo se é a
 /// música pedida.
 fn qq(user_agent: &str, path: &str, q: &Query) -> Result<Lyrics, Error> {
     let r = fetch(user_agent, &format!("/qq/getLyrics{path}"))?;

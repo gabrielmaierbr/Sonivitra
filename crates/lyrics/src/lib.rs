@@ -288,7 +288,7 @@ mod tests {
     #[test]
     #[ignore]
     fn better_lyrics_qq_real() {
-        // Fora do cache do provedor principal: vem pelo QQ, sem chave.
+        // Fora do cache do provedor principal, mas no do QQ: vem pela reserva.
         let q = Query {
             title: "Tem Que Ser Você".into(),
             artist: "Victor & Leo".into(),
@@ -304,6 +304,14 @@ mod tests {
             l.lines.len(),
             l.lines.first().map(|x| &x.text)
         );
+        // A reserva também só tem o que já está no cache dela.
+        let b = Query {
+            title: "Borboletas".into(),
+            duration_s: 201,
+            ..q
+        };
+        let l = betterlyrics::get("Sonivitra (teste)", &b).expect("Borboletas");
+        assert_eq!(l.sync, Sync::Word);
     }
 
     #[test]
