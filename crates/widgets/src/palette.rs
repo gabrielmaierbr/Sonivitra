@@ -28,6 +28,9 @@ pub struct Palette {
     /// Linha da letra em foco e as vizinhas.
     pub lyrics: Color,
     pub lyrics_dim: Color,
+    /// Cor escolhida para o destaque por sílaba (o trecho cantado ou, no
+    /// brilho, o halo); `None` = automática.
+    pub highlight: Option<Color>,
 }
 
 const BACKGROUND_ALPHA: f32 = 0.86;
@@ -49,6 +52,7 @@ impl Palette {
             outline: Color::TRANSPARENT,
             lyrics: Color::WHITE,
             lyrics_dim: Color::rgba(0xFF, 0xFF, 0xFF, 0.68),
+            highlight: None,
         }
     }
 
@@ -68,6 +72,7 @@ impl Palette {
             outline: c(text),
             lyrics: c(text),
             lyrics_dim: c(text),
+            highlight: None,
         }
     }
 
@@ -104,6 +109,7 @@ impl Palette {
             outline: Color::TRANSPARENT,
             lyrics: Color::WHITE,
             lyrics_dim: Color::rgba(0xFF, 0xFF, 0xFF, 0.7),
+            highlight: None,
         })
     }
 
@@ -192,6 +198,7 @@ impl Palette {
             outline: self.outline,
             lyrics: ink,
             lyrics_dim: ink.with_alpha(0.62),
+            highlight: None,
         }
     }
 
@@ -216,6 +223,9 @@ impl Palette {
             self.secondary = c.with_alpha(0.7);
             self.lyrics = c;
             self.lyrics_dim = c.with_alpha(0.6);
+        }
+        if let Some(c) = pick(&c.highlight) {
+            self.highlight = Some(c);
         }
         if let Some(c) = pick(&c.title) {
             self.text = c;
@@ -261,6 +271,7 @@ impl Palette {
             outline: m(self.outline, to.outline),
             lyrics: m(self.lyrics, to.lyrics),
             lyrics_dim: m(self.lyrics_dim, to.lyrics_dim),
+            highlight: to.highlight,
         }
     }
 

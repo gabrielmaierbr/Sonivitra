@@ -39,6 +39,10 @@ pub struct Config {
     /// continua rolando a letra).
     #[serde(default = "yes")]
     pub wheel_volume: bool,
+    /// Velocidade das animações (ilha abrindo, aparecendo, botões, cores):
+    /// 1 = normal; ver [`ANIMATION_SPEED`].
+    #[serde(default = "one")]
+    pub animation_speed: f32,
     /// Teclas de atalho globais; todas começam vazias.
     #[serde(default, skip_serializing_if = "Hotkeys::is_empty")]
     pub hotkeys: Hotkeys,
@@ -78,6 +82,7 @@ impl Default for Config {
             fullscreen_pause: default_fullscreen(),
             snap: true,
             wheel_volume: true,
+            animation_speed: 1.0,
             hotkeys: Hotkeys::default(),
             lyrics: LyricsConfig::default(),
             updates: UpdatesConfig::default(),
@@ -228,6 +233,25 @@ impl Default for UpdatesConfig {
 
 fn yes() -> bool {
     true
+}
+
+fn one() -> f32 {
+    1.0
+}
+
+/// Limites da velocidade das animações.
+pub const ANIMATION_SPEED: (f32, f32) = (0.25, 3.0);
+
+impl Config {
+    /// Velocidade das animações, dentro dos limites.
+    pub fn animation_speed(&self) -> f32 {
+        if self.animation_speed.is_finite() {
+            self.animation_speed
+                .clamp(ANIMATION_SPEED.0, ANIMATION_SPEED.1)
+        } else {
+            1.0
+        }
+    }
 }
 
 fn default_fullscreen() -> String {
@@ -857,17 +881,20 @@ pub struct ElementColors {
     pub title: String,
     pub artist: String,
     pub lyrics: String,
+    /// Destaque por sílaba: o trecho cantado (ou o halo do brilho).
+    pub highlight: String,
     pub spectrum: String,
     pub buttons: String,
 }
 
 impl ElementColors {
-    pub const KEYS: [&str; 7] = [
+    pub const KEYS: [&str; 8] = [
         "background",
         "text",
         "title",
         "artist",
         "lyrics",
+        "highlight",
         "spectrum",
         "buttons",
     ];
@@ -879,6 +906,7 @@ impl ElementColors {
             "title" => &self.title,
             "artist" => &self.artist,
             "lyrics" => &self.lyrics,
+            "highlight" => &self.highlight,
             "spectrum" => &self.spectrum,
             "buttons" => &self.buttons,
             _ => "",
@@ -892,6 +920,7 @@ impl ElementColors {
             "title" => &mut self.title,
             "artist" => &mut self.artist,
             "lyrics" => &mut self.lyrics,
+            "highlight" => &mut self.highlight,
             "spectrum" => &mut self.spectrum,
             "buttons" => &mut self.buttons,
             _ => return,

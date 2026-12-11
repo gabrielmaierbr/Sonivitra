@@ -663,6 +663,26 @@ fn setting_card(
     (card, control)
 }
 
+/// Velocidade das animações (a mesma em Geral e na aba da ilha).
+fn animation_speed_setting(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
+    let s = model.strings;
+    let v = model.config.animation_speed();
+    if let Some(v) = number_setting(
+        ui,
+        p,
+        "animation_speed",
+        icon::SYNC,
+        s.get("animation_speed"),
+        &format!("{v:.2}×"),
+        v,
+        sonivitra_storage::ANIMATION_SPEED,
+        0.25,
+    ) {
+        model.config.animation_speed = v;
+        p.changed();
+    }
+}
+
 /// Lugar da ilha na tela: um monitor desenhado com os lugares possíveis nas
 /// bordas e nos cantos, para clicar no que quiser; devolve o escolhido.
 fn position_picker(
@@ -2004,6 +2024,7 @@ fn page_general(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         model.config.wheel_volume = v;
         p.changed();
     }
+    animation_speed_setting(ui, p, model);
 
     let startup = sonivitra_platform::autostart::command().is_some();
     if let Some(v) = toggle_setting(
@@ -2468,6 +2489,7 @@ fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
 
     peek_seconds_setting(ui, p, model, index);
     fps_setting(ui, p, model, index);
+    animation_speed_setting(ui, p, model);
     if let Some(v) = toggle_setting(
         ui,
         p,

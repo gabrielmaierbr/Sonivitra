@@ -99,13 +99,11 @@ pub enum WordSync {
     Glow,
     /// O trecho cantado sobe um pouco.
     Lift,
-    /// O trecho cantado fica na cor das barras.
-    Accent,
 }
 
 impl WordSync {
     /// Valores guardados na configuração, na ordem das opções.
-    pub const KEYS: [&str; 6] = ["off", "on", "fade", "glow", "lift", "accent"];
+    pub const KEYS: [&str; 5] = ["off", "on", "fade", "glow", "lift"];
 
     pub fn parse(s: &str) -> Self {
         match s {
@@ -113,7 +111,6 @@ impl WordSync {
             "fade" => Self::Fade,
             "glow" => Self::Glow,
             "lift" => Self::Lift,
-            "accent" => Self::Accent,
             _ => Self::On,
         }
     }
@@ -456,7 +453,19 @@ impl MediaWidget {
     /// Linha cantada agora para a ilha recolhida: texto, romanização (com
     /// a romanização "ambas"), começo e fim. `None` sem letra com tempos ou
     /// num intervalo.
-    fn strip_line(&self, now: &NowPlaying) -> Option<(String, Option<String>, i64, i64)> {
+    /// A linha cantada para a faixa: texto, romanização, início, fim e,
+    /// se o texto é o da letra (não só a romanização), o trecho cantado.
+    #[allow(clippy::type_complexity)]
+    fn strip_line(
+        &self,
+        now: &NowPlaying,
+    ) -> Option<(
+        String,
+        Option<String>,
+        i64,
+        i64,
+        Option<sonivitra_lyrics::Sung>,
+    )> {
         let at = self.lyrics_at.get();
         let pos = at.position_ms;
         let l = now
@@ -478,7 +487,10 @@ impl MediaWidget {
             .end_ms
             .or_else(|| l.lines.get(i + 1).and_then(|n| n.time_ms))
             .unwrap_or(start + 4_000);
-        Some((text, roman, start, end))
+        let sung = (at.words != WordSync::Off && text == line.text)
+            .then(|| l.sung(i, pos))
+            .flatten();
+        Some((text, roman, start, end, sung))
     }
 
     /// A linha cantada agora tem romanização para mostrar embaixo (a ilha
@@ -527,7 +539,7 @@ impl MediaWidget {
         let r = Rect::new(r.x, top, r.w, line_h);
         frame.push_clip(Rect::new(full_r.x, full_r.y, full_r.w, full_r.h));
         match sung {
-            Some((text, roman, start, end)) => {
+            Some((text, roman, start, end, sung_part)) => {
                 // Rola para a esquerda acompanhando o canto, parada um pouco
                 // no começo e no fim da linha.
                 let t = ((pos - start) as f32 / (end - start).max(1) as f32 - 0.15) / 0.7;
@@ -555,7 +567,45 @@ impl MediaWidget {
                         c.with_alpha(c.a * alpha * (0.4 + 0.6 * k)),
                     );
                 };
-                draw(&text, style, r, palette.lyrics);
+                match sung_part {
+                    // Destaque por sílaba, com o efeito escolhido.
+                    Some(sg) => {
+                        let full = style.measure(&text, 100_000.0).0;
+                        let overflow = full - r.w;
+                        let tr = if overflow > 0.5 {
+                            Rect::new(r.x - overflow * ease, r.y, full + 2.0, r.h)
+                        } else if center {
+                            Rect::new(r.x + (r.w - full) / 2.0, r.y, full + 2.0, r.h)
+                        } else {
+                            Rect::new(r.x, r.y, full + 2.0, r.h)
+                        };
+                        let a = alpha * (0.4 + 0.6 * k);
+                        let f = |c: Color| c.with_alpha(c.a * a);
+                        let colors = SungColors {
+                            dim: f(mix(palette.lyrics_dim, palette.lyrics, 0.35).with_alpha(0.8)),
+                            lit: match palette.highlight {
+                                Some(h) if at.words != WordSync::Glow => f(h),
+                                _ => f(palette.lyrics),
+                            },
+                            glow: f(palette.highlight.unwrap_or(palette.bar_high)),
+                        };
+                        self.paint_sung(
+                            frame,
+                            style,
+                            &text,
+                            tr,
+                            full + 2.0,
+                            sg,
+                            SungLook {
+                                effect: at.words,
+                                still: at.still,
+                                one_line: true,
+                            },
+                            colors,
+                        );
+                    }
+                    None => draw(&text, style, r, palette.lyrics),
+                }
                 if let Some(roman) = roman.filter(|_| two) {
                     let rr = Rect::new(r.x, r.bottom(), r.w, small_h);
                     draw(&roman, &self.strip_small, rr, palette.secondary);
@@ -889,7 +939,7 @@ impl MediaWidget {
                 // canto (pela palavra cantada ou, sem ela, pelo tempo da
                 // linha), parada um pouco no começo e no fim.
                 let box_w = if overflow > 0.5 { full + 2.0 } else { r.w };
-                let rects = sung.map(|s| self.sung_rects(text, box_w, s, at.still));
+                let rects = sung.map(|s| self.sung_rects(style, text, box_w, s, at.still));
                 let offset = if overflow > 0.5 {
                     let lead = match &rects {
                         Some(rs) => rs.last().map_or(0.0, |q| q.right()) - r.w * 0.5,
@@ -910,20 +960,37 @@ impl MediaWidget {
                 };
                 let tr = Rect::new(r.x - offset, r.y, box_w, r.h);
                 frame.push_clip(r);
-                match rects {
-                    Some(rects) => {
+                match sung {
+                    Some(sg) => {
                         let dim = fade(
                             mix(palette.lyrics_dim, palette.lyrics, 0.35)
                                 .with_alpha(c.a * 0.8 * (0.35 + 0.65 * k)),
                         );
-                        frame.text(text, style, tr, dim);
-                        for q in &rects {
-                            // Uma linha só: vale a posição na horizontal (a medida
-                            // centra na vertical numa caixa alta).
-                            frame.push_clip(Rect::new(tr.x + q.x, tr.y, q.w, tr.h));
-                            frame.text(text, style, tr, color);
-                            frame.pop_clip();
-                        }
+                        let colors = SungColors {
+                            dim,
+                            lit: match palette.highlight {
+                                Some(h) if at.words != WordSync::Glow => h.with_alpha(color.a),
+                                _ => color,
+                            },
+                            glow: palette
+                                .highlight
+                                .unwrap_or(palette.bar_high)
+                                .with_alpha(color.a),
+                        };
+                        self.paint_sung(
+                            frame,
+                            style,
+                            text,
+                            tr,
+                            box_w,
+                            sg,
+                            SungLook {
+                                effect: at.words,
+                                still: at.still,
+                                one_line: true,
+                            },
+                            colors,
+                        );
                     }
                     None => frame.text(text, style, tr, color),
                 }
@@ -1128,132 +1195,30 @@ impl MediaWidget {
                 match sung {
                     Some(s) => {
                         let effect = at.words;
-                        let lit = if effect == WordSync::Accent {
-                            fade(palette.bar_high, alpha)
-                        } else {
-                            fade(palette.lyrics, alpha)
+                        // A cor escolhida pinta o trecho cantado; no brilho,
+                        // ela vai no halo e o texto fica na cor da letra.
+                        let colors = SungColors {
+                            dim: fade(mix(palette.lyrics_dim, palette.lyrics, 0.35), alpha * 0.8),
+                            lit: match palette.highlight {
+                                Some(c) if effect != WordSync::Glow => fade(c, alpha),
+                                _ => fade(palette.lyrics, alpha),
+                            },
+                            glow: fade(palette.highlight.unwrap_or(palette.bar_high), alpha),
                         };
-                        let dim = fade(mix(palette.lyrics_dim, palette.lyrics, 0.35), alpha * 0.8);
-                        let whole =
-                            matches!(effect, WordSync::Fade | WordSync::Glow | WordSync::Lift);
-                        // Brilho e subindo: o texto apagado só no que falta
-                        // cantar (por baixo do cantado ele apareceria dobrado).
-                        if matches!(effect, WordSync::Glow | WordSync::Lift) && !at.still {
-                            let u16_at =
-                                |b: usize| main[..b.min(main.len())].encode_utf16().count() as u32;
-                            let from = if s.frac > 0.0 {
-                                u16_at(s.word.1)
-                            } else {
-                                u16_at(s.done)
-                            };
-                            let total = main.encode_utf16().count() as u32;
-                            for r in self.lyrics.range_rects(
-                                main,
-                                area.w,
-                                from,
-                                total.saturating_sub(from),
-                            ) {
-                                frame.push_clip(Rect::new(
-                                    main_rect.x + r.x,
-                                    main_rect.y + r.y - 2.0,
-                                    r.w + 4.0,
-                                    r.h + 4.0,
-                                ));
-                                frame.text(main, &self.lyrics, main_rect, dim);
-                                frame.pop_clip();
-                            }
-                        } else {
-                            frame.text(main, &self.lyrics, main_rect, dim);
-                        }
-                        let rects = self.sung_rects(main, area.w, s, at.still || whole);
-                        // Só as palavras já cantadas: no "acender", a atual
-                        // vem por cima, aos poucos.
-                        let done = if whole {
-                            self.sung_rects(
-                                main,
-                                area.w,
-                                sonivitra_lyrics::Sung { frac: 0.0, ..s },
-                                true,
-                            )
-                            .len()
-                        } else {
-                            rects.len()
-                        };
-                        let lift = if effect == WordSync::Lift && !at.still {
-                            2.0
-                        } else {
-                            0.0
-                        };
-                        let lifted =
-                            Rect::new(main_rect.x, main_rect.y - lift, main_rect.w, main_rect.h);
-                        for (k, r) in rects.iter().enumerate() {
-                            let clip = Rect::new(
-                                main_rect.x + r.x,
-                                main_rect.y + r.y - lift - 1.0,
-                                r.w,
-                                r.h + 2.0,
-                            );
-                            let a = if k >= done {
-                                s.frac.clamp(0.0, 1.0)
-                            } else {
-                                1.0
-                            };
-                            // A palavra atual troca da apagada para a acesa.
-                            if k >= done
-                                && matches!(effect, WordSync::Glow | WordSync::Lift)
-                                && !at.still
-                            {
-                                frame.push_clip(Rect::new(
-                                    main_rect.x + r.x,
-                                    main_rect.y + r.y - 1.0,
-                                    r.w,
-                                    r.h + 2.0,
-                                ));
-                                frame.text(
-                                    main,
-                                    &self.lyrics,
-                                    main_rect,
-                                    dim.with_alpha(dim.a * (1.0 - a)),
-                                );
-                                frame.pop_clip();
-                            }
-                            if effect == WordSync::Glow && !at.still {
-                                let glow = fade(palette.bar_high, alpha);
-                                frame.push_clip(Rect::new(
-                                    clip.x - 4.0,
-                                    clip.y - 4.0,
-                                    clip.w + 8.0,
-                                    clip.h + 8.0,
-                                ));
-                                blurred_text(
-                                    frame,
-                                    main,
-                                    &self.lyrics,
-                                    main_rect,
-                                    glow.with_alpha(glow.a * 0.45 * a),
-                                    2.0,
-                                );
-                                frame.pop_clip();
-                            }
-                            frame.push_clip(clip);
-                            frame.text(main, &self.lyrics, lifted, lit.with_alpha(lit.a * a));
-                            frame.pop_clip();
-                        }
-                        // Borda suave na frente do destaque, em vez de um corte.
-                        if let Some(r) =
-                            rects.last().filter(|_| !at.still && !whole && s.frac < 1.0)
-                        {
-                            for (k, a) in [0.55, 0.3, 0.12].into_iter().enumerate() {
-                                frame.push_clip(Rect::new(
-                                    main_rect.x + r.right() + k as f32 * 2.5,
-                                    main_rect.y + r.y - lift - 1.0,
-                                    2.5,
-                                    r.h + 2.0,
-                                ));
-                                frame.text(main, &self.lyrics, lifted, lit.with_alpha(lit.a * a));
-                                frame.pop_clip();
-                            }
-                        }
+                        self.paint_sung(
+                            frame,
+                            &self.lyrics,
+                            main,
+                            main_rect,
+                            area.w,
+                            s,
+                            SungLook {
+                                effect,
+                                still: at.still,
+                                one_line: false,
+                            },
+                            colors,
+                        );
                     }
                     None => text(main, &self.lyrics, main_rect, color),
                 }
@@ -1492,6 +1457,7 @@ impl MediaWidget {
     /// atual até a fração cantada (inteira, sem animações).
     fn sung_rects(
         &self,
+        style: &TextStyle,
         text: &str,
         width: f32,
         s: sonivitra_lyrics::Sung,
@@ -1499,7 +1465,7 @@ impl MediaWidget {
     ) -> Vec<Rect> {
         let u16_at = |b: usize| text[..b.min(text.len())].encode_utf16().count() as u32;
         let done = u16_at(s.done);
-        let mut rects = self.lyrics.range_rects(text, width, 0, done);
+        let mut rects = style.range_rects(text, width, 0, done);
         let (a, b) = (u16_at(s.word.0), u16_at(s.word.1));
         let frac = if still {
             if s.frac > 0.0 { 1.0 } else { 0.0 }
@@ -1507,7 +1473,7 @@ impl MediaWidget {
             s.frac
         };
         if frac > 0.0 && b > a {
-            let word = self.lyrics.range_rects(text, width, a, b - a);
+            let word = style.range_rects(text, width, a, b - a);
             let total: f32 = word.iter().map(|r| r.w).sum();
             let mut left = total * frac;
             for r in word {
@@ -2067,6 +2033,162 @@ fn paint_progress(frame: &Frame<'_>, palette: &Palette, area: Rect, frac: f32, o
         let done = Rect::new(track.x, track.y, (track.w * frac).max(h), h);
         let f = palette.bar_high;
         frame.fill_round_rect(done, h / 2.0, f.with_alpha(f.a * opacity));
+    }
+}
+
+/// Cores do destaque por sílaba (já com a transparência do quadro).
+#[derive(Clone, Copy)]
+struct SungColors {
+    /// O que falta cantar.
+    dim: Color,
+    /// O trecho cantado.
+    lit: Color,
+    /// O halo do brilho.
+    glow: Color,
+}
+
+/// Como desenhar o destaque por sílaba.
+#[derive(Clone, Copy)]
+struct SungLook {
+    effect: WordSync,
+    /// Sem animações (efeitos do Windows desligados).
+    still: bool,
+    /// Faixa de uma linha só (barra, ilha): vale só a posição na horizontal
+    /// dos trechos (a medida centra na vertical numa caixa alta).
+    one_line: bool,
+}
+
+impl MediaWidget {
+    /// Destaque por sílaba de `text`, desenhado em `tr` (quebrando em
+    /// `wrap`), com o efeito escolhido: varredura, palavra acendendo,
+    /// brilho ou subindo.
+    #[allow(clippy::too_many_arguments)]
+    fn paint_sung(
+        &self,
+        frame: &Frame<'_>,
+        style: &TextStyle,
+        text: &str,
+        tr: Rect,
+        wrap: f32,
+        s: sonivitra_lyrics::Sung,
+        look: SungLook,
+        c: SungColors,
+    ) {
+        let SungLook {
+            effect,
+            still,
+            one_line,
+        } = look;
+        let row = |r: Rect| {
+            if one_line {
+                (tr.y, tr.h)
+            } else {
+                (tr.y + r.y, r.h)
+            }
+        };
+        let whole = matches!(effect, WordSync::Fade | WordSync::Glow | WordSync::Lift);
+        // Brilho e subindo: o texto apagado só no que falta cantar (por
+        // baixo do cantado ele apareceria dobrado).
+        if matches!(effect, WordSync::Glow | WordSync::Lift) && !still {
+            let u16_at = |b: usize| text[..b.min(text.len())].encode_utf16().count() as u32;
+            let from = if s.frac > 0.0 {
+                u16_at(s.word.1)
+            } else {
+                u16_at(s.done)
+            };
+            let total = text.encode_utf16().count() as u32;
+            for r in style.range_rects(text, wrap, from, total.saturating_sub(from)) {
+                let (y, h) = row(r);
+                frame.push_clip(Rect::new(tr.x + r.x, y - 2.0, r.w + 4.0, h + 4.0));
+                frame.text(text, style, tr, c.dim);
+                frame.pop_clip();
+            }
+        } else {
+            frame.text(text, style, tr, c.dim);
+        }
+        let rects = self.sung_rects(style, text, wrap, s, still || whole);
+        // Só as palavras já cantadas: a atual vem por cima, aos poucos.
+        let done = if whole {
+            self.sung_rects(
+                style,
+                text,
+                wrap,
+                sonivitra_lyrics::Sung { frac: 0.0, ..s },
+                true,
+            )
+            .len()
+        } else {
+            rects.len()
+        };
+        let lift = if effect == WordSync::Lift && !still {
+            2.0
+        } else {
+            0.0
+        };
+        let lifted = Rect::new(tr.x, tr.y - lift, tr.w, tr.h);
+        for (k, r) in rects.iter().enumerate() {
+            let (y, h) = row(*r);
+            let clip = Rect::new(tr.x + r.x, y - lift - 1.0, r.w, h + 2.0);
+            let a = if k >= done {
+                s.frac.clamp(0.0, 1.0)
+            } else {
+                1.0
+            };
+            // Subindo: a palavra atual é desenhada uma vez só, subindo aos
+            // poucos enquanto troca de cor.
+            if k >= done && effect == WordSync::Lift && !still {
+                let e = a * a * (3.0 - 2.0 * a);
+                frame.push_clip(Rect::new(tr.x + r.x, y - lift - 1.0, r.w, h + lift + 2.0));
+                frame.text(
+                    text,
+                    style,
+                    Rect::new(tr.x, tr.y - lift * e, tr.w, tr.h),
+                    mix(c.dim, c.lit, e),
+                );
+                frame.pop_clip();
+                continue;
+            }
+            if effect == WordSync::Glow && !still {
+                // A palavra atual troca da apagada para a acesa.
+                if k >= done {
+                    frame.push_clip(Rect::new(tr.x + r.x, y - 1.0, r.w, h + 2.0));
+                    frame.text(text, style, tr, c.dim.with_alpha(c.dim.a * (1.0 - a)));
+                    frame.pop_clip();
+                }
+                frame.push_clip(Rect::new(
+                    clip.x - 4.0,
+                    clip.y - 4.0,
+                    clip.w + 8.0,
+                    clip.h + 8.0,
+                ));
+                blurred_text(
+                    frame,
+                    text,
+                    style,
+                    tr,
+                    c.glow.with_alpha(c.glow.a * 0.45 * a),
+                    2.0,
+                );
+                frame.pop_clip();
+            }
+            frame.push_clip(clip);
+            frame.text(text, style, lifted, c.lit.with_alpha(c.lit.a * a));
+            frame.pop_clip();
+        }
+        // Borda suave na frente do destaque, em vez de um corte.
+        if let Some(r) = rects.last().filter(|_| !still && !whole && s.frac < 1.0) {
+            let (y, h) = row(*r);
+            for (k, a) in [0.55, 0.3, 0.12].into_iter().enumerate() {
+                frame.push_clip(Rect::new(
+                    tr.x + r.right() + k as f32 * 2.5,
+                    y - 1.0,
+                    2.5,
+                    h + 2.0,
+                ));
+                frame.text(text, style, lifted, c.lit.with_alpha(c.lit.a * a));
+                frame.pop_clip();
+            }
+        }
     }
 }
 

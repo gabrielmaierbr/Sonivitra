@@ -556,4 +556,7 @@
 "words.fade" = "Word fading in"
 "words.glow" = "Glow"
 "words.lift" = "Lift"
-"words.accent" = "In the spectrum color"
+
+"animation_speed" = "Animation speed"
+
+"color.highlight" = "Lyrics highlight"

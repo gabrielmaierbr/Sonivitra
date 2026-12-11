@@ -556,4 +556,7 @@
 "words.fade" = "Palabra encendiéndose"
 "words.glow" = "Brillo"
 "words.lift" = "Elevación"
-"words.accent" = "En el color del espectro"
+
+"animation_speed" = "Velocidad de las animaciones"
+
+"color.highlight" = "Resaltado de la letra"
