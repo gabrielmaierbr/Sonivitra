@@ -1639,7 +1639,7 @@ fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
             "on_top",
             icon::PIN,
             s.get("on_top.title"),
-            s.get("on_top.desc"),
+            "",
             on_top,
             s,
         )
@@ -1666,28 +1666,9 @@ fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
     if !on_bar && model.config.widgets[index].placement.peek {
         peek_seconds_setting(ui, p, model, index);
     }
-    const FPS: [u32; 8] = [30, 60, 120, 144, 165, 180, 240, 0];
-    let wc = &model.config.widgets[index];
-    let options: Vec<String> = FPS
-        .iter()
-        .map(|&f| match f {
-            0 => s.get("fps.display").to_string(),
-            n => s.fmt("fps.value", &[("n", &n.to_string())]),
-        })
-        .collect();
-    let sel = FPS.iter().position(|&f| f == wc.fps).unwrap_or(1);
-    if let Some(i) = combo_setting(
-        ui,
-        p,
-        "fps",
-        icon::STOPWATCH,
-        s.get("fps.title"),
-        s.get("fps.desc"),
-        &options,
-        sel,
-    ) {
-        model.config.widgets[index].fps = FPS[i];
-        p.changed();
+    // A ilha tem a sua na aba dela.
+    if !island {
+        fps_setting(ui, p, model, index);
     }
 
     // Mouse: a ilha em linha cuida sozinha dos cliques (sem nada aqui).
@@ -2151,8 +2132,7 @@ fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         if let Some(v) = toggle(ui, p, "island.spectrum", icon::BARS, "", isl.spectrum) {
             next.spectrum = v;
         }
-        let desc = s.get("island.line_text_desc");
-        if let Some(v) = toggle(ui, p, "island.line_text", icon::LYRICS, desc, isl.line_text) {
+        if let Some(v) = toggle(ui, p, "island.line_text", icon::LYRICS, "", isl.line_text) {
             next.line_text = v;
         }
         if isl.line_text
@@ -2222,7 +2202,7 @@ fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
     }
 
     section(ui, p, s.get("island.open_close"));
-    let opens = ["hover", "click", "always"];
+    let opens = ["hover", "click", "double_click", "always"];
     let open = model.config.widgets[index].island.open.clone();
     if let Some(i) = combo(ui, p, "open", icon::MOUSE, &opens, &open) {
         model.config.widgets[index].island.open = opens[i].into();
@@ -2288,6 +2268,7 @@ fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
     }
 
     peek_seconds_setting(ui, p, model, index);
+    fps_setting(ui, p, model, index);
     if let Some(v) = toggle_setting(
         ui,
         p,
@@ -2335,7 +2316,7 @@ fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         "island.fullscreen",
         icon::FULL_SCREEN,
         s.get("island.fullscreen"),
-        s.get("island.fullscreen_desc"),
+        "",
         isl.hide_fullscreen,
         s,
     ) {
@@ -2362,6 +2343,35 @@ fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         false,
     ) {
         *p.target = Some(Page::Widget(wid));
+    }
+}
+
+/// Quadros por segundo do widget `index` (na ilha: o desenho e a animação
+/// de abrir e fechar).
+fn fps_setting(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    let s = model.strings;
+    const FPS: [u32; 8] = [30, 60, 120, 144, 165, 180, 240, 0];
+    let wc = &model.config.widgets[index];
+    let options: Vec<String> = FPS
+        .iter()
+        .map(|&f| match f {
+            0 => s.get("fps.display").to_string(),
+            n => s.fmt("fps.value", &[("n", &n.to_string())]),
+        })
+        .collect();
+    let sel = FPS.iter().position(|&f| f == wc.fps).unwrap_or(1);
+    if let Some(i) = combo_setting(
+        ui,
+        p,
+        "fps",
+        icon::STOPWATCH,
+        s.get("fps.title"),
+        s.get("fps.desc"),
+        &options,
+        sel,
+    ) {
+        model.config.widgets[index].fps = FPS[i];
+        p.changed();
     }
 }
 

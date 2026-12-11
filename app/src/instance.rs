@@ -501,6 +501,7 @@ impl Instance {
         view.controls = controls;
         let blur = config.design.background.blur
             && !config.design.background.shaped()
+            && config.placement.surface != "island"
             && taskbar.is_none();
         if blur {
             host.set_blur(true);
@@ -635,7 +636,18 @@ impl Instance {
     /// Ilha: confere o mouse (ela recolhida deixa os cliques passarem, então
     /// a janela não recebe o mouse) e abre ou fecha. Chamado de tempos em
     /// tempos.
-    pub fn track_island(&mut self) -> windows::core::Result<()> {
+    /// Abre com clique duplo (e precisa saber dos cliques duplos da tela).
+    pub fn opens_on_double_click(&self) -> bool {
+        self.island
+            .as_ref()
+            .is_some_and(|st| st.cfg.open == "double_click")
+    }
+
+    /// `doubles`: cliques duplos na tela desde a última vez, em pixels.
+    pub fn track_island(
+        &mut self,
+        doubles: &[windows::Win32::Foundation::POINT],
+    ) -> windows::core::Result<()> {
         if self.island.is_none() {
             return Ok(());
         }
@@ -668,14 +680,31 @@ impl Instance {
             since.is_some_and(|t| now.duration_since(t).as_secs_f32() >= secs)
         };
         let before = st.by_pointer;
+        // Clique duplo sobre a ilha recolhida (pelo gancho: vale com a
+        // passagem de cliques também).
+        let double = !open
+            && self.opacity > 0.0
+            && doubles.iter().any(|d| {
+                let (dx, dy) = (
+                    (d.x - g.window.left) as f32 / g.scale,
+                    (d.y - g.window.top) as f32 / g.scale,
+                );
+                dx >= g.hot.x && dx <= g.hot.right() && dy >= g.hot.y && dy <= g.hot.bottom()
+            });
         match st.cfg.open.as_str() {
             "hover" if held(st.over_since, st.cfg.open_delay) => st.by_pointer = true,
+            "double_click" if double => {
+                st.by_pointer = true;
+                st.away_since = None;
+            }
             _ if held(st.away_since, st.cfg.close_delay) => st.by_pointer = false,
             _ => {}
         }
         // Recolhida, só a área dela recebe o mouse (no modo clique, para
-        // receber o clique); aberta, o widget inteiro.
-        let pass = st.cfg.click_through || !(over && (open || st.cfg.open == "click"));
+        // receber o clique; no clique duplo, para o clique não ir para o que
+        // está atrás); aberta, o widget inteiro.
+        let catches = matches!(st.cfg.open.as_str(), "click" | "double_click");
+        let pass = st.cfg.click_through || !(over && (open || catches));
         if pass != st.pass {
             st.pass = pass;
             self.host.set_click_through(pass);
@@ -885,6 +914,7 @@ impl Instance {
         // O acrílico do Windows é retangular: só com o formato de sempre.
         let blur = config.design.background.blur
             && !config.design.background.shaped()
+            && config.placement.surface != "island"
             && self.taskbar.is_none();
         if blur != self.blur {
             self.blur = blur;
@@ -985,10 +1015,14 @@ impl Instance {
             view.progress_at(x, y, loose).filter(|_| can_seek)
         };
         let mut outcome = MouseOutcome::None;
-        // Ilha recolhida no modo clique: o clique abre.
+        // Ilha recolhida no modo clique: o clique abre. No clique duplo, o
+        // gancho de cliques é que abre; o clique só não passa adiante.
         if let (Some(st), Mouse::Down(..)) = (&mut self.island, event)
             && st.t < 0.5
         {
+            if st.cfg.open == "double_click" {
+                return outcome;
+            }
             st.by_pointer = true;
             st.away_since = None;
             self.drawn_settled = false;

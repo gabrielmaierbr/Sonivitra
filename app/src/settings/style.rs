@@ -384,17 +384,20 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
         });
         p.changed();
     }
-    // O acrílico do Windows é retangular: só com o formato de sempre.
+    // O acrílico do Windows é retangular: só com o formato de sempre. A
+    // ilha não tem: ela abre e fecha mudando de forma.
+    let island = model.config.widgets[index].placement.surface == "island";
     let bg = &model.config.widgets[index].design.background;
     let blur = bg.blur;
     if !bg.shaped()
+        && !island
         && let Some(v) = toggle_setting(
             ui,
             p,
             "blur",
             icon::BACKGROUND,
             s.get("blur.title"),
-            s.get("blur.desc"),
+            "",
             blur,
             s,
         )

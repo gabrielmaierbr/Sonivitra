@@ -17,6 +17,7 @@
 // saída padrão quando ela é redirecionada).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod clicks;
 mod demo;
 mod host;
 mod hotkeys;
@@ -496,11 +497,18 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         let islands = widgets.iter().any(Instance::is_island);
         if (on_bar || overflowing || islands) && last_bar_track.elapsed() >= BAR_TRACK {
             last_bar_track = Instant::now();
+            // Clique duplo: só observado se alguma ilha abre assim.
+            let doubles = if widgets.iter().any(Instance::opens_on_double_click) {
+                clicks::start();
+                clicks::take()
+            } else {
+                Vec::new()
+            };
             for w in widgets.iter_mut() {
                 if w.on_taskbar() {
                     w.track_taskbar();
                 } else if w.is_island() {
-                    w.track_island()?;
+                    w.track_island(&doubles)?;
                 } else if w.overflows() {
                     w.track_margin();
                 }

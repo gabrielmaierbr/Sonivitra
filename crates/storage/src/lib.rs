@@ -298,7 +298,8 @@ pub struct Island {
     pub idle_seconds: f32,
     /// Os cliques atravessam a ilha (o mouse ainda abre ela).
     pub click_through: bool,
-    /// Como abre: `hover` (mouse em cima), `click` ou `always` (sempre aberta).
+    /// Como abre: `hover` (mouse em cima), `click`, `double_click` (clique
+    /// duplo, também com a passagem de cliques) ou `always` (sempre aberta).
     pub open: String,
     /// Atraso para abrir com o mouse e para fechar depois que ele sai, em s.
     pub open_delay: f32,
@@ -476,7 +477,7 @@ impl Island {
         if !self.style.is_empty() && !ISLAND_STYLES.contains(&self.style.as_str()) {
             self.style.clear();
         }
-        if !["hover", "click", "always"].contains(&self.open.as_str()) {
+        if !["hover", "click", "double_click", "always"].contains(&self.open.as_str()) {
             self.open = d.open;
         }
         if !ISLAND_POSITIONS.contains(&self.position.as_str()) {
