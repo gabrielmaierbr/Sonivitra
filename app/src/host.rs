@@ -164,6 +164,9 @@ pub struct Host {
     /// Cliques atravessando: pedido do usuário e, agora, o cursor na margem.
     through_user: bool,
     through_now: bool,
+    /// Sempre por cima: escolha do usuário e, por um tempo, o atalho "mostrar".
+    top_user: bool,
+    top_peek: bool,
 }
 
 /// Lugar na barra de tarefas, em pixels de tela com a barra exibida.
@@ -249,6 +252,8 @@ impl Host {
                 body: Vec::new(),
                 through_user: false,
                 through_now: false,
+                top_user: false,
+                top_peek: false,
             })
         }
     }
@@ -326,6 +331,9 @@ impl Host {
             &layout,
             self.target_rect(),
         )?;
+        if self.on_top() {
+            raise(self.hwnd);
+        }
         // `attach` exibe a janela; quem decide é `set_visible`.
         if !self.visible {
             unsafe {
@@ -643,6 +651,55 @@ impl Host {
         Some(self.placement.clone())
     }
 
+    /// Fica por cima das outras janelas agora?
+    pub fn on_top(&self) -> bool {
+        self.top_user || self.top_peek
+    }
+
+    /// Sempre por cima das outras janelas (escolha do usuário).
+    pub fn set_on_top(&mut self, on: bool) {
+        let was = self.on_top();
+        self.top_user = on;
+        self.restack(was);
+    }
+
+    /// Por cima de tudo por um tempo (atalho "mostrar").
+    pub fn set_peek(&mut self, on: bool) {
+        let was = self.on_top();
+        self.top_peek = on;
+        self.restack(was);
+    }
+
+    /// Passa para cima de tudo ou volta para o fundo, se mudou.
+    fn restack(&mut self, was: bool) {
+        let now = self.on_top();
+        if self.taskbar.is_some() || now == was {
+            return;
+        }
+        if let Ok(mut list) = OVERLAYS.lock() {
+            list.retain(|&h| h != self.hwnd.0 as isize);
+        }
+        if now {
+            watch_foreground(self.hwnd);
+        }
+        unsafe {
+            if now {
+                raise(self.hwnd);
+            } else {
+                // Perde o "sempre no topo" e volta para trás das janelas.
+                let _ = SetWindowPos(
+                    self.hwnd,
+                    Some(HWND_BOTTOM),
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                );
+            }
+        }
+    }
+
     /// Cliques atravessam o widget até a área de trabalho (sem botões nem arraste).
     pub fn set_click_through(&mut self, on: bool) {
         self.through_user = on;
@@ -705,7 +762,7 @@ impl Host {
         unsafe {
             if self.shown() {
                 let r = self.target_rect();
-                let top = self.taskbar.is_some().then_some(HWND_TOPMOST);
+                let top = (self.taskbar.is_some() || self.on_top()).then_some(HWND_TOPMOST);
                 let _ = SetWindowPos(
                     self.hwnd,
                     top,
@@ -808,6 +865,13 @@ static DESKTOP: std::sync::Mutex<Vec<(isize, f32)>> = std::sync::Mutex::new(Vec:
 
 /// Janelas na barra de tarefas, para voltarem por cima dela na hora.
 static OVERLAYS: std::sync::Mutex<Vec<isize>> = std::sync::Mutex::new(Vec::new());
+
+/// A janela fica por cima das outras (barra de tarefas ou "sempre por cima")?
+fn pinned(hwnd: HWND) -> bool {
+    OVERLAYS
+        .lock()
+        .is_ok_and(|l| l.contains(&(hwnd.0 as isize)))
+}
 
 /// Ao clicar na barra, ela vira a janela ativa e passa por cima de tudo que
 /// é "sempre no topo", inclusive dos widgets: sem esperar a próxima
@@ -945,8 +1009,9 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
             // Mantém no fundo da ordem Z: atrás de todas as janelas comuns.
             WM_WINDOWPOSCHANGING => {
                 let pos = &mut *(lp.0 as *mut WINDOWPOS);
-                // Na barra de tarefas, o contrário: sempre visível.
-                let topmost = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST.0 as isize != 0;
+                // Na barra de tarefas e com "sempre por cima", o contrário.
+                let topmost = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST.0 as isize != 0
+                    || pinned(hwnd);
                 if !topmost && pos.flags & SWP_NOZORDER == Default::default() {
                     pos.hwndInsertAfter = HWND_BOTTOM;
                 }

@@ -19,7 +19,7 @@ use windows::Win32::UI::Controls::MARGINS;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyState, ReleaseCapture, SetCapture, SetFocus, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
-    VK_CONTROL, VK_SHIFT,
+    VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, GetClientRect, ICON_BIG, ICON_SMALL, IDC_ARROW,
@@ -27,7 +27,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SWP_NOZORDER, SendMessageW, SetForegroundWindow, SetWindowPos, ShowWindow, WINDOW_EX_STYLE,
     WM_CHAR, WM_CLOSE, WM_DPICHANGED, WM_ERASEBKGND, WM_GETMINMAXINFO, WM_KEYDOWN, WM_LBUTTONDOWN,
     WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WM_SETICON, WM_SETTINGCHANGE, WM_SIZE,
-    WM_SYSCOLORCHANGE, WNDCLASSW, WS_EX_NOREDIRECTIONBITMAP, WS_OVERLAPPEDWINDOW,
+    WM_SYSCOLORCHANGE, WM_SYSKEYDOWN, WNDCLASSW, WS_EX_NOREDIRECTIONBITMAP, WS_OVERLAPPEDWINDOW,
 };
 use windows::core::{HSTRING, Result, w};
 
@@ -52,6 +52,8 @@ pub enum Event {
         vk: u16,
         shift: bool,
         ctrl: bool,
+        alt: bool,
+        win: bool,
     },
     /// Caractere digitado (já com o teclado e o IME aplicados).
     Char(char),
@@ -280,14 +282,19 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
                 push(Event::Wheel(delta as f32 / 120.0));
                 LRESULT(0)
             }
-            WM_KEYDOWN => {
-                let shift = GetKeyState(VK_SHIFT.0 as i32) < 0;
-                let ctrl = GetKeyState(VK_CONTROL.0 as i32) < 0;
+            WM_KEYDOWN | WM_SYSKEYDOWN => {
+                let down = |vk: u16| GetKeyState(vk as i32) < 0;
                 push(Event::Key {
                     vk: wp.0 as u16,
-                    shift,
-                    ctrl,
+                    shift: down(VK_SHIFT.0),
+                    ctrl: down(VK_CONTROL.0),
+                    alt: down(VK_MENU.0),
+                    win: down(VK_LWIN.0) || down(VK_RWIN.0),
                 });
+                if msg == WM_SYSKEYDOWN {
+                    // Alt+F4 e o menu da janela continuam funcionando.
+                    return DefWindowProcW(hwnd, msg, wp, lp);
+                }
                 LRESULT(0)
             }
             WM_CHAR => {

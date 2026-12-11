@@ -18,6 +18,7 @@
 
 mod demo;
 mod host;
+mod hotkeys;
 mod i18n;
 mod instance;
 mod select;
@@ -47,7 +48,7 @@ use windows::Win32::UI::HiDpi::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     DispatchMessageW, MSG, MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx, PM_REMOVE,
-    PeekMessageW, QS_ALLINPUT, TranslateMessage, WM_QUIT,
+    PeekMessageW, QS_ALLINPUT, TranslateMessage, WM_HOTKEY, WM_QUIT,
 };
 
 fn main() {
@@ -194,13 +195,21 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut stats_since = Instant::now();
     let mut updater = updater::Updater::new();
     let mut restart = false;
+    let mut hotkeys = hotkeys::Registry::default();
+    // Atalho "mostrar e esconder": todos os widgets escondidos.
+    let mut all_hidden = false;
 
     'main: loop {
         let mut msg = MSG::default();
+        let mut pressed: Vec<&'static str> = Vec::new();
         unsafe {
             while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
                 if msg.message == WM_QUIT {
                     break 'main;
+                }
+                if msg.message == WM_HOTKEY {
+                    pressed.extend(hotkeys.action(msg.wParam.0 as i32));
+                    continue;
                 }
                 let _ = TranslateMessage(&msg);
                 DispatchMessageW(&msg);
@@ -302,6 +311,58 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
 
         host::SNAP.store(config.snap, std::sync::atomic::Ordering::Relaxed);
+        hotkeys.sync(
+            &config.hotkeys,
+            settings.as_ref().is_some_and(Settings::listening),
+        );
+        for action in pressed {
+            println!("atalho: {action}");
+            match action {
+                "play_pause" | "next" | "previous" => {
+                    let Some(source) = media_target(&sources, windows_current.as_deref()) else {
+                        continue;
+                    };
+                    let c = &source.controls;
+                    let playing = source.state == sonivitra_media::PlaybackState::Playing;
+                    let command = match action {
+                        "next" => c.next.then_some(sonivitra_media::Control::Next),
+                        "previous" => c.previous.then_some(sonivitra_media::Control::Previous),
+                        _ if playing => Some(sonivitra_media::Control::Pause),
+                        _ => Some(sonivitra_media::Control::Play),
+                    };
+                    if let Some(command) = command {
+                        watcher.control(source.app_id(), command);
+                    }
+                }
+                "peek" => {
+                    let secs = config.hotkeys.peek_seconds;
+                    let until = Instant::now() + Duration::from_secs_f32(secs);
+                    for w in &mut widgets {
+                        w.peek(until);
+                    }
+                }
+                "click_through" => {
+                    let on = !config
+                        .widgets
+                        .iter()
+                        .filter(|w| !w.placement.on_island())
+                        .any(|w| w.placement.click_through);
+                    for w in &mut config.widgets {
+                        if !w.placement.on_island() {
+                            w.placement.click_through = on;
+                        }
+                    }
+                    config_changed = true;
+                }
+                "show_hide" => {
+                    all_hidden = !all_hidden;
+                    for w in &mut widgets {
+                        w.global_hidden = all_hidden;
+                    }
+                }
+                _ => {}
+            }
+        }
 
         // Atualizações: resultado das threads e a procura diária.
         let before = updater.status.clone();
@@ -338,6 +399,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 apps,
                 config_path: &config_path,
                 update: &updater.status,
+                hotkeys_failed: &hotkeys.failed,
             };
             let outcome = s.step(&graphics, &mut model)?;
             match outcome.update {
@@ -365,6 +427,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 Err(e) => eprintln!("não foi possível salvar a configuração: {e}"),
             }
             sync_widgets(&mut widgets, &config, &graphics, &mut sources, &appearance)?;
+            for w in &mut widgets {
+                w.global_hidden = all_hidden;
+            }
             reselect = true;
             if let Some(s) = &mut settings {
                 s.invalidate();
@@ -701,6 +766,20 @@ fn refresh_startup(config_path: &std::path::Path) {
     if !std::path::Path::new(old_exe).exists() {
         let _ = sonivitra_platform::autostart::set(Some(&startup_command(config_path)));
     }
+}
+
+/// Player que os atalhos de música controlam: o atual do Windows; senão,
+/// algum que esteja tocando; senão, qualquer um aberto.
+fn media_target<'a>(
+    sources: &'a HashMap<String, Source>,
+    windows_current: Option<&str>,
+) -> Option<&'a Source> {
+    let open = || sources.values().filter(|s| s.present && !s.is_demo());
+    windows_current
+        .and_then(|k| sources.get(k))
+        .filter(|s| s.present)
+        .or_else(|| open().find(|s| s.state == sonivitra_media::PlaybackState::Playing))
+        .or_else(|| open().next())
 }
 
 /// Aplicativos com sessão de mídia agora, em ordem alfabética.

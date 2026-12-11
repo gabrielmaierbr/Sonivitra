@@ -63,6 +63,11 @@ pub mod icon {
     pub const BOLD: &str = "\u{E8DD}";
     pub const LOCATION: &str = "\u{E707}";
     pub const LYRICS: &str = "\u{E8FD}";
+    pub const KEYBOARD: &str = "\u{E765}";
+    pub const PIN: &str = "\u{E718}";
+    pub const NEXT: &str = "\u{E893}";
+    pub const PREVIOUS: &str = "\u{E892}";
+    pub const ISLAND: &str = "\u{E7F4}";
 }
 
 /// Cores do tema claro ou escuro (valores de referência do Fluent 2).
@@ -269,6 +274,9 @@ pub struct Input {
     pub chars: Vec<char>,
     /// Shift apertado na última tecla.
     pub shift: bool,
+    /// Última tecla (que não é modificador) com os modificadores apertados,
+    /// como `RegisterHotKey` espera.
+    pub combo: Option<(u32, u16)>,
 }
 
 impl Input {
@@ -279,6 +287,7 @@ impl Input {
         self.wheel = 0.0;
         self.keys.clear();
         self.chars.clear();
+        self.combo = None;
     }
 }
 
@@ -326,12 +335,27 @@ pub struct UiState {
     edit: Option<Edit>,
     /// Efeitos de animação desligados no Windows: tudo chega na hora.
     pub still: bool,
+    /// Campo de atalho esperando a combinação de teclas.
+    listening: Option<Id>,
 }
 
 impl UiState {
     pub fn close_popup(&mut self) {
         self.popup = None;
+        self.listening = None;
     }
+
+    /// Um campo de atalho espera teclas (os atalhos globais ficam suspensos).
+    pub fn listening(&self) -> bool {
+        self.listening.is_some()
+    }
+}
+
+/// O que o campo de atalho fez neste quadro.
+pub enum HotkeyEdit {
+    /// Nova combinação: modificadores e tecla.
+    Set(u32, u16),
+    Clear,
 }
 
 /// Resultado da interação com um controle.
@@ -407,7 +431,75 @@ impl<'f, 'a> Ui<'f, 'a> {
 
     /// Algum campo de texto está recebendo o teclado.
     pub fn editing(&self) -> bool {
-        self.state.edit.is_some()
+        self.state.edit.is_some() || self.state.listening.is_some()
+    }
+
+    /// Campo que grava um atalho: clique e aperte a combinação. Esc cancela;
+    /// Backspace ou Delete sozinhos apagam.
+    pub fn hotkey_box(
+        &mut self,
+        id: Id,
+        rect: Rect,
+        value: &str,
+        empty: &str,
+        waiting: &str,
+    ) -> Option<HotkeyEdit> {
+        let was = self.state.listening == Some(id);
+        let mut out = None;
+        let mut listening = was;
+        if was && let Some((mods, vk)) = self.input.combo {
+            match (mods, vk) {
+                (0, 0x1B) => listening = false,
+                (0, 0x08 | 0x2E) => {
+                    listening = false;
+                    out = Some(HotkeyEdit::Clear);
+                }
+                (m, k) if m != 0 || crate::hotkeys::works_alone(k) => {
+                    listening = false;
+                    out = Some(HotkeyEdit::Set(m, k));
+                }
+                _ => {}
+            }
+        }
+        let r = self.interact(id, rect, true);
+        // Só o clique do mouse começa a gravar (Espaço e Enter podem ser a
+        // combinação).
+        if r.clicked && self.input.released {
+            listening = !was;
+        } else if r.clicked && !was && out.is_none() {
+            listening = true;
+        }
+        if was && self.input.pressed && !r.hovered {
+            listening = false;
+        }
+        if !r.focused && self.state.focus.is_some() && self.state.focus != Some(id) {
+            listening = false;
+        }
+        self.state.listening = match (listening, self.state.listening) {
+            (true, _) => Some(id),
+            (false, Some(l)) if l == id => None,
+            (false, l) => l,
+        };
+        let t = self.theme;
+        self.frame.fill_round_rect(rect, 4.0, self.control_fill(r));
+        if listening {
+            self.frame
+                .stroke_round_rect(inset(rect, 1.0), 4.0, 2.0, t.accent);
+            self.animating = true;
+        } else {
+            self.frame
+                .stroke_round_rect(inset(rect, 0.5), 4.0, 1.0, t.control_stroke);
+        }
+        let (text, color) = if listening {
+            (waiting, t.text)
+        } else if value.is_empty() {
+            (empty, t.text2)
+        } else {
+            (value, t.text)
+        };
+        self.text(text, &self.st.body_center, rect, color);
+        self.focus_ring(r, rect, 4.0);
+        out
     }
 
     /// Campo de texto de uma linha. Devolve o novo valor ao confirmar (Enter

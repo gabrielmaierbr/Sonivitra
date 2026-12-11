@@ -32,6 +32,8 @@ pub struct Model<'a> {
     pub config_path: &'a Path,
     /// Estado das atualizações (procura, oferta, download).
     pub update: &'a crate::updater::Status,
+    /// Atalhos que o Windows recusou (outro programa usa a combinação).
+    pub hotkeys_failed: &'a [&'static str],
 }
 
 /// Pedido da central sobre atualizações.
@@ -62,6 +64,7 @@ enum Page {
     /// Editor avançado do desenho de um widget.
     Editor(u32),
     Lyrics,
+    Hotkeys,
     General,
     About,
 }
@@ -193,6 +196,12 @@ impl Settings {
         self.window.show();
     }
 
+    /// Um campo de atalho espera teclas: os atalhos globais ficam suspensos
+    /// para as teclas chegarem até ele.
+    pub fn listening(&self) -> bool {
+        self.state.listening()
+    }
+
     /// Quer desenhar outro quadro (entrada nova ou animação em andamento).
     pub fn wants_frame(&self) -> bool {
         self.needs_frame
@@ -242,8 +251,29 @@ impl Settings {
                 }
                 Event::Wheel(clicks) => self.input.wheel += clicks,
                 Event::Char(c) => self.input.chars.push(c),
-                Event::Key { vk, shift, ctrl } => {
+                Event::Key {
+                    vk,
+                    shift,
+                    ctrl,
+                    alt,
+                    win,
+                } => {
                     self.input.shift = shift;
+                    if !crate::hotkeys::is_modifier(vk) {
+                        use windows::Win32::UI::Input::KeyboardAndMouse::{
+                            MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_WIN,
+                        };
+                        let mods = [
+                            (ctrl, MOD_CONTROL.0),
+                            (alt, MOD_ALT.0),
+                            (shift, MOD_SHIFT.0),
+                            (win, MOD_WIN.0),
+                        ]
+                        .iter()
+                        .filter(|(on, _)| *on)
+                        .fold(0, |a, (_, m)| a | m);
+                        self.input.combo = Some((mods, vk));
+                    }
                     let key = match vk {
                         0x41 if ctrl => Some(Key::SelectAll),
                         0x5A if ctrl && shift => Some(Key::Redo),
@@ -361,8 +391,17 @@ impl Settings {
             target = Some(Page::Lyrics);
         }
         if ui.nav_item(
-            id("nav.general"),
+            id("nav.hotkeys"),
             item(2.0),
+            icon::KEYBOARD,
+            s.get("nav.hotkeys"),
+            self.page == Page::Hotkeys,
+        ) {
+            target = Some(Page::Hotkeys);
+        }
+        if ui.nav_item(
+            id("nav.general"),
+            item(3.0),
             icon::SETTINGS,
             s.get("nav.general"),
             self.page == Page::General,
@@ -425,6 +464,7 @@ impl Settings {
             Page::Widget(wid) => page_widget(&mut ui, &mut page, model, wid),
             Page::Editor(wid) => editor::page_editor(&mut ui, &mut page, model, wid),
             Page::Lyrics => page_lyrics(&mut ui, &mut page, model),
+            Page::Hotkeys => page_hotkeys(&mut ui, &mut page, model),
             Page::General => page_general(&mut ui, &mut page, model),
             Page::About => page_about(&mut ui, &mut page, model, self.logo.as_ref()),
         }
@@ -1458,6 +1498,22 @@ fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
         model.config.widgets[index].placement.click_through = v;
         p.changed();
     }
+    let on_top = model.config.widgets[index].placement.on_top;
+    if !on_bar
+        && let Some(v) = toggle_setting(
+            ui,
+            p,
+            "on_top",
+            icon::PIN,
+            s.get("on_top.title"),
+            s.get("on_top.desc"),
+            on_top,
+            s,
+        )
+    {
+        model.config.widgets[index].placement.on_top = v;
+        p.changed();
+    }
     // Romanização escolhida em Letras: este widget usa ou não.
     if model.config.lyrics.enabled
         && model.config.lyrics.romanization != "off"
@@ -1676,6 +1732,104 @@ fn page_general(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         p.changed();
     }
     update_cards(ui, p, model, true);
+}
+
+/// Aba Atalhos: teclas globais, todas vazias até o usuário escolher.
+fn page_hotkeys(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
+    let s = model.strings;
+    page_title(ui, p, s.get("hotkeys.title"));
+    let intro = s.get("hotkeys.intro");
+    let h = ui.st.caption_wrap.measure(intro, p.w).1;
+    ui.text(
+        intro,
+        &ui.st.caption_wrap,
+        Rect::new(p.x, p.y, p.w, h + 2.0),
+        ui.theme.text2,
+    );
+    p.y += h + 16.0;
+    let groups: [(&str, &[(&str, &str)]); 2] = [
+        (
+            "hotkeys.music",
+            &[
+                ("play_pause", icon::PLAY),
+                ("next", icon::NEXT),
+                ("previous", icon::PREVIOUS),
+            ],
+        ),
+        (
+            "hotkeys.widgets",
+            &[
+                ("peek", icon::VIEW),
+                ("island", icon::ISLAND),
+                ("click_through", icon::MOUSE),
+                ("show_hide", icon::HIDE),
+            ],
+        ),
+    ];
+    for (head, actions) in groups {
+        section(ui, p, s.get(head));
+        for &(action, glyph) in actions {
+            let desc_key = format!("hotkey.{action}.desc");
+            let taken = model.hotkeys_failed.contains(&action);
+            let desc = if taken {
+                s.get("hotkeys.taken")
+            } else {
+                s.get(&desc_key)
+            };
+            let (_, c) = setting_card(
+                ui,
+                p,
+                glyph,
+                s.get(&format!("hotkey.{action}.title")),
+                desc,
+                200.0,
+            );
+            let rect = Rect::new(c.x, c.y + (c.h - 32.0) / 2.0, c.w, 32.0);
+            let value = model.config.hotkeys.get(action).to_string();
+            match ui.hotkey_box(
+                id(&format!("hotkey.{action}")),
+                rect,
+                &value,
+                s.get("hotkeys.none"),
+                s.get("hotkeys.waiting"),
+            ) {
+                Some(ui::HotkeyEdit::Set(mods, vk)) => {
+                    let text = crate::hotkeys::format(mods, vk);
+                    // A mesma combinação não fica em duas ações.
+                    for other in sonivitra_storage::Hotkeys::ACTIONS {
+                        if model.config.hotkeys.get(other) == text {
+                            model.config.hotkeys.set(other, String::new());
+                        }
+                    }
+                    model.config.hotkeys.set(action, text);
+                    p.changed();
+                }
+                Some(ui::HotkeyEdit::Clear) => {
+                    model.config.hotkeys.set(action, String::new());
+                    p.changed();
+                }
+                None => {}
+            }
+            if action == "peek" {
+                let (lo, hi) = sonivitra_storage::PEEK_LIMITS;
+                let secs = model.config.hotkeys.peek_seconds.clamp(lo, hi);
+                let label = s.fmt("hotkeys.seconds", &[("n", &format!("{secs:.0}"))]);
+                if let Some(v) = slider_setting(
+                    ui,
+                    p,
+                    "peek_seconds",
+                    icon::STOPWATCH,
+                    s.get("hotkeys.peek_seconds"),
+                    &label,
+                    (secs - lo) / (hi - lo),
+                    1.0 / (hi - lo),
+                ) {
+                    model.config.hotkeys.peek_seconds = (lo + v * (hi - lo)).round();
+                    p.changed();
+                }
+            }
+        }
+    }
 }
 
 fn page_lyrics(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {

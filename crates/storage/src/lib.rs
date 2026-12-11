@@ -35,6 +35,13 @@ pub struct Config {
     /// e dos outros widgets.
     #[serde(default = "yes")]
     pub snap: bool,
+    /// Roda do mouse sobre um widget muda o volume do player (sobre a letra,
+    /// continua rolando a letra).
+    #[serde(default = "yes")]
+    pub wheel_volume: bool,
+    /// Teclas de atalho globais; todas começam vazias.
+    #[serde(default, skip_serializing_if = "Hotkeys::is_empty")]
+    pub hotkeys: Hotkeys,
     /// Letras sincronizadas pela internet. Desligadas até o usuário ligar,
     /// depois de ver o que é enviado.
     #[serde(default)]
@@ -70,11 +77,103 @@ impl Default for Config {
             language: None,
             fullscreen_pause: default_fullscreen(),
             snap: true,
+            wheel_volume: true,
+            hotkeys: Hotkeys::default(),
             lyrics: LyricsConfig::default(),
             updates: UpdatesConfig::default(),
             widgets: Vec::new(),
             styles: Vec::new(),
         }
+    }
+}
+
+/// Teclas de atalho globais, como texto (`Ctrl+Alt+P`); vazio = sem atalho.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Hotkeys {
+    pub play_pause: String,
+    pub next: String,
+    pub previous: String,
+    /// Mostra os widgets por cima de tudo (e abre a ilha) por alguns segundos.
+    pub peek: String,
+    /// Liga e desliga a passagem de cliques de todos os widgets.
+    pub click_through: String,
+    /// Mostra e esconde todos os widgets.
+    pub show_hide: String,
+    /// Abre e fecha a ilha.
+    pub island: String,
+    /// Quanto tempo o atalho "mostrar" deixa os widgets à vista, em segundos.
+    pub peek_seconds: f32,
+}
+
+/// Limites do tempo do atalho "mostrar", em segundos.
+pub const PEEK_LIMITS: (f32, f32) = (1.0, 30.0);
+
+impl Default for Hotkeys {
+    fn default() -> Self {
+        Self {
+            play_pause: String::new(),
+            next: String::new(),
+            previous: String::new(),
+            peek: String::new(),
+            click_through: String::new(),
+            show_hide: String::new(),
+            island: String::new(),
+            peek_seconds: 4.0,
+        }
+    }
+}
+
+impl Hotkeys {
+    /// Ações, na ordem da aba Atalhos.
+    pub const ACTIONS: [&str; 7] = [
+        "play_pause",
+        "next",
+        "previous",
+        "peek",
+        "island",
+        "click_through",
+        "show_hide",
+    ];
+
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+
+    pub fn get(&self, action: &str) -> &str {
+        match action {
+            "play_pause" => &self.play_pause,
+            "next" => &self.next,
+            "previous" => &self.previous,
+            "peek" => &self.peek,
+            "click_through" => &self.click_through,
+            "show_hide" => &self.show_hide,
+            "island" => &self.island,
+            _ => "",
+        }
+    }
+
+    pub fn set(&mut self, action: &str, value: String) {
+        let slot = match action {
+            "play_pause" => &mut self.play_pause,
+            "next" => &mut self.next,
+            "previous" => &mut self.previous,
+            "peek" => &mut self.peek,
+            "click_through" => &mut self.click_through,
+            "show_hide" => &mut self.show_hide,
+            "island" => &mut self.island,
+            _ => return,
+        };
+        *slot = value;
+    }
+
+    pub fn sanitize(&mut self) {
+        let s = self.peek_seconds;
+        self.peek_seconds = if s.is_finite() {
+            s.round().clamp(PEEK_LIMITS.0, PEEK_LIMITS.1)
+        } else {
+            Self::default().peek_seconds
+        };
     }
 }
 
@@ -163,6 +262,107 @@ pub struct WidgetConfig {
     pub hide_idle: f32,
     /// Aplica a romanização escolhida em Letras (senão, só o original).
     pub romanize: bool,
+    /// Ilha (só com `placement.surface = "island"`).
+    #[serde(skip_serializing_if = "Island::is_default")]
+    pub island: Island,
+}
+
+/// Ilha: um widget que fica recolhido (uma linha no topo da tela ou só a
+/// capa) e abre ao passar o mouse.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Island {
+    /// `line` (linha no topo da tela, centralizada) ou `bubble` (só a capa).
+    pub mode: String,
+    /// Bolha: diâmetro da capa, em DIP.
+    pub bubble_size: f32,
+    /// Bolha: centralizada na horizontal (só a altura vale).
+    pub bubble_center: bool,
+    /// Bolha: posição do canto superior esquerdo na área útil, em DIP.
+    pub bubble_pos: [f32; 2],
+    /// Bolha: anel de espectro em volta da capa.
+    pub bubble_ring: bool,
+    /// Como abre: `hover` (mouse em cima), `click` ou `always` (sempre aberta).
+    pub open: String,
+    /// Atraso para abrir com o mouse e para fechar depois que ele sai, em s.
+    pub open_delay: f32,
+    pub close_delay: f32,
+    /// Abre sozinha ao trocar de faixa, por tantos segundos (0 = não abre).
+    pub track_seconds: f32,
+    /// Linha recolhida com capa e espectro pequenos dos lados.
+    pub live: bool,
+    /// Cor da linha recolhida: `black` (preto puro) ou `cover` (da capa).
+    pub color: String,
+    /// Desloca a linha alguns pixels de tempos em tempos (telas OLED).
+    pub shift: bool,
+    /// Some com um jogo ou vídeo em tela cheia.
+    pub hide_fullscreen: bool,
+}
+
+/// Limites da ilha.
+pub const BUBBLE_SIZE: (f32, f32) = (32.0, 160.0);
+pub const ISLAND_DELAY: (f32, f32) = (0.0, 3.0);
+pub const ISLAND_TRACK: (f32, f32) = (0.0, 15.0);
+
+impl Default for Island {
+    fn default() -> Self {
+        Self {
+            mode: "line".into(),
+            bubble_size: 64.0,
+            bubble_center: false,
+            bubble_pos: [24.0, 24.0],
+            bubble_ring: true,
+            open: "hover".into(),
+            open_delay: 0.3,
+            close_delay: 0.6,
+            track_seconds: 4.0,
+            live: true,
+            color: "black".into(),
+            shift: false,
+            hide_fullscreen: true,
+        }
+    }
+}
+
+impl Island {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    pub fn bubble(&self) -> bool {
+        self.mode == "bubble"
+    }
+
+    pub fn sanitize(&mut self) {
+        let d = Self::default();
+        if !["line", "bubble"].contains(&self.mode.as_str()) {
+            self.mode = d.mode;
+        }
+        if !["hover", "click", "always"].contains(&self.open.as_str()) {
+            self.open = d.open;
+        }
+        if !["black", "cover"].contains(&self.color.as_str()) {
+            self.color = d.color;
+        }
+        let fit = |v: f32, d: f32, (lo, hi): (f32, f32), step: f32| {
+            if v.is_finite() {
+                ((v / step).round() * step).clamp(lo, hi)
+            } else {
+                d
+            }
+        };
+        self.bubble_size = fit(self.bubble_size, d.bubble_size, BUBBLE_SIZE, 1.0);
+        self.open_delay = fit(self.open_delay, d.open_delay, ISLAND_DELAY, 0.1);
+        self.close_delay = fit(self.close_delay, d.close_delay, ISLAND_DELAY, 0.1);
+        self.track_seconds = fit(self.track_seconds, d.track_seconds, ISLAND_TRACK, 1.0);
+        for v in &mut self.bubble_pos {
+            *v = if v.is_finite() {
+                v.round().max(0.0)
+            } else {
+                24.0
+            };
+        }
+    }
 }
 
 impl Default for WidgetConfig {
@@ -184,6 +384,7 @@ impl WidgetConfig {
             fps: 60,
             hide_idle: 0.0,
             romanize: true,
+            island: Island::default(),
         }
     }
 }
@@ -259,6 +460,15 @@ pub struct Placement {
     /// Na barra: capa girando.
     #[serde(default)]
     pub taskbar_spin_cover: bool,
+    /// Na barra: anel de espectro em volta da capa redonda.
+    #[serde(default)]
+    pub taskbar_cover_ring: bool,
+    /// Na barra: tamanho da capa, em % da altura disponível (0 = automático).
+    #[serde(default)]
+    pub taskbar_cover_size: f32,
+    /// Na área de trabalho: sempre por cima das outras janelas.
+    #[serde(default)]
+    pub on_top: bool,
 }
 
 fn beside() -> String {
@@ -271,6 +481,8 @@ fn center() -> String {
 
 /// Tamanhos de fonte aceitos na barra (fora disso, automático).
 pub const BAR_FONT: (f32, f32) = (8.0, 22.0);
+/// Tamanho manual da capa na barra, em % da altura.
+pub const BAR_COVER: (f32, f32) = (40.0, 100.0);
 /// Largura manual do título e do artista na barra, em DIP.
 pub const BAR_INFO: (f32, f32) = (60.0, 400.0);
 /// Ocultar sem música: de 0,1 s a 1 min, com uma casa decimal.
@@ -297,6 +509,10 @@ impl Placement {
         self.surface == "taskbar"
     }
 
+    pub fn on_island(&self) -> bool {
+        self.surface == "island"
+    }
+
     /// Opções do texto no widget da barra.
     pub fn bar_style(&self) -> design::BarStyle {
         design::BarStyle {
@@ -306,13 +522,15 @@ impl Placement {
             info_w: self.taskbar_info_width,
             round_cover: self.taskbar_round_cover,
             spin_cover: self.taskbar_spin_cover,
+            cover_ring: self.taskbar_cover_ring && self.taskbar_round_cover,
+            cover_size: self.taskbar_cover_size,
         }
     }
 
     /// Valores desconhecidos voltam ao padrão.
     pub fn sanitize(&mut self) {
         let d = Self::default();
-        if !["desktop", "taskbar"].contains(&self.surface.as_str()) {
+        if !["desktop", "taskbar", "island"].contains(&self.surface.as_str()) {
             self.surface = d.surface;
         }
         if !["beside", "below"].contains(&self.taskbar_lyrics_place.as_str()) {
@@ -339,6 +557,14 @@ impl Placement {
                 self.taskbar_info_width
                     .round()
                     .clamp(BAR_INFO.0, BAR_INFO.1)
+            } else {
+                0.0
+            };
+        self.taskbar_cover_size =
+            if self.taskbar_cover_size.is_finite() && self.taskbar_cover_size > 0.0 {
+                self.taskbar_cover_size
+                    .round()
+                    .clamp(BAR_COVER.0, BAR_COVER.1)
             } else {
                 0.0
             };
@@ -374,6 +600,9 @@ impl Default for Placement {
             taskbar_info_width: 0.0,
             taskbar_round_cover: false,
             taskbar_spin_cover: false,
+            taskbar_cover_ring: false,
+            taskbar_cover_size: 0.0,
+            on_top: false,
         }
     }
 }
@@ -588,6 +817,19 @@ pub fn data_dir(dir: &Path) -> PathBuf {
 }
 
 impl Config {
+    /// Widgets da área de trabalho e da barra (sem a ilha), que ocupam vagas.
+    pub fn slots_used(&self) -> usize {
+        self.widgets
+            .iter()
+            .filter(|w| !w.placement.on_island())
+            .count()
+    }
+
+    /// A ilha, se existe.
+    pub fn island(&self) -> Option<&WidgetConfig> {
+        self.widgets.iter().find(|w| w.placement.on_island())
+    }
+
     /// Lê o arquivo; se não existir, devolve a configuração inicial.
     pub fn load(path: &Path) -> Result<Self, Error> {
         let text = match std::fs::read_to_string(path) {
@@ -604,11 +846,27 @@ impl Config {
             return Err(Error::NewerVersion(config.version));
         }
         config.migrate();
-        config.widgets.truncate(MAX_WIDGETS);
+        // Até [`MAX_WIDGETS`] widgets e uma ilha.
+        let (mut widgets, mut islands) = (0, 0);
+        config.widgets.retain(|w| {
+            let n = if w.placement.surface == "island" {
+                &mut islands
+            } else {
+                &mut widgets
+            };
+            *n += 1;
+            *n <= if w.placement.surface == "island" {
+                1
+            } else {
+                MAX_WIDGETS
+            }
+        });
+        config.hotkeys.sanitize();
         for w in &mut config.widgets {
             w.design.sanitize();
             w.appearance.sanitize();
             w.placement.sanitize();
+            w.island.sanitize();
             w.hide_idle = idle_seconds(w.hide_idle);
         }
         Ok(config)
@@ -634,7 +892,13 @@ impl Config {
 
     /// Acrescenta um widget, respeitando o limite de vagas.
     pub fn add(&mut self, mut widget: WidgetConfig) -> Result<u32, Error> {
-        if self.widgets.len() >= MAX_WIDGETS {
+        let island = widget.placement.on_island();
+        let same = self
+            .widgets
+            .iter()
+            .filter(|w| w.placement.on_island() == island)
+            .count();
+        if same >= if island { 1 } else { MAX_WIDGETS } {
             return Err(Error::LimitReached);
         }
         widget.id = self.widgets.iter().map(|w| w.id).max().unwrap_or(0) + 1;

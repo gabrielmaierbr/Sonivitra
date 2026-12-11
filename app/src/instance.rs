@@ -109,6 +109,13 @@ pub struct Instance {
     lyrics_scroll: f32,
     lyrics_scrolled_at: Instant,
     lyrics_seen: usize,
+    /// Sempre por cima (escolha do usuário).
+    on_top: bool,
+    /// Atalho "mostrar": por cima de tudo até esta hora; depois some
+    /// suavemente e volta ao lugar de sempre.
+    peek_until: Option<Instant>,
+    /// Escondido pelo atalho "mostrar e esconder".
+    pub global_hidden: bool,
 }
 
 impl Instance {
@@ -147,6 +154,9 @@ impl Instance {
             }
         };
         host.set_click_through(config.placement.click_through);
+        if taskbar.is_none() {
+            host.set_on_top(config.placement.on_top);
+        }
         let r = host.target_rect();
         let text_scale = if taskbar.is_some() {
             1.0
@@ -212,6 +222,9 @@ impl Instance {
             lyrics_scroll: 0.0,
             lyrics_scrolled_at: Instant::now(),
             lyrics_seen: 0,
+            on_top: config.placement.on_top && taskbar.is_none(),
+            peek_until: None,
+            global_hidden: false,
         })
     }
 
@@ -353,6 +366,10 @@ impl Instance {
         self.romanize = config.romanize;
         self.locked = config.placement.locked || self.taskbar.is_some();
         self.host.set_click_through(config.placement.click_through);
+        self.on_top = config.placement.on_top && self.taskbar.is_none();
+        if self.taskbar.is_none() {
+            self.host.set_on_top(self.on_top);
+        }
         self.view.bar_order = BarOrder::parse(&config.appearance.bar_order).unwrap_or_default();
         self.view.bar_words = config.placement.taskbar_lyrics_words;
         self.view.bar_marquee = config.placement.taskbar_marquee;
@@ -420,7 +437,23 @@ impl Instance {
 
     /// Precisa do áudio da fonte (visível e não pausado).
     pub fn consumes(&self) -> bool {
-        !self.hidden && !self.paused
+        !self.hidden && (!self.paused || self.peek_until.is_some())
+    }
+
+    /// Atalho "mostrar": por cima de tudo até `until`, aparecendo suavemente.
+    /// Não ativa a janela (o foco fica onde estava).
+    pub fn peek(&mut self, until: Instant) {
+        if self.taskbar.is_some() || self.hidden {
+            return;
+        }
+        if !self.on_top && self.peek_until.is_none() {
+            // Atrás das janelas: some e reaparece já por cima.
+            self.opacity = 0.0;
+            self.host.set_peek(true);
+        }
+        self.peek_until = Some(until);
+        self.drawn_settled = false;
+        self.next_frame = Instant::now();
     }
 
     pub fn hwnd(&self) -> isize {
@@ -573,7 +606,7 @@ impl Instance {
         dt: f32,
         now: Instant,
     ) -> windows::core::Result<Option<Instant>> {
-        if self.paused {
+        if self.paused && self.peek_until.is_none() {
             // Coberto pela tela cheia: o último quadro fica como está.
             return Ok(None);
         }
@@ -588,7 +621,13 @@ impl Instance {
             .zip(self.idle_since)
             .map(|(after, since)| since + after);
         let idle_out = idle_until.is_some_and(|t| now >= t);
-        let target = if source.present && !self.hidden && !idle_out {
+        let peek_on = self.peek_until.is_some_and(|t| now < t);
+        // Fim do "mostrar": some por cima de tudo antes de voltar ao fundo.
+        let leaving = self.peek_until.is_some() && !peek_on && !self.on_top;
+        let target = if leaving {
+            0.0
+        } else if source.present && !self.hidden && (peek_on || (!idle_out && !self.global_hidden))
+        {
             1.0
         } else {
             0.0
@@ -621,6 +660,10 @@ impl Instance {
             self.palette = colors;
         }
 
+        if self.peek_until.is_some() && !peek_on && (self.opacity <= 0.0 || self.on_top) {
+            self.peek_until = None;
+            self.host.set_peek(false);
+        }
         if self.opacity <= 0.0 {
             // Sem fonte: nada na tela, nada desenhado.
             self.host.set_visible(false);
@@ -653,8 +696,14 @@ impl Instance {
         };
         self.view.cover_angle.set(angle);
         if settled && self.drawn_settled {
-            // Acorda na hora de sumir por falta de música.
-            return Ok(idle_until.filter(|&t| t > now));
+            // Acorda na hora de sumir por falta de música ou de acabar o
+            // "mostrar".
+            let wake = [idle_until, self.peek_until]
+                .into_iter()
+                .flatten()
+                .filter(|&t| t > now)
+                .min();
+            return Ok(wake);
         }
         if now < self.next_frame {
             return Ok(Some(self.next_frame));

@@ -2106,22 +2106,6 @@ fn paint_curve(
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn reagrupa_bandas() {
-        let l: Vec<f32> = (0..32).map(|i| i as f32 / 31.0).collect();
-        let g = regroup(&l, 8);
-        assert_eq!(g.len(), 8);
-        assert_eq!(g[7], 1.0);
-        assert!(g.windows(2).all(|p| p[0] <= p[1]));
-        assert_eq!(regroup(&l, 64).len(), 64);
-        assert!(regroup(&[], 8).is_empty());
-    }
-}
-
 /// Texto numa linha que, sem caber, vai e volta devagar para mostrar o resto:
 /// parado 2 s no começo, anda até o fim, parado 2 s e volta. `t` é o tempo
 /// desde que o texto apareceu, em segundos.
@@ -2205,5 +2189,21 @@ fn paint_repeat(frame: &Frame<'_>, cx: f32, cy: f32, s: f32, one: bool, c: Color
     );
     if one {
         frame.fill_circle(cx, cy, s * 0.12, c);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reagrupa_bandas() {
+        let l: Vec<f32> = (0..32).map(|i| i as f32 / 31.0).collect();
+        let g = regroup(&l, 8);
+        assert_eq!(g.len(), 8);
+        assert_eq!(g[7], 1.0);
+        assert!(g.windows(2).all(|p| p[0] <= p[1]));
+        assert_eq!(regroup(&l, 64).len(), 64);
+        assert!(regroup(&[], 8).is_empty());
     }
 }

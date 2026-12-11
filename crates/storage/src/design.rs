@@ -88,6 +88,10 @@ pub struct BarStyle {
     pub round_cover: bool,
     /// Capa girando como um disco.
     pub spin_cover: bool,
+    /// Anel de espectro em volta da capa redonda.
+    pub cover_ring: bool,
+    /// Tamanho da capa em % do espaço dela (0 = automático).
+    pub cover_size: f32,
 }
 
 impl Background {
@@ -830,6 +834,12 @@ impl Design {
         let pad = (h * 0.1).clamp(2.0, 6.0);
         let gap = 8.0;
         let cover_w = h - 2.0 * pad;
+        // Capa menor que o espaço dela: centrada nele.
+        let cover_side = if style.cover_size > 0.0 {
+            (cover_w * style.cover_size / 100.0).clamp(MIN_PART, cover_w)
+        } else {
+            cover_w
+        };
         let controls_w = (h * 2.2).min(w * 0.4);
         let spectrum_w = (w * 0.22).clamp(36.0, 80.0);
         let width = |k: &str, spectrum: bool| match k {
@@ -910,8 +920,14 @@ impl Design {
             },
             cover: Cover {
                 visible: at("cover").is_some(),
-                rect: [at("cover").unwrap_or(pad), pad, cover_w, cover_w],
+                rect: [
+                    at("cover").unwrap_or(pad) + (cover_w - cover_side) / 2.0,
+                    pad + (cover_w - cover_side) / 2.0,
+                    cover_side,
+                    cover_side,
+                ],
                 radius: 4.0,
+                ring: style.cover_ring && style.round_cover,
                 shape: if style.round_cover {
                     "circle"
                 } else {
