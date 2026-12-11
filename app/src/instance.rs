@@ -138,7 +138,23 @@ impl IslandState {
         let c = &self.cfg;
         let margin = ISLAND_MARGIN;
         // Tudo em DIP a partir de `base` (canto da área útil ou do monitor).
-        let (base, card, collapsed, hot) = if c.bubble() {
+        let (base, card, collapsed, hot) = if c.bubble() && !c.bubble_free() {
+            // Bolha presa no topo, no meio: como a linha (um pouco abaixo da
+            // borda) ou como o notch (encostada nela). Abre para baixo.
+            let b = &m.bounds;
+            let mw = (b.right - b.left) as f32 / s;
+            let size = c.bubble_size;
+            let notch = c.notch();
+            let (by, card_y) = if notch { (0.0, 0.0) } else { (5.0, 8.0) };
+            let bubble = Rect::new((mw - size) / 2.0, by, size, size);
+            let hot = Rect::new(bubble.x - 8.0, 0.0, size + 16.0, bubble.bottom() + 8.0);
+            (
+                (b.left, b.top),
+                Rect::new((mw - cw) / 2.0, card_y, cw, ch),
+                bubble,
+                hot,
+            )
+        } else if c.bubble() {
             let w = &m.work;
             let (ww, wh) = ((w.right - w.left) as f32 / s, (w.bottom - w.top) as f32 / s);
             let size = c.bubble_size;
@@ -148,16 +164,25 @@ impl IslandState {
                 c.bubble_pos[0].min(ww - size).max(0.0)
             };
             let by = c.bubble_pos[1].min(wh - size).max(0.0);
-            // O widget aberto começa na bolha e não sai da área útil.
-            let cx = bx.min(ww - cw).max(0.0);
-            let cy = by.min(wh - ch).max(0.0);
+            // O widget aberto cresce da bolha para o lado escolhido (ou a
+            // partir do meio dela) e não sai da área útil.
+            let (mx, my) = (bx + size / 2.0 - cw / 2.0, by + size / 2.0 - ch / 2.0);
+            let (cx, cy) = match c.bubble_open.as_str() {
+                "down" => (mx, by),
+                "up" => (mx, by + size - ch),
+                "right" => (bx, my),
+                "left" => (bx + size - cw, my),
+                _ => (mx, my),
+            };
+            let cx = cx.min(ww - cw).max(0.0);
+            let cy = cy.min(wh - ch).max(0.0);
             let bubble = Rect::new(bx, by, size, size);
             ((w.left, w.top), Rect::new(cx, cy, cw, ch), bubble, bubble)
         } else {
             let b = &m.bounds;
             let mw = (b.right - b.left) as f32 / s;
             let notch = c.notch();
-            let (lw, lh) = match (notch, c.live) {
+            let (lw, lh) = match (notch, c.tall()) {
                 (true, true) if c.line_text => (250.0, 30.0),
                 (false, true) if c.line_text => (240.0, 30.0),
                 (true, true) => (220.0, 30.0),
@@ -390,7 +415,7 @@ impl Instance {
             paused: false,
             locked: config.placement.locked
                 || taskbar.is_some()
-                || (island.is_some() && !config.island.bubble()),
+                || (island.is_some() && !config.island.bubble_free()),
             host,
             surface,
             view,
@@ -706,7 +731,7 @@ impl Instance {
         self.romanize = config.romanize;
         self.locked = config.placement.locked
             || self.taskbar.is_some()
-            || (self.island.is_some() && !config.island.bubble());
+            || (self.island.is_some() && !config.island.bubble_free());
         if self.island.is_none() {
             self.host.set_click_through(config.placement.click_through);
         }
@@ -1017,7 +1042,7 @@ impl Instance {
         let strip = self
             .island
             .as_ref()
-            .is_some_and(|st| !st.cfg.bubble() && st.cfg.live && st.cfg.line_text);
+            .is_some_and(|st| st.cfg.tall() && st.cfg.line_text);
         (self.view.design().lyrics.visible || strip) && !self.hidden
     }
 
@@ -1306,16 +1331,17 @@ impl Instance {
         // na frequência do widget; parada, só quando algo muda.
         let moving = playing
             && (t > 0.0
-                || (cfg.bubble() && (cfg.bubble_ring || self.view.design().cover.spin))
-                || (!cfg.bubble() && cfg.live));
+                || (cfg.bubble() && (cfg.bubble_ring || cfg.spin))
+                || (cfg.tall() && (cfg.spectrum || cfg.line_text || (cfg.cover && cfg.spin))));
         let settled = spring_settled
             && controls_settled
             && palette_settled
             && self.opacity == target
             && !moving
             && !self.view.animating();
-        let spin = self.view.design().cover.spin;
-        let angle = if spin && playing && !still {
+        // A capa gira no widget aberto (desenho) ou na ilha recolhida (opção).
+        let spin = cfg.spin;
+        let angle = if (spin || self.view.design().cover.spin) && playing && !still {
             (self.view.cover_angle.get() + dt * 45.0) % 360.0
         } else {
             self.view.cover_angle.get()
@@ -1347,7 +1373,9 @@ impl Instance {
         let card_radius = d.background.radius.min(d.size[1] / 2.0);
         let from = g.collapsed;
         let notch = cfg.notch();
-        let from_radius = if notch {
+        let from_radius = if cfg.bubble() {
+            from.w / 2.0
+        } else if notch {
             (from.h * 0.45).min(14.0)
         } else {
             from.w.min(from.h) / 2.0
@@ -1370,6 +1398,16 @@ impl Instance {
             }
         };
         // A linha (ou o notch) recolhida, quando o widget não cresce dela.
+        // A bolha presa à borda também tem o formato do notch.
+        if cfg.bubble() && notch {
+            island::paint_notch(
+                &frame,
+                from,
+                from.w / 2.0,
+                g.top,
+                fill.with_alpha(fill.a * a.collapsed),
+            );
+        }
         if !cfg.bubble() {
             shape(
                 from,
@@ -1391,7 +1429,8 @@ impl Instance {
                 a.rect
             },
             bubble: cfg.bubble(),
-            live: cfg.live,
+            cover: cfg.cover,
+            spectrum: cfg.spectrum,
             ring: cfg.bubble_ring,
             angle: if spin { angle } else { 0.0 },
         };
@@ -1403,16 +1442,17 @@ impl Instance {
             &source.levels,
             &c,
             // A bolha desenha o próprio fundo; a linha já foi desenhada acima.
-            fill.with_alpha(if cfg.bubble() { fill.a } else { 0.0 }),
+            fill.with_alpha(if cfg.bubble() && !notch { fill.a } else { 0.0 }),
             a.collapsed * self.opacity,
         );
-        if !cfg.bubble() && cfg.live && cfg.line_text && c.rect.h >= 16.0 {
+        if cfg.tall() && cfg.line_text && c.rect.h >= 16.0 {
             self.view.paint_strip_text(
                 &frame,
                 &self.palette,
                 &source.now,
-                island::live_text_rect(c.rect),
+                island::live_text_rect(c.rect, cfg.cover, cfg.spectrum),
                 a.collapsed * self.opacity,
+                cfg.line_center,
             );
         }
         let open_alpha = a.content * self.opacity;

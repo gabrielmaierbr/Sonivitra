@@ -299,6 +299,11 @@ pub struct Island {
     pub bubble_pos: [f32; 2],
     /// Bolha: anel de espectro em volta da capa.
     pub bubble_ring: bool,
+    /// Bolha: `free` (solta, onde o usuário arrastar), `island` (no topo da
+    /// tela, um pouco abaixo da borda) ou `notch` (presa à borda de cima).
+    pub bubble_dock: String,
+    /// Bolha solta: para onde o widget cresce (um de [`BUBBLE_OPENS`]).
+    pub bubble_open: String,
     /// Como abre: `hover` (mouse em cima), `click` ou `always` (sempre aberta).
     pub open: String,
     /// Atraso para abrir com o mouse e para fechar depois que ele sai, em s.
@@ -306,11 +311,18 @@ pub struct Island {
     pub close_delay: f32,
     /// Abre sozinha ao trocar de faixa, por tantos segundos (0 = não abre).
     pub track_seconds: f32,
-    /// Linha recolhida com capa e espectro pequenos dos lados.
-    pub live: bool,
-    /// No meio da linha com capa e espectro: a linha cantada (ou o nome da
-    /// música, sem letra), rolando quando não cabe.
+    /// Linha recolhida com a capa pequena à esquerda.
+    #[serde(alias = "live")]
+    pub cover: bool,
+    /// Linha recolhida com o espectro pequeno à direita.
+    pub spectrum: bool,
+    /// No meio da linha: a linha cantada (ou o nome da música, sem letra),
+    /// rolando quando não cabe.
     pub line_text: bool,
+    /// Texto do meio centralizado quando cabe.
+    pub line_center: bool,
+    /// Capa recolhida girando enquanto toca.
+    pub spin: bool,
     /// Cor da linha recolhida: `black` (preto puro) ou `cover` (da capa).
     pub color: String,
     /// Desloca a linha alguns pixels de tempos em tempos (telas OLED).
@@ -325,7 +337,12 @@ pub const ISLAND_MODES: [&str; 3] = ["line", "notch", "bubble"];
 /// a largura, depois a altura), deslizar de cima, aproximar e esmaecer.
 pub const ISLAND_ANIMS: [&str; 5] = ["spring", "unfold", "slide", "zoom", "fade"];
 /// Estilos prontos: formato, animação e desenho do widget aberto juntos.
-pub const ISLAND_STYLES: [&str; 6] = ["island", "notch", "bubble", "mini", "lyrics", "spectrum"];
+pub const ISLAND_STYLES: [&str; 7] = [
+    "island", "notch", "bubble", "mini", "lyrics", "spectrum", "roman",
+];
+/// Lugar da bolha e para onde ela abre.
+pub const BUBBLE_DOCKS: [&str; 3] = ["free", "island", "notch"];
+pub const BUBBLE_OPENS: [&str; 5] = ["center", "down", "up", "left", "right"];
 
 /// Limites da ilha.
 pub const BUBBLE_SIZE: (f32, f32) = (32.0, 160.0);
@@ -342,12 +359,17 @@ impl Default for Island {
             bubble_center: false,
             bubble_pos: [24.0, 24.0],
             bubble_ring: false,
+            bubble_dock: "free".into(),
+            bubble_open: "center".into(),
             open: "hover".into(),
             open_delay: 0.3,
             close_delay: 0.6,
             track_seconds: 4.0,
-            live: true,
+            cover: true,
+            spectrum: true,
             line_text: true,
+            line_center: false,
+            spin: false,
             color: "black".into(),
             shift: false,
             hide_fullscreen: true,
@@ -364,9 +386,19 @@ impl Island {
         self.mode == "bubble"
     }
 
-    /// Presa à borda de cima da tela.
+    /// Presa à borda de cima da tela (o notch ou a bolha presa nela).
     pub fn notch(&self) -> bool {
-        self.mode == "notch"
+        self.mode == "notch" || (self.bubble() && self.bubble_dock == "notch")
+    }
+
+    /// Bolha solta: o usuário arrasta e escolhe o lugar.
+    pub fn bubble_free(&self) -> bool {
+        self.bubble() && self.bubble_dock == "free"
+    }
+
+    /// Linha ou notch mais alto, com capa, espectro ou texto dentro.
+    pub fn tall(&self) -> bool {
+        !self.bubble() && (self.cover || self.spectrum || self.line_text)
     }
 
     /// Aplica um estilo pronto: muda formato, animação e a capa e espectro da
@@ -379,11 +411,14 @@ impl Island {
             "mini" => ("line", "fade", false, Design::island_mini()),
             "lyrics" => ("notch", "slide", true, Design::island_lyrics()),
             "spectrum" => ("line", "spring", true, Design::island_spectrum()),
+            "roman" => ("line", "spring", true, Design::island_roman()),
             _ => return None,
         };
         self.mode = mode.into();
         self.anim = anim.into();
-        self.live = live;
+        self.cover = live;
+        self.spectrum = live;
+        self.line_text = live;
         self.style = name.into();
         Some(design)
     }
@@ -401,6 +436,12 @@ impl Island {
         }
         if !["hover", "click", "always"].contains(&self.open.as_str()) {
             self.open = d.open;
+        }
+        if !BUBBLE_DOCKS.contains(&self.bubble_dock.as_str()) {
+            self.bubble_dock = d.bubble_dock.clone();
+        }
+        if !BUBBLE_OPENS.contains(&self.bubble_open.as_str()) {
+            self.bubble_open = d.bubble_open.clone();
         }
         if !["black", "cover"].contains(&self.color.as_str()) {
             self.color = d.color;

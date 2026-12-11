@@ -13,8 +13,10 @@ pub struct Collapsed {
     pub rect: Rect,
     /// Só a capa (bolha) em vez da pílula.
     pub bubble: bool,
-    /// Pílula com capa e espectro pequenos dos lados.
-    pub live: bool,
+    /// Pílula com a capa pequena à esquerda.
+    pub cover: bool,
+    /// Pílula com o espectro pequeno à direita.
+    pub spectrum: bool,
     /// Bolha com o espectro em volta.
     pub ring: bool,
     /// Ângulo da capa girando, em graus (0 = parada).
@@ -57,7 +59,9 @@ pub fn paint_collapsed(
         let radius = r.w.min(r.h) / 2.0;
         // Como a ilha do celular, só que redonda: fundo da ilha e a capa
         // dentro, com uma borda.
-        frame.fill_circle(cx, cy, radius, fill.with_alpha(fill.a * alpha));
+        if fill.a > 0.0 {
+            frame.fill_circle(cx, cy, radius, fill.with_alpha(fill.a * alpha));
+        }
         let mut small = radius - (radius * 0.16).max(3.0);
         if c.ring {
             // O anel fica entre a capa e a borda: a capa encolhe mais.
@@ -87,17 +91,27 @@ pub fn paint_collapsed(
         return;
     }
     frame.fill_round_rect(r, r.h / 2.0, fill.with_alpha(fill.a * alpha));
-    if !c.live || r.h < 16.0 {
+    if r.h < 16.0 {
         return;
     }
     // Capa pequena à esquerda e espectro à direita, como a ilha do celular
     // tocando música.
     let pad = (r.h * 0.18).max(3.0);
     let side = r.h - 2.0 * pad;
-    let cover = Rect::new(r.x + pad, r.y + pad, side, side);
-    match &now.cover {
-        Some(image) => frame.image(image, cover, side / 2.0, alpha),
-        None => frame.fill_round_rect(cover, side / 2.0, palette.placeholder.with_alpha(alpha)),
+    if c.cover {
+        let cover = Rect::new(r.x + pad, r.y + pad, side, side);
+        let draw = || match &now.cover {
+            Some(image) => frame.image(image, cover, side / 2.0, alpha),
+            None => frame.fill_round_rect(cover, side / 2.0, palette.placeholder.with_alpha(alpha)),
+        };
+        if c.angle != 0.0 {
+            frame.rotated(c.angle, cover.x + side / 2.0, cover.y + side / 2.0, draw);
+        } else {
+            draw();
+        }
+    }
+    if !c.spectrum {
+        return;
     }
     let bars = regroup(levels, 5);
     let bw = 3.0;
@@ -116,13 +130,22 @@ pub fn paint_collapsed(
     }
 }
 
-/// Espaço livre da pílula com capa e espectro (entre os dois): onde vai a
-/// letra ou o nome da música.
-pub fn live_text_rect(r: Rect) -> Rect {
+/// Espaço livre da pílula (entre a capa e o espectro, quando há): onde vai
+/// a letra ou o nome da música.
+pub fn live_text_rect(r: Rect, cover: bool, spectrum: bool) -> Rect {
     let pad = (r.h * 0.18).max(3.0);
     let side = r.h - 2.0 * pad;
-    let x = r.x + pad + side + 8.0;
-    let right = r.right() - pad - (5.0 * 5.5 - 2.5) - 2.0 - 8.0;
+    let edge = r.h / 2.0;
+    let x = if cover {
+        r.x + pad + side + 8.0
+    } else {
+        r.x + edge
+    };
+    let right = if spectrum {
+        r.right() - pad - (5.0 * 5.5 - 2.5) - 2.0 - 8.0
+    } else {
+        r.right() - edge
+    };
     Rect::new(x, r.y, (right - x).max(0.0), r.h)
 }
 

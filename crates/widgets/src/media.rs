@@ -426,11 +426,21 @@ impl MediaWidget {
         now: &NowPlaying,
         r: Rect,
         alpha: f32,
+        center: bool,
     ) {
         if alpha <= 0.0 || r.w < 12.0 {
             return;
         }
         let style = &self.strip;
+        // Centralizada: o texto que cabe fica no meio; o que não cabe rola.
+        let middle = |text: &str, r: Rect| {
+            let full = style.measure(text, 100_000.0).0;
+            if center && full < r.w {
+                Rect::new(r.x + (r.w - full) / 2.0, r.y, full + 2.0, r.h)
+            } else {
+                r
+            }
+        };
         let line_h = style.measure("Ág", 1000.0).1;
         let r = Rect::new(r.x, r.y + (r.h - line_h) / 2.0, r.w, line_h);
         let at = self.lyrics_at.get();
@@ -472,10 +482,15 @@ impl MediaWidget {
                 };
                 let k = ((pos - start) as f32 / 250.0).clamp(0.0, 1.0);
                 let c = palette.lyrics;
+                let at_x = if overflow > 0.5 {
+                    Rect::new(r.x - offset, r.y, full + 2.0, r.h)
+                } else {
+                    middle(&text, r)
+                };
                 frame.text(
                     &text,
                     style,
-                    Rect::new(r.x - offset, r.y, full.max(r.w) + 2.0, r.h),
+                    at_x,
                     c.with_alpha(c.a * alpha * (0.4 + 0.6 * k)),
                 );
             }
@@ -495,9 +510,9 @@ impl MediaWidget {
                 let c = palette.secondary;
                 let color = c.with_alpha(c.a * alpha);
                 if at.still {
-                    frame.text(&text, style, r, color);
+                    frame.text(&text, style, middle(&text, r), color);
                 } else {
-                    marquee_text(frame, &text, style, r, color, t);
+                    marquee_text(frame, &text, style, middle(&text, r), color, t);
                 }
             }
         }
@@ -925,6 +940,11 @@ impl MediaWidget {
         let scrolled = (auto + at.scroll).clamp(0.0, (total - area.h).max(0.0));
         if at.scroll != 0.0 {
             top = area.y - scrolled;
+        }
+        // Só a linha cantada: no meio da altura (com a romanização embaixo,
+        // as duas juntas).
+        if let Some(i) = single {
+            top += ((area.h - heights[i]) / 2.0).max(0.0);
         }
 
         // Intervalo sem canto: a letra esmaece (e o símbolo aparece).

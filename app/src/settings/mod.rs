@@ -2008,7 +2008,14 @@ fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
     }
     let isl = model.config.widgets[index].island.clone();
     let mut next = isl.clone();
+    let toggle = |ui: &mut Ui, p: &mut PageCtx, key: &str, glyph: &str, desc: &str, on: bool| {
+        toggle_setting(ui, p, key, glyph, s.get(key), desc, on, s)
+    };
     if isl.bubble() {
+        let docks = sonivitra_storage::BUBBLE_DOCKS;
+        if let Some(i) = combo(ui, p, "dock", icon::LOCATION, &docks, &isl.bubble_dock) {
+            next.bubble_dock = docks[i].into();
+        }
         let label = format!("{:.0} px", isl.bubble_size);
         if let Some(v) = number_setting(
             ui,
@@ -2023,95 +2030,88 @@ fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         ) {
             next.bubble_size = v;
         }
-        if let Some(v) = toggle_setting(
-            ui,
-            p,
-            "island.ring",
-            icon::BARS,
-            s.get("island.ring"),
-            "",
-            isl.bubble_ring,
-            s,
-        ) {
+        if let Some(v) = toggle(ui, p, "island.spin", icon::SYNC, "", isl.spin) {
+            next.spin = v;
+        }
+        if let Some(v) = toggle(ui, p, "island.ring", icon::BARS, "", isl.bubble_ring) {
             next.bubble_ring = v;
         }
-        if let Some(v) = toggle_setting(
-            ui,
-            p,
-            "island.center",
-            icon::ALIGN,
-            s.get("island.center"),
-            "",
-            isl.bubble_center,
-            s,
-        ) {
-            next.bubble_center = v;
-        }
-        // Até onde a bolha pode ir: a área útil do monitor dela.
-        let m = sonivitra_platform::monitor::by_device_or_primary(
-            model.config.widgets[index].placement.monitor.as_deref(),
-        );
-        let k = m.scale();
-        let room = (
-            ((m.work.right - m.work.left) as f32 / k - isl.bubble_size).max(0.0),
-            ((m.work.bottom - m.work.top) as f32 / k - isl.bubble_size).max(0.0),
-        );
-        for (axis, key) in [(0usize, "island.x"), (1, "island.y")] {
-            if axis == 0 && isl.bubble_center {
-                continue;
+        if isl.bubble_free() {
+            let opens = sonivitra_storage::BUBBLE_OPENS;
+            if let Some(i) = combo(ui, p, "grow", icon::RESIZE, &opens, &isl.bubble_open) {
+                next.bubble_open = opens[i].into();
             }
-            let v = isl.bubble_pos[axis].min(room.axis_value(axis));
-            if let Some(v) = number_setting(
+            if let Some(v) = toggle_setting(
                 ui,
                 p,
-                key,
-                icon::LOCATION,
-                s.get(key),
-                &format!("{v:.0} px"),
-                v,
-                (0.0, room.axis_value(axis)),
-                1.0,
+                "island.center",
+                icon::ALIGN,
+                s.get("island.center"),
+                "",
+                isl.bubble_center,
+                s,
             ) {
-                next.bubble_pos[axis] = v;
+                next.bubble_center = v;
+            }
+            // Até onde a bolha pode ir: a área útil do monitor dela.
+            let m = sonivitra_platform::monitor::by_device_or_primary(
+                model.config.widgets[index].placement.monitor.as_deref(),
+            );
+            let k = m.scale();
+            let room = (
+                ((m.work.right - m.work.left) as f32 / k - isl.bubble_size).max(0.0),
+                ((m.work.bottom - m.work.top) as f32 / k - isl.bubble_size).max(0.0),
+            );
+            for (axis, key) in [(0usize, "island.x"), (1, "island.y")] {
+                if axis == 0 && isl.bubble_center {
+                    continue;
+                }
+                let v = isl.bubble_pos[axis].min(room.axis_value(axis));
+                if let Some(v) = number_setting(
+                    ui,
+                    p,
+                    key,
+                    icon::LOCATION,
+                    s.get(key),
+                    &format!("{v:.0} px"),
+                    v,
+                    (0.0, room.axis_value(axis)),
+                    1.0,
+                ) {
+                    next.bubble_pos[axis] = v;
+                }
             }
         }
     } else {
-        if let Some(v) = toggle_setting(
-            ui,
-            p,
-            "island.live",
-            icon::BARS,
-            s.get("island.live"),
-            s.get("island.live_desc"),
-            isl.live,
-            s,
-        ) {
-            next.live = v;
+        if let Some(v) = toggle(ui, p, "island.cover", icon::PICTURE, "", isl.cover) {
+            next.cover = v;
         }
-        if isl.live
-            && let Some(v) = toggle_setting(
-                ui,
-                p,
-                "island.line_text",
-                icon::LYRICS,
-                s.get("island.line_text"),
-                s.get("island.line_text_desc"),
-                isl.line_text,
-                s,
-            )
+        if isl.cover
+            && let Some(v) = toggle(ui, p, "island.spin", icon::SYNC, "", isl.spin)
         {
+            next.spin = v;
+        }
+        if let Some(v) = toggle(ui, p, "island.spectrum", icon::BARS, "", isl.spectrum) {
+            next.spectrum = v;
+        }
+        let desc = s.get("island.line_text_desc");
+        if let Some(v) = toggle(ui, p, "island.line_text", icon::LYRICS, desc, isl.line_text) {
             next.line_text = v;
         }
-        if let Some(v) = toggle_setting(
-            ui,
-            p,
-            "island.shift",
-            icon::SYNC,
-            s.get("island.shift"),
-            s.get("island.shift_desc"),
-            isl.shift,
-            s,
-        ) {
+        if isl.line_text
+            && let Some(v) = toggle(
+                ui,
+                p,
+                "island.line_center",
+                icon::ALIGN,
+                "",
+                isl.line_center,
+            )
+        {
+            next.line_center = v;
+        }
+        let desc = s.get("island.shift_desc");
+        if let Some(v) = toggle(ui, p, "island.shift", icon::SYNC, desc, isl.shift) {
             next.shift = v;
         }
     }
@@ -2342,6 +2342,15 @@ fn island_styles(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) 
                 design.sanitize();
                 w.design = design;
                 w.appearance.controls = "inline".into();
+                // Letra com romanização: liga o que ela precisa.
+                if *name == "roman" {
+                    w.romanize = true;
+                    let lyrics = &mut model.config.lyrics;
+                    lyrics.enabled = true;
+                    if lyrics.romanization == "off" {
+                        lyrics.romanization = "both".into();
+                    }
+                }
                 p.changed();
             }
         }
