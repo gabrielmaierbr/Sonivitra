@@ -42,6 +42,144 @@ pub enum MouseOutcome {
     Moved(Placement),
     /// Roda do mouse: muda o volume do player (dentes, positivo = mais alto).
     Volume(f32),
+    /// A bolha da ilha foi arrastada: novo lugar na área útil, em DIP.
+    IslandMoved([f32; 2]),
+}
+
+/// Margem em volta da ilha (a mola passa um pouco do tamanho final).
+const ISLAND_MARGIN: f32 = 16.0;
+
+/// Ilha: estado de abrir e fechar e onde cada parte fica.
+struct IslandState {
+    cfg: sonivitra_storage::Island,
+    /// Monitor escolhido (ausente = principal).
+    monitor: Option<String>,
+    /// Abertura (0 = recolhida, 1 = aberta) e velocidade da mola.
+    t: f32,
+    v: f32,
+    /// Mouse sobre a ilha desde quando, ou fora dela desde quando.
+    over_since: Option<Instant>,
+    away_since: Option<Instant>,
+    /// Aberta pelo mouse (modo "passar o mouse") ou por clique.
+    by_pointer: bool,
+    /// Aberta até esta hora (troca de faixa, atalho "mostrar").
+    forced_until: Option<Instant>,
+    /// Aberta pelo atalho até ele ser apertado de novo.
+    pinned: bool,
+    /// Faixa vista por último (para abrir quando ela muda).
+    last_title: String,
+    /// Cliques atravessando a janela agora.
+    pass: bool,
+    /// Tela cheia no monitor dela, com a opção de sumir ligada.
+    covered: bool,
+    geom: IslandGeom,
+}
+
+/// Lugar da ilha: a janela em pixels e as partes em DIP da janela.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct IslandGeom {
+    window: windows::Win32::Foundation::RECT,
+    /// Pixels por DIP.
+    scale: f32,
+    /// Widget aberto, recolhido e a área que abre com o mouse.
+    card: sonivitra_render::Rect,
+    collapsed: sonivitra_render::Rect,
+    hot: sonivitra_render::Rect,
+}
+
+impl IslandState {
+    fn new(config: &WidgetConfig) -> Self {
+        Self {
+            cfg: config.island.clone(),
+            monitor: config.placement.monitor.clone(),
+            t: 0.0,
+            v: 0.0,
+            over_since: None,
+            away_since: None,
+            by_pointer: false,
+            forced_until: None,
+            pinned: false,
+            last_title: String::new(),
+            pass: true,
+            covered: false,
+            geom: IslandGeom {
+                window: Default::default(),
+                scale: 1.0,
+                card: sonivitra_render::Rect::new(0.0, 0.0, 1.0, 1.0),
+                collapsed: sonivitra_render::Rect::new(0.0, 0.0, 1.0, 1.0),
+                hot: sonivitra_render::Rect::new(0.0, 0.0, 1.0, 1.0),
+            },
+        }
+    }
+
+    /// Onde cada parte fica, para o widget aberto de `size` DIP.
+    fn geometry(&self, size: (f32, f32), text_scale: f32) -> IslandGeom {
+        use sonivitra_render::Rect;
+        let m = sonivitra_platform::monitor::by_device_or_primary(self.monitor.as_deref());
+        let s = m.scale() * text_scale;
+        let (cw, ch) = size;
+        let c = &self.cfg;
+        let margin = ISLAND_MARGIN;
+        // Tudo em DIP a partir de `base` (canto da área útil ou do monitor).
+        let (base, card, collapsed, hot) = if c.bubble() {
+            let w = &m.work;
+            let (ww, wh) = ((w.right - w.left) as f32 / s, (w.bottom - w.top) as f32 / s);
+            let size = c.bubble_size;
+            let bx = if c.bubble_center {
+                (ww - size) / 2.0
+            } else {
+                c.bubble_pos[0].min(ww - size).max(0.0)
+            };
+            let by = c.bubble_pos[1].min(wh - size).max(0.0);
+            // O widget aberto começa na bolha e não sai da área útil.
+            let cx = bx.min(ww - cw).max(0.0);
+            let cy = by.min(wh - ch).max(0.0);
+            let bubble = Rect::new(bx, by, size, size);
+            ((w.left, w.top), Rect::new(cx, cy, cw, ch), bubble, bubble)
+        } else {
+            let b = &m.bounds;
+            let mw = (b.right - b.left) as f32 / s;
+            let (lw, lh) = if c.live { (210.0, 30.0) } else { (150.0, 7.0) };
+            // Telas OLED: a linha anda um pouco de tempos em tempos.
+            let shift = if c.shift {
+                let secs = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |d| d.as_secs());
+                ((secs / 120) % 5) as f32 - 2.0
+            } else {
+                0.0
+            };
+            let line = Rect::new((mw - lw) / 2.0 + shift, 5.0, lw, lh);
+            // Fácil de achar: a área vai até a borda de cima da tela.
+            let hot = Rect::new(line.x - 16.0, 0.0, line.w + 32.0, line.bottom() + 10.0);
+            (
+                (b.left, b.top),
+                Rect::new((mw - cw) / 2.0, 8.0, cw, ch),
+                line,
+                hot,
+            )
+        };
+        let ux = card.x.min(collapsed.x).min(hot.x);
+        let uy = card.y.min(collapsed.y).min(hot.y);
+        let ur = card.right().max(collapsed.right()).max(hot.right());
+        let ub = card.bottom().max(collapsed.bottom()).max(hot.bottom());
+        let (ox, oy) = (ux - margin, uy - margin);
+        let px = |v: f32| (v * s).round() as i32;
+        let window = windows::Win32::Foundation::RECT {
+            left: base.0 + px(ox),
+            top: base.1 + px(oy),
+            right: base.0 + px(ur + margin),
+            bottom: base.1 + px(ub + margin),
+        };
+        let local = |r: Rect| Rect::new(r.x - ox, r.y - oy, r.w, r.h);
+        IslandGeom {
+            window,
+            scale: s,
+            card: local(card),
+            collapsed: local(collapsed),
+            hot: local(hot),
+        }
+    }
 }
 
 pub struct Instance {
@@ -124,6 +262,8 @@ pub struct Instance {
     pointer_at: Option<(f32, f32)>,
     /// Roda do mouse muda o volume (opção geral).
     pub wheel_volume: bool,
+    /// É a ilha (recolhida até o mouse passar).
+    island: Option<IslandState>,
 }
 
 impl Instance {
@@ -139,7 +279,17 @@ impl Instance {
         };
         let taskbar = taskbar_request(config);
         let controls = controls_for(config);
+        let island = config
+            .placement
+            .on_island()
+            .then(|| IslandState::new(config));
         let (mut view, mut host) = match taskbar {
+            _ if island.is_some() => {
+                let view = MediaWidget::new(graphics, &config.design)?;
+                let mut host = Host::create_fixed()?;
+                host.set_margin_dip(ISLAND_MARGIN);
+                (view, host)
+            }
             Some((width, ..)) => (
                 MediaWidget::new(
                     graphics,
@@ -161,8 +311,15 @@ impl Instance {
                 (view, host)
             }
         };
-        host.set_click_through(config.placement.click_through);
-        if taskbar.is_none() {
+        let mut island = island;
+        if let Some(st) = &mut island {
+            st.geom = st.geometry(view.size(), appearance.text_scale);
+            host.set_fixed(st.geom.window);
+            host.set_click_through(true);
+        } else {
+            host.set_click_through(config.placement.click_through);
+        }
+        if taskbar.is_none() && island.is_none() {
             host.set_on_top(config.placement.on_top);
         }
         let r = host.target_rect();
@@ -171,11 +328,15 @@ impl Instance {
         } else {
             appearance.text_scale
         };
+        let dpi = match &island {
+            Some(st) => st.geom.scale * 96.0,
+            None => host.monitor().dpi as f32 * text_scale,
+        };
         let surface = graphics.surface(
             host.hwnd,
             (r.right - r.left) as u32,
             (r.bottom - r.top) as u32,
-            host.monitor().dpi as f32 * text_scale,
+            dpi,
         )?;
         view.bar_order = BarOrder::parse(&config.appearance.bar_order).unwrap_or_default();
         view.bar_words = config.placement.taskbar_lyrics_words;
@@ -196,7 +357,9 @@ impl Instance {
             hide_idle: idle_after(config),
             idle_since: None,
             paused: false,
-            locked: config.placement.locked || taskbar.is_some(),
+            locked: config.placement.locked
+                || taskbar.is_some()
+                || (island.is_some() && !config.island.bubble()),
             host,
             surface,
             view,
@@ -236,12 +399,134 @@ impl Instance {
             seeking: None,
             pointer_at: None,
             wheel_volume: true,
+            island,
         })
     }
 
     /// Fica na barra de tarefas?
     pub fn on_taskbar(&self) -> bool {
         self.taskbar.is_some()
+    }
+
+    /// É a ilha?
+    pub fn is_island(&self) -> bool {
+        self.island.is_some()
+    }
+
+    /// Onde o widget aberto começa na janela, em DIP.
+    fn origin(&self) -> (f32, f32) {
+        match &self.island {
+            Some(st) => (st.geom.card.x, st.geom.card.y),
+            None => (self.view.overflow, self.view.overflow),
+        }
+    }
+
+    /// Atalho da ilha: abre e deixa aberta até o próximo toque.
+    pub fn island_toggle(&mut self) {
+        if let Some(st) = &mut self.island {
+            st.pinned = !(st.pinned || st.t > 0.5);
+            if !st.pinned {
+                st.forced_until = None;
+                st.by_pointer = false;
+            }
+            self.drawn_settled = false;
+            self.next_frame = Instant::now();
+        }
+    }
+
+    /// Tela cheia no monitor da ilha (ela some, se a opção pede).
+    pub fn set_island_covered(&mut self, covered: bool) {
+        if let Some(st) = &mut self.island {
+            let covered = covered && st.cfg.hide_fullscreen;
+            if covered != st.covered {
+                st.covered = covered;
+                self.drawn_settled = false;
+            }
+        }
+    }
+
+    /// Recalcula o lugar da ilha (monitor, escala, opções, deslocamento da
+    /// linha) e ajusta janela e superfície se mudou.
+    fn layout_island(&mut self) -> windows::core::Result<()> {
+        let size = self.view.size();
+        let text_scale = self.appearance.text_scale;
+        let Some(st) = &mut self.island else {
+            return Ok(());
+        };
+        let g = st.geometry(size, text_scale);
+        if g == st.geom {
+            return Ok(());
+        }
+        let resize = g.window != st.geom.window || g.scale != st.geom.scale;
+        st.geom = g;
+        self.drawn_settled = false;
+        if resize {
+            self.host.set_fixed(g.window);
+            let r = g.window;
+            self.surface.resize(
+                (r.right - r.left) as u32,
+                (r.bottom - r.top) as u32,
+                g.scale * 96.0,
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Ilha: confere o mouse (ela recolhida deixa os cliques passarem, então
+    /// a janela não recebe o mouse) e abre ou fecha. Chamado de tempos em
+    /// tempos.
+    pub fn track_island(&mut self) -> windows::core::Result<()> {
+        if self.island.is_none() {
+            return Ok(());
+        }
+        self.layout_island()?;
+        let dragging = self.host.is_dragging() || self.seeking.is_some();
+        let Some(st) = &mut self.island else {
+            return Ok(());
+        };
+        let mut p = windows::Win32::Foundation::POINT::default();
+        let cursor =
+            unsafe { windows::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut p).is_ok() };
+        let g = st.geom;
+        let (x, y) = (
+            (p.x - g.window.left) as f32 / g.scale,
+            (p.y - g.window.top) as f32 / g.scale,
+        );
+        let inside =
+            |r: sonivitra_render::Rect| x >= r.x && x <= r.right() && y >= r.y && y <= r.bottom();
+        let open = st.t > 0.5;
+        let over = cursor
+            && self.opacity > 0.0
+            && (dragging || if open { inside(g.card) } else { inside(g.hot) });
+        let now = Instant::now();
+        if over {
+            st.away_since = None;
+            st.over_since.get_or_insert(now);
+        } else {
+            st.over_since = None;
+            st.away_since.get_or_insert(now);
+        }
+        let held = |since: Option<Instant>, secs: f32| {
+            since.is_some_and(|t| now.duration_since(t).as_secs_f32() >= secs)
+        };
+        let before = st.by_pointer;
+        match st.cfg.open.as_str() {
+            "hover" if held(st.over_since, st.cfg.open_delay) => st.by_pointer = true,
+            _ if held(st.away_since, st.cfg.close_delay) => st.by_pointer = false,
+            _ => {}
+        }
+        // Recolhida, só a área dela recebe o mouse (no modo clique, para
+        // receber o clique); aberta, o widget inteiro.
+        let pass = !(over && (open || st.cfg.open == "click"));
+        if pass != st.pass {
+            st.pass = pass;
+            self.host.set_click_through(pass);
+        }
+        if before != st.by_pointer {
+            self.drawn_settled = false;
+            self.next_frame = now;
+        }
+        Ok(())
     }
 
     /// Pedido de espaço na barra, em pixels (`scale` = pixels por DIP).
@@ -319,6 +604,9 @@ impl Instance {
         self.appearance = *appearance;
         self.drawn_settled = false;
         self.next_frame = Instant::now();
+        if self.island.is_some() {
+            return self.layout_island();
+        }
         if rescale {
             // O widget inteiro cresce com o texto, mantendo as proporções.
             self.host.set_size_dip(scaled(self.view.size(), appearance));
@@ -344,6 +632,10 @@ impl Instance {
         // A transparência do fundo é escolha do widget ("Fundo"): vale mesmo
         // com os efeitos de transparência do Windows desligados.
         .with_custom(&self.custom_colors)
+        .with_island_black(
+            self.island.as_ref().is_some_and(|s| s.cfg.color == "black")
+                && self.custom_colors.background.is_empty(),
+        )
     }
 
     /// Aplica a configuração alterada na central, sem recriar a janela.
@@ -352,7 +644,13 @@ impl Instance {
         graphics: &Graphics,
         config: &WidgetConfig,
     ) -> windows::core::Result<()> {
-        if self.taskbar.is_none() && config.design != *self.view.design() {
+        if let Some(st) = &mut self.island {
+            st.cfg = config.island.clone();
+            st.monitor = config.placement.monitor.clone();
+            if config.design != *self.view.design() {
+                self.view.set_design(graphics, &config.design)?;
+            }
+        } else if self.taskbar.is_none() && config.design != *self.view.design() {
             let overflow = overflow_of(&config.design);
             let resize =
                 config.design.size != self.view.design().size || overflow != self.view.overflow;
@@ -375,10 +673,14 @@ impl Instance {
         self.hidden = config.hidden;
         self.hide_idle = idle_after(config);
         self.romanize = config.romanize;
-        self.locked = config.placement.locked || self.taskbar.is_some();
-        self.host.set_click_through(config.placement.click_through);
-        self.on_top = config.placement.on_top && self.taskbar.is_none();
-        if self.taskbar.is_none() {
+        self.locked = config.placement.locked
+            || self.taskbar.is_some()
+            || (self.island.is_some() && !config.island.bubble());
+        if self.island.is_none() {
+            self.host.set_click_through(config.placement.click_through);
+        }
+        self.on_top = config.placement.on_top && self.taskbar.is_none() && self.island.is_none();
+        if self.taskbar.is_none() && self.island.is_none() {
             self.host.set_on_top(self.on_top);
         }
         self.view.bar_order = BarOrder::parse(&config.appearance.bar_order).unwrap_or_default();
@@ -414,10 +716,13 @@ impl Instance {
         self.custom_colors = config.appearance.custom.clone();
         self.next_frame = Instant::now();
         self.drawn_settled = false;
-        Ok(())
+        self.layout_island()
     }
 
     pub fn apply_changes(&mut self, changes: Changes) -> windows::core::Result<()> {
+        if self.island.is_some() {
+            return self.layout_island();
+        }
         self.host.apply(changes);
         if self.taskbar.is_some() {
             // Tamanho e escala vêm da leitura da barra ([`Self::place_on_taskbar`]).
@@ -454,6 +759,12 @@ impl Instance {
     /// Atalho "mostrar": por cima de tudo até `until`, aparecendo suavemente.
     /// Não ativa a janela (o foco fica onde estava).
     pub fn peek(&mut self, until: Instant) {
+        if let Some(st) = &mut self.island {
+            st.forced_until = Some(until);
+            self.drawn_settled = false;
+            self.next_frame = Instant::now();
+            return;
+        }
         if self.taskbar.is_some() || self.hidden {
             return;
         }
@@ -474,9 +785,9 @@ impl Instance {
     /// Trata o mouse: botões de reprodução e, com a posição destravada, arraste.
     pub fn on_mouse(&mut self, event: Mouse, source: &Source) -> MouseOutcome {
         let scale = 96.0 / self.surface.dpi();
+        let (ox, oy) = self.origin();
         let view = &self.view;
-        let m = view.overflow;
-        let pt = |x: i32, y: i32| view.to_content(x as f32 * scale - m, y as f32 * scale - m);
+        let pt = |x: i32, y: i32| view.to_content(x as f32 * scale - ox, y as f32 * scale - oy);
         let at = |x: i32, y: i32| {
             let (x, y) = pt(x, y);
             view.hit_test(x, y)
@@ -496,6 +807,16 @@ impl Instance {
             view.progress_at(x, y, loose).filter(|_| can_seek)
         };
         let mut outcome = MouseOutcome::None;
+        // Ilha recolhida no modo clique: o clique abre.
+        if let (Some(st), Mouse::Down(..)) = (&mut self.island, event)
+            && st.t < 0.5
+        {
+            st.by_pointer = true;
+            st.away_since = None;
+            self.drawn_settled = false;
+            self.next_frame = Instant::now();
+            return outcome;
+        }
         match event {
             Mouse::Move(x, y) => {
                 self.mouse_inside = true;
@@ -556,6 +877,18 @@ impl Instance {
                 if let Some(frac) = self.seeking.take() {
                     let ms = (frac as f64 * source.duration_ms as f64) as i64;
                     outcome = MouseOutcome::Command(Control::Seek(ms));
+                } else if self.host.is_dragging() && self.island.is_some() {
+                    if let (Some(r), Some(st)) = (self.host.end_drag_fixed(), &self.island) {
+                        // A bolha fica onde o widget aberto começou.
+                        let g = st.geom;
+                        let m = sonivitra_platform::monitor::by_device_or_primary(
+                            st.monitor.as_deref(),
+                        );
+                        let bx = (r.left - m.work.left) as f32 / g.scale + g.collapsed.x;
+                        let by = (r.top - m.work.top) as f32 / g.scale + g.collapsed.y;
+                        outcome =
+                            MouseOutcome::IslandMoved([bx.round().max(0.0), by.round().max(0.0)]);
+                    }
                 } else if self.host.is_dragging() {
                     if let Some(p) = self.host.end_drag() {
                         outcome = MouseOutcome::Moved(p);
@@ -657,6 +990,9 @@ impl Instance {
         dt: f32,
         now: Instant,
     ) -> windows::core::Result<Option<Instant>> {
+        if self.island.is_some() {
+            return self.step_island(graphics, source, dt, now);
+        }
         if self.paused && self.peek_until.is_none() {
             // Coberto pela tela cheia: o último quadro fica como está.
             return Ok(None);
@@ -828,6 +1164,195 @@ impl Instance {
             self.host
                 .set_shape(shape, (w, h), b.radius, self.view.overflow);
         }
+        self.host.set_visible(true);
+        self.drawn_settled = settled;
+        self.frames += 1;
+        self.next_frame = match self.interval {
+            Some(i) => (self.next_frame + i).max(now),
+            None => now,
+        };
+        Ok(Some(self.next_frame))
+    }
+}
+
+impl Instance {
+    /// Quadro da ilha: abre e fecha com a mola e desenha a passagem.
+    fn step_island(
+        &mut self,
+        graphics: &Graphics,
+        source: &Source,
+        dt: f32,
+        now: Instant,
+    ) -> windows::core::Result<Option<Instant>> {
+        use sonivitra_widgets::island;
+        let still = self.appearance.reduce_motion;
+        let Some(st) = &mut self.island else {
+            return Ok(None);
+        };
+        // Faixa nova: abre sozinha por alguns segundos.
+        if !source.now.title.is_empty() && source.now.title != st.last_title {
+            if !st.last_title.is_empty() && st.cfg.track_seconds > 0.0 {
+                st.forced_until = Some(now + Duration::from_secs_f32(st.cfg.track_seconds));
+            }
+            st.last_title = source.now.title.clone();
+        }
+        let forced = st.forced_until.is_some_and(|t| now < t);
+        if st.forced_until.is_some() && !forced {
+            st.forced_until = None;
+        }
+        let want_open = st.cfg.open == "always" || st.by_pointer || forced || st.pinned;
+        let target = if source.present
+            && !self.hidden
+            && (!self.global_hidden || forced || st.pinned)
+            && (!st.covered || forced || st.pinned)
+        {
+            1.0
+        } else {
+            0.0
+        };
+        let step = if still { 1.0 } else { dt / FADE.as_secs_f32() };
+        self.opacity = if self.opacity < target {
+            (self.opacity + step).min(target)
+        } else {
+            (self.opacity - step).max(target)
+        };
+        let open_target = if want_open && self.opacity > 0.0 {
+            1.0
+        } else {
+            0.0
+        };
+        let spring_settled = if still {
+            st.t = open_target;
+            st.v = 0.0;
+            true
+        } else {
+            island::spring(&mut st.t, &mut st.v, open_target, dt)
+        };
+        let wanted = self.controls_target(source);
+        let controls_settled = if still {
+            self.shown = wanted;
+            true
+        } else {
+            animate(&mut self.shown, &wanted, dt)
+        };
+        let colors = self.target_palette(source);
+        let k = if still {
+            1.0
+        } else {
+            1.0 - (-dt / PALETTE_TAU).exp()
+        };
+        self.palette = self.palette.mix(&colors, k);
+        let palette_settled = self.palette.distance(&colors) < 0.004;
+        if palette_settled {
+            self.palette = colors;
+        }
+        let Some(st) = &self.island else {
+            return Ok(None);
+        };
+        let (t, g, cfg) = (st.t, st.geom, st.cfg.clone());
+        let forced_until = st.forced_until;
+        if self.opacity <= 0.0 {
+            self.host.set_visible(false);
+            self.drawn_settled = false;
+            return Ok(None);
+        }
+        let playing = source.state == PlaybackState::Playing;
+        // Com algo se mexendo (espectro, capa girando, widget aberto), desenha
+        // na frequência do widget; parada, só quando algo muda.
+        let moving = playing
+            && (t > 0.0
+                || (cfg.bubble() && (cfg.bubble_ring || self.view.design().cover.spin))
+                || (!cfg.bubble() && cfg.live));
+        let settled = spring_settled
+            && controls_settled
+            && palette_settled
+            && self.opacity == target
+            && !moving
+            && !self.view.animating();
+        let spin = self.view.design().cover.spin;
+        let angle = if spin && playing && !still {
+            (self.view.cover_angle.get() + dt * 45.0) % 360.0
+        } else {
+            self.view.cover_angle.get()
+        };
+        self.view.cover_angle.set(angle);
+        if settled && self.drawn_settled {
+            return Ok(forced_until.filter(|&w| w > now));
+        }
+        if now < self.next_frame {
+            return Ok(Some(self.next_frame));
+        }
+        let position_ms = match self.seeking {
+            Some(f) => (f as f64 * source.duration_ms as f64) as i64,
+            None => source.position_ms(),
+        };
+        self.view.lyrics_at.set(LyricsFrame {
+            position_ms,
+            duration_ms: source.duration_ms,
+            still,
+            romanization: self.romanization,
+            words: self.word_sync,
+            gaps: self.gaps,
+            blur: self.blur_lyrics,
+            scroll: self.lyrics_scroll,
+        });
+        let d = self.view.design();
+        let fill = island::fill_color(&self.palette, d.background.opacity);
+        let fill = fill.with_alpha(fill.a * self.opacity);
+        let card_radius = d.background.radius.min(d.size[1] / 2.0);
+        let tt = t.clamp(0.0, 1.08);
+        let from = g.collapsed;
+        let r = island::lerp_rect(from, g.card, tt);
+        let r0 = from.w.min(from.h) / 2.0;
+        let radius = r0 + (card_radius - r0) * tt.min(1.0);
+        let frame = self.surface.begin(graphics, Color::TRANSPARENT);
+        frame.reset_transform();
+        // Fundo que cresce da linha (ou da bolha) até o widget.
+        let grow = if cfg.bubble() {
+            (tt / 0.25).min(1.0)
+        } else {
+            1.0
+        };
+        if grow > 0.0 {
+            frame.fill_round_rect(r, radius, fill.with_alpha(fill.a * grow));
+        }
+        let collapsed_alpha = (1.0 - tt / 0.35).clamp(0.0, 1.0) * self.opacity;
+        let c = island::Collapsed {
+            rect: if cfg.bubble() { from } else { r },
+            bubble: cfg.bubble(),
+            live: cfg.live,
+            ring: cfg.bubble_ring,
+            angle: if spin { angle } else { 0.0 },
+        };
+        // A pílula já foi desenhada acima: aqui só o que vai dentro dela.
+        island::paint_collapsed(
+            &frame,
+            &self.palette,
+            &source.now,
+            &source.levels,
+            &c,
+            fill.with_alpha(0.0),
+            collapsed_alpha,
+        );
+        let open_alpha = ((tt - 0.4) / 0.6).clamp(0.0, 1.0) * self.opacity;
+        if open_alpha > 0.0 {
+            let clipped = frame.push_shape_clip(&island::outline_of(r, radius));
+            frame.set_transform(1.0, g.card.x, g.card.y);
+            self.view.paint(
+                &frame,
+                &self.palette,
+                &source.now,
+                &source.levels,
+                &source.peaks,
+                &self.shown,
+                open_alpha,
+            );
+            frame.reset_transform();
+            if clipped {
+                frame.pop_shape_clip();
+            }
+        }
+        frame.present()?;
         self.host.set_visible(true);
         self.drawn_settled = settled;
         self.frames += 1;

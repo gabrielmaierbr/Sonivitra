@@ -818,6 +818,52 @@ impl Design {
         .with_progress()
     }
 
+    /// Ilha aberta: cartão escuro com cantos bem redondos; capa à esquerda,
+    /// nome e artista, botões e a barra de progresso com tempos.
+    pub fn island() -> Self {
+        let size = [400.0, 124.0];
+        Self {
+            preset: "custom".into(),
+            size,
+            background: Background {
+                opacity: 1.0,
+                radius: 32.0,
+                blur: false,
+                shape: rounded(),
+                inset: [0.0; 4],
+            },
+            cover: Cover {
+                rect: [14.0, 14.0, 96.0, 96.0],
+                radius: 22.0,
+                ..Cover::default()
+            },
+            title: text([126.0, 18.0, 166.0, 28.0], 18.0, "left", true),
+            artist: text([126.0, 46.0, 166.0, 22.0], 14.0, "left", false),
+            spectrum: Spectrum {
+                visible: false,
+                rect: [126.0, 80.0, 260.0, 20.0],
+                ..Spectrum::default()
+            },
+            controls: Part {
+                rect: [292.0, 16.0, 96.0, 42.0],
+                locked: false,
+            },
+            lyrics: no_lyrics(size),
+            font: String::new(),
+            progress: Progress {
+                visible: true,
+                rect: [126.0, 78.0, 258.0, 34.0],
+                locked: false,
+                knob: true,
+                times: true,
+            },
+            picture: Picture::default(),
+            extras: Extras::default(),
+            overflow: false,
+        }
+        .with_progress()
+    }
+
     /// Desenho para a barra de tarefas: altura da barra, capa quadrada à
     /// esquerda, título e artista em duas linhas e um espectro pequeno à
     /// direita (dando lugar aos botões quando eles ficam fixos). Calculado a

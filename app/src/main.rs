@@ -354,6 +354,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     config_changed = true;
                 }
+                "island" => {
+                    for w in widgets.iter_mut().filter(|w| w.is_island()) {
+                        w.island_toggle();
+                    }
+                }
                 "show_hide" => {
                     all_hidden = !all_hidden;
                     for w in &mut widgets {
@@ -466,11 +471,14 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             place_on_taskbar(&mut widgets, &graphics, bar.as_ref())?;
         }
         let overflowing = widgets.iter().any(|w| w.overflows());
-        if (on_bar || overflowing) && last_bar_track.elapsed() >= BAR_TRACK {
+        let islands = widgets.iter().any(Instance::is_island);
+        if (on_bar || overflowing || islands) && last_bar_track.elapsed() >= BAR_TRACK {
             last_bar_track = Instant::now();
             for w in widgets.iter_mut() {
                 if w.on_taskbar() {
                     w.track_taskbar();
+                } else if w.is_island() {
+                    w.track_island()?;
                 } else if w.overflows() {
                     w.track_margin();
                 }
@@ -508,6 +516,15 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                         .and_then(|s| s.change_volume(notches * 0.05))
                     {
                         w.show_volume(level);
+                    }
+                }
+                MouseOutcome::IslandMoved(pos) => {
+                    if let Some(saved) = config.widgets.iter_mut().find(|c| c.id == w.id) {
+                        saved.island.bubble_pos = pos;
+                        match config.save(&config_path) {
+                            Ok(()) => println!("ilha movida: {pos:?}"),
+                            Err(e) => eprintln!("não foi possível salvar a posição: {e}"),
+                        }
                     }
                 }
                 MouseOutcome::Moved(p) => {
@@ -605,7 +622,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
         }
-        let check_fullscreen = fullscreen_pause != FullscreenPause::Off || on_bar;
+        let check_fullscreen = fullscreen_pause != FullscreenPause::Off || on_bar || islands;
         if check_fullscreen && last_fullscreen_check.elapsed() >= Duration::from_millis(500) {
             last_fullscreen_check = Instant::now();
             // Só vale a tela cheia que dura: algo que cobre a tela por um
@@ -625,8 +642,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 let covered = occupied == Some(w.monitor());
                 w.set_covered(covered);
             }
+            // A ilha tem a opção dela: some ou fica (nunca pausa).
+            for w in widgets.iter_mut().filter(|w| w.is_island()) {
+                let covered = occupied == Some(w.monitor());
+                w.set_island_covered(covered);
+            }
             let mut changed = 0;
-            for w in &mut widgets {
+            for w in widgets.iter_mut().filter(|w| !w.is_island()) {
                 let pause = match (fullscreen_pause, occupied) {
                     (FullscreenPause::Off, _) => false,
                     (_, None) => false,
@@ -748,7 +770,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             Some(t) => t.saturating_duration_since(Instant::now()),
             None => Duration::from_millis(100),
         };
-        if on_bar || widgets.iter().any(|w| w.overflows()) {
+        if on_bar || islands || widgets.iter().any(|w| w.overflows()) {
             timeout = timeout.min(BAR_TRACK);
         }
         if !timeout.is_zero() {
@@ -892,11 +914,12 @@ fn sync_widgets(
                 .entry(app.to_lowercase())
                 .or_insert_with(|| Source::new(app));
         }
-        // Trocar entre área de trabalho e barra troca a janela.
-        if let Some(i) = widgets
-            .iter()
-            .position(|w| w.id == c.id && w.on_taskbar() != c.placement.on_taskbar())
-        {
+        // Trocar entre área de trabalho, barra e ilha troca a janela.
+        if let Some(i) = widgets.iter().position(|w| {
+            w.id == c.id
+                && (w.on_taskbar() != c.placement.on_taskbar()
+                    || w.is_island() != c.placement.on_island())
+        }) {
             widgets[i] = Instance::new(graphics, c, appearance)?;
             println!(
                 "\"{}\" agora fica {}",

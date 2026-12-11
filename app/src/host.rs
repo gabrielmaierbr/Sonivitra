@@ -167,6 +167,9 @@ pub struct Host {
     /// Sempre por cima: escolha do usuário e, por um tempo, o atalho "mostrar".
     top_user: bool,
     top_peek: bool,
+    /// Ilha: lugar fixo na tela, em pixels (calculado por quem chama), e
+    /// sempre por cima.
+    fixed: Option<RECT>,
 }
 
 /// Lugar na barra de tarefas, em pixels de tela com a barra exibida.
@@ -204,6 +207,50 @@ impl Host {
         host.taskbar = Some(OnTaskbar::default());
         watch_foreground(host.hwnd);
         Ok(host)
+    }
+
+    /// Janela sempre por cima num lugar fixo (a ilha), oculta até receber
+    /// o lugar ([`Host::set_fixed`]).
+    pub fn create_fixed() -> Result<Self> {
+        let placement = Placement {
+            monitor: None,
+            anchor: Anchor::default(),
+            offset_dip: (0.0, 0.0),
+        };
+        let mut host = Self::new_window((1.0, 1.0), placement, true)?;
+        host.fixed = Some(RECT {
+            left: 0,
+            top: 0,
+            right: 1,
+            bottom: 1,
+        });
+        watch_foreground(host.hwnd);
+        Ok(host)
+    }
+
+    /// Novo lugar da janela fixa, em pixels de tela.
+    pub fn set_fixed(&mut self, rect: RECT) {
+        if self.fixed.is_none() || self.fixed == Some(rect) {
+            return;
+        }
+        self.fixed = Some(rect);
+        self.region = None;
+        if self.shown() {
+            self.show();
+        }
+    }
+
+    /// Termina o arraste da janela fixa; devolve onde ela ficou, se saiu do
+    /// lugar.
+    pub fn end_drag_fixed(&mut self) -> Option<RECT> {
+        let d = self.drag.take()?;
+        let mut r = RECT::default();
+        unsafe { GetWindowRect(self.hwnd, &mut r).ok()? };
+        if (r.left, r.top) == (d.window.left, d.window.top) {
+            return None;
+        }
+        self.fixed = Some(r);
+        Some(r)
     }
 
     fn new_window(size_dip: (f32, f32), placement: Placement, topmost: bool) -> Result<Self> {
@@ -254,6 +301,7 @@ impl Host {
                 through_now: false,
                 top_user: false,
                 top_peek: false,
+                fixed: None,
             })
         }
     }
@@ -276,6 +324,9 @@ impl Host {
 
     /// Posição desejada em pixels físicos.
     pub fn target_rect(&self) -> RECT {
+        if let Some(r) = self.fixed {
+            return r;
+        }
         if let Some(t) = &self.taskbar {
             let r = t.spot.unwrap_or(RECT {
                 left: 0,
@@ -500,7 +551,7 @@ impl Host {
 
     /// Reage a mudanças de tela e ao reinício do Explorer ([`take_changes`]).
     pub fn apply(&self, changes: Changes) {
-        if self.taskbar.is_some() {
+        if self.taskbar.is_some() || self.fixed.is_some() {
             // Quem posiciona é o laço principal, com a leitura da barra.
             return;
         }
@@ -762,7 +813,8 @@ impl Host {
         unsafe {
             if self.shown() {
                 let r = self.target_rect();
-                let top = (self.taskbar.is_some() || self.on_top()).then_some(HWND_TOPMOST);
+                let top = (self.taskbar.is_some() || self.fixed.is_some() || self.on_top())
+                    .then_some(HWND_TOPMOST);
                 let _ = SetWindowPos(
                     self.hwnd,
                     top,

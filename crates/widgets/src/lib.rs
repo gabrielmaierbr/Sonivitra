@@ -3,5 +3,6 @@
 //! Este crate não fala com o Windows diretamente: recebe os dados prontos
 //! (texto, capa decodificada, barras) e desenha num [`Frame`].
 
+pub mod island;
 pub mod media;
 pub mod palette;

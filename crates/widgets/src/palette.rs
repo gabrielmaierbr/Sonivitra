@@ -135,6 +135,14 @@ impl Palette {
     }
 
     /// Troca as cores dos elementos que o usuário escolheu.
+    /// Ilha em preto puro (bom em telas OLED): o fundo vira preto opaco.
+    pub fn with_island_black(mut self, on: bool) -> Self {
+        if on {
+            self.background = Color::rgba(0, 0, 0, 1.0);
+        }
+        self
+    }
+
     pub fn with_custom(mut self, c: &sonivitra_storage::ElementColors) -> Self {
         let pick =
             |v: &str| sonivitra_storage::parse_hex(v).map(|(r, g, b)| Color::rgba(r, g, b, 1.0));

@@ -63,6 +63,8 @@ enum Page {
     Widget(u32),
     /// Editor avançado do desenho de um widget.
     Editor(u32),
+    /// Ilha dinâmica: opções próprias; o desenho abre na página do widget.
+    Island,
     Lyrics,
     Hotkeys,
     General,
@@ -371,7 +373,13 @@ impl Settings {
         }
         let item = |i: f32| Rect::new(4.0, 48.0 + i * 40.0, nav_w - 8.0, 36.0);
         let mut target = None;
-        let on_widgets = matches!(self.page, Page::Widgets | Page::Widget(_));
+        let island_id = model.config.island().map(|w| w.id);
+        let on_island = match self.page {
+            Page::Island => true,
+            Page::Widget(w) | Page::Editor(w) => Some(w) == island_id,
+            _ => false,
+        };
+        let on_widgets = !on_island && matches!(self.page, Page::Widgets | Page::Widget(_));
         if ui.nav_item(
             id("nav.widgets"),
             item(0.0),
@@ -382,8 +390,17 @@ impl Settings {
             target = Some(Page::Widgets);
         }
         if ui.nav_item(
-            id("nav.lyrics"),
+            id("nav.island"),
             item(1.0),
+            icon::ISLAND,
+            s.get("nav.island"),
+            on_island,
+        ) {
+            target = Some(Page::Island);
+        }
+        if ui.nav_item(
+            id("nav.lyrics"),
+            item(2.0),
             icon::LYRICS,
             s.get("section.lyrics"),
             self.page == Page::Lyrics,
@@ -392,7 +409,7 @@ impl Settings {
         }
         if ui.nav_item(
             id("nav.hotkeys"),
-            item(2.0),
+            item(3.0),
             icon::KEYBOARD,
             s.get("nav.hotkeys"),
             self.page == Page::Hotkeys,
@@ -401,7 +418,7 @@ impl Settings {
         }
         if ui.nav_item(
             id("nav.general"),
-            item(3.0),
+            item(4.0),
             icon::SETTINGS,
             s.get("nav.general"),
             self.page == Page::General,
@@ -463,6 +480,7 @@ impl Settings {
             Page::Widgets => page_widgets(&mut ui, &mut page, model),
             Page::Widget(wid) => page_widget(&mut ui, &mut page, model, wid),
             Page::Editor(wid) => editor::page_editor(&mut ui, &mut page, model, wid),
+            Page::Island => page_island(&mut ui, &mut page, model),
             Page::Lyrics => page_lyrics(&mut ui, &mut page, model),
             Page::Hotkeys => page_hotkeys(&mut ui, &mut page, model),
             Page::General => page_general(&mut ui, &mut page, model),
@@ -476,7 +494,7 @@ impl Settings {
         // Voltar à lista (fora de um campo de texto, onde essas teclas editam).
         if !ui.editing() && (ui.key(Key::Back) || ui.key(Key::Escape)) {
             match self.page {
-                Page::Widget(_) => target = Some(Page::Widgets),
+                Page::Widget(wid) => target = Some(parent_page(model.config, wid)),
                 Page::Editor(wid) => target = Some(Page::Widget(wid)),
                 _ => {}
             }
@@ -720,7 +738,7 @@ fn page_widgets(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
     // Atualizações: a pergunta da primeira vez e a versão nova oferecida.
     update_cards(ui, p, model, false);
 
-    let used = model.config.widgets.len();
+    let used = model.config.slots_used();
     let max = MAX_WIDGETS.to_string();
     let slots = s.fmt(
         "widgets.slots",
@@ -795,7 +813,12 @@ fn page_widgets(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         p.y += h + 16.0;
     }
 
-    for wc in &model.config.widgets {
+    for wc in model
+        .config
+        .widgets
+        .iter()
+        .filter(|w| !w.placement.on_island())
+    {
         let card = Rect::new(p.x, p.y, p.w, 68.0);
         let r: Response = ui.interact(id(&format!("widget.card.{}", wc.id)), card, true);
         ui.card(card);
@@ -1295,10 +1318,17 @@ fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
         return;
     };
 
-    // Trilha: "Widgets > nome"; o primeiro item volta à lista.
+    // Trilha: "Widgets > nome" (ou "Ilha dinâmica > nome"); o primeiro
+    // item volta à lista.
     let name = model.config.widgets[index].name.clone();
-    if crumb(ui, p, s.get("widgets.title"), &name) {
-        *p.target = Some(Page::Widgets);
+    let island = model.config.widgets[index].placement.on_island();
+    let parent = if island {
+        s.get("island.title")
+    } else {
+        s.get("widgets.title")
+    };
+    if crumb(ui, p, parent, &name) {
+        *p.target = Some(parent_page(model.config, wid));
     }
 
     // Nome.
@@ -1455,7 +1485,7 @@ fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
     }
 
     // Na barra o desenho segue a altura da barra: sem galeria nem editor.
-    if !section_place(ui, p, model, index) {
+    if island || !section_place(ui, p, model, index) {
         style::section_style(ui, p, model, index);
     }
 
@@ -1518,7 +1548,9 @@ fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
         p.changed();
     }
     let on_bar = model.config.widgets[index].placement.on_taskbar();
+    let island_line = island && !model.config.widgets[index].island.bubble();
     if !on_bar
+        && !island_line
         && let Some(v) = toggle_setting(
             ui,
             p,
@@ -1533,6 +1565,8 @@ fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
         model.config.widgets[index].placement.locked = v;
         p.changed();
     }
+    // A ilha cuida dos cliques e fica sempre por cima.
+    let on_bar = on_bar || island;
     if !on_bar
         && let Some(v) = toggle_setting(
             ui,
@@ -1671,9 +1705,10 @@ fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
     let r = Rect::new(c.x, c.y + (c.h - 32.0) / 2.0, c.w, 32.0);
     if ui.button(id("remove"), r, label, confirming) {
         if confirming {
+            let back = parent_page(model.config, wid);
             model.config.widgets.retain(|w| w.id != wid);
             p.changed();
-            *p.target = Some(Page::Widgets);
+            *p.target = Some(back);
         } else {
             *p.confirm_remove = Some(wid);
         }
@@ -1795,6 +1830,366 @@ fn page_general(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         p.changed();
     }
     update_cards(ui, p, model, true);
+}
+
+/// Página de onde se chega a um widget: a lista ou a aba da ilha.
+fn parent_page(config: &sonivitra_storage::Config, wid: u32) -> Page {
+    if config
+        .widgets
+        .iter()
+        .any(|w| w.id == wid && w.placement.on_island())
+    {
+        Page::Island
+    } else {
+        Page::Widgets
+    }
+}
+
+/// Cartão com um slider em DIP inteiros entre `lo` e `hi` (passo `step`).
+#[allow(clippy::too_many_arguments)]
+fn number_setting(
+    ui: &mut Ui,
+    p: &mut PageCtx,
+    key: &str,
+    glyph: &str,
+    title: &str,
+    label: &str,
+    value: f32,
+    (lo, hi): (f32, f32),
+    step: f32,
+) -> Option<f32> {
+    let span = (hi - lo).max(step);
+    slider_setting(
+        ui,
+        p,
+        key,
+        glyph,
+        title,
+        label,
+        ((value - lo) / span).clamp(0.0, 1.0),
+        step / span,
+    )
+    .map(|v| (((lo + v * span) / step).round() * step).clamp(lo, hi))
+}
+
+/// Aba Ilha dinâmica: liga a ilha e escolhe como ela fica e abre.
+fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
+    use sonivitra_storage::{BUBBLE_SIZE, ISLAND_DELAY, ISLAND_TRACK};
+    let s = model.strings;
+    page_title(ui, p, s.get("island.title"));
+    let intro = s.get("island.intro");
+    let h = ui.st.caption_wrap.measure(intro, p.w).1;
+    ui.text(
+        intro,
+        &ui.st.caption_wrap,
+        Rect::new(p.x, p.y, p.w, h + 2.0),
+        ui.theme.text2,
+    );
+    p.y += h + 16.0;
+    let exists = model.config.island().is_some();
+    if let Some(v) = toggle_setting(
+        ui,
+        p,
+        "island_on",
+        icon::ISLAND,
+        s.get("island.on"),
+        "",
+        exists,
+        s,
+    ) {
+        if v {
+            let mut w = WidgetConfig::new(0, s.get("island.title"), "");
+            w.source = SourceConfig::General;
+            w.placement.surface = "island".into();
+            w.design = sonivitra_storage::Design::island();
+            w.appearance.controls = "inline".into();
+            let _ = model.config.add(w);
+        } else {
+            model.config.widgets.retain(|w| !w.placement.on_island());
+        }
+        p.changed();
+    }
+    let Some(index) = model
+        .config
+        .widgets
+        .iter()
+        .position(|w| w.placement.on_island())
+    else {
+        return;
+    };
+    let wid = model.config.widgets[index].id;
+    // Música, cores e o desenho do widget aberto: a página de sempre.
+    let open_label = s.get("island.edit_open");
+    let bw = ui.st.body.measure(open_label, 500.0).0 + 40.0;
+    let (_, c) = setting_card(
+        ui,
+        p,
+        icon::EDIT,
+        s.get("island.edit"),
+        &source_summary(&model.config.widgets[index].source, s),
+        bw,
+    );
+    if ui.button(
+        id("island.edit"),
+        Rect::new(c.x, c.y + (c.h - 32.0) / 2.0, c.w, 32.0),
+        open_label,
+        false,
+    ) {
+        *p.target = Some(Page::Widget(wid));
+    }
+
+    section(ui, p, s.get("island.look"));
+    let combo = |ui: &mut Ui,
+                 p: &mut PageCtx,
+                 key: &str,
+                 glyph: &str,
+                 values: &[&str],
+                 current: &str|
+     -> Option<usize> {
+        let options: Vec<String> = values
+            .iter()
+            .map(|v| s.get(&format!("island.{key}.{v}")).to_string())
+            .collect();
+        let sel = values.iter().position(|v| *v == current).unwrap_or(0);
+        combo_setting(
+            ui,
+            p,
+            &format!("island.{key}"),
+            glyph,
+            s.get(&format!("island.{key}.title")),
+            s.get(&format!("island.{key}.desc")),
+            &options,
+            sel,
+        )
+    };
+    let modes = ["line", "bubble"];
+    let mode = model.config.widgets[index].island.mode.clone();
+    if let Some(i) = combo(ui, p, "mode", icon::ISLAND, &modes, &mode) {
+        model.config.widgets[index].island.mode = modes[i].into();
+        p.changed();
+    }
+    let colors = ["black", "cover"];
+    let color = model.config.widgets[index].island.color.clone();
+    if let Some(i) = combo(ui, p, "color", icon::COLOR, &colors, &color) {
+        model.config.widgets[index].island.color = colors[i].into();
+        p.changed();
+    }
+    let isl = model.config.widgets[index].island.clone();
+    let mut next = isl.clone();
+    if isl.bubble() {
+        let label = format!("{:.0} px", isl.bubble_size);
+        if let Some(v) = number_setting(
+            ui,
+            p,
+            "island.size",
+            icon::RESIZE,
+            s.get("island.size"),
+            &label,
+            isl.bubble_size,
+            BUBBLE_SIZE,
+            2.0,
+        ) {
+            next.bubble_size = v;
+        }
+        if let Some(v) = toggle_setting(
+            ui,
+            p,
+            "island.ring",
+            icon::BARS,
+            s.get("island.ring"),
+            "",
+            isl.bubble_ring,
+            s,
+        ) {
+            next.bubble_ring = v;
+        }
+        if let Some(v) = toggle_setting(
+            ui,
+            p,
+            "island.center",
+            icon::ALIGN,
+            s.get("island.center"),
+            "",
+            isl.bubble_center,
+            s,
+        ) {
+            next.bubble_center = v;
+        }
+        // Até onde a bolha pode ir: a área útil do monitor dela.
+        let m = sonivitra_platform::monitor::by_device_or_primary(
+            model.config.widgets[index].placement.monitor.as_deref(),
+        );
+        let k = m.scale();
+        let room = (
+            ((m.work.right - m.work.left) as f32 / k - isl.bubble_size).max(0.0),
+            ((m.work.bottom - m.work.top) as f32 / k - isl.bubble_size).max(0.0),
+        );
+        for (axis, key) in [(0usize, "island.x"), (1, "island.y")] {
+            if axis == 0 && isl.bubble_center {
+                continue;
+            }
+            let v = isl.bubble_pos[axis].min(room.axis_value(axis));
+            if let Some(v) = number_setting(
+                ui,
+                p,
+                key,
+                icon::LOCATION,
+                s.get(key),
+                &format!("{v:.0} px"),
+                v,
+                (0.0, room.axis_value(axis)),
+                1.0,
+            ) {
+                next.bubble_pos[axis] = v;
+            }
+        }
+    } else {
+        if let Some(v) = toggle_setting(
+            ui,
+            p,
+            "island.live",
+            icon::BARS,
+            s.get("island.live"),
+            s.get("island.live_desc"),
+            isl.live,
+            s,
+        ) {
+            next.live = v;
+        }
+        if let Some(v) = toggle_setting(
+            ui,
+            p,
+            "island.shift",
+            icon::SYNC,
+            s.get("island.shift"),
+            s.get("island.shift_desc"),
+            isl.shift,
+            s,
+        ) {
+            next.shift = v;
+        }
+    }
+    if next != isl {
+        model.config.widgets[index].island = next;
+        p.changed();
+    }
+
+    section(ui, p, s.get("section.behavior"));
+    let opens = ["hover", "click", "always"];
+    let open = model.config.widgets[index].island.open.clone();
+    if let Some(i) = combo(ui, p, "open", icon::MOUSE, &opens, &open) {
+        model.config.widgets[index].island.open = opens[i].into();
+        p.changed();
+    }
+    let isl = model.config.widgets[index].island.clone();
+    let secs = |v: f32| s.fmt("island.seconds", &[("n", &format!("{v:.1}"))]);
+    if isl.open == "hover"
+        && let Some(v) = number_setting(
+            ui,
+            p,
+            "island.open_delay",
+            icon::STOPWATCH,
+            s.get("island.open_delay"),
+            &secs(isl.open_delay),
+            isl.open_delay,
+            ISLAND_DELAY,
+            0.1,
+        )
+    {
+        model.config.widgets[index].island.open_delay = v;
+        p.changed();
+    }
+    if isl.open != "always"
+        && let Some(v) = number_setting(
+            ui,
+            p,
+            "island.close_delay",
+            icon::STOPWATCH,
+            s.get("island.close_delay"),
+            &secs(isl.close_delay),
+            isl.close_delay,
+            ISLAND_DELAY,
+            0.1,
+        )
+    {
+        model.config.widgets[index].island.close_delay = v;
+        p.changed();
+    }
+    let track_label = if isl.track_seconds > 0.0 {
+        s.fmt(
+            "hotkeys.seconds",
+            &[("n", &format!("{:.0}", isl.track_seconds))],
+        )
+    } else {
+        s.get("island.track_off").to_string()
+    };
+    if isl.open != "always"
+        && let Some(v) = number_setting(
+            ui,
+            p,
+            "island.track",
+            icon::MUSIC,
+            s.get("island.track"),
+            &track_label,
+            isl.track_seconds,
+            ISLAND_TRACK,
+            1.0,
+        )
+    {
+        model.config.widgets[index].island.track_seconds = v;
+        p.changed();
+    }
+    if let Some(v) = toggle_setting(
+        ui,
+        p,
+        "island.fullscreen",
+        icon::FULL_SCREEN,
+        s.get("island.fullscreen"),
+        s.get("island.fullscreen_desc"),
+        isl.hide_fullscreen,
+        s,
+    ) {
+        model.config.widgets[index].island.hide_fullscreen = v;
+        p.changed();
+    }
+    // Monitor: o principal ou um escolhido.
+    let monitors = sonivitra_platform::monitor::all();
+    if monitors.len() > 1 {
+        let mut options = vec![s.get("island.monitor.primary").to_string()];
+        options.extend(
+            (1..=monitors.len()).map(|n| s.fmt("island.monitor.n", &[("n", &n.to_string())])),
+        );
+        let current = model.config.widgets[index].placement.monitor.clone();
+        let sel = current
+            .as_deref()
+            .and_then(|d| monitors.iter().position(|m| m.device == d))
+            .map_or(0, |i| i + 1);
+        if let Some(i) = combo_setting(
+            ui,
+            p,
+            "island.monitor",
+            icon::FULL_SCREEN,
+            s.get("island.monitor.title"),
+            "",
+            &options,
+            sel,
+        ) {
+            model.config.widgets[index].placement.monitor =
+                (i > 0).then(|| monitors[i - 1].device.clone());
+            p.changed();
+        }
+    }
+}
+
+/// Lado de um par (largura, altura) pelo índice.
+trait AxisValue {
+    fn axis_value(&self, axis: usize) -> f32;
+}
+
+impl AxisValue for (f32, f32) {
+    fn axis_value(&self, axis: usize) -> f32 {
+        if axis == 0 { self.0 } else { self.1 }
+    }
 }
 
 /// Aba Atalhos: teclas globais, todas vazias até o usuário escolher.

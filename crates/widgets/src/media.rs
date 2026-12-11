@@ -1717,7 +1717,7 @@ const RING_SHARE: f32 = 0.3;
 
 /// Barras do espectro em círculo, saindo da borda da capa redonda. Metade de
 /// um lado e o espelho do outro, com os graves embaixo.
-fn paint_cover_ring(
+pub(crate) fn paint_cover_ring(
     frame: &Frame<'_>,
     palette: &Palette,
     cover: Rect,
@@ -1770,7 +1770,7 @@ fn blurred_text(frame: &Frame<'_>, text: &str, style: &TextStyle, r: Rect, c: Co
 
 /// Reagrupa as bandas da análise em `n` barras (o máximo de cada grupo; com
 /// mais barras que bandas, repete as vizinhas).
-fn regroup(levels: &[f32], n: usize) -> Vec<f32> {
+pub(crate) fn regroup(levels: &[f32], n: usize) -> Vec<f32> {
     let m = levels.len();
     if m == 0 || n == 0 {
         return Vec::new();
