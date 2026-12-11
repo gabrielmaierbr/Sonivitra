@@ -378,3 +378,6 @@
 
 "wheel_volume.title" = "Roda do mouse muda o volume"
 "wheel_volume.desc" = "Sobre um widget, a roda muda o volume do player no mixer do Windows. Sobre a letra, continua rolando a letra"
+
+"bar_cover_ring.title" = "Espectro em volta da capa"
+"bar_cover_size.title" = "Tamanho da capa"

@@ -378,3 +378,6 @@
 
 "wheel_volume.title" = "Mouse wheel changes the volume"
 "wheel_volume.desc" = "Over a widget, the wheel changes the player's volume in the Windows mixer. Over the lyrics, it still scrolls them"
+
+"bar_cover_ring.title" = "Spectrum around the cover"
+"bar_cover_size.title" = "Cover size"

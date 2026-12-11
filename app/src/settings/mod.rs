@@ -998,6 +998,56 @@ fn section_place(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) 
         p.changed();
     }
     let wp = &model.config.widgets[index].placement;
+    if wp.taskbar_items.iter().any(|k| k == "cover")
+        && wp.taskbar_round_cover
+        && let Some(v) = toggle_setting(
+            ui,
+            p,
+            "bar_cover_ring",
+            icon::BARS,
+            s.get("bar_cover_ring.title"),
+            "",
+            wp.taskbar_cover_ring,
+            s,
+        )
+    {
+        model.config.widgets[index].placement.taskbar_cover_ring = v;
+        p.changed();
+    }
+    // Tamanho da capa: começo do slider = automático; depois, de 40% a 100%.
+    let wp = &model.config.widgets[index].placement;
+    if wp.taskbar_items.iter().any(|k| k == "cover") {
+        let (lo, hi) = sonivitra_storage::BAR_COVER;
+        const STEP: f32 = 5.0;
+        let span = (hi - lo) / STEP + 1.0;
+        let size = wp.taskbar_cover_size;
+        let label = if size > 0.0 {
+            format!("{size:.0}%")
+        } else {
+            s.get("bar_font.auto").to_string()
+        };
+        let pos = if size > 0.0 {
+            ((size - lo) / STEP + 1.0) / span
+        } else {
+            0.0
+        };
+        if let Some(v) = slider_setting(
+            ui,
+            p,
+            "bar_cover_size",
+            icon::PICTURE,
+            s.get("bar_cover_size.title"),
+            &label,
+            pos,
+            1.0 / span,
+        ) {
+            let n = (v * span).round();
+            model.config.widgets[index].placement.taskbar_cover_size =
+                if n < 1.0 { 0.0 } else { lo + (n - 1.0) * STEP };
+            p.changed();
+        }
+    }
+    let wp = &model.config.widgets[index].placement;
     if let Some(v) = toggle_setting(
         ui,
         p,

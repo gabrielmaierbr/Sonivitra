@@ -378,3 +378,6 @@
 
 "wheel_volume.title" = "La rueda del ratón cambia el volumen"
 "wheel_volume.desc" = "Sobre un widget, la rueda cambia el volumen del reproductor en el mezclador de Windows. Sobre la letra, sigue desplazándola"
+
+"bar_cover_ring.title" = "Espectro alrededor de la portada"
+"bar_cover_size.title" = "Tamaño de la portada"
