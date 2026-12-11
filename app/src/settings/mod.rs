@@ -34,8 +34,9 @@ pub struct Model<'a> {
     pub update: &'a crate::updater::Status,
     /// Atalhos que o Windows recusou (outro programa usa a combinação).
     pub hotkeys_failed: &'a [&'static str],
-    /// Dicionários de romanização (japonês, chinês).
-    pub packs: &'a [crate::packs::State; 2],
+    /// Dados de romanização de cada língua (japonês, chinês, coreano,
+    /// cirílico).
+    pub packs: &'a [crate::packs::State; 4],
 }
 
 /// Pedido da central sobre um dicionário de romanização (índice em
@@ -2784,48 +2785,33 @@ fn romanization_section(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         model.config.lyrics.romanization = modes[i].into();
         p.changed();
     }
-    pack_setting(ui, p, model, crate::packs::JAPANESE, "japanese");
-    pack_setting(ui, p, model, crate::packs::CHINESE, "chinese");
-    let l = &mut model.config.lyrics;
-    for (key, value) in [
-        ("korean", &mut l.roman_korean),
-        ("cyrillic", &mut l.roman_cyrillic),
-    ] {
-        let title_key = format!("roman.{key}");
-        let desc_key = format!("{title_key}.desc");
-        if let Some(v) = toggle_setting(
-            ui,
-            p,
-            &title_key,
-            icon::GLOBE,
-            s.get(&title_key),
-            s.get(&desc_key),
-            *value,
-            s,
-        ) {
-            *value = v;
-            p.changed();
-        }
-    }
+    use crate::packs::{CHINESE, CYRILLIC, JAPANESE, KOREAN};
+    pack_setting(ui, p, model, JAPANESE, "japanese");
+    pack_setting(ui, p, model, CHINESE, "chinese");
+    pack_setting(ui, p, model, KOREAN, "korean");
+    pack_setting(ui, p, model, CYRILLIC, "cyrillic");
 }
 
-/// Língua com dicionário baixado à parte: baixar, acompanhar o download e,
+/// Língua com os dados baixados à parte: baixar, acompanhar o download e,
 /// pronto, ligar e desligar ou remover.
 fn pack_setting(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, i: usize, key: &str) {
     use crate::packs::State;
     let s = model.strings;
     let title_key = format!("roman.{key}");
     let title = s.get(&title_key);
-    let mb = format!(
-        "{:.0}",
-        sonivitra_update::packs::ALL[i].size as f32 / 1_000_000.0
-    );
+    // Tamanho do download: MB, ou KB para as tabelas pequenas.
+    let bytes = sonivitra_update::packs::ALL[i].size as f32;
+    let size = if bytes >= 1_000_000.0 {
+        format!("{:.0} MB", bytes / 1_000_000.0)
+    } else {
+        format!("{:.0} KB", (bytes / 1000.0).max(1.0))
+    };
     let button_w = |ui: &Ui, label: &str| ui.st.body.measure(label, 500.0).0 + 32.0;
     match &model.packs[i] {
         State::Missing | State::Failed(_) => {
             let desc = match &model.packs[i] {
                 State::Failed(e) => s.fmt("roman.pack.failed", &[("error", e.as_str())]),
-                _ => s.fmt("roman.pack.missing", &[("mb", mb.as_str())]),
+                _ => s.fmt("roman.pack.missing", &[("size", size.as_str())]),
             };
             let label = s.get("roman.pack.download");
             let w = button_w(ui, label);
@@ -2858,7 +2844,7 @@ fn pack_setting(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, i: usize, key: 
                 .0
                 .max(ui.st.body.measure(off, 500.0).0)
                 + 52.0;
-            let desc = s.fmt(&format!("roman.{key}.desc"), &[("mb", mb.as_str())]);
+            let desc = s.fmt(&format!("roman.{key}.desc"), &[("size", size.as_str())]);
             let (_, c) = setting_card(ui, p, icon::GLOBE, title, &desc, bw + 16.0 + tw);
             let r = Rect::new(c.x, c.y + (c.h - 32.0) / 2.0, bw, 32.0);
             if ui.button(id(&confirm_key), r, label, confirming) {
@@ -2870,10 +2856,11 @@ fn pack_setting(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, i: usize, key: 
                 }
             }
             let l = &mut model.config.lyrics;
-            let value = if i == crate::packs::JAPANESE {
-                &mut l.roman_japanese
-            } else {
-                &mut l.roman_chinese
+            let value = match i {
+                crate::packs::JAPANESE => &mut l.roman_japanese,
+                crate::packs::CHINESE => &mut l.roman_chinese,
+                crate::packs::KOREAN => &mut l.roman_korean,
+                _ => &mut l.roman_cyrillic,
             };
             if let Some(v) = ui.toggle(
                 id(&format!("roman.{key}")),

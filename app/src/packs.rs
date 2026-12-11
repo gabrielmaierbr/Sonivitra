@@ -1,4 +1,4 @@
-//! Dicionários de romanização: baixados quando o usuário pede, numa thread;
+//! Dados de romanização de cada língua: baixados quando o usuário pede, numa thread;
 //! o laço principal só lê o resultado e liga as línguas na romanização.
 
 use std::path::PathBuf;
@@ -25,7 +25,7 @@ enum Msg {
 
 pub struct Packs {
     pub dir: PathBuf,
-    pub states: [State; 2],
+    pub states: [State; 4],
     tx: Sender<Msg>,
     rx: Receiver<Msg>,
     user_agent: String,
@@ -34,6 +34,8 @@ pub struct Packs {
 /// Índices em `states` (na ordem de `packs::ALL`).
 pub const JAPANESE: usize = 0;
 pub const CHINESE: usize = 1;
+pub const KOREAN: usize = 2;
+pub const CYRILLIC: usize = 3;
 
 impl Packs {
     pub fn new() -> Self {
@@ -49,7 +51,7 @@ impl Packs {
                 State::Missing
             }
         };
-        let states = [state(&packs::ALL[0]), state(&packs::ALL[1])];
+        let states = packs::ALL.map(|p| state(&p));
         let (tx, rx) = channel();
         Self {
             dir,
@@ -134,8 +136,8 @@ impl Packs {
             dir: Some(self.dir.clone()),
             japanese: l.roman_japanese && self.installed(JAPANESE),
             chinese: l.roman_chinese && self.installed(CHINESE),
-            korean: l.roman_korean,
-            cyrillic: l.roman_cyrillic,
+            korean: l.roman_korean && self.installed(KOREAN),
+            cyrillic: l.roman_cyrillic && self.installed(CYRILLIC),
         });
     }
 }

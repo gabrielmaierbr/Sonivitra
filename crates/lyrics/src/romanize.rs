@@ -7,10 +7,12 @@
 //! - cirílico por tabela (russo, ucraniano, bielorrusso, búlgaro, sérvio e
 //!   macedônio), com a língua decidida pelas letras próprias de cada uma.
 //!
-//! Os dicionários do japonês e do chinês são baixados à parte, numa pasta
-//! própria (`configure`); são mapeados de lá e carregados na primeira letra
-//! que precisar deles, e só as partes consultadas ocupam memória. Cada
-//! língua pode ser desligada; a dela fica sem romanização.
+//! Os dados de cada língua são baixados à parte, numa pasta própria
+//! (`configure`): os dicionários do japonês e do chinês, mapeados de lá (só
+//! as partes consultadas ocupam memória), e as tabelas de letras do coreano
+//! e do cirílico; as regras ficam aqui. Tudo é carregado na primeira letra
+//! que precisar. Cada língua pode ser desligada; a dela fica sem
+//! romanização.
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -22,6 +24,8 @@ use lindera::dictionary::load_fs_dictionary;
 use lindera::mode::Mode;
 use lindera::segmenter::Segmenter;
 use pinyin::ToPinyin;
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
 
 use crate::lrc::Line;
 
@@ -36,9 +40,13 @@ pub struct Settings {
     pub cyrillic: bool,
 }
 
-/// Subpastas dos dicionários dentro de `Settings::dir`.
+/// Subpastas de cada língua dentro de `Settings::dir`.
 pub const JAPANESE_DIR: &str = "japanese";
 pub const CHINESE_DIR: &str = "chinese";
+pub const KOREAN_DIR: &str = "korean";
+pub const CYRILLIC_DIR: &str = "cyrillic";
+/// Arquivo das tabelas do coreano e do cirílico, dentro da subpasta.
+pub const TABLE_FILE: &str = "table.json";
 
 static SETTINGS: RwLock<Settings> = RwLock::new(Settings {
     dir: None,
@@ -50,6 +58,8 @@ static SETTINGS: RwLock<Settings> = RwLock::new(Settings {
 static GENERATION: AtomicU64 = AtomicU64::new(1);
 static JA: Mutex<Option<Arc<Segmenter>>> = Mutex::new(None);
 static ZH: Mutex<Option<Arc<Segmenter>>> = Mutex::new(None);
+static KO: Mutex<Option<Arc<Korean>>> = Mutex::new(None);
+static CY: Mutex<Option<Arc<Cyrillic>>> = Mutex::new(None);
 
 /// Troca as línguas ligadas (e a pasta dos dicionários). Se algo mudou, as
 /// letras já romanizadas ficam velhas: `generation` muda.
@@ -64,6 +74,12 @@ pub fn configure(settings: Settings) {
         if let Ok(mut c) = cell.lock() {
             *c = None;
         }
+    }
+    if let Ok(mut c) = KO.lock() {
+        *c = None;
+    }
+    if let Ok(mut c) = CY.lock() {
+        *c = None;
     }
     GENERATION.fetch_add(1, Ordering::Relaxed);
 }
@@ -167,13 +183,32 @@ pub fn romanize(line: &str) -> Option<String> {
 
 fn romanize_as(line: &str, song: Song) -> Option<String> {
     let out = match script(line, song, &settings())? {
-        Script::Korean => korean(line),
+        Script::Korean => match table(&KO, KOREAN_DIR) {
+            Some(t) => korean(line, &t),
+            None => line.to_string(),
+        },
         Script::Japanese => japanese(line),
         Script::Chinese => chinese(line),
-        Script::Cyrillic => cyrillic(line, song.slavic),
+        Script::Cyrillic => match table(&CY, CYRILLIC_DIR) {
+            Some(t) => cyrillic(line, song.slavic, &t),
+            None => line.to_string(),
+        },
     };
     let out = out.split_whitespace().collect::<Vec<_>>().join(" ");
     (!out.is_empty() && out != line).then_some(out)
+}
+
+/// Tabela da língua `pack`, lida da pasta na primeira vez.
+fn table<T: DeserializeOwned>(cell: &Mutex<Option<Arc<T>>>, pack: &str) -> Option<Arc<T>> {
+    let mut slot = cell.lock().ok()?;
+    if let Some(t) = slot.as_ref() {
+        return Some(t.clone());
+    }
+    let path = settings().dir?.join(pack).join(TABLE_FILE);
+    let t: T = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+    let t = Arc::new(t);
+    *slot = Some(t.clone());
+    Some(t)
 }
 
 /// Segmentador do dicionário `pack`, carregado da pasta na primeira vez.
@@ -374,51 +409,18 @@ fn tone_mark(syl: &str) -> String {
 
 // ---------- Coreano: Romanização Revisada ----------
 
-const INITIAL: [&str; 19] = [
-    "g", "kk", "n", "d", "tt", "r", "m", "b", "pp", "s", "ss", "", "j", "jj", "ch", "k", "t", "p",
-    "h",
-];
-const VOWEL: [&str; 21] = [
-    "a", "ae", "ya", "yae", "eo", "e", "yeo", "ye", "o", "wa", "wae", "oe", "yo", "u", "wo", "we",
-    "wi", "yu", "eu", "ui", "i",
-];
-/// Final pronunciado isolado (antes de consoante ou no fim).
-const FINAL: [&str; 28] = [
-    "", "k", "k", "k", "n", "n", "n", "t", "l", "k", "m", "l", "l", "l", "p", "l", "m", "p", "p",
-    "t", "t", "ng", "t", "t", "k", "t", "p", "t",
-];
-/// Final seguido de vogal (ㅇ inicial): o que fica e o que passa para a
-/// sílaba seguinte (ligação).
-const LINK: [(&str, &str); 28] = [
-    ("", ""),
-    ("", "g"),
-    ("", "kk"),
-    ("k", "s"),
-    ("", "n"),
-    ("n", "j"),
-    ("n", ""),
-    ("", "d"),
-    ("", "r"),
-    ("l", "g"),
-    ("l", "m"),
-    ("l", "b"),
-    ("l", "s"),
-    ("l", "t"),
-    ("l", "p"),
-    ("l", ""),
-    ("", "m"),
-    ("", "b"),
-    ("p", "s"),
-    ("", "s"),
-    ("", "ss"),
-    ("ng", ""),
-    ("", "j"),
-    ("", "ch"),
-    ("", "k"),
-    ("", "t"),
-    ("", "p"),
-    ("", ""),
-];
+/// Tabelas da Romanização Revisada (baixadas): inicial, vogal e final de
+/// cada sílaba; `link` é o final seguido de vogal (ㅇ inicial): o que fica e
+/// o que passa para a sílaba seguinte (ligação).
+#[derive(Debug, Deserialize)]
+struct Korean {
+    initial: [String; 19],
+    vowel: [String; 21],
+    /// Final pronunciado isolado (antes de consoante ou no fim).
+    #[serde(rename = "final")]
+    finals: [String; 28],
+    link: [(String, String); 28],
+}
 
 fn syllable(c: char) -> Option<(usize, usize, usize)> {
     let s = (c as u32).checked_sub(0xAC00)?;
@@ -452,7 +454,7 @@ fn aspirated(t: usize, next: usize) -> Option<(&'static str, &'static str)> {
     }
 }
 
-fn korean(line: &str) -> String {
+fn korean(line: &str, k: &Korean) -> String {
     let chars: Vec<char> = line.chars().collect();
     let mut out = String::new();
     // Inicial já decidida pela sílaba anterior (ligação), se houver.
@@ -463,9 +465,9 @@ fn korean(line: &str) -> String {
             out.push(c);
             continue;
         };
-        let initial = carried.take().unwrap_or_else(|| INITIAL[l].to_string());
+        let initial = carried.take().unwrap_or_else(|| k.initial[l].clone());
         out.push_str(&initial);
-        out.push_str(VOWEL[v]);
+        out.push_str(&k.vowel[v]);
         let next = chars.get(i + 1).and_then(|&n| syllable(n));
         match next {
             // Aspiração: ㅎ final + ㄱ/ㄷ/ㅈ (이렇게 → ireoke) e ㄱ/ㄷ/ㅂ/ㅈ
@@ -477,9 +479,9 @@ fn korean(line: &str) -> String {
             }
             // Ligação: final + ㅇ.
             Some((11, _, _)) if t != 0 => {
-                let (stay, go) = LINK[t];
+                let (stay, go) = &k.link[t];
                 out.push_str(stay);
-                carried = Some(go.to_string());
+                carried = Some(go.clone());
             }
             // ㄹ + ㄹ e ㄴ + ㄹ / ㄹ + ㄴ → ll.
             Some((nl, _, _)) if (t == 8 && (nl == 5 || nl == 2)) || (t == 4 && nl == 5) => {
@@ -488,7 +490,7 @@ fn korean(line: &str) -> String {
             }
             // Nasalização: k/t/p antes de ㄴ ou ㅁ.
             Some((nl, _, _)) if nl == 2 || nl == 6 => {
-                let f = match FINAL[t] {
+                let f = match k.finals[t].as_str() {
                     "k" => "ng",
                     "t" => "n",
                     "p" => "m",
@@ -496,7 +498,7 @@ fn korean(line: &str) -> String {
                 };
                 out.push_str(f);
             }
-            _ => out.push_str(FINAL[t]),
+            _ => out.push_str(&k.finals[t]),
         }
     }
     out
@@ -563,7 +565,7 @@ fn bulgarian_hard_sign(text: &str) -> bool {
 /// (zh, kh, ts, ch, sh, shch, ya); ucraniano e bielorrusso pelos sistemas
 /// oficiais (ye/ie, yu/iu, ya/ia conforme o lugar na palavra); búlgaro pelo
 /// oficial (sht, a para ъ); sérvio e macedônio pelas próprias formas latinas.
-fn cyrillic(line: &str, lang: Slavic) -> String {
+fn cyrillic(line: &str, lang: Slavic, table: &Cyrillic) -> String {
     let chars: Vec<char> = line.chars().collect();
     let mut out = String::with_capacity(line.len() * 2);
     for (i, &c) in chars.iter().enumerate() {
@@ -579,7 +581,7 @@ fn cyrillic(line: &str, lang: Slavic) -> String {
             .map(|p| p.to_lowercase().next().unwrap_or(*p));
         let initial = prev.is_none_or(|p| !p.is_alphabetic() || "аеёиоуыэюяіїєьъ'’".contains(p));
         let start = prev.is_none_or(|p| !p.is_alphabetic());
-        let latin = cyrillic_letter(lower, lang, initial, start);
+        let latin = table.letter(lower, lang, initial, start);
         let upper = c != lower;
         if upper {
             let whole = chars
@@ -601,85 +603,66 @@ fn cyrillic(line: &str, lang: Slavic) -> String {
     out
 }
 
-/// `initial`: começo de palavra ou depois de vogal (russo); `start`: só o
-/// começo de palavra (sistemas oficiais do ucraniano e do bielorrusso).
-fn cyrillic_letter(c: char, lang: Slavic, initial: bool, start: bool) -> &'static str {
-    use Slavic::*;
-    let soft = |a: &'static str, b: &'static str| if initial { a } else { b };
-    let first = |a: &'static str, b: &'static str| if start { a } else { b };
-    match (lang, c) {
-        // Sérvio e macedônio: alfabetos latinos próprios.
-        (Serbian | Macedonian, 'ж') => "ž",
-        (Serbian | Macedonian, 'ч') => "č",
-        (Serbian | Macedonian, 'ш') => "š",
-        (Serbian | Macedonian, 'ц') => "c",
-        (Serbian | Macedonian, 'х') => "h",
-        (Serbian | Macedonian, 'ј') => "j",
-        (Serbian | Macedonian, 'љ') => "lj",
-        (Serbian | Macedonian, 'њ') => "nj",
-        (Serbian | Macedonian, 'џ') => "dž",
-        (_, 'ђ') => "đ",
-        (_, 'ћ') => "ć",
-        (_, 'ѓ') => "gj",
-        (_, 'ќ') => "kj",
-        (_, 'ѕ') => "dz",
-        // Ucraniano e bielorrusso.
-        (Ukrainian | Belarusian, 'г') => "h",
-        (_, 'ґ') => "g",
-        (Ukrainian, 'и') => "y",
-        (Ukrainian, 'е') => "e",
-        (Belarusian, 'е') => first("ye", "ie"),
-        (Belarusian, 'ё') => first("yo", "io"),
-        (Ukrainian | Belarusian, 'ю') => first("yu", "iu"),
-        (Ukrainian | Belarusian, 'я') => first("ya", "ia"),
-        (Ukrainian, 'й') => first("y", "i"),
-        (_, 'є') => first("ye", "ie"),
-        (_, 'ї') => first("yi", "i"),
-        (_, 'і') => "i",
-        (_, 'ў') => "w",
-        // Búlgaro.
-        (Bulgarian | Serbian | Macedonian, 'е') => "e",
-        (Bulgarian, 'щ') => "sht",
-        (Bulgarian, 'ъ') => "a",
-        (Bulgarian, 'х') => "h",
-        // Russo (e o que sobra das outras).
-        (_, 'а') => "a",
-        (_, 'б') => "b",
-        (_, 'в') => "v",
-        (_, 'г') => "g",
-        (_, 'д') => "d",
-        (_, 'е') => soft("ye", "e"),
-        (_, 'ё') => soft("yo", "yo"),
-        (_, 'ж') => "zh",
-        (_, 'з') => "z",
-        (_, 'и') => "i",
-        (_, 'й') => "y",
-        (_, 'к') => "k",
-        (_, 'л') => "l",
-        (_, 'м') => "m",
-        (_, 'н') => "n",
-        (_, 'о') => "o",
-        (_, 'п') => "p",
-        (_, 'р') => "r",
-        (_, 'с') => "s",
-        (_, 'т') => "t",
-        (_, 'у') => "u",
-        (_, 'ф') => "f",
-        (_, 'х') => "kh",
-        (_, 'ц') => "ts",
-        (_, 'ч') => "ch",
-        (_, 'ш') => "sh",
-        (_, 'щ') => "shch",
-        (_, 'ъ' | 'ь') => "",
-        (_, 'ы') => "y",
-        (_, 'э') => "e",
-        (_, 'ю') => "yu",
-        (_, 'я') => "ya",
-        (_, 'ј') => "j",
-        (_, 'љ') => "lj",
-        (_, 'њ') => "nj",
-        (_, 'џ') => "dž",
-        _ => "",
+/// Letra latina de uma letra cirílica: fixa, ou com uma forma no começo da
+/// palavra (`start`) ou no começo e depois de vogal (`initial`).
+#[derive(Debug, Deserialize)]
+#[serde(untagged)]
+enum Letter {
+    Plain(String),
+    Start { start: String, other: String },
+    Initial { initial: String, other: String },
+}
+
+/// Tabelas do cirílico (baixadas): as letras próprias de cada língua e as
+/// comuns a todas.
+#[derive(Debug, Deserialize)]
+struct Cyrillic {
+    base: HashMap<String, Letter>,
+    languages: HashMap<String, HashMap<String, Letter>>,
+}
+
+impl Slavic {
+    fn key(self) -> &'static str {
+        match self {
+            Self::Russian => "russian",
+            Self::Ukrainian => "ukrainian",
+            Self::Belarusian => "belarusian",
+            Self::Bulgarian => "bulgarian",
+            Self::Serbian => "serbian",
+            Self::Macedonian => "macedonian",
+        }
+    }
+}
+
+impl Cyrillic {
+    /// `initial`: começo de palavra ou depois de vogal; `start`: só o
+    /// começo de palavra.
+    fn letter(&self, c: char, lang: Slavic, initial: bool, start: bool) -> &str {
+        let mut buf = [0u8; 4];
+        let key: &str = c.encode_utf8(&mut buf);
+        let found = self
+            .languages
+            .get(lang.key())
+            .and_then(|m| m.get(key))
+            .or_else(|| self.base.get(key));
+        match found {
+            Some(Letter::Plain(s)) => s,
+            Some(Letter::Start { start: a, other }) => {
+                if start {
+                    a
+                } else {
+                    other
+                }
+            }
+            Some(Letter::Initial { initial: a, other }) => {
+                if initial {
+                    a
+                } else {
+                    other
+                }
+            }
+            None => "",
+        }
     }
 }
 
@@ -873,6 +856,18 @@ mod tests {
     /// testes de japonês com kanji e de chinês não rodam).
     fn on() -> bool {
         let dir = dicts();
+        // As tabelas vêm direto do repositório (o script dos pacotes também
+        // as copia para lá).
+        static COPY: std::sync::Once = std::sync::Once::new();
+        COPY.call_once(|| {
+            let tables = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../../tools/romanization-packs/tables");
+            for name in [KOREAN_DIR, CYRILLIC_DIR] {
+                let to = dir.join(name);
+                let _ = std::fs::create_dir_all(&to);
+                let _ = std::fs::copy(tables.join(format!("{name}.json")), to.join(TABLE_FILE));
+            }
+        });
         configure(Settings {
             dir: Some(dir.clone()),
             japanese: true,

@@ -114,6 +114,6 @@ screenshots and presentations).
 
 Copyright (C) 2026 gabrielmaierbr — **[GNU GPL v3.0 or later](LICENSE)**.
 
-Japanese and Chinese romanization use the UniDic and CC-CEDICT dictionaries, downloaded separately from
-the settings (Lyrics › Romanization) and kept in the data folder, so updates never remove them; their
-notices and licenses are in [licenses/](licenses/README.md).
+Romanization data is downloaded per language from the settings (Lyrics › Romanization) and kept in the
+data folder, so updates never remove it. Japanese and Chinese use the UniDic and CC-CEDICT dictionaries;
+their notices and licenses are in [licenses/](licenses/README.md).

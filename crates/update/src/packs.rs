@@ -1,6 +1,8 @@
-//! Dicionários de romanização, baixados à parte quando o usuário pede.
+//! Dados de romanização de cada língua, baixados à parte quando o usuário
+//! pede: os dicionários do japonês e do chinês e as tabelas de letras do
+//! coreano e do cirílico.
 //!
-//! Ficam fora do executável (são grandes) e dentro da pasta de dados, que a
+//! Ficam fora do executável e dentro da pasta de dados, que a
 //! atualização do programa nunca toca: `data\romanization\<língua>\`. Cada
 //! ZIP é conferido pelo SHA-256 gravado aqui antes de ser extraído; um ZIP
 //! diferente do esperado nunca é usado.
@@ -20,6 +22,8 @@ pub const PACKS_TAG: &str = "romanization-1";
 pub struct Pack {
     /// Nome da pasta dentro de `dir` e do ZIP na release.
     pub key: &'static str,
+    /// Arquivo que mostra que o pacote está completo na pasta.
+    pub marker: &'static str,
     /// SHA-256 do ZIP, em hexadecimal minúsculo.
     pub sha256: &'static str,
     /// Tamanho do ZIP, em bytes.
@@ -29,18 +33,41 @@ pub struct Pack {
 /// UniDic 2.1.2 (japonês), compilado pelo Lindera.
 pub const JAPANESE: Pack = Pack {
     key: "japanese",
-    sha256: "369b642184983037dd70d95dc611dfe1758764f05b8ecf6c89e26ce653490bfc",
+    marker: DICTIONARY,
+    sha256: "ab0100896b0116c8b71bc83a69371eb69c308272e13a18b88c209a258950dee5",
     size: 46_287_930,
 };
 
 /// CC-CEDICT (chinês), compilado pelo Lindera.
 pub const CHINESE: Pack = Pack {
     key: "chinese",
-    sha256: "13b02a10788146b0aa1a80991b15d2db8b5ce6cf8f42c2f785e29ecfe658fcc8",
+    marker: DICTIONARY,
+    sha256: "d2bec9dddfc1d472987ff5b75e0375d3860627c9845abd45e23da69f9b6791f3",
     size: 7_226_353,
 };
 
-pub const ALL: [Pack; 2] = [JAPANESE, CHINESE];
+/// Tabelas da Romanização Revisada (coreano).
+pub const KOREAN: Pack = Pack {
+    key: "korean",
+    marker: TABLE,
+    sha256: "019981a391dd6761de41706a1176ba1e630751e218f551db0bc1c3d4324ee442",
+    size: 698,
+};
+
+/// Tabelas de transliteração do cirílico (russo, ucraniano, bielorrusso,
+/// búlgaro, sérvio, macedônio).
+pub const CYRILLIC: Pack = Pack {
+    key: "cyrillic",
+    marker: TABLE,
+    sha256: "1b52ce54219c9d529ba575e3b6c4aaf6918f575ee5c01b1bdaeb0d59b5ffa3f4",
+    size: 947,
+};
+
+/// Marcas de pacote completo: dicionário do Lindera ou tabela de letras.
+const DICTIONARY: &str = "metadata.json";
+const TABLE: &str = "table.json";
+
+pub const ALL: [Pack; 4] = [JAPANESE, CHINESE, KOREAN, CYRILLIC];
 
 /// Pasta dos dicionários dentro da pasta de dados.
 pub fn dir(data: &Path) -> PathBuf {
@@ -57,7 +84,7 @@ impl Pack {
 
     /// Já está na pasta, pronto para usar.
     pub fn installed(&self, dir: &Path) -> bool {
-        dir.join(self.key).join("metadata.json").is_file()
+        dir.join(self.key).join(self.marker).is_file()
     }
 
     /// Baixa, confere e extrai em `dir/<key>`. `progress(baixado, total)`
@@ -99,7 +126,7 @@ impl Pack {
             let _ = fs::remove_dir_all(&tmp);
             return Err(e);
         }
-        if !tmp.join("metadata.json").is_file() {
+        if !tmp.join(self.marker).is_file() {
             let _ = fs::remove_dir_all(&tmp);
             return Err("o ZIP não tem o dicionário".into());
         }
@@ -156,6 +183,7 @@ mod tests {
         let sum: &'static str = Box::leak(sha256_file(&zip).unwrap().into_boxed_str());
         let pack = Pack {
             key: "japanese",
+            marker: DICTIONARY,
             sha256: sum,
             size: 1,
         };
@@ -181,6 +209,7 @@ mod tests {
         let zip = fake_zip(&base);
         let pack = Pack {
             key: "chinese",
+            marker: DICTIONARY,
             sha256: "00",
             size: 1,
         };
