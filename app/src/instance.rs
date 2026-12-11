@@ -23,6 +23,8 @@ use crate::source::Source;
 const OVERFLOW: f32 = 56.0;
 /// Duração do aparecer/sumir (ver estados visuais).
 const FADE: Duration = Duration::from_millis(400);
+/// A ilha aparecendo ou sumindo (com a animação de abrir).
+const ISLAND_FADE: Duration = Duration::from_millis(550);
 /// Constante de tempo das transições dos botões (aparecer, destaque, toque,
 /// tocar↔pausar): ~95% do caminho em 3×.
 const CONTROLS_TAU: f32 = 0.06;
@@ -1472,7 +1474,12 @@ impl Instance {
             .filter(|_| st.saved.idle != "keep")
             .map(|t| t + Duration::from_secs_f32(st.saved.idle_seconds));
         let quiet = quiet_at.is_some_and(|t| now >= t);
-        let relayout = quiet != st.quiet;
+        // Reduzir (e voltar ao normal): a linha some com a animação e volta
+        // já no tamanho novo.
+        let change = quiet != st.quiet;
+        let swapping =
+            change && st.saved.idle == "shrink" && st.t < 0.01 && !still && self.opacity > 0.0;
+        let relayout = change && !swapping;
         if relayout {
             st.quiet = quiet;
             st.cfg = st.shown();
@@ -1485,12 +1492,17 @@ impl Instance {
             && (!self.global_hidden || forced || st.pinned)
             && (!st.covered || forced || st.pinned)
             && !quiet_hidden
+            && !swapping
         {
             1.0
         } else {
             0.0
         };
-        let step = if still { 1.0 } else { dt / FADE.as_secs_f32() };
+        let step = if still {
+            1.0
+        } else {
+            dt / ISLAND_FADE.as_secs_f32()
+        };
         self.opacity = if self.opacity < target {
             (self.opacity + step).min(target)
         } else {
@@ -1560,7 +1572,8 @@ impl Instance {
         if self.opacity <= 0.0 {
             self.host.set_visible(false);
             self.drawn_settled = false;
-            return Ok(None);
+            // Sumiu para trocar de tamanho: volta logo.
+            return Ok(swapping.then_some(now));
         }
         let playing = source.state == PlaybackState::Playing;
         // Com algo se mexendo (espectro, capa girando, widget aberto), desenha
@@ -1615,8 +1628,9 @@ impl Instance {
         // Recolhida, a ilha tem a opacidade escolhida; abrindo, chega à
         // inteira.
         let faint = cfg.collapsed_opacity + (1.0 - cfg.collapsed_opacity) * t.clamp(0.0, 1.0);
-        let fill = island::fill_color(&self.palette, d.background.opacity);
-        let fill = fill.with_alpha(fill.a * self.opacity * faint);
+        let base = island::fill_color(&self.palette, d.background.opacity);
+        let base = base.with_alpha(base.a * faint);
+        let fill = base.with_alpha(base.a * self.opacity);
         let card_radius = d.background.radius.min(d.size[1] / 2.0);
         let from = g.collapsed;
         // Embaixo na tela, a linha cresce para cima.
@@ -1634,6 +1648,26 @@ impl Instance {
         } else {
             from.w.min(from.h) / 2.0
         };
+        // Aparecendo ou sumindo (sem música, tela cheia, oculta): a linha
+        // nasce de um ponto no meio dela com a mesma animação de abrir.
+        let appear = {
+            let o = self.opacity.clamp(0.0, 1.0);
+            o * o * (3.0 - 2.0 * o)
+        };
+        let (from, from_radius, line_fill, line_content) = if appear < 1.0 && !still {
+            let dot = from.w.min(from.h);
+            let seed = sonivitra_render::Rect::new(
+                from.x + (from.w - dot) / 2.0,
+                from.y + (from.h - dot) / 2.0,
+                dot,
+                dot,
+            );
+            let f = island::open_frame(&cfg.anim, appear, seed, from, dot / 2.0, from_radius);
+            (f.rect, f.radius, f.fill, f.content)
+        } else {
+            (from, from_radius, 1.0, 1.0)
+        };
+        let line = base.with_alpha(base.a * line_fill);
         let a = island::open_frame(&cfg.anim, t, from, g.card, from_radius, card_radius);
         let frame = self.surface.begin(graphics, Color::TRANSPARENT);
         frame.reset_transform();
@@ -1665,14 +1699,14 @@ impl Instance {
                 from.w / 2.0,
                 g.top,
                 g.bottom,
-                fill.with_alpha(fill.a * a.collapsed),
+                line.with_alpha(line.a * a.collapsed),
             );
         }
         if !cfg.bubble() {
             shape(
                 from,
                 from_radius,
-                fill.with_alpha(fill.a * a.collapsed_fill),
+                line.with_alpha(line.a * a.collapsed_fill),
             );
         }
         // Fundo do widget, crescendo ou aparecendo.
@@ -1702,8 +1736,8 @@ impl Instance {
             &source.levels,
             &c,
             // A bolha desenha o próprio fundo; a linha já foi desenhada acima.
-            fill.with_alpha(if cfg.bubble() && !notch { fill.a } else { 0.0 }),
-            a.collapsed * self.opacity * faint,
+            line.with_alpha(if cfg.bubble() && !notch { line.a } else { 0.0 }),
+            a.collapsed * line_content * faint,
         );
         if cfg.tall() && cfg.line_text && c.rect.h >= 16.0 {
             self.view.paint_strip_text(
@@ -1711,7 +1745,7 @@ impl Instance {
                 &self.palette,
                 &source.now,
                 island::live_text_rect(c.rect, cfg.cover, cfg.spectrum),
-                a.collapsed * self.opacity * faint,
+                a.collapsed * line_content * faint,
                 sonivitra_widgets::media::StripText {
                     center: cfg.line_center,
                     playing,
