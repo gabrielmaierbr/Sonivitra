@@ -746,6 +746,34 @@ fn properties(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     if p.editor.selected == Some(PartId::Progress) {
         section(ui, p, s.get("part.progress"));
         let pr = model.config.widgets[index].design.progress.clone();
+        let styles = sonivitra_storage::design::PROGRESS_STYLES;
+        let options: Vec<String> = styles
+            .iter()
+            .map(|v| s.get(&format!("progress_style.{v}")).to_string())
+            .collect();
+        let current = if pr.style.is_empty() {
+            "line"
+        } else {
+            pr.style.as_str()
+        };
+        let sel = styles.iter().position(|v| *v == current).unwrap_or(0);
+        if let Some(i) = combo_setting(
+            ui,
+            p,
+            "progress_style",
+            icon::PROGRESS,
+            s.get("progress_style.title"),
+            "",
+            &options,
+            sel,
+        ) {
+            let v = if i == 0 {
+                String::new()
+            } else {
+                styles[i].to_string()
+            };
+            change(p, model, index, move |d| d.progress.style = v.clone());
+        }
         if let Some(v) = toggle_setting(
             ui,
             p,

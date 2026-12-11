@@ -1312,7 +1312,7 @@ impl MediaWidget {
         } else {
             area
         };
-        paint_progress(frame, palette, bar, frac, opacity);
+        paint_progress_styled(frame, palette, bar, frac, opacity, &p.style, pos_ms);
         if p.knob {
             let cy = bar.y + bar.h / 2.0;
             let cx = bar.x + bar.w * frac;
@@ -1719,7 +1719,15 @@ impl MediaWidget {
                     opacity,
                 );
             } else {
-                paint_progress(frame, palette, area, frac, opacity);
+                paint_progress_styled(
+                    frame,
+                    palette,
+                    area,
+                    frac,
+                    opacity,
+                    &d.progress.style,
+                    at.position_ms,
+                );
             }
         }
 
@@ -1948,6 +1956,149 @@ fn paint_progress(frame: &Frame<'_>, palette: &Palette, area: Rect, frac: f32, o
         let done = Rect::new(track.x, track.y, (track.w * frac).max(h), h);
         let f = palette.bar_high;
         frame.fill_round_rect(done, h / 2.0, f.with_alpha(f.a * opacity));
+    }
+}
+
+/// Barra de progresso com o desenho escolhido (`style`, um de
+/// `PROGRESS_STYLES`). `pos_ms` anda a onda do estilo ondulado.
+fn paint_progress_styled(
+    frame: &Frame<'_>,
+    palette: &Palette,
+    area: Rect,
+    frac: f32,
+    opacity: f32,
+    style: &str,
+    pos_ms: i64,
+) {
+    let frac = frac.clamp(0.0, 1.0);
+    let rest = palette.secondary;
+    let rest = rest.with_alpha(rest.a * 0.25 * opacity);
+    let on = palette.bar_high.with_alpha(palette.bar_high.a * opacity);
+    let mid = area.y + area.h / 2.0;
+    match style {
+        "wavy" => {
+            // Como no Material You: o trecho tocado ondula, o resto é reto.
+            let amp = (area.h / 2.0 - 1.5).clamp(1.0, 3.0);
+            let width = 3.0;
+            let end = area.x + area.w * frac;
+            let gap = 4.0;
+            if end + gap < area.right() {
+                frame.fill_round_rect(
+                    Rect::new(end + gap, mid - 1.5, area.right() - end - gap, 3.0),
+                    1.5,
+                    rest,
+                );
+            }
+            if frac <= 0.0 {
+                return;
+            }
+            let wave = 18.0;
+            let phase = (pos_ms as f32 / 1000.0) * std::f32::consts::TAU * 0.6;
+            let y =
+                |x: f32| mid + amp * ((x - area.x) / wave * std::f32::consts::TAU - phase).sin();
+            let mut x = area.x;
+            let mut last = (x, y(x));
+            while x < end {
+                x = (x + 2.0).min(end);
+                let next = (x, y(x));
+                frame.line(last, next, width, on);
+                last = next;
+            }
+            frame.fill_circle(area.x, y(area.x), width / 2.0, on);
+            frame.fill_circle(last.0, last.1, width / 2.0, on);
+        }
+        "thick" => {
+            // Grossa, com um vão entre o tocado e o resto e um ponto no fim
+            // (como a barra do Material 3).
+            let h = area.h.clamp(4.0, 8.0);
+            let top = mid - h / 2.0;
+            let gap = 4.0;
+            let end = area.x + area.w * frac;
+            if end > area.x {
+                frame.fill_round_rect(
+                    Rect::new(area.x, top, (end - area.x).max(h), h),
+                    h / 2.0,
+                    on,
+                );
+            }
+            let start = (end + gap).max(area.x);
+            if start < area.right() {
+                frame.fill_round_rect(
+                    Rect::new(start, top, area.right() - start, h),
+                    h / 2.0,
+                    rest,
+                );
+                frame.fill_circle(area.right() - h / 2.0, mid, h / 4.0, on);
+            }
+        }
+        "segments" => {
+            let (seg, gap) = (10.0, 3.0);
+            let n = ((area.w + gap) / (seg + gap)).floor().max(1.0) as usize;
+            let seg = (area.w - gap * (n as f32 - 1.0)) / n as f32;
+            let h = area.h.clamp(2.0, 4.0);
+            let filled = frac * n as f32;
+            for i in 0..n {
+                let r = Rect::new(area.x + i as f32 * (seg + gap), mid - h / 2.0, seg, h);
+                frame.fill_round_rect(r, h / 2.0, rest);
+                let part = (filled - i as f32).clamp(0.0, 1.0);
+                if part > 0.0 {
+                    frame.fill_round_rect(Rect::new(r.x, r.y, r.w * part, h), h / 2.0, on);
+                }
+            }
+        }
+        "dots" => {
+            let step = 8.0;
+            let n = (area.w / step).floor().max(1.0) as usize;
+            let step = area.w / n as f32;
+            let now = (frac * n as f32).floor() as usize;
+            for i in 0..=n {
+                let x = area.x + i as f32 * step;
+                let (r, c) = if i == now {
+                    (3.0, on)
+                } else if i < now {
+                    (2.0, on)
+                } else {
+                    (1.5, rest)
+                };
+                frame.fill_circle(x, mid, r, c);
+            }
+        }
+        "gradient" => {
+            // Do tom das barras baixas ao das altas, mais grossa.
+            let h = area.h.clamp(3.0, 6.0);
+            let track = Rect::new(area.x, mid - h / 2.0, area.w, h);
+            frame.fill_round_rect(track, h / 2.0, rest);
+            let done = Rect::new(track.x, track.y, (track.w * frac).max(h), h);
+            if frac <= 0.0 {
+                return;
+            }
+            let outline: Vec<(f32, f32)> = rounded_outline(done.w, done.h, h / 2.0)
+                .into_iter()
+                .map(|(x, y)| (x + done.x, y + done.y))
+                .collect();
+            let clipped = frame.push_shape_clip(&outline);
+            let slices = 32;
+            let sw = track.w / slices as f32;
+            for i in 0..slices {
+                let x = track.x + i as f32 * sw;
+                if x > done.right() {
+                    break;
+                }
+                let c = mix(
+                    palette.bar_low,
+                    palette.bar_high,
+                    i as f32 / (slices - 1) as f32,
+                );
+                frame.fill_rect(
+                    Rect::new(x, done.y, sw + 0.5, h),
+                    c.with_alpha(c.a * opacity),
+                );
+            }
+            if clipped {
+                frame.pop_shape_clip();
+            }
+        }
+        _ => paint_progress(frame, palette, area, frac, opacity),
     }
 }
 

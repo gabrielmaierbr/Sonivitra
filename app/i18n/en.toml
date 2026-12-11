@@ -543,3 +543,11 @@
 "island.spectrum_color.auto" = "Automatic"
 "island.spectrum_color.text" = "Text color"
 "island.spectrum_color.accent" = "Windows accent color"
+
+"progress_style.title" = "Bar look"
+"progress_style.line" = "Thin line"
+"progress_style.wavy" = "Wavy (Material You)"
+"progress_style.thick" = "Thick with a gap (Material 3)"
+"progress_style.segments" = "Segments"
+"progress_style.dots" = "Dots"
+"progress_style.gradient" = "Gradient"

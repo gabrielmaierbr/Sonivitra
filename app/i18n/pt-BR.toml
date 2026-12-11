@@ -543,3 +543,11 @@
 "island.spectrum_color.auto" = "Automática"
 "island.spectrum_color.text" = "Cor do texto"
 "island.spectrum_color.accent" = "Cor de destaque do Windows"
+
+"progress_style.title" = "Desenho da barra"
+"progress_style.line" = "Linha fina"
+"progress_style.wavy" = "Ondulada (Material You)"
+"progress_style.thick" = "Grossa, com vão (Material 3)"
+"progress_style.segments" = "Segmentos"
+"progress_style.dots" = "Pontos"
+"progress_style.gradient" = "Degradê"

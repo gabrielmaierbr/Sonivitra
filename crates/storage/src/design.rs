@@ -169,7 +169,15 @@ pub struct Progress {
     /// Tempo tocado e duração embaixo da barra.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub times: bool,
+    /// Desenho da barra: vazio ou `line` (linha fina), `wavy` (onda no
+    /// trecho tocado), `thick` (grossa, com um vão antes do resto),
+    /// `segments`, `dots` ou `gradient`. Ver [`PROGRESS_STYLES`].
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub style: String,
 }
+
+/// Desenhos da barra de progresso.
+pub const PROGRESS_STYLES: [&str; 6] = ["line", "wavy", "thick", "segments", "dots", "gradient"];
 
 impl Progress {
     /// Oculta, no pé do widget, caso seja ligada no editor.
@@ -180,6 +188,7 @@ impl Progress {
             locked: false,
             knob: false,
             times: false,
+            style: String::new(),
         }
     }
 }
@@ -482,6 +491,7 @@ impl Design {
                 locked: false,
                 knob: false,
                 times: false,
+                style: String::new(),
             },
             picture: Picture::default(),
             extras: Extras::default(),
@@ -690,6 +700,7 @@ impl Design {
                 locked: false,
                 knob: false,
                 times: false,
+                style: String::new(),
             },
             picture: Picture::default(),
             extras: Extras::default(),
@@ -782,6 +793,7 @@ impl Design {
                 locked: false,
                 knob: false,
                 times: false,
+                style: String::new(),
             },
             picture: Picture::default(),
             extras: Extras::default(),
@@ -831,6 +843,7 @@ impl Design {
                 locked: false,
                 knob: false,
                 times: false,
+                style: String::new(),
             },
             picture: Picture::default(),
             extras: Extras::default(),
@@ -880,6 +893,7 @@ impl Design {
                 locked: false,
                 knob: true,
                 times: true,
+                style: String::new(),
             },
             picture: Picture::default(),
             extras: Extras::default(),
@@ -905,6 +919,7 @@ impl Design {
                 locked: false,
                 knob: true,
                 times: true,
+                style: String::new(),
             },
             ..Self::island_base(size, [14.0, 22.0, 96.0, 96.0], 22.0)
         }
@@ -941,6 +956,7 @@ impl Design {
                 locked: false,
                 knob: true,
                 times: true,
+                style: String::new(),
             },
             ..Self::island_base(size, [14.0, 30.0, 96.0, 96.0], 22.0)
         }
@@ -962,6 +978,7 @@ impl Design {
             locked: false,
             knob: true,
             times: false,
+            style: String::new(),
         };
         d.with_progress()
     }
@@ -1004,6 +1021,7 @@ impl Design {
             locked: false,
             knob: false,
             times: false,
+            style: String::new(),
         };
         d.with_progress()
     }
@@ -1396,6 +1414,10 @@ impl Design {
     /// Corrige valores fora do lugar (arquivo editado à mão, preset importado):
     /// tamanhos nos limites, elementos dentro do widget, nomes conhecidos.
     pub fn sanitize(&mut self) {
+        if !PROGRESS_STYLES.contains(&self.progress.style.as_str()) || self.progress.style == "line"
+        {
+            self.progress.style.clear();
+        }
         let finite = |v: f32, d: f32| if v.is_finite() { v } else { d };
         for i in 0..2 {
             self.size[i] = finite(self.size[i], 200.0).clamp(MIN_SIZE, MAX_SIZE);
