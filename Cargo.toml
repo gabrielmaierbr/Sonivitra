@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "app", "tools/*"]
+members = ["crates/*", "app", "tools/diagnostics"]
+# Dicionários de romanização: workspace próprio (não vão no executável).
+exclude = ["tools/romanization-packs"]
 
 [workspace.package]
 version = "1.1.0"

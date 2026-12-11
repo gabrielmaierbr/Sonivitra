@@ -8,12 +8,10 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-# Dicionários embutidos: UniDic (japonês, BSD) e CC-CEDICT (chinês,
-# CC BY-SA 4.0). São baixados e conferidos por SHA-256 na compilação.
-lindera = { workspace = true, features = [
-  "embed-unidic",
-  "embed-cc-cedict",
-] }
+# Os dicionários (UniDic para o japonês, CC-CEDICT para o chinês) não vão
+# no executável: o usuário baixa à parte, e eles são lidos da pasta de dados
+# (mapeados na memória, só as partes consultadas ocupam espaço).
+lindera = { workspace = true, features = ["mmap"] }
 pinyin = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

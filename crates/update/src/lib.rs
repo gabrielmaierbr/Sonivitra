@@ -15,6 +15,8 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use sonivitra_platform::http;
 
+pub mod packs;
+
 /// Repositório dos releases.
 pub const REPO: &str = "gabrielmaierbr/Sonivitra";
 
@@ -278,14 +280,8 @@ fn old_path(p: &Path) -> PathBuf {
     PathBuf::from(s)
 }
 
-/// Instala o ZIP (já conferido) na pasta de `exe`: extrai em `work`, troca
-/// cada arquivo guardando o anterior como `.old` (o executável aberto pode
-/// ser renomeado) e, se algo falhar, desfaz. As pastas de dados ficam intactas.
-pub fn install(zip: &Path, exe: &Path, work: &Path) -> Result<(), String> {
-    let target_dir = exe.parent().ok_or("pasta do executável")?;
-    let unpack = work.join("novo");
-    let _ = fs::remove_dir_all(&unpack);
-    fs::create_dir_all(&unpack).map_err(|e| e.to_string())?;
+/// Extrai o ZIP em `dir` (que já deve existir).
+fn extract(zip: &Path, dir: &Path) -> Result<(), String> {
     // tar.exe acompanha o Windows 10/11 e lê ZIP.
     let tar = std::env::var_os("SystemRoot")
         .map(|r| PathBuf::from(r).join("System32").join("tar.exe"))
@@ -294,13 +290,26 @@ pub fn install(zip: &Path, exe: &Path, work: &Path) -> Result<(), String> {
         .arg("-xf")
         .arg(zip)
         .arg("-C")
-        .arg(&unpack)
+        .arg(dir)
         .status()
         .map_err(|e| e.to_string())?
         .success();
-    if !ok {
-        return Err("não foi possível extrair o ZIP".into());
+    if ok {
+        Ok(())
+    } else {
+        Err("não foi possível extrair o ZIP".into())
     }
+}
+
+/// Instala o ZIP (já conferido) na pasta de `exe`: extrai em `work`, troca
+/// cada arquivo guardando o anterior como `.old` (o executável aberto pode
+/// ser renomeado) e, se algo falhar, desfaz. As pastas de dados ficam intactas.
+pub fn install(zip: &Path, exe: &Path, work: &Path) -> Result<(), String> {
+    let target_dir = exe.parent().ok_or("pasta do executável")?;
+    let unpack = work.join("novo");
+    let _ = fs::remove_dir_all(&unpack);
+    fs::create_dir_all(&unpack).map_err(|e| e.to_string())?;
+    extract(zip, &unpack)?;
     // O ZIP tem uma pasta raiz (Sonivitra\…) ou os arquivos soltos.
     let mut root = unpack.clone();
     let entries: Vec<_> = fs::read_dir(&unpack)

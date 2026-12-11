@@ -56,9 +56,22 @@ pub struct Lyrics {
     pub provider: &'static str,
     /// Crédito a quem enviou a letra, quando o provedor exige.
     pub credit: Option<crate::Credit>,
+    /// Geração da romanização usada (`romanize::generation`).
+    pub roman_gen: u64,
 }
 
 impl Lyrics {
+    /// Romaniza as linhas com as línguas ligadas agora.
+    pub fn romanize(&mut self) {
+        self.roman_gen = crate::romanize::generation();
+        crate::romanize::fill(&mut self.lines);
+    }
+
+    /// A romanização foi feita com outras línguas ligadas.
+    pub fn roman_stale(&self) -> bool {
+        self.roman_gen != crate::romanize::generation()
+    }
+
     /// Linha cantada agora (a última cujo tempo já passou).
     pub fn current(&self, position_ms: i64) -> Option<usize> {
         if self.sync == Sync::None {
@@ -83,7 +96,7 @@ impl Lyrics {
             provider,
             ..Default::default()
         };
-        crate::romanize::fill(&mut lyrics.lines);
+        lyrics.romanize();
         lyrics
     }
 
@@ -145,13 +158,14 @@ impl Lyrics {
         } else {
             Sync::Line
         };
-        crate::romanize::fill(&mut lines);
-        Self {
+        let mut lyrics = Self {
             lines,
             sync,
             provider,
             ..Default::default()
-        }
+        };
+        lyrics.romanize();
+        lyrics
     }
 }
 

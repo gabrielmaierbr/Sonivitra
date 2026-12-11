@@ -34,6 +34,16 @@ pub struct Model<'a> {
     pub update: &'a crate::updater::Status,
     /// Atalhos que o Windows recusou (outro programa usa a combinação).
     pub hotkeys_failed: &'a [&'static str],
+    /// Dicionários de romanização (japonês, chinês).
+    pub packs: &'a [crate::packs::State; 2],
+}
+
+/// Pedido da central sobre um dicionário de romanização (índice em
+/// `Model::packs`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PackAction {
+    Download(usize),
+    Remove(usize),
 }
 
 /// Pedido da central sobre atualizações.
@@ -55,6 +65,7 @@ pub struct Outcome {
     /// A janela foi fechada.
     pub closed: bool,
     pub update: Option<UpdateAction>,
+    pub pack: Option<PackAction>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2669,28 +2680,6 @@ fn page_lyrics(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
             model.config.lyrics.source = keys[i].into();
             p.changed();
         }
-        let modes = ["off", "both", "only"];
-        let options: Vec<String> = ["roman.off", "roman.both", "roman.only"]
-            .iter()
-            .map(|k| s.get(k).to_string())
-            .collect();
-        let sel = modes
-            .iter()
-            .position(|m| *m == model.config.lyrics.romanization)
-            .unwrap_or(0);
-        if let Some(i) = combo_setting(
-            ui,
-            p,
-            "romanization",
-            icon::GLOBE,
-            s.get("roman.title"),
-            s.get("roman.desc"),
-            &options,
-            sel,
-        ) {
-            model.config.lyrics.romanization = modes[i].into();
-            p.changed();
-        }
         if let Some(v) = toggle_setting(
             ui,
             p,
@@ -2763,8 +2752,142 @@ fn page_lyrics(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
                 p.changed();
             }
         }
+        romanization_section(ui, p, model);
     }
     lyrics_credits(ui, p, s);
+}
+
+/// Seção "Romanização": como mostrar e as línguas. Japonês e chinês pedem
+/// um dicionário, baixado à parte; coreano e cirílico vêm no programa.
+fn romanization_section(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
+    let s = model.strings;
+    section(ui, p, s.get("roman.title"));
+    let modes = ["off", "both", "only"];
+    let options: Vec<String> = ["roman.off", "roman.both", "roman.only"]
+        .iter()
+        .map(|k| s.get(k).to_string())
+        .collect();
+    let sel = modes
+        .iter()
+        .position(|m| *m == model.config.lyrics.romanization)
+        .unwrap_or(0);
+    if let Some(i) = combo_setting(
+        ui,
+        p,
+        "romanization",
+        icon::GLOBE,
+        s.get("roman.show"),
+        s.get("roman.desc"),
+        &options,
+        sel,
+    ) {
+        model.config.lyrics.romanization = modes[i].into();
+        p.changed();
+    }
+    pack_setting(ui, p, model, crate::packs::JAPANESE, "japanese");
+    pack_setting(ui, p, model, crate::packs::CHINESE, "chinese");
+    let l = &mut model.config.lyrics;
+    for (key, value) in [
+        ("korean", &mut l.roman_korean),
+        ("cyrillic", &mut l.roman_cyrillic),
+    ] {
+        let title_key = format!("roman.{key}");
+        let desc_key = format!("{title_key}.desc");
+        if let Some(v) = toggle_setting(
+            ui,
+            p,
+            &title_key,
+            icon::GLOBE,
+            s.get(&title_key),
+            s.get(&desc_key),
+            *value,
+            s,
+        ) {
+            *value = v;
+            p.changed();
+        }
+    }
+}
+
+/// Língua com dicionário baixado à parte: baixar, acompanhar o download e,
+/// pronto, ligar e desligar ou remover.
+fn pack_setting(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, i: usize, key: &str) {
+    use crate::packs::State;
+    let s = model.strings;
+    let title_key = format!("roman.{key}");
+    let title = s.get(&title_key);
+    let mb = format!(
+        "{:.0}",
+        sonivitra_update::packs::ALL[i].size as f32 / 1_000_000.0
+    );
+    let button_w = |ui: &Ui, label: &str| ui.st.body.measure(label, 500.0).0 + 32.0;
+    match &model.packs[i] {
+        State::Missing | State::Failed(_) => {
+            let desc = match &model.packs[i] {
+                State::Failed(e) => s.fmt("roman.pack.failed", &[("error", e.as_str())]),
+                _ => s.fmt("roman.pack.missing", &[("mb", mb.as_str())]),
+            };
+            let label = s.get("roman.pack.download");
+            let w = button_w(ui, label);
+            let (_, c) = setting_card(ui, p, icon::DOWNLOAD, title, &desc, w);
+            let r = Rect::new(c.x, c.y + (c.h - 32.0) / 2.0, w, 32.0);
+            if ui.button(id(&format!("pack.download.{key}")), r, label, true) {
+                p.outcome.pack = Some(PackAction::Download(i));
+            }
+        }
+        State::Downloading(frac) => {
+            let pct = frac.map_or(String::new(), |f| format!(" {:.0}%", f * 100.0));
+            let desc = s.fmt("roman.pack.downloading", &[("percent", pct.as_str())]);
+            setting_card(ui, p, icon::DOWNLOAD, title, &desc, 0.0);
+        }
+        State::Installed => {
+            let confirm_key = format!("pack.remove.{key}");
+            let confirming = p.confirm.as_deref() == Some(confirm_key.as_str());
+            let label = if confirming {
+                s.get("remove.confirm")
+            } else {
+                s.get("roman.pack.remove")
+            };
+            let bw = button_w(ui, label);
+            let on = s.get("common.on");
+            let off = s.get("common.off");
+            let tw = ui
+                .st
+                .body
+                .measure(on, 500.0)
+                .0
+                .max(ui.st.body.measure(off, 500.0).0)
+                + 52.0;
+            let desc = s.fmt(&format!("roman.{key}.desc"), &[("mb", mb.as_str())]);
+            let (_, c) = setting_card(ui, p, icon::GLOBE, title, &desc, bw + 16.0 + tw);
+            let r = Rect::new(c.x, c.y + (c.h - 32.0) / 2.0, bw, 32.0);
+            if ui.button(id(&confirm_key), r, label, confirming) {
+                if confirming {
+                    *p.confirm = None;
+                    p.outcome.pack = Some(PackAction::Remove(i));
+                } else {
+                    *p.confirm = Some(confirm_key.clone());
+                }
+            }
+            let l = &mut model.config.lyrics;
+            let value = if i == crate::packs::JAPANESE {
+                &mut l.roman_japanese
+            } else {
+                &mut l.roman_chinese
+            };
+            if let Some(v) = ui.toggle(
+                id(&format!("roman.{key}")),
+                c.right(),
+                c.y + c.h / 2.0,
+                *value,
+                on,
+                off,
+            ) {
+                *value = v;
+                p.changed();
+            }
+        }
+    }
 }
 
 /// Créditos das fontes de letras, com o site de cada uma.

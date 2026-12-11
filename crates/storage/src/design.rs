@@ -910,6 +910,27 @@ impl Design {
         .with_progress()
     }
 
+    /// Ilha aberta com a letra e a romanização: como `island`, um pouco mais
+    /// alta, com lugar para a linha cantada e a romanização embaixo dela.
+    pub fn island_roman() -> Self {
+        let size = [400.0, 156.0];
+        Self {
+            lyrics: Text {
+                single: true,
+                ..text([126.0, 66.0, 258.0, 36.0], 14.0, "left", true)
+            },
+            progress: Progress {
+                visible: true,
+                rect: [126.0, 106.0, 258.0, 34.0],
+                locked: false,
+                knob: true,
+                times: true,
+            },
+            ..Self::island_base(size, [14.0, 30.0, 96.0, 96.0], 22.0)
+        }
+        .with_progress()
+    }
+
     /// Notch: largo e baixo, preso à borda de cima (os cantos de cima ficam
     /// retos); capa pequena, nome, artista, botões e progresso fino.
     pub fn island_notch() -> Self {

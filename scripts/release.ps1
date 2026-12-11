@@ -3,7 +3,7 @@
 #   powershell -ExecutionPolicy Bypass -File scripts\release.ps1
 #
 # Gera em dist\:
-#   Sonivitra-<versão>-windows-x64.zip          programa, LICENSE, README e licenses\
+#   Sonivitra-<versão>-windows-x64.zip          programa, LICENSE e licenses\
 #   Sonivitra-<versão>-windows-x64.zip.minisig  assinatura (se o minisign estiver instalado)
 #   SHA256SUMS.txt                              soma SHA-256 de cada arquivo acima
 #
@@ -38,7 +38,7 @@ New-Item -ItemType Directory -Force $stage | Out-Null
 
 Copy-Item target\release\Sonivitra.exe $stage
 Copy-Item target\release\sonivitra-diag.exe $stage
-Copy-Item LICENSE, README.md $stage
+Copy-Item LICENSE $stage
 Copy-Item -Recurse licenses (Join-Path $stage 'licenses')
 
 # Textos de licença das bibliotecas Rust usadas no programa (as que vão no

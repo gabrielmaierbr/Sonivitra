@@ -114,5 +114,6 @@ screenshots and presentations).
 
 Copyright (C) 2026 gabrielmaierbr — **[GNU GPL v3.0 or later](LICENSE)**.
 
-The program embeds UniDic and CC-CEDICT dictionaries to romanize lyrics offline; their notices and
-licenses are in [licenses/](licenses/README.md).
+Japanese and Chinese romanization use the UniDic and CC-CEDICT dictionaries, downloaded separately from
+the settings (Lyrics › Romanization) and kept in the data folder, so updates never remove them; their
+notices and licenses are in [licenses/](licenses/README.md).

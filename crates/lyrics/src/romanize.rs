@@ -1,25 +1,82 @@
 //! Romanização das letras, feita no próprio programa e sem internet:
 //! - coreano pela Romanização Revisada, a partir do hangul;
-//! - japonês pelo Hepburn: o dicionário UniDic (embutido) separa as palavras
-//!   e dá a leitura dos kanji pelo contexto;
-//! - chinês em pinyin com tons: o CC-CEDICT (embutido) dá a leitura de cada
-//!   palavra, e caracteres soltos usam a leitura mais comum;
+//! - japonês pelo Hepburn: o dicionário UniDic separa as palavras e dá a
+//!   leitura dos kanji pelo contexto;
+//! - chinês em pinyin com tons: o CC-CEDICT dá a leitura de cada palavra, e
+//!   caracteres soltos usam a leitura mais comum;
 //! - cirílico por tabela (russo, ucraniano, bielorrusso, búlgaro, sérvio e
 //!   macedônio), com a língua decidida pelas letras próprias de cada uma.
 //!
-//! Os dicionários são mapeados do executável e carregados na primeira letra
-//! que precisar deles; só as partes consultadas ocupam memória.
+//! Os dicionários do japonês e do chinês são baixados à parte, numa pasta
+//! própria (`configure`); são mapeados de lá e carregados na primeira letra
+//! que precisar deles, e só as partes consultadas ocupam memória. Cada
+//! língua pode ser desligada; a dela fica sem romanização.
 
 use std::borrow::Cow;
 use std::collections::HashMap;
-use std::sync::OnceLock;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, RwLock};
 
-use lindera::dictionary::load_dictionary;
+use lindera::dictionary::load_fs_dictionary;
 use lindera::mode::Mode;
 use lindera::segmenter::Segmenter;
 use pinyin::ToPinyin;
 
 use crate::lrc::Line;
+
+/// Línguas ligadas e a pasta dos dicionários baixados.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Settings {
+    /// Pasta com uma subpasta por dicionário (`japanese`, `chinese`).
+    pub dir: Option<PathBuf>,
+    pub japanese: bool,
+    pub chinese: bool,
+    pub korean: bool,
+    pub cyrillic: bool,
+}
+
+/// Subpastas dos dicionários dentro de `Settings::dir`.
+pub const JAPANESE_DIR: &str = "japanese";
+pub const CHINESE_DIR: &str = "chinese";
+
+static SETTINGS: RwLock<Settings> = RwLock::new(Settings {
+    dir: None,
+    japanese: false,
+    chinese: false,
+    korean: false,
+    cyrillic: false,
+});
+static GENERATION: AtomicU64 = AtomicU64::new(1);
+static JA: Mutex<Option<Arc<Segmenter>>> = Mutex::new(None);
+static ZH: Mutex<Option<Arc<Segmenter>>> = Mutex::new(None);
+
+/// Troca as línguas ligadas (e a pasta dos dicionários). Se algo mudou, as
+/// letras já romanizadas ficam velhas: `generation` muda.
+pub fn configure(settings: Settings) {
+    if SETTINGS.read().is_ok_and(|s| *s == settings) {
+        return;
+    }
+    if let Ok(mut s) = SETTINGS.write() {
+        *s = settings;
+    }
+    for cell in [&JA, &ZH] {
+        if let Ok(mut c) = cell.lock() {
+            *c = None;
+        }
+    }
+    GENERATION.fetch_add(1, Ordering::Relaxed);
+}
+
+/// Muda a cada `configure` que muda algo: letras romanizadas numa geração
+/// anterior devem ser romanizadas de novo.
+pub fn generation() -> u64 {
+    GENERATION.load(Ordering::Relaxed)
+}
+
+fn settings() -> Settings {
+    SETTINGS.read().map(|s| s.clone()).unwrap_or_default()
+}
 
 /// Escrita de uma linha, para escolher o romanizador.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,22 +114,30 @@ fn is_hangul(c: char) -> bool {
 
 /// Linhas só com ideogramas são japonesas se a letra tiver kana em algum
 /// lugar; senão, chinesas.
-fn script(line: &str, song: Song) -> Option<Script> {
-    if line.chars().any(is_hangul) {
-        Some(Script::Korean)
+/// Língua desligada: `None` (a linha fica sem romanização).
+fn script(line: &str, song: Song, on: &Settings) -> Option<Script> {
+    let script = if line.chars().any(is_hangul) {
+        Script::Korean
     } else if line.chars().any(is_kana) {
-        Some(Script::Japanese)
+        Script::Japanese
     } else if line.chars().any(is_han) {
-        Some(if song.japanese {
+        if song.japanese {
             Script::Japanese
         } else {
             Script::Chinese
-        })
+        }
     } else if line.chars().any(is_cyrillic) {
-        Some(Script::Cyrillic)
+        Script::Cyrillic
     } else {
-        None
-    }
+        return None;
+    };
+    let enabled = match script {
+        Script::Korean => on.korean,
+        Script::Japanese => on.japanese,
+        Script::Chinese => on.chinese,
+        Script::Cyrillic => on.cyrillic,
+    };
+    enabled.then_some(script)
 }
 
 /// Preenche a romanização de todas as linhas da letra.
@@ -101,7 +166,7 @@ pub fn romanize(line: &str) -> Option<String> {
 }
 
 fn romanize_as(line: &str, song: Song) -> Option<String> {
-    let out = match script(line, song)? {
+    let out = match script(line, song, &settings())? {
         Script::Korean => korean(line),
         Script::Japanese => japanese(line),
         Script::Chinese => chinese(line),
@@ -111,13 +176,17 @@ fn romanize_as(line: &str, song: Song) -> Option<String> {
     (!out.is_empty() && out != line).then_some(out)
 }
 
-fn segmenter(cell: &'static OnceLock<Option<Segmenter>>, uri: &str) -> Option<&'static Segmenter> {
-    cell.get_or_init(|| {
-        load_dictionary(uri)
-            .ok()
-            .map(|d| Segmenter::new(Mode::Normal, d, None))
-    })
-    .as_ref()
+/// Segmentador do dicionário `pack`, carregado da pasta na primeira vez.
+fn segmenter(cell: &Mutex<Option<Arc<Segmenter>>>, pack: &str) -> Option<Arc<Segmenter>> {
+    let mut slot = cell.lock().ok()?;
+    if let Some(s) = slot.as_ref() {
+        return Some(s.clone());
+    }
+    let dir = settings().dir?.join(pack);
+    let dictionary = load_fs_dictionary(&dir).ok()?;
+    let s = Arc::new(Segmenter::new(Mode::Normal, dictionary, None));
+    *slot = Some(s.clone());
+    Some(s)
 }
 
 // ---------- Japonês: UniDic + Hepburn ----------
@@ -128,8 +197,7 @@ const POS2: usize = 1;
 const PRON: usize = 9;
 
 fn japanese(line: &str) -> String {
-    static JA: OnceLock<Option<Segmenter>> = OnceLock::new();
-    let Some(seg) = segmenter(&JA, "embedded://unidic") else {
+    let Some(seg) = segmenter(&JA, JAPANESE_DIR) else {
         return kana(line);
     };
     let Ok(tokens) = seg.segment(Cow::Borrowed(line)) else {
@@ -211,8 +279,9 @@ fn long_vowels(pron: &str, written_long: bool) -> String {
 const PINYIN: usize = 4;
 
 fn chinese(line: &str) -> String {
-    static ZH: OnceLock<Option<Segmenter>> = OnceLock::new();
-    let tokens = segmenter(&ZH, "embedded://cc-cedict")
+    let seg = segmenter(&ZH, CHINESE_DIR);
+    let tokens = seg
+        .as_deref()
         .and_then(|seg| seg.segment(Cow::Borrowed(line)).ok());
     let Some(tokens) = tokens else {
         return line.chars().map(hanzi).collect::<Vec<_>>().join(" ");
@@ -790,8 +859,34 @@ fn kana(line: &str) -> String {
 mod tests {
     use super::*;
 
+    /// Pasta dos dicionários para os testes: `SONIVITRA_DICTS` ou a que o
+    /// script dos pacotes monta em `target/romanization`.
+    fn dicts() -> PathBuf {
+        std::env::var_os("SONIVITRA_DICTS")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| {
+                PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/romanization")
+            })
+    }
+
+    /// Tudo ligado. Devolve se os dicionários estão na pasta (sem eles, os
+    /// testes de japonês com kanji e de chinês não rodam).
+    fn on() -> bool {
+        let dir = dicts();
+        configure(Settings {
+            dir: Some(dir.clone()),
+            japanese: true,
+            chinese: true,
+            korean: true,
+            cyrillic: true,
+        });
+        dir.join(JAPANESE_DIR).join("metadata.json").is_file()
+            && dir.join(CHINESE_DIR).join("metadata.json").is_file()
+    }
+
     #[test]
     fn coreano() {
+        on();
         assert_eq!(romanize("사랑해").as_deref(), Some("saranghae"));
         assert_eq!(romanize("한국어").as_deref(), Some("hangugeo"));
         assert_eq!(romanize("감사합니다").as_deref(), Some("gamsahamnida"));
@@ -805,6 +900,7 @@ mod tests {
 
     #[test]
     fn japones_kana() {
+        on();
         assert_eq!(romanize("ありがとう").as_deref(), Some("arigatou"));
         assert_eq!(romanize("きょう").as_deref(), Some("kyou"));
         assert_eq!(romanize("しゃしん").as_deref(), Some("shashin"));
@@ -816,6 +912,7 @@ mod tests {
 
     #[test]
     fn cirilico() {
+        on();
         let r = |l: &str| romanize(l).unwrap();
         // Russo.
         assert_eq!(r("Я тебя люблю"), "Ya tebya lyublyu");
@@ -839,13 +936,30 @@ mod tests {
     }
 
     #[test]
+    fn lingua_desligada() {
+        on();
+        let off = Settings {
+            cyrillic: false,
+            ..settings()
+        };
+        let song = Song::default();
+        assert_eq!(script("Я тебя люблю", song, &off), None);
+        assert_eq!(script("사랑해", song, &off), Some(Script::Korean));
+    }
+
+    #[test]
     fn sem_romanizacao() {
+        on();
         assert_eq!(romanize("Hello"), None);
         assert_eq!(romanize("123 !"), None);
     }
 
     #[test]
     fn japones_com_kanji() {
+        if !on() {
+            eprintln!("sem os dicionários em {}", dicts().display());
+            return;
+        }
         let song = Song {
             japanese: true,
             ..Song::default()
@@ -862,6 +976,10 @@ mod tests {
 
     #[test]
     fn chines_pinyin() {
+        if !on() {
+            eprintln!("sem os dicionários em {}", dicts().display());
+            return;
+        }
         assert_eq!(romanize("我爱你").as_deref(), Some("wǒ ài nǐ"));
         assert_eq!(romanize("银行在哪里").as_deref(), Some("yínháng zài nǎlǐ"));
         assert_eq!(romanize("重新开始").as_deref(), Some("chóngxīnkāishǐ"));
@@ -873,6 +991,10 @@ mod tests {
 
     #[test]
     fn letra_inteira_decide_o_idioma() {
+        if !on() {
+            eprintln!("sem os dicionários em {}", dicts().display());
+            return;
+        }
         let mut lines = vec![
             Line {
                 time_ms: None,

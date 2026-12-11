@@ -1,0 +1,20 @@
+# Monta os dicionários de romanização que o usuário baixa à parte. Fica fora
+# do workspace do programa para que os dicionários nunca entrem no executável
+# (as features do Cargo se juntam entre os membros de um workspace).
+#
+# Use pelo script: scripts\romanization-packs.ps1
+[package]
+name = "sonivitra-romanization-packs"
+version = "1.0.0"
+edition = "2024"
+publish = false
+license = "GPL-3.0-or-later"
+
+[workspace]
+
+[dependencies]
+# Sem as features de embutir: com LINDERA_BUILD_DICTIONARY_CACHE_DIR, a
+# compilação baixa o dicionário original, confere o SHA-256 e o compila
+# nessa pasta.
+lindera-unidic = "=7.4.0"
+lindera-cc-cedict = "=7.4.0"

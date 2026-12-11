@@ -797,7 +797,6 @@ impl MediaWidget {
                 if line.text.trim().is_empty() || quiet {
                     return None;
                 }
-                // Numa linha só não cabem as duas: "ambas" fica com o original.
                 let text = match (at.romanization, line.roman.as_deref()) {
                     (Romanization::Only, Some(r)) => r,
                     _ => &line.text,
@@ -816,6 +815,42 @@ impl MediaWidget {
                 };
                 let c = palette.lyrics;
                 let color = fade(c.with_alpha(c.a * (0.35 + 0.65 * k)));
+                // "Ambas": a romanização embaixo, menor; as duas juntas no
+                // meio da altura da linha.
+                let roman = match (at.romanization, line.roman.as_deref()) {
+                    (Romanization::Both, Some(rt)) => Some(rt),
+                    _ => None,
+                };
+                if let Some(rt) = roman {
+                    let h1 = style.measure(text, 100_000.0).1;
+                    let (rw, h2) = self.roman.measure(rt, 100_000.0);
+                    let top = r.y + (r.h - h1 - 1.0 - h2) / 2.0;
+                    let rr = Rect::new(r.x, top + h1 + 1.0, r.w, h2);
+                    // Longa demais: rola com o tempo da linha, como o original.
+                    let overflow = (rw - r.w).max(0.0);
+                    let offset = if overflow > 0.5 && !at.still {
+                        let end = line
+                            .end_ms
+                            .or_else(|| l.lines.get(i + 1).and_then(|n| n.time_ms))
+                            .unwrap_or(start + 4_000);
+                        let t = ((pos - start) as f32 / (end - start).max(1) as f32 - 0.15) / 0.7;
+                        let t = t.clamp(0.0, 1.0);
+                        overflow * t * t * (3.0 - 2.0 * t)
+                    } else {
+                        0.0
+                    };
+                    let box_w = if overflow > 0.5 { rw + 2.0 } else { rr.w };
+                    let dim = palette.lyrics_dim;
+                    frame.push_clip(rr);
+                    frame.text(
+                        rt,
+                        &self.roman,
+                        Rect::new(rr.x - offset, rr.y, box_w, rr.h),
+                        fade(dim.with_alpha(dim.a * (0.35 + 0.65 * k))),
+                    );
+                    frame.pop_clip();
+                    r = Rect::new(r.x, top, r.w, h1);
+                }
                 // Palavra a palavra, se pedido e se a letra tiver os tempos.
                 let sung = (self.bar_words && at.words == WordSync::On && text == line.text)
                     .then(|| l.sung(i, pos))
@@ -971,6 +1006,16 @@ impl MediaWidget {
         // Só a linha cantada (com tempos): ela no alto, sem as vizinhas nem
         // a rolagem.
         let single = (self.design.lyrics.single && synced).then(|| current.unwrap_or(0));
+        // Só a linha cantada numa caixa de uma linha: com a romanização
+        // embaixo, a caixa cresce para caber as duas, um terço para cima e o
+        // resto para baixo (o que fica em cima é texto, embaixo, a barra).
+        let area = match single {
+            Some(i) if heights[i] > area.h + 0.5 => {
+                let extra = heights[i] - area.h;
+                Rect::new(area.x, area.y - extra / 3.0, area.w, heights[i])
+            }
+            _ => area,
+        };
         let (focus, anchor_frac) = match single {
             Some(i) => (i as f32, 0.0),
             None => (focus, anchor_frac),

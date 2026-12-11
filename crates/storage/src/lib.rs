@@ -165,9 +165,15 @@ pub struct LyricsConfig {
     /// Fonte das letras: `auto` (todas, na ordem automática) ou só uma:
     /// `betterlyrics`, `unison`, `lrclib`.
     pub source: String,
-    /// Letras em coreano ou japonês (kana): `off`, `both` (original e
-    /// romanização embaixo) ou `only` (só a romanização).
+    /// Letras em outras escritas: `off`, `both` (original e romanização
+    /// embaixo) ou `only` (só a romanização).
     pub romanization: String,
+    /// Línguas romanizadas. Japonês e chinês só valem com o dicionário
+    /// baixado.
+    pub roman_japanese: bool,
+    pub roman_chinese: bool,
+    pub roman_korean: bool,
+    pub roman_cyrillic: bool,
     /// Destaque por sílaba, só com os tempos que a letra traz: `on` ou
     /// `off`.
     pub word_sync: String,
@@ -187,6 +193,10 @@ impl Default for LyricsConfig {
             enabled: false,
             source: "auto".into(),
             romanization: "off".into(),
+            roman_japanese: true,
+            roman_chinese: true,
+            roman_korean: true,
+            roman_cyrillic: true,
             word_sync: "on".into(),
             gaps: "note".into(),
             blur_neighbors: false,
@@ -434,7 +444,7 @@ impl Island {
             "mini" => ("line", "fade", false, Design::island_mini()),
             "lyrics" => ("notch", "slide", true, Design::island_lyrics()),
             "spectrum" => ("line", "spring", true, Design::island_spectrum()),
-            "roman" => ("line", "spring", true, Design::island()),
+            "roman" => ("line", "spring", true, Design::island_roman()),
             _ => return None,
         };
         self.mode = mode.into();

@@ -22,6 +22,7 @@ mod host;
 mod hotkeys;
 mod i18n;
 mod instance;
+mod packs;
 mod select;
 mod settings;
 mod source;
@@ -200,6 +201,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut last_capture_check = Instant::now();
     let mut stats_since = Instant::now();
     let mut updater = updater::Updater::new();
+    // Dicionários de romanização baixados à parte.
+    let mut packs = packs::Packs::new();
     let mut restart = false;
     let mut hotkeys = hotkeys::Registry::default();
     // Atalho "mostrar e esconder": todos os widgets escondidos.
@@ -413,6 +416,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 config_path: &config_path,
                 update: &updater.status,
                 hotkeys_failed: &hotkeys.failed,
+                packs: &packs.states,
             };
             let outcome = s.step(&graphics, &mut model)?;
             match outcome.update {
@@ -421,6 +425,16 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     config_changed = true;
                 }
                 Some(settings::UpdateAction::Install) => updater.install(),
+                None => {}
+            }
+            match outcome.pack {
+                Some(settings::PackAction::Download(i)) => packs.download(i),
+                Some(settings::PackAction::Remove(i)) => {
+                    // Solta os arquivos (mapeados na memória) antes de apagar.
+                    packs.forget(i);
+                    packs.apply(&config);
+                    packs.delete(i);
+                }
                 None => {}
             }
             if outcome.language {
@@ -728,6 +742,28 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         update_lyrics(&mut lyrics, &config, &strings, &mut sources, &mut widgets);
+        // Romanização: línguas ligadas e dicionários prontos agora; letras
+        // romanizadas com outra escolha são refeitas.
+        if packs.tick()
+            && let Some(s) = &mut settings
+        {
+            s.invalidate();
+        }
+        packs.apply(&config);
+        let mut romanized = false;
+        for s in sources.values_mut() {
+            if let Some(l) = s.now.lyrics.as_ref().filter(|l| l.roman_stale()) {
+                let mut l = (**l).clone();
+                l.romanize();
+                s.now.lyrics = Some(std::sync::Arc::new(l));
+                romanized = true;
+            }
+        }
+        if romanized {
+            for w in &mut widgets {
+                w.invalidate();
+            }
+        }
         if last_capture_check.elapsed() >= Duration::from_secs(1) {
             last_capture_check = Instant::now();
             for s in sources.values_mut() {

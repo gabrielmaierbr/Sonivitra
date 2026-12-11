@@ -31,6 +31,7 @@ pub mod icon {
     pub const LOCK: &str = "\u{E72E}";
     pub const VIEW: &str = "\u{E890}";
     pub const GLOBE: &str = "\u{E774}";
+    pub const DOWNLOAD: &str = "\u{E896}";
     pub const FULL_SCREEN: &str = "\u{E740}";
     pub const PLAY: &str = "\u{E768}";
     pub const MUSIC: &str = "\u{EC4F}";
