@@ -94,8 +94,10 @@ pub struct Hotkeys {
     pub play_pause: String,
     pub next: String,
     pub previous: String,
-    /// Mostra os widgets por cima de tudo (e abre a ilha) por alguns segundos.
+    /// Mostra os widgets por cima de tudo por alguns segundos (os que aceitam).
     pub peek: String,
+    /// Abre a ilha por alguns segundos.
+    pub island_peek: String,
     /// Liga e desliga a passagem de cliques de todos os widgets.
     pub click_through: String,
     /// Mostra e esconde todos os widgets.
@@ -104,6 +106,8 @@ pub struct Hotkeys {
     pub island: String,
     /// Quanto tempo o atalho "mostrar" deixa os widgets à vista, em segundos.
     pub peek_seconds: f32,
+    /// Quanto tempo o atalho "mostrar a ilha" deixa ela aberta, em segundos.
+    pub island_peek_seconds: f32,
 }
 
 /// Limites do tempo do atalho "mostrar", em segundos.
@@ -116,21 +120,24 @@ impl Default for Hotkeys {
             next: String::new(),
             previous: String::new(),
             peek: String::new(),
+            island_peek: String::new(),
             click_through: String::new(),
             show_hide: String::new(),
             island: String::new(),
             peek_seconds: 4.0,
+            island_peek_seconds: 4.0,
         }
     }
 }
 
 impl Hotkeys {
     /// Ações, na ordem da aba Atalhos.
-    pub const ACTIONS: [&str; 7] = [
+    pub const ACTIONS: [&str; 8] = [
         "play_pause",
         "next",
         "previous",
         "peek",
+        "island_peek",
         "island",
         "click_through",
         "show_hide",
@@ -146,6 +153,7 @@ impl Hotkeys {
             "next" => &self.next,
             "previous" => &self.previous,
             "peek" => &self.peek,
+            "island_peek" => &self.island_peek,
             "click_through" => &self.click_through,
             "show_hide" => &self.show_hide,
             "island" => &self.island,
@@ -159,6 +167,7 @@ impl Hotkeys {
             "next" => &mut self.next,
             "previous" => &mut self.previous,
             "peek" => &mut self.peek,
+            "island_peek" => &mut self.island_peek,
             "click_through" => &mut self.click_through,
             "show_hide" => &mut self.show_hide,
             "island" => &mut self.island,
@@ -168,12 +177,13 @@ impl Hotkeys {
     }
 
     pub fn sanitize(&mut self) {
-        let s = self.peek_seconds;
-        self.peek_seconds = if s.is_finite() {
-            s.round().clamp(PEEK_LIMITS.0, PEEK_LIMITS.1)
-        } else {
-            Self::default().peek_seconds
-        };
+        for s in [&mut self.peek_seconds, &mut self.island_peek_seconds] {
+            *s = if s.is_finite() {
+                s.round().clamp(PEEK_LIMITS.0, PEEK_LIMITS.1)
+            } else {
+                4.0
+            };
+        }
     }
 }
 
@@ -298,6 +308,9 @@ pub struct Island {
     pub track_seconds: f32,
     /// Linha recolhida com capa e espectro pequenos dos lados.
     pub live: bool,
+    /// No meio da linha com capa e espectro: a linha cantada (ou o nome da
+    /// música, sem letra), rolando quando não cabe.
+    pub line_text: bool,
     /// Cor da linha recolhida: `black` (preto puro) ou `cover` (da capa).
     pub color: String,
     /// Desloca a linha alguns pixels de tempos em tempos (telas OLED).
@@ -328,12 +341,13 @@ impl Default for Island {
             bubble_size: 64.0,
             bubble_center: false,
             bubble_pos: [24.0, 24.0],
-            bubble_ring: true,
+            bubble_ring: false,
             open: "hover".into(),
             open_delay: 0.3,
             close_delay: 0.6,
             track_seconds: 4.0,
             live: true,
+            line_text: true,
             color: "black".into(),
             shift: false,
             hide_fullscreen: true,
@@ -516,6 +530,9 @@ pub struct Placement {
     /// Na área de trabalho: sempre por cima das outras janelas.
     #[serde(default)]
     pub on_top: bool,
+    /// Aparece por cima de tudo com o atalho "mostrar".
+    #[serde(default = "yes")]
+    pub peek: bool,
 }
 
 fn beside() -> String {
@@ -650,6 +667,7 @@ impl Default for Placement {
             taskbar_cover_ring: false,
             taskbar_cover_size: 0.0,
             on_top: false,
+            peek: true,
         }
     }
 }

@@ -337,7 +337,14 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 "peek" => {
                     let secs = config.hotkeys.peek_seconds;
                     let until = Instant::now() + Duration::from_secs_f32(secs);
-                    for w in &mut widgets {
+                    for w in widgets.iter_mut().filter(|w| !w.is_island()) {
+                        w.peek(until);
+                    }
+                }
+                "island_peek" => {
+                    let secs = config.hotkeys.island_peek_seconds;
+                    let until = Instant::now() + Duration::from_secs_f32(secs);
+                    for w in widgets.iter_mut().filter(|w| w.is_island()) {
                         w.peek(until);
                     }
                 }

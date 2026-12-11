@@ -231,6 +231,25 @@ impl Settings {
     fn read_events(&mut self) -> windows::core::Result<bool> {
         let scale = 96.0 / self.window.dpi();
         let mut closed = false;
+        // Modificadores segurados agora: o campo do atalho mostra enquanto espera.
+        self.input.held = if self.state.listening() {
+            use windows::Win32::UI::Input::KeyboardAndMouse::{
+                GetKeyState, MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_WIN, VK_CONTROL, VK_LWIN,
+                VK_MENU, VK_RWIN, VK_SHIFT,
+            };
+            let down = |vk: u16| unsafe { GetKeyState(vk as i32) } < 0;
+            [
+                (down(VK_CONTROL.0), MOD_CONTROL.0),
+                (down(VK_MENU.0), MOD_ALT.0),
+                (down(VK_SHIFT.0), MOD_SHIFT.0),
+                (down(VK_LWIN.0) || down(VK_RWIN.0), MOD_WIN.0),
+            ]
+            .iter()
+            .filter(|(on, _)| *on)
+            .fold(0, |a, (_, m)| a | m)
+        } else {
+            0
+        };
         for event in window::take_events() {
             self.needs_frame = true;
             let at = |x: i32, y: i32| (x as f32 * scale, y as f32 * scale);
@@ -1605,6 +1624,22 @@ fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
         model.config.widgets[index].placement.on_top = v;
         p.changed();
     }
+    let accept = model.config.widgets[index].placement.peek;
+    if !on_bar
+        && let Some(v) = toggle_setting(
+            ui,
+            p,
+            "accept_peek",
+            icon::VIEW,
+            s.get("accept_peek.title"),
+            "",
+            accept,
+            s,
+        )
+    {
+        model.config.widgets[index].placement.peek = v;
+        p.changed();
+    }
     // Romanização escolhida em Letras: este widget usa ou não.
     if model.config.lyrics.enabled
         && model.config.lyrics.romanization != "off"
@@ -2075,6 +2110,20 @@ fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         ) {
             next.live = v;
         }
+        if isl.live
+            && let Some(v) = toggle_setting(
+                ui,
+                p,
+                "island.line_text",
+                icon::LYRICS,
+                s.get("island.line_text"),
+                s.get("island.line_text_desc"),
+                isl.line_text,
+                s,
+            )
+        {
+            next.line_text = v;
+        }
         if let Some(v) = toggle_setting(
             ui,
             p,
@@ -2306,7 +2355,7 @@ fn page_hotkeys(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         ui.theme.text2,
     );
     p.y += h + 16.0;
-    let groups: [(&str, &[(&str, &str)]); 2] = [
+    let groups: [(&str, &[(&str, &str)]); 3] = [
         (
             "hotkeys.music",
             &[
@@ -2319,10 +2368,13 @@ fn page_hotkeys(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
             "hotkeys.widgets",
             &[
                 ("peek", icon::VIEW),
-                ("island", icon::ISLAND),
                 ("click_through", icon::MOUSE),
                 ("show_hide", icon::HIDE),
             ],
+        ),
+        (
+            "island.title",
+            &[("island_peek", icon::VIEW), ("island", icon::ISLAND)],
         ),
     ];
     for (head, actions) in groups {
@@ -2351,6 +2403,7 @@ fn page_hotkeys(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
                 &value,
                 s.get("hotkeys.none"),
                 s.get("hotkeys.waiting"),
+                s.get("hotkeys.need_mod"),
             ) {
                 Some(ui::HotkeyEdit::Set(mods, vk)) => {
                     let text = crate::hotkeys::format(mods, vk);
@@ -2369,21 +2422,33 @@ fn page_hotkeys(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
                 }
                 None => {}
             }
-            if action == "peek" {
+            if matches!(action, "peek" | "island_peek") {
                 let (lo, hi) = sonivitra_storage::PEEK_LIMITS;
-                let secs = model.config.hotkeys.peek_seconds.clamp(lo, hi);
+                let hk = &model.config.hotkeys;
+                let current = if action == "peek" {
+                    hk.peek_seconds
+                } else {
+                    hk.island_peek_seconds
+                };
+                let secs = current.clamp(lo, hi);
                 let label = s.fmt("hotkeys.seconds", &[("n", &format!("{secs:.0}"))]);
                 if let Some(v) = slider_setting(
                     ui,
                     p,
-                    "peek_seconds",
+                    &format!("{action}_seconds"),
                     icon::STOPWATCH,
                     s.get("hotkeys.peek_seconds"),
                     &label,
                     (secs - lo) / (hi - lo),
                     1.0 / (hi - lo),
                 ) {
-                    model.config.hotkeys.peek_seconds = (lo + v * (hi - lo)).round();
+                    let v = (lo + v * (hi - lo)).round();
+                    let hk = &mut model.config.hotkeys;
+                    if action == "peek" {
+                        hk.peek_seconds = v;
+                    } else {
+                        hk.island_peek_seconds = v;
+                    }
                     p.changed();
                 }
             }

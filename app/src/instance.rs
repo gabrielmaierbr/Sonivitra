@@ -158,6 +158,8 @@ impl IslandState {
             let mw = (b.right - b.left) as f32 / s;
             let notch = c.notch();
             let (lw, lh) = match (notch, c.live) {
+                (true, true) if c.line_text => (250.0, 30.0),
+                (false, true) if c.line_text => (240.0, 30.0),
                 (true, true) => (220.0, 30.0),
                 (true, false) => (170.0, 10.0),
                 (false, true) => (210.0, 30.0),
@@ -288,6 +290,8 @@ pub struct Instance {
     pointer_at: Option<(f32, f32)>,
     /// Roda do mouse muda o volume (opção geral).
     pub wheel_volume: bool,
+    /// Aparece com o atalho "mostrar".
+    accept_peek: bool,
     /// É a ilha (recolhida até o mouse passar).
     island: Option<IslandState>,
 }
@@ -421,6 +425,7 @@ impl Instance {
             lyrics_scrolled_at: Instant::now(),
             lyrics_seen: 0,
             on_top: config.placement.on_top && taskbar.is_none(),
+            accept_peek: config.placement.peek,
             peek_until: None,
             global_hidden: false,
             seeking: None,
@@ -512,9 +517,7 @@ impl Instance {
         let Some(st) = &mut self.island else {
             return Ok(());
         };
-        let mut p = windows::Win32::Foundation::POINT::default();
-        let cursor =
-            unsafe { windows::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut p).is_ok() };
+        let (cursor, p) = crate::host::cursor_pos();
         let g = st.geom;
         let (x, y) = (
             (p.x - g.window.left) as f32 / g.scale,
@@ -708,6 +711,7 @@ impl Instance {
             self.host.set_click_through(config.placement.click_through);
         }
         self.on_top = config.placement.on_top && self.taskbar.is_none() && self.island.is_none();
+        self.accept_peek = config.placement.peek;
         if self.taskbar.is_none() && self.island.is_none() {
             self.host.set_on_top(self.on_top);
         }
@@ -793,7 +797,7 @@ impl Instance {
             self.next_frame = Instant::now();
             return;
         }
-        if self.taskbar.is_some() || self.hidden {
+        if self.taskbar.is_some() || self.hidden || !self.accept_peek {
             return;
         }
         if !self.on_top && self.peek_until.is_none() {
@@ -914,8 +918,17 @@ impl Instance {
                         );
                         let bx = (r.left - m.work.left) as f32 / g.scale + g.collapsed.x;
                         let by = (r.top - m.work.top) as f32 / g.scale + g.collapsed.y;
-                        outcome =
-                            MouseOutcome::IslandMoved([bx.round().max(0.0), by.round().max(0.0)]);
+                        let pos = [bx.round().max(0.0), by.round().max(0.0)];
+                        outcome = MouseOutcome::IslandMoved(pos);
+                    }
+                    // A ilha passa a procurar o mouse no lugar novo já (o
+                    // arquivo salvo só volta numa próxima mudança).
+                    if let (MouseOutcome::IslandMoved(pos), Some(st)) = (&outcome, &mut self.island)
+                    {
+                        st.cfg.bubble_pos = *pos;
+                    }
+                    if let Err(e) = self.layout_island() {
+                        eprintln!("ilha: {e}");
                     }
                 } else if self.host.is_dragging() {
                     if let Some(p) = self.host.end_drag() {
@@ -1001,7 +1014,11 @@ impl Instance {
 
     /// Mostra a letra (para saber se vale buscar).
     pub fn shows_lyrics(&self) -> bool {
-        self.view.design().lyrics.visible && !self.hidden
+        let strip = self
+            .island
+            .as_ref()
+            .is_some_and(|st| !st.cfg.bubble() && st.cfg.live && st.cfg.line_text);
+        (self.view.design().lyrics.visible || strip) && !self.hidden
     }
 
     /// Algo novo para mostrar (faixa, capa): redesenha mesmo se estava parado.
@@ -1385,9 +1402,19 @@ impl Instance {
             &source.now,
             &source.levels,
             &c,
-            fill.with_alpha(0.0),
+            // A bolha desenha o próprio fundo; a linha já foi desenhada acima.
+            fill.with_alpha(if cfg.bubble() { fill.a } else { 0.0 }),
             a.collapsed * self.opacity,
         );
+        if !cfg.bubble() && cfg.live && cfg.line_text && c.rect.h >= 16.0 {
+            self.view.paint_strip_text(
+                &frame,
+                &self.palette,
+                &source.now,
+                island::live_text_rect(c.rect),
+                a.collapsed * self.opacity,
+            );
+        }
         let open_alpha = a.content * self.opacity;
         if open_alpha > 0.0 {
             let outline = if notch {

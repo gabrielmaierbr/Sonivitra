@@ -55,21 +55,25 @@ pub fn paint_collapsed(
     if c.bubble {
         let (cx, cy) = (r.x + r.w / 2.0, r.y + r.h / 2.0);
         let radius = r.w.min(r.h) / 2.0;
-        let mut cover = r;
+        // Como a ilha do celular, só que redonda: fundo da ilha e a capa
+        // dentro, com uma borda.
+        frame.fill_circle(cx, cy, radius, fill.with_alpha(fill.a * alpha));
+        let mut small = radius - (radius * 0.16).max(3.0);
         if c.ring {
-            // O anel fica dentro do espaço da bolha: a capa encolhe.
-            let small = radius * 0.78;
-            cover = Rect::new(cx - small, cy - small, small * 2.0, small * 2.0);
+            // O anel fica entre a capa e a borda: a capa encolhe mais.
+            small = radius * 0.7;
+            let cover = Rect::new(cx - small, cy - small, small * 2.0, small * 2.0);
             paint_cover_ring(
                 frame,
                 palette,
                 cover,
-                radius - small - 3.0,
+                radius - small - 4.0,
                 levels,
                 1.0,
                 alpha,
             );
         }
+        let cover = Rect::new(cx - small, cy - small, small * 2.0, small * 2.0);
         let rr = cover.w / 2.0;
         let draw = || match &now.cover {
             Some(image) => frame.image(image, cover, rr, alpha),
@@ -110,6 +114,16 @@ pub fn paint_collapsed(
             color.with_alpha(color.a * alpha),
         );
     }
+}
+
+/// Espaço livre da pílula com capa e espectro (entre os dois): onde vai a
+/// letra ou o nome da música.
+pub fn live_text_rect(r: Rect) -> Rect {
+    let pad = (r.h * 0.18).max(3.0);
+    let side = r.h - 2.0 * pad;
+    let x = r.x + pad + side + 8.0;
+    let right = r.right() - pad - (5.0 * 5.5 - 2.5) - 2.0 - 8.0;
+    Rect::new(x, r.y, (right - x).max(0.0), r.h)
 }
 
 /// Um quadro da abertura: onde fica o fundo, como o conteúdo é desenhado e

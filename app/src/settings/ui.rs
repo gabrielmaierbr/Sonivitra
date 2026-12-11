@@ -279,6 +279,9 @@ pub struct Input {
     /// Última tecla (que não é modificador) com os modificadores apertados,
     /// como `RegisterHotKey` espera.
     pub combo: Option<(u32, u16)>,
+    /// Modificadores segurados agora (Ctrl, Alt, Shift, Win), como
+    /// `RegisterHotKey` espera.
+    pub held: u32,
 }
 
 impl Input {
@@ -339,6 +342,8 @@ pub struct UiState {
     pub still: bool,
     /// Campo de atalho esperando a combinação de teclas.
     listening: Option<Id>,
+    /// A última tecla apertada no campo não vale sozinha (falta Ctrl, Alt…).
+    hotkey_hint: Option<Id>,
 }
 
 impl UiState {
@@ -445,11 +450,16 @@ impl<'f, 'a> Ui<'f, 'a> {
         value: &str,
         empty: &str,
         waiting: &str,
+        need_mod: &str,
     ) -> Option<HotkeyEdit> {
         let was = self.state.listening == Some(id);
         let mut out = None;
         let mut listening = was;
         if was && let Some((mods, vk)) = self.input.combo {
+            // Tecla que não vale sozinha: avisa e continua esperando.
+            let lone =
+                mods == 0 && !matches!(vk, 0x1B | 0x08 | 0x2E) && !crate::hotkeys::works_alone(vk);
+            self.state.hotkey_hint = lone.then_some(id);
             match (mods, vk) {
                 (0, 0x1B) => listening = false,
                 (0, 0x08 | 0x2E) => {
@@ -492,14 +502,22 @@ impl<'f, 'a> Ui<'f, 'a> {
             self.frame
                 .stroke_round_rect(inset(rect, 0.5), 4.0, 1.0, t.control_stroke);
         }
-        let (text, color) = if listening {
-            (waiting, t.text)
+        if !listening && self.state.hotkey_hint == Some(id) {
+            self.state.hotkey_hint = None;
+        }
+        let held = crate::hotkeys::mods_text(self.input.held);
+        let (text, color) = if listening && !held.is_empty() {
+            (format!("{held}…"), t.text)
+        } else if listening && self.state.hotkey_hint == Some(id) {
+            (need_mod.to_string(), t.accent)
+        } else if listening {
+            (waiting.to_string(), t.text)
         } else if value.is_empty() {
-            (empty, t.text2)
+            (empty.to_string(), t.text2)
         } else {
-            (value, t.text)
+            (value.to_string(), t.text)
         };
-        self.text(text, &self.st.body_center, rect, color);
+        self.text(&text, &self.st.body_center, rect, color);
         self.focus_ring(r, rect, 4.0);
         out
     }

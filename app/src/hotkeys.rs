@@ -58,9 +58,22 @@ pub fn is_modifier(vk: u16) -> bool {
     matches!(vk, 0x10..=0x12 | 0x5B | 0x5C | 0xA0..=0xA5)
 }
 
-/// Teclas que valem sozinhas, sem modificador: F1–F24 e as de mídia.
+/// Teclas que valem sozinhas, sem modificador: F1–F24, as de mídia, Pause,
+/// Scroll Lock, Insert e as do teclado numérico (letras, números e o resto
+/// pediriam um modificador, senão deixariam de funcionar em todo lugar).
 pub fn works_alone(vk: u16) -> bool {
-    matches!(vk, 0x70..=0x87 | 0xAD..=0xB3)
+    matches!(
+        vk,
+        0x70..=0x87 | 0xAD..=0xB3 | 0x13 | 0x91 | 0x2D | 0x60..=0x6B | 0x6D..=0x6F
+    )
+}
+
+/// Modificadores seguros agora, como começo do texto ("Ctrl+Alt+").
+pub fn mods_text(mods: u32) -> String {
+    MODS.iter()
+        .filter(|(m, _)| mods & m != 0)
+        .map(|(_, n)| format!("{n}+"))
+        .collect()
 }
 
 fn key_name(vk: u16) -> String {

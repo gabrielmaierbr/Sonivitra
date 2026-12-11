@@ -596,8 +596,9 @@ impl Host {
     /// Começa a arrastar a janela a partir da posição atual do cursor.
     pub fn begin_drag(&mut self) {
         unsafe {
-            let (mut cursor, mut window) = (POINT::default(), RECT::default());
-            if GetCursorPos(&mut cursor).is_ok() && GetWindowRect(self.hwnd, &mut window).is_ok() {
+            let mut window = RECT::default();
+            let (ok, cursor) = cursor_pos();
+            if ok && GetWindowRect(self.hwnd, &mut window).is_ok() {
                 self.drag = Some(Drag { cursor, window });
             }
         }
@@ -612,8 +613,8 @@ impl Host {
     pub fn drag_to_cursor(&self) {
         let Some(d) = self.drag else { return };
         unsafe {
-            let mut p = POINT::default();
-            if GetCursorPos(&mut p).is_ok() {
+            let (ok, p) = cursor_pos();
+            if ok {
                 let mut x = d.window.left + p.x - d.cursor.x;
                 let mut y = d.window.top + p.y - d.cursor.y;
                 if SNAP.load(Ordering::Relaxed) {
@@ -1168,4 +1169,23 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
             _ => DefWindowProcW(hwnd, msg, wp, lp),
         }
     }
+}
+
+/// Posição do cursor na tela. Nas compilações de desenvolvimento, um arquivo
+/// com "x,y" em `SONIVITRA_TEST_CURSOR` toma o lugar do mouse (para testar a
+/// ilha sem mexer no mouse de verdade).
+pub fn cursor_pos() -> (bool, windows::Win32::Foundation::POINT) {
+    let mut p = windows::Win32::Foundation::POINT::default();
+    #[cfg(debug_assertions)]
+    if let Ok(path) = std::env::var("SONIVITRA_TEST_CURSOR") {
+        let text = std::fs::read_to_string(path).unwrap_or_default();
+        let mut it = text.trim().split(',').filter_map(|v| v.trim().parse().ok());
+        if let (Some(x), Some(y)) = (it.next(), it.next()) {
+            p.x = x;
+            p.y = y;
+            return (true, p);
+        }
+    }
+    let ok = unsafe { GetCursorPos(&mut p).is_ok() };
+    (ok, p)
 }

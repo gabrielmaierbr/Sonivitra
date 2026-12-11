@@ -265,6 +265,10 @@ pub struct MediaWidget {
     lyrics_return: std::cell::Cell<Option<Rect>>,
     /// Atribuição do provedor, pequena, no canto da letra.
     credit: TextStyle,
+    /// Texto pequeno da ilha recolhida (letra ou nome da música).
+    strip: TextStyle,
+    /// Nome mostrado na ilha recolhida e desde quando (para a rolagem).
+    strip_since: std::cell::RefCell<(String, std::time::Instant)>,
     /// Posição e estilo de cada elemento.
     design: Design,
     pub bar_order: BarOrder,
@@ -391,6 +395,14 @@ impl MediaWidget {
                 Align::Trailing,
                 false,
             )?,
+            strip: graphics.text_style_with(
+                "Segoe UI Variable Text",
+                FontWeight::Semibold,
+                12.0,
+                Align::Leading,
+                false,
+            )?,
+            strip_since: std::cell::RefCell::new((String::new(), std::time::Instant::now())),
             design: design.clone(),
             bar_order: BarOrder::default(),
             bar_words: false,
@@ -403,6 +415,93 @@ impl MediaWidget {
             volume_hint: std::cell::Cell::new(None),
             overflow: 0.0,
         })
+    }
+
+    /// Ilha recolhida: a linha cantada (rolando com o canto quando não cabe)
+    /// ou, sem letra, o nome e o artista indo e voltando, em `r`.
+    pub fn paint_strip_text(
+        &self,
+        frame: &Frame<'_>,
+        palette: &Palette,
+        now: &NowPlaying,
+        r: Rect,
+        alpha: f32,
+    ) {
+        if alpha <= 0.0 || r.w < 12.0 {
+            return;
+        }
+        let style = &self.strip;
+        let line_h = style.measure("Ág", 1000.0).1;
+        let r = Rect::new(r.x, r.y + (r.h - line_h) / 2.0, r.w, line_h);
+        let at = self.lyrics_at.get();
+        let pos = at.position_ms;
+        let sung = now
+            .lyrics
+            .as_deref()
+            .filter(|l| l.sync != sonivitra_lyrics::Sync::None)
+            .and_then(|l| {
+                let i = l.current(pos)?;
+                let line = &l.lines[i];
+                if line.text.trim().is_empty() || l.gap(pos) > 0.5 {
+                    return None;
+                }
+                let text = match (at.romanization, line.roman.as_deref()) {
+                    (Romanization::Only, Some(r)) => r.to_string(),
+                    _ => line.text.clone(),
+                };
+                let start = line.time_ms.unwrap_or(0);
+                let end = line
+                    .end_ms
+                    .or_else(|| l.lines.get(i + 1).and_then(|n| n.time_ms))
+                    .unwrap_or(start + 4_000);
+                Some((text, start, end))
+            });
+        frame.push_clip(r);
+        match sung {
+            Some((text, start, end)) => {
+                let full = style.measure(&text, 100_000.0).0;
+                let overflow = full - r.w;
+                // Rola para a esquerda acompanhando o canto, parada um pouco
+                // no começo e no fim da linha.
+                let offset = if overflow > 0.5 && !at.still {
+                    let t = ((pos - start) as f32 / (end - start).max(1) as f32 - 0.15) / 0.7;
+                    let t = t.clamp(0.0, 1.0);
+                    overflow * t * t * (3.0 - 2.0 * t)
+                } else {
+                    0.0
+                };
+                let k = ((pos - start) as f32 / 250.0).clamp(0.0, 1.0);
+                let c = palette.lyrics;
+                frame.text(
+                    &text,
+                    style,
+                    Rect::new(r.x - offset, r.y, full.max(r.w) + 2.0, r.h),
+                    c.with_alpha(c.a * alpha * (0.4 + 0.6 * k)),
+                );
+            }
+            None => {
+                let text = if now.artist.is_empty() {
+                    now.title.clone()
+                } else {
+                    format!("{} · {}", now.title, now.artist)
+                };
+                let t = {
+                    let mut since = self.strip_since.borrow_mut();
+                    if since.0 != text {
+                        *since = (text.clone(), std::time::Instant::now());
+                    }
+                    since.1.elapsed().as_secs_f32()
+                };
+                let c = palette.secondary;
+                let color = c.with_alpha(c.a * alpha);
+                if at.still {
+                    frame.text(&text, style, r, color);
+                } else {
+                    marquee_text(frame, &text, style, r, color, t);
+                }
+            }
+        }
+        frame.pop_clip();
     }
 
     /// O elemento Imagem é um GIF animado à vista: precisa de quadros.
