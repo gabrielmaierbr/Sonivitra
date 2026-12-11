@@ -34,7 +34,7 @@ Electron. Available in **English**, **Spanish** and **Brazilian Portuguese**.
 | **Spectrum** | Up to 128 bars from the app's own audio, in five styles (bars, blocks, dots, wave and line), with peaks and adjustable sensitivity. |
 | **Styles** | Fluent, Minimal, Spectrum, Ambient, Vinyl and Lyrics presets, your own saved styles, and styles shared as files. |
 | **Advanced editor** | Move and resize every element (cover, title, artist, spectrum, lyrics, buttons) with snapping and undo. |
-| **Lyrics** | Synced lyrics with syllable highlight when the source has it, romanization for Japanese, Chinese and Korean, and an optional line on the taskbar. |
+| **Lyrics** | Synced lyrics with syllable highlight when the source has it, romanization for Japanese, Chinese, Korean and Cyrillic (Russian, Ukrainian, Belarusian, Bulgarian, Serbian, Macedonian), and an optional line on the taskbar. |
 | **Colors** | Taken from the album cover or from the Sonivitra palette, with a custom color for any element. |
 | **Placement** | Up to four widgets, on any monitor, on the desktop or over a free spot of the taskbar. They stay behind your windows and survive *Show desktop*. |
 | **Light on resources** | Pauses when a game or video goes full screen, and nothing is captured while no widget follows an app. |

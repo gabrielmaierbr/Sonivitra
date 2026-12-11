@@ -3,7 +3,9 @@
 //! - japonês pelo Hepburn: o dicionário UniDic (embutido) separa as palavras
 //!   e dá a leitura dos kanji pelo contexto;
 //! - chinês em pinyin com tons: o CC-CEDICT (embutido) dá a leitura de cada
-//!   palavra, e caracteres soltos usam a leitura mais comum.
+//!   palavra, e caracteres soltos usam a leitura mais comum;
+//! - cirílico por tabela (russo, ucraniano, bielorrusso, búlgaro, sérvio e
+//!   macedônio), com a língua decidida pelas letras próprias de cada uma.
 //!
 //! Os dicionários são mapeados do executável e carregados na primeira letra
 //! que precisar deles; só as partes consultadas ocupam memória.
@@ -25,6 +27,20 @@ enum Script {
     Korean,
     Japanese,
     Chinese,
+    Cyrillic,
+}
+
+/// O que a letra inteira diz sobre a língua de cada linha.
+#[derive(Debug, Clone, Copy, Default)]
+struct Song {
+    /// Tem kana: ideogramas soltos são japoneses.
+    japanese: bool,
+    /// Língua das linhas em cirílico.
+    slavic: Slavic,
+}
+
+fn is_cyrillic(c: char) -> bool {
+    matches!(c as u32, 0x0400..=0x04FF)
 }
 
 fn is_kana(c: char) -> bool {
@@ -41,17 +57,19 @@ fn is_hangul(c: char) -> bool {
 
 /// Linhas só com ideogramas são japonesas se a letra tiver kana em algum
 /// lugar; senão, chinesas.
-fn script(line: &str, japanese_song: bool) -> Option<Script> {
+fn script(line: &str, song: Song) -> Option<Script> {
     if line.chars().any(is_hangul) {
         Some(Script::Korean)
     } else if line.chars().any(is_kana) {
         Some(Script::Japanese)
     } else if line.chars().any(is_han) {
-        Some(if japanese_song {
+        Some(if song.japanese {
             Script::Japanese
         } else {
             Script::Chinese
         })
+    } else if line.chars().any(is_cyrillic) {
+        Some(Script::Cyrillic)
     } else {
         None
     }
@@ -59,12 +77,15 @@ fn script(line: &str, japanese_song: bool) -> Option<Script> {
 
 /// Preenche a romanização de todas as linhas da letra.
 pub fn fill(lines: &mut [Line]) {
-    let japanese_song = lines.iter().any(|l| l.text.chars().any(is_kana));
+    let song = Song {
+        japanese: lines.iter().any(|l| l.text.chars().any(is_kana)),
+        slavic: Slavic::detect(lines.iter().map(|l| l.text.as_str())),
+    };
     let mut done: HashMap<String, Option<String>> = HashMap::new();
     for line in lines {
         let roman = done
             .entry(line.text.clone())
-            .or_insert_with(|| romanize_as(&line.text, japanese_song))
+            .or_insert_with(|| romanize_as(&line.text, song))
             .clone();
         line.roman = roman;
     }
@@ -72,14 +93,19 @@ pub fn fill(lines: &mut [Line]) {
 
 /// Romanização de uma linha avulsa (sem o contexto da letra inteira).
 pub fn romanize(line: &str) -> Option<String> {
-    romanize_as(line, false)
+    let song = Song {
+        slavic: Slavic::detect([line]),
+        ..Song::default()
+    };
+    romanize_as(line, song)
 }
 
-fn romanize_as(line: &str, japanese_song: bool) -> Option<String> {
-    let out = match script(line, japanese_song)? {
+fn romanize_as(line: &str, song: Song) -> Option<String> {
+    let out = match script(line, song)? {
         Script::Korean => korean(line),
         Script::Japanese => japanese(line),
         Script::Chinese => chinese(line),
+        Script::Cyrillic => cyrillic(line, song.slavic),
     };
     let out = out.split_whitespace().collect::<Vec<_>>().join(" ");
     (!out.is_empty() && out != line).then_some(out)
@@ -409,6 +435,185 @@ fn korean(line: &str) -> String {
 
 // ---------- Japonês (kana): Hepburn ----------
 
+/// Língua eslava da letra, pelas letras que só ela usa.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Slavic {
+    #[default]
+    Russian,
+    Ukrainian,
+    Belarusian,
+    Bulgarian,
+    Serbian,
+    Macedonian,
+}
+
+impl Slavic {
+    fn detect<'a>(lines: impl IntoIterator<Item = &'a str>) -> Self {
+        let mut text = String::new();
+        for l in lines {
+            text.push_str(&l.to_lowercase());
+            text.push('\n');
+        }
+        let has = |set: &str| text.chars().any(|c| set.contains(c));
+        if has("ѓќѕ") {
+            Self::Macedonian
+        } else if has("ђћ") || (has("јљњџ") && !has("ыэё")) {
+            Self::Serbian
+        } else if has("ґєї") || (has("і") && !has("ыў")) {
+            Self::Ukrainian
+        } else if has("ў") || has("і") {
+            Self::Belarusian
+        } else if !has("ыэё") && bulgarian_hard_sign(&text) {
+            Self::Bulgarian
+        } else {
+            Self::Russian
+        }
+    }
+}
+
+/// Em búlgaro o "ъ" é vogal e aparece no meio das palavras ("същото");
+/// em russo, quase só antes de е/ё/ю/я ("объявить").
+fn bulgarian_hard_sign(text: &str) -> bool {
+    let chars: Vec<char> = text.chars().collect();
+    let mut vowel = 0;
+    let mut other = 0;
+    for (i, &c) in chars.iter().enumerate() {
+        if c != 'ъ' {
+            continue;
+        }
+        match chars.get(i + 1) {
+            Some(n) if "еёюя".contains(*n) => other += 1,
+            Some(n) if n.is_alphabetic() => vowel += 1,
+            _ => {}
+        }
+    }
+    vowel > 0 && vowel >= other
+}
+
+/// Transliteração do cirílico. Russo pelo sistema prático usado em letras
+/// (zh, kh, ts, ch, sh, shch, ya); ucraniano e bielorrusso pelos sistemas
+/// oficiais (ye/ie, yu/iu, ya/ia conforme o lugar na palavra); búlgaro pelo
+/// oficial (sht, a para ъ); sérvio e macedônio pelas próprias formas latinas.
+fn cyrillic(line: &str, lang: Slavic) -> String {
+    let chars: Vec<char> = line.chars().collect();
+    let mut out = String::with_capacity(line.len() * 2);
+    for (i, &c) in chars.iter().enumerate() {
+        let lower = c.to_lowercase().next().unwrap_or(c);
+        if !is_cyrillic(lower) {
+            out.push(c);
+            continue;
+        }
+        // Começo de palavra ou depois de vogal/sinal: e, ю, я com "y".
+        let prev = i
+            .checked_sub(1)
+            .and_then(|j| chars.get(j))
+            .map(|p| p.to_lowercase().next().unwrap_or(*p));
+        let initial = prev.is_none_or(|p| !p.is_alphabetic() || "аеёиоуыэюяіїєьъ'’".contains(p));
+        let start = prev.is_none_or(|p| !p.is_alphabetic());
+        let latin = cyrillic_letter(lower, lang, initial, start);
+        let upper = c != lower;
+        if upper {
+            let whole = chars
+                .get(i + 1)
+                .is_some_and(|n| n.is_uppercase() && is_cyrillic(*n));
+            let mut it = latin.chars();
+            if let Some(f) = it.next() {
+                out.extend(f.to_uppercase());
+                if whole {
+                    out.extend(it.flat_map(char::to_uppercase));
+                } else {
+                    out.extend(it);
+                }
+            }
+        } else {
+            out.push_str(latin);
+        }
+    }
+    out
+}
+
+/// `initial`: começo de palavra ou depois de vogal (russo); `start`: só o
+/// começo de palavra (sistemas oficiais do ucraniano e do bielorrusso).
+fn cyrillic_letter(c: char, lang: Slavic, initial: bool, start: bool) -> &'static str {
+    use Slavic::*;
+    let soft = |a: &'static str, b: &'static str| if initial { a } else { b };
+    let first = |a: &'static str, b: &'static str| if start { a } else { b };
+    match (lang, c) {
+        // Sérvio e macedônio: alfabetos latinos próprios.
+        (Serbian | Macedonian, 'ж') => "ž",
+        (Serbian | Macedonian, 'ч') => "č",
+        (Serbian | Macedonian, 'ш') => "š",
+        (Serbian | Macedonian, 'ц') => "c",
+        (Serbian | Macedonian, 'х') => "h",
+        (Serbian | Macedonian, 'ј') => "j",
+        (Serbian | Macedonian, 'љ') => "lj",
+        (Serbian | Macedonian, 'њ') => "nj",
+        (Serbian | Macedonian, 'џ') => "dž",
+        (_, 'ђ') => "đ",
+        (_, 'ћ') => "ć",
+        (_, 'ѓ') => "gj",
+        (_, 'ќ') => "kj",
+        (_, 'ѕ') => "dz",
+        // Ucraniano e bielorrusso.
+        (Ukrainian | Belarusian, 'г') => "h",
+        (_, 'ґ') => "g",
+        (Ukrainian, 'и') => "y",
+        (Ukrainian, 'е') => "e",
+        (Belarusian, 'е') => first("ye", "ie"),
+        (Belarusian, 'ё') => first("yo", "io"),
+        (Ukrainian | Belarusian, 'ю') => first("yu", "iu"),
+        (Ukrainian | Belarusian, 'я') => first("ya", "ia"),
+        (Ukrainian, 'й') => first("y", "i"),
+        (_, 'є') => first("ye", "ie"),
+        (_, 'ї') => first("yi", "i"),
+        (_, 'і') => "i",
+        (_, 'ў') => "w",
+        // Búlgaro.
+        (Bulgarian | Serbian | Macedonian, 'е') => "e",
+        (Bulgarian, 'щ') => "sht",
+        (Bulgarian, 'ъ') => "a",
+        (Bulgarian, 'х') => "h",
+        // Russo (e o que sobra das outras).
+        (_, 'а') => "a",
+        (_, 'б') => "b",
+        (_, 'в') => "v",
+        (_, 'г') => "g",
+        (_, 'д') => "d",
+        (_, 'е') => soft("ye", "e"),
+        (_, 'ё') => soft("yo", "yo"),
+        (_, 'ж') => "zh",
+        (_, 'з') => "z",
+        (_, 'и') => "i",
+        (_, 'й') => "y",
+        (_, 'к') => "k",
+        (_, 'л') => "l",
+        (_, 'м') => "m",
+        (_, 'н') => "n",
+        (_, 'о') => "o",
+        (_, 'п') => "p",
+        (_, 'р') => "r",
+        (_, 'с') => "s",
+        (_, 'т') => "t",
+        (_, 'у') => "u",
+        (_, 'ф') => "f",
+        (_, 'х') => "kh",
+        (_, 'ц') => "ts",
+        (_, 'ч') => "ch",
+        (_, 'ш') => "sh",
+        (_, 'щ') => "shch",
+        (_, 'ъ' | 'ь') => "",
+        (_, 'ы') => "y",
+        (_, 'э') => "e",
+        (_, 'ю') => "yu",
+        (_, 'я') => "ya",
+        (_, 'ј') => "j",
+        (_, 'љ') => "lj",
+        (_, 'њ') => "nj",
+        (_, 'џ') => "dž",
+        _ => "",
+    }
+}
+
 fn kana_base(c: char) -> Option<&'static str> {
     // Katakana → hiragana (mesma tabela).
     let c = match c as u32 {
@@ -610,6 +815,30 @@ mod tests {
     }
 
     #[test]
+    fn cirilico() {
+        let r = |l: &str| romanize(l).unwrap();
+        // Russo.
+        assert_eq!(r("Я тебя люблю"), "Ya tebya lyublyu");
+        assert_eq!(r("Ещё раз"), "Yeshchyo raz");
+        assert_eq!(r("хорошо, объявить"), "khorosho, obyavit");
+        assert_eq!(r("МОСКВА"), "MOSKVA");
+        // Ucraniano (tem і/ї/є).
+        assert_eq!(r("Ще не вмерла України"), "Shche ne vmerla Ukrainy");
+        assert_eq!(r("Київ і моє серце"), "Kyiv i moie sertse");
+        // Bielorrusso (ы e і juntos).
+        assert_eq!(
+            r("Мой родны кут, як ты мне мілы"),
+            "Moy rodny kut, yak ty mnie mily"
+        );
+        // Macedônio.
+        assert_eq!(r("Ѓорѓи и ѕвезда"), "Gjorgji i dzvezda");
+        // Sérvio.
+        assert_eq!(r("Љубав и ђак"), "Ljubav i đak");
+        // Búlgaro (ъ no meio da palavra).
+        assert_eq!(r("същото щастие"), "sashtoto shtastie");
+    }
+
+    #[test]
     fn sem_romanizacao() {
         assert_eq!(romanize("Hello"), None);
         assert_eq!(romanize("123 !"), None);
@@ -617,7 +846,11 @@ mod tests {
 
     #[test]
     fn japones_com_kanji() {
-        let r = |l: &str| romanize_as(l, true).unwrap();
+        let song = Song {
+            japanese: true,
+            ..Song::default()
+        };
+        let r = |l: &str| romanize_as(l, song).unwrap();
         assert_eq!(
             r("東京の夜空に星は見えない"),
             "toukyou no yozora ni hoshi wa mienai"
