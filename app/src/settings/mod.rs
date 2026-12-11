@@ -2892,17 +2892,26 @@ fn page_lyrics(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
             model.config.lyrics.source = keys[i].into();
             p.changed();
         }
-        if let Some(v) = toggle_setting(
+        let keys = sonivitra_widgets::media::WordSync::KEYS;
+        let options: Vec<String> = keys
+            .iter()
+            .map(|k| s.get(&format!("words.{k}")).to_string())
+            .collect();
+        let sel = keys
+            .iter()
+            .position(|k| *k == model.config.lyrics.word_sync)
+            .unwrap_or(1);
+        if let Some(i) = combo_setting(
             ui,
             p,
             "word_sync",
             icon::LYRICS,
             s.get("words.title"),
             s.get("words.desc"),
-            model.config.lyrics.word_sync != "off",
-            s,
+            &options,
+            sel,
         ) {
-            model.config.lyrics.word_sync = if v { "on" } else { "off" }.into();
+            model.config.lyrics.word_sync = keys[i].into();
             p.changed();
         }
         let modes = ["note", "dots", "countdown", "dim", "hide", "off"];

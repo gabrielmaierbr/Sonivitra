@@ -551,3 +551,9 @@
 "progress_style.segments" = "Segments"
 "progress_style.dots" = "Dots"
 "progress_style.gradient" = "Gradient"
+
+"words.on" = "Sweep"
+"words.fade" = "Word fading in"
+"words.glow" = "Glow"
+"words.lift" = "Lift"
+"words.accent" = "In the spectrum color"
