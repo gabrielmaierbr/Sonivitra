@@ -783,7 +783,14 @@ impl Instance {
             "accent" | "wallpaper" => island_color,
             _ => self.colors.as_str(),
         };
-        match scheme {
+        // Destaque ou papel de parede na ilha: o fundo é a própria cor.
+        let fill = match island_color {
+            _ if !self.custom_colors.background.is_empty() => None,
+            "accent" => Some(self.appearance.accent),
+            "wallpaper" => self.appearance.wallpaper,
+            _ => None,
+        };
+        let palette = match scheme {
             "brand" => None,
             "accent" => Palette::from_color(self.appearance.accent),
             "wallpaper" => self.appearance.wallpaper.and_then(Palette::from_color),
@@ -796,7 +803,11 @@ impl Instance {
         .with_island_black(
             self.island.as_ref().is_some_and(|s| s.cfg.color == "black")
                 && self.custom_colors.background.is_empty(),
-        )
+        );
+        match fill {
+            Some(c) => palette.with_island_fill(c),
+            None => palette,
+        }
     }
 
     /// Aplica a configuração alterada na central, sem recriar a janela.

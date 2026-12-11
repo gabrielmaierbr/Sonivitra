@@ -517,9 +517,6 @@ impl Island {
         if !BUBBLE_OPENS.contains(&self.bubble_open.as_str()) {
             self.bubble_open = d.bubble_open.clone();
         }
-        if !["black", "cover"].contains(&self.color.as_str()) {
-            self.color = d.color;
-        }
         let fit = |v: f32, d: f32, (lo, hi): (f32, f32), step: f32| {
             if v.is_finite() {
                 ((v / step).round() * step).clamp(lo, hi)

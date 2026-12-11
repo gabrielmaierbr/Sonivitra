@@ -134,6 +134,22 @@ impl Palette {
         self
     }
 
+    /// Ilha com a cor de destaque ou do papel de parede: o fundo é a
+    /// própria cor, escurecida só o bastante para o texto claro ser lido.
+    pub fn with_island_fill(mut self, rgb: Rgb) -> Self {
+        let c = |v: u8| v as f32 / 255.0;
+        let (r, g, b) = (c(rgb.0), c(rgb.1), c(rgb.2));
+        let lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        let k = if lum > 0.32 { 0.32 / lum } else { 1.0 };
+        self.background = Color {
+            r: r * k,
+            g: g * k,
+            b: b * k,
+            a: 1.0,
+        };
+        self
+    }
+
     /// Troca as cores dos elementos que o usuário escolheu.
     /// Ilha em preto puro (bom em telas OLED): o fundo vira preto opaco.
     pub fn with_island_black(mut self, on: bool) -> Self {
