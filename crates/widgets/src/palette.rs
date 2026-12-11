@@ -150,6 +150,51 @@ impl Palette {
         self
     }
 
+    /// Versão clara da paleta (modo claro do Windows): fundo claro no tom do
+    /// escuro, texto e botões escuros, barras escurecidas até 3:1.
+    pub fn light(self) -> Self {
+        let bg = self.background;
+        let (h, s, _) = to_hsl((bg.r, bg.g, bg.b));
+        let back = hsl(h, s.min(0.3), 0.94);
+        let ink = Color::rgba(0x1B, 0x1B, 0x1F, 1.0);
+        let bar = |c: Color| {
+            let mut v = (c.r, c.g, c.b);
+            for _ in 0..60 {
+                if contrast(v, back) >= 3.0 {
+                    break;
+                }
+                v = darken(v, 0.93);
+            }
+            Color {
+                r: v.0,
+                g: v.1,
+                b: v.2,
+                a: c.a,
+            }
+        };
+        let low = bar(self.bar_low);
+        let background = Color {
+            r: back.0,
+            g: back.1,
+            b: back.2,
+            a: bg.a,
+        };
+        Self {
+            background,
+            text: ink,
+            secondary: ink.with_alpha(0.68),
+            bar_low: low,
+            bar_high: bar(self.bar_high),
+            peak: ink.with_alpha(0.45),
+            button: ink,
+            on_button: background.with_alpha(1.0),
+            placeholder: low.with_alpha(0.3),
+            outline: self.outline,
+            lyrics: ink,
+            lyrics_dim: ink.with_alpha(0.62),
+        }
+    }
+
     /// Troca as cores dos elementos que o usuário escolheu.
     /// Ilha em preto puro (bom em telas OLED): o fundo vira preto opaco.
     pub fn with_island_black(mut self, on: bool) -> Self {
@@ -165,6 +210,12 @@ impl Palette {
         if let Some(c) = pick(&c.background) {
             self.background = c.with_alpha(self.background.a);
             self.on_button = c;
+        }
+        if let Some(c) = pick(&c.text) {
+            self.text = c;
+            self.secondary = c.with_alpha(0.7);
+            self.lyrics = c;
+            self.lyrics_dim = c.with_alpha(0.6);
         }
         if let Some(c) = pick(&c.title) {
             self.text = c;

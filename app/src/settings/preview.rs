@@ -20,6 +20,8 @@ pub struct Previews {
     /// Prévias dos estilos salvos, refeitas quando o desenho muda.
     saved: Vec<MediaWidget>,
     pub levels: Vec<f32>,
+    /// Windows em modo claro (para a prévia de quem segue o Windows).
+    pub system_light: bool,
 }
 
 impl Previews {
@@ -56,6 +58,7 @@ impl Previews {
             current: None,
             saved: Vec::new(),
             levels,
+            system_light: false,
             lyrics_sample: None,
         })
     }
@@ -81,7 +84,17 @@ impl Previews {
         };
         view.bar_order = BarOrder::parse(&config.appearance.bar_order).unwrap_or_default();
         view.controls = ControlsPlacement::parse(&config.appearance.controls).unwrap_or_default();
-        let palette = Palette::brand().with_custom(&config.appearance.custom);
+        let light = match config.appearance.theme.as_str() {
+            "light" => true,
+            "dark" => false,
+            _ => self.system_light,
+        } && !config.placement.on_island();
+        let palette = if light {
+            Palette::brand().light()
+        } else {
+            Palette::brand()
+        }
+        .with_custom(&config.appearance.custom);
         let result = self.draw(frame, &view, &palette, area, title, artist, max_scale);
         self.current = Some(view);
         Ok(result)

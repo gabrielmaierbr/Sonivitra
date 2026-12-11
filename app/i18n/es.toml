@@ -519,3 +519,9 @@
 "island.open.double_click" = "Con doble clic"
 
 "island.collapsed_opacity" = "Opacidad contraída"
+
+"theme.title" = "Tema"
+"theme.auto" = "Automático (sigue a Windows)"
+"theme.dark" = "Oscuro"
+"theme.light" = "Claro"
+"color.text" = "Texto"

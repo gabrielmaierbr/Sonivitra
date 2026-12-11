@@ -493,6 +493,7 @@ impl Settings {
 
         ui.frame.push_clip(view);
         ui.set_clip(Some(view));
+        self.previews.system_light = !ui.theme.dark;
         let mut page = PageCtx {
             x: col_x,
             w: col_w,
@@ -1681,6 +1682,29 @@ fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
         model.config.widgets[index].appearance.colors = schemes[i].into();
         p.changed();
     }
+    // Claro ou escuro (a ilha é sempre escura).
+    if !island {
+        let themes = sonivitra_storage::THEMES;
+        let options: Vec<String> = themes
+            .iter()
+            .map(|t| s.get(&format!("theme.{t}")).to_string())
+            .collect();
+        let current = &model.config.widgets[index].appearance.theme;
+        let sel = themes.iter().position(|t| t == current).unwrap_or(0);
+        if let Some(i) = combo_setting(
+            ui,
+            p,
+            "theme",
+            icon::THEME,
+            s.get("theme.title"),
+            "",
+            &options,
+            sel,
+        ) {
+            model.config.widgets[index].appearance.theme = themes[i].into();
+            p.changed();
+        }
+    }
     element_colors(ui, p, model, index);
 
     // Botões de reprodução (na barra, são um item da lista "Itens na barra").
@@ -2126,11 +2150,11 @@ fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
     }
     // Lugar na tela (a bolha solta fica onde o usuário arrastar).
     let isl = model.config.widgets[index].island.clone();
-    if !isl.bubble_free() {
-        if let Some(spot) = position_picker(ui, p, s, &isl.position) {
-            model.config.widgets[index].island.position = spot.into();
-            p.changed();
-        }
+    if !isl.bubble_free()
+        && let Some(spot) = position_picker(ui, p, s, &isl.position)
+    {
+        model.config.widgets[index].island.position = spot.into();
+        p.changed();
     }
     let isl = model.config.widgets[index].island.clone();
     let mut next = isl.clone();

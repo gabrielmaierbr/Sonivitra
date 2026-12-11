@@ -793,16 +793,26 @@ pub struct Appearance {
     /// Cores: `cover` (tiradas da capa do álbum), `accent` (destaque do
     /// Windows), `wallpaper` (do papel de parede) ou `brand` (da marca).
     pub colors: String,
+    /// Claro ou escuro: `auto` (segue o Windows: o tema da barra de tarefas
+    /// para os widgets na barra, o dos aplicativos para os outros), `dark`
+    /// ou `light`.
+    pub theme: String,
     /// Cor própria de cada elemento (`#RRGGBB`); vazio segue `colors`.
     #[serde(default)]
     pub custom: ElementColors,
 }
+
+/// Claro ou escuro (ver [`Appearance::theme`]).
+pub const THEMES: [&str; 3] = ["auto", "dark", "light"];
 
 /// Cores escolhidas pelo usuário, por elemento. Vazio = automática.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ElementColors {
     pub background: String,
+    /// Todo o texto de uma vez (título, artista, tempos, letra); as cores
+    /// de cada um, se escolhidas, valem por cima desta.
+    pub text: String,
     pub title: String,
     pub artist: String,
     pub lyrics: String,
@@ -811,8 +821,9 @@ pub struct ElementColors {
 }
 
 impl ElementColors {
-    pub const KEYS: [&str; 6] = [
+    pub const KEYS: [&str; 7] = [
         "background",
+        "text",
         "title",
         "artist",
         "lyrics",
@@ -823,6 +834,7 @@ impl ElementColors {
     pub fn get(&self, key: &str) -> &str {
         match key {
             "background" => &self.background,
+            "text" => &self.text,
             "title" => &self.title,
             "artist" => &self.artist,
             "lyrics" => &self.lyrics,
@@ -835,6 +847,7 @@ impl ElementColors {
     pub fn set(&mut self, key: &str, value: String) {
         let slot = match key {
             "background" => &mut self.background,
+            "text" => &mut self.text,
             "title" => &mut self.title,
             "artist" => &mut self.artist,
             "lyrics" => &mut self.lyrics,
@@ -871,6 +884,9 @@ impl Appearance {
         if !["cover", "accent", "wallpaper", "brand"].contains(&self.colors.as_str()) {
             self.colors = d.colors;
         }
+        if !THEMES.contains(&self.theme.as_str()) {
+            self.theme = d.theme;
+        }
         for key in ElementColors::KEYS {
             let v = self.custom.get(key);
             if !v.is_empty() && parse_hex(v).is_none() {
@@ -886,6 +902,7 @@ impl Default for Appearance {
             bar_order: "low-high".into(),
             controls: "cover".into(),
             colors: "cover".into(),
+            theme: "auto".into(),
             custom: ElementColors::default(),
         }
     }

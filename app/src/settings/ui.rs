@@ -44,6 +44,8 @@ pub mod icon {
     pub const APPS: &str = "\u{E71D}";
     pub const RENAME: &str = "\u{E8AC}";
     pub const COLOR: &str = "\u{E790}";
+    /// Brilho (claro ou escuro).
+    pub const THEME: &str = "\u{E706}";
     pub const PHOTO: &str = "\u{EB9F}";
     pub const BARS: &str = "\u{E9D2}";
     pub const PEAK: &str = "\u{E9D9}";

@@ -41,6 +41,8 @@ pub struct HighContrast {
 pub struct Appearance {
     /// Aplicativos em modo escuro.
     pub dark: bool,
+    /// Barra de tarefas (e menu Iniciar) em modo escuro.
+    pub taskbar_dark: bool,
     /// Alto contraste ligado, com as cores do tema.
     pub high_contrast: Option<HighContrast>,
     /// Efeitos de transparência ligados.
@@ -59,6 +61,7 @@ impl Default for Appearance {
     fn default() -> Self {
         Self {
             dark: true,
+            taskbar_dark: true,
             high_contrast: None,
             transparency: true,
             text_scale: 1.0,
@@ -161,6 +164,7 @@ pub fn read() -> Appearance {
         .unwrap_or(Appearance::default().accent);
     Appearance {
         dark: dword(PERSONALIZE, w!("AppsUseLightTheme")) != Some(1),
+        taskbar_dark: dword(PERSONALIZE, w!("SystemUsesLightTheme")) != Some(1),
         high_contrast: high_contrast.then(|| HighContrast {
             window: sys_color(COLOR_WINDOW),
             text: sys_color(COLOR_WINDOWTEXT),

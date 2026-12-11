@@ -377,6 +377,8 @@ pub struct Instance {
     /// Paleta: `cover`, `brand`, `accent` ou `wallpaper`.
     colors: String,
     custom_colors: sonivitra_storage::ElementColors,
+    /// Claro ou escuro (`auto`, `dark`, `light`).
+    theme: String,
     /// Fundo desfocado aplicado à janela agora.
     blur: bool,
     /// Cores na tela, aproximando-se das da faixa atual.
@@ -536,6 +538,7 @@ impl Instance {
             shown: ControlsView::default(),
             colors: config.appearance.colors.clone(),
             custom_colors: config.appearance.custom.clone(),
+            theme: config.appearance.theme.clone(),
             blur,
             palette: Palette::brand(),
             appearance: *appearance,
@@ -838,14 +841,25 @@ impl Instance {
             "wallpaper" => self.appearance.wallpaper.and_then(Palette::from_color),
             _ => source.now.palette,
         }
-        .unwrap_or_else(Palette::brand)
-        // A transparência do fundo é escolha do widget ("Fundo"): vale mesmo
-        // com os efeitos de transparência do Windows desligados.
-        .with_custom(&self.custom_colors)
-        .with_island_black(
-            self.island.as_ref().is_some_and(|s| s.cfg.color == "black")
-                && self.custom_colors.background.is_empty(),
-        );
+        .unwrap_or_else(Palette::brand);
+        // Modo claro: a ilha fica escura sempre (como um recorte da tela);
+        // na barra, segue o tema da barra; nos outros, o dos aplicativos.
+        let light = self.island.is_none()
+            && match self.theme.as_str() {
+                "light" => true,
+                "dark" => false,
+                _ if self.on_taskbar() => !self.appearance.taskbar_dark,
+                _ => !self.appearance.dark,
+            };
+        let palette = if light { palette.light() } else { palette };
+        let palette = palette
+            // A transparência do fundo é escolha do widget ("Fundo"): vale mesmo
+            // com os efeitos de transparência do Windows desligados.
+            .with_custom(&self.custom_colors)
+            .with_island_black(
+                self.island.as_ref().is_some_and(|s| s.cfg.color == "black")
+                    && self.custom_colors.background.is_empty(),
+            );
         match fill {
             Some(c) => palette.with_island_fill(c),
             None => palette,
@@ -932,6 +946,7 @@ impl Instance {
         }
         self.colors = config.appearance.colors.clone();
         self.custom_colors = config.appearance.custom.clone();
+        self.theme = config.appearance.theme.clone();
         self.next_frame = Instant::now();
         self.drawn_settled = false;
         self.layout_island()
