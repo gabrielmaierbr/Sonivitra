@@ -88,7 +88,7 @@ impl Default for Config {
 }
 
 /// Teclas de atalho globais, como texto (`Ctrl+Alt+P`); vazio = sem atalho.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Hotkeys {
     pub play_pause: String,
@@ -108,21 +108,6 @@ pub struct Hotkeys {
 
 /// Limites do tempo do atalho "mostrar", em segundos.
 pub const PEEK_LIMITS: (f32, f32) = (1.0, 30.0);
-
-impl Default for Hotkeys {
-    fn default() -> Self {
-        Self {
-            play_pause: String::new(),
-            next: String::new(),
-            previous: String::new(),
-            peek: String::new(),
-            island_peek: String::new(),
-            click_through: String::new(),
-            show_hide: String::new(),
-            island: String::new(),
-        }
-    }
-}
 
 impl Hotkeys {
     /// Ações, na ordem da aba Atalhos.
