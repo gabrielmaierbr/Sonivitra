@@ -2304,16 +2304,40 @@ fn island_styles(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) 
             tile.w - 24.0,
             preview_h - 16.0,
         );
-        p.previews.set_lyrics_sample(s.get("preview.lyrics"));
-        p.previews.draw(
-            ui.frame,
-            &p.previews.island[i],
-            &palette,
-            area,
-            s.get("preview.title"),
-            s.get("preview.artist"),
-            1.0,
-        );
+        if *name == "roman" {
+            // A linha recolhida com a letra e a romanização embaixo.
+            let w = (area.w * 0.86).min(300.0);
+            let pill = Rect::new(
+                area.x + (area.w - w) / 2.0,
+                area.y + area.h / 2.0 - 24.0,
+                w,
+                48.0,
+            );
+            ui.frame.fill_round_rect(pill, 24.0, palette.background);
+            ui.text(
+                "夜の街に光が灯る",
+                &ui.st.body_center,
+                Rect::new(pill.x, pill.y + 5.0, pill.w, 22.0),
+                palette.lyrics,
+            );
+            ui.text(
+                "yoru no machi ni hikari ga tomoru",
+                &ui.st.caption_center,
+                Rect::new(pill.x, pill.y + 25.0, pill.w, 18.0),
+                palette.secondary,
+            );
+        } else {
+            p.previews.set_lyrics_sample(s.get("preview.lyrics"));
+            p.previews.draw(
+                ui.frame,
+                &p.previews.island[i],
+                &palette,
+                area,
+                s.get("preview.title"),
+                s.get("preview.artist"),
+                1.0,
+            );
+        }
         ui.text(
             s.get(&key),
             &ui.st.body_center,

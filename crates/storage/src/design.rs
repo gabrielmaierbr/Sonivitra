@@ -929,26 +929,6 @@ impl Design {
         d.with_progress()
     }
 
-    /// Letra e romanização: só a linha cantada agora, com a romanização
-    /// embaixo, no meio; nada mais.
-    pub fn island_roman() -> Self {
-        let size = [480.0, 92.0];
-        let mut d = Self::island_base(size, [0.0, 0.0, 1.0, 1.0], 0.0);
-        d.background.radius = 30.0;
-        d.cover.visible = false;
-        d.title.visible = false;
-        d.artist.visible = false;
-        d.progress.visible = false;
-        d.buttons.previous.visible = false;
-        d.buttons.play.visible = false;
-        d.buttons.next.visible = false;
-        d.lyrics = Text {
-            single: true,
-            ..text([20.0, 14.0, 440.0, 64.0], 17.0, "center", true)
-        };
-        d.with_progress()
-    }
-
     /// Mínima: uma faixa pequena com capa redonda, nome, artista e botões.
     pub fn island_mini() -> Self {
         let size = [310.0, 64.0];

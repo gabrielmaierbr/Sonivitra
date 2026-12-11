@@ -459,7 +459,7 @@
 "hotkeys.need_mod" = "Use with Ctrl, Alt, Shift or Win"
 "accept_peek.title" = "Show with the \"Show the widgets\" shortcut"
 "island.line_text" = "Lyrics"
-"island.line_text_desc" = "The sung line scrolls to complete itself; without lyrics, the song name"
+"island.line_text_desc" = "The sung line scrolls to complete itself, with romanization below when there is one; without lyrics, the song name"
 
 "section.screen" = "On screen"
 "section.mouse" = "Mouse"
@@ -486,4 +486,4 @@
 "island.grow.left" = "Left"
 "island.grow.right" = "Right"
 "island.style.roman" = "Lyrics and romanization"
-"island.style.roman.desc" = "Only the sung line, with romanization"
+"island.style.roman.desc" = "Line with lyrics only; grows for romanization"

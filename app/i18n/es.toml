@@ -459,7 +459,7 @@
 "hotkeys.need_mod" = "Úsala con Ctrl, Alt, Shift o Win"
 "accept_peek.title" = "Aparecer con el atajo \"Mostrar los widgets\""
 "island.line_text" = "Letra"
-"island.line_text_desc" = "La línea cantada se desplaza para completarse; sin letra, el nombre de la canción"
+"island.line_text_desc" = "La línea cantada se desplaza para completarse, con la romanización debajo si la hay; sin letra, el nombre de la canción"
 
 "section.screen" = "En pantalla"
 "section.mouse" = "Ratón"
@@ -486,4 +486,4 @@
 "island.grow.left" = "Izquierda"
 "island.grow.right" = "Derecha"
 "island.style.roman" = "Letra y romanización"
-"island.style.roman.desc" = "Solo la línea cantada, con romanización"
+"island.style.roman.desc" = "Línea solo con la letra; crece para la romanización"

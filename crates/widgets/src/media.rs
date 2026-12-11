@@ -267,6 +267,8 @@ pub struct MediaWidget {
     credit: TextStyle,
     /// Texto pequeno da ilha recolhida (letra ou nome da música).
     strip: TextStyle,
+    /// Romanização embaixo da linha cantada na ilha recolhida.
+    strip_small: TextStyle,
     /// Nome mostrado na ilha recolhida e desde quando (para a rolagem).
     strip_since: std::cell::RefCell<(String, std::time::Instant)>,
     /// Posição e estilo de cada elemento.
@@ -402,6 +404,13 @@ impl MediaWidget {
                 Align::Leading,
                 false,
             )?,
+            strip_small: graphics.text_style_with(
+                "Segoe UI Variable Text",
+                FontWeight::Regular,
+                10.5,
+                Align::Leading,
+                false,
+            )?,
             strip_since: std::cell::RefCell::new((String::new(), std::time::Instant::now())),
             design: design.clone(),
             bar_order: BarOrder::default(),
@@ -419,6 +428,40 @@ impl MediaWidget {
 
     /// Ilha recolhida: a linha cantada (rolando com o canto quando não cabe)
     /// ou, sem letra, o nome e o artista indo e voltando, em `r`.
+    /// Linha cantada agora para a ilha recolhida: texto, romanização (com
+    /// a romanização "ambas"), começo e fim. `None` sem letra com tempos ou
+    /// num intervalo.
+    fn strip_line(&self, now: &NowPlaying) -> Option<(String, Option<String>, i64, i64)> {
+        let at = self.lyrics_at.get();
+        let pos = at.position_ms;
+        let l = now
+            .lyrics
+            .as_deref()
+            .filter(|l| l.sync != sonivitra_lyrics::Sync::None)?;
+        let i = l.current(pos)?;
+        let line = &l.lines[i];
+        if line.text.trim().is_empty() || l.gap(pos) > 0.5 {
+            return None;
+        }
+        let (text, roman) = match (at.romanization, line.roman.as_deref()) {
+            (Romanization::Only, Some(r)) => (r.to_string(), None),
+            (Romanization::Both, Some(r)) => (line.text.clone(), Some(r.to_string())),
+            _ => (line.text.clone(), None),
+        };
+        let start = line.time_ms.unwrap_or(0);
+        let end = line
+            .end_ms
+            .or_else(|| l.lines.get(i + 1).and_then(|n| n.time_ms))
+            .unwrap_or(start + 4_000);
+        Some((text, roman, start, end))
+    }
+
+    /// A linha cantada agora tem romanização para mostrar embaixo (a ilha
+    /// recolhida cresce para ela).
+    pub fn strip_has_roman(&self, now: &NowPlaying) -> bool {
+        self.strip_line(now).is_some_and(|s| s.1.is_some())
+    }
+
     pub fn paint_strip_text(
         &self,
         frame: &Frame<'_>,
@@ -442,57 +485,54 @@ impl MediaWidget {
             }
         };
         let line_h = style.measure("Ág", 1000.0).1;
-        let r = Rect::new(r.x, r.y + (r.h - line_h) / 2.0, r.w, line_h);
         let at = self.lyrics_at.get();
         let pos = at.position_ms;
-        let sung = now
-            .lyrics
-            .as_deref()
-            .filter(|l| l.sync != sonivitra_lyrics::Sync::None)
-            .and_then(|l| {
-                let i = l.current(pos)?;
-                let line = &l.lines[i];
-                if line.text.trim().is_empty() || l.gap(pos) > 0.5 {
-                    return None;
-                }
-                let text = match (at.romanization, line.roman.as_deref()) {
-                    (Romanization::Only, Some(r)) => r.to_string(),
-                    _ => line.text.clone(),
-                };
-                let start = line.time_ms.unwrap_or(0);
-                let end = line
-                    .end_ms
-                    .or_else(|| l.lines.get(i + 1).and_then(|n| n.time_ms))
-                    .unwrap_or(start + 4_000);
-                Some((text, start, end))
-            });
-        frame.push_clip(r);
+        let sung = self.strip_line(now);
+        // Com romanização e altura para ela: as duas linhas juntas, no meio.
+        let small_h = self.strip_small.measure("Ág", 1000.0).1;
+        let two = sung.as_ref().is_some_and(|s| s.1.is_some()) && r.h >= line_h + small_h + 6.0;
+        let top = if two {
+            r.y + (r.h - line_h - small_h) / 2.0
+        } else {
+            r.y + (r.h - line_h) / 2.0
+        };
+        let full_r = r;
+        let r = Rect::new(r.x, top, r.w, line_h);
+        frame.push_clip(Rect::new(full_r.x, full_r.y, full_r.w, full_r.h));
         match sung {
-            Some((text, start, end)) => {
-                let full = style.measure(&text, 100_000.0).0;
-                let overflow = full - r.w;
+            Some((text, roman, start, end)) => {
                 // Rola para a esquerda acompanhando o canto, parada um pouco
                 // no começo e no fim da linha.
-                let offset = if overflow > 0.5 && !at.still {
-                    let t = ((pos - start) as f32 / (end - start).max(1) as f32 - 0.15) / 0.7;
-                    let t = t.clamp(0.0, 1.0);
-                    overflow * t * t * (3.0 - 2.0 * t)
-                } else {
+                let t = ((pos - start) as f32 / (end - start).max(1) as f32 - 0.15) / 0.7;
+                let t = t.clamp(0.0, 1.0);
+                let ease = if at.still {
                     0.0
+                } else {
+                    t * t * (3.0 - 2.0 * t)
                 };
                 let k = ((pos - start) as f32 / 250.0).clamp(0.0, 1.0);
-                let c = palette.lyrics;
-                let at_x = if overflow > 0.5 {
-                    Rect::new(r.x - offset, r.y, full + 2.0, r.h)
-                } else {
-                    middle(&text, r)
+                let draw = |text: &str, style: &TextStyle, r: Rect, c: Color| {
+                    let full = style.measure(text, 100_000.0).0;
+                    let overflow = full - r.w;
+                    let at_x = if overflow > 0.5 {
+                        Rect::new(r.x - overflow * ease, r.y, full + 2.0, r.h)
+                    } else if center {
+                        Rect::new(r.x + (r.w - full) / 2.0, r.y, full + 2.0, r.h)
+                    } else {
+                        r
+                    };
+                    frame.text(
+                        text,
+                        style,
+                        at_x,
+                        c.with_alpha(c.a * alpha * (0.4 + 0.6 * k)),
+                    );
                 };
-                frame.text(
-                    &text,
-                    style,
-                    at_x,
-                    c.with_alpha(c.a * alpha * (0.4 + 0.6 * k)),
-                );
+                draw(&text, style, r, palette.lyrics);
+                if let Some(roman) = roman.filter(|_| two) {
+                    let rr = Rect::new(r.x, r.bottom(), r.w, small_h);
+                    draw(&roman, &self.strip_small, rr, palette.secondary);
+                }
             }
             None => {
                 let text = if now.artist.is_empty() {

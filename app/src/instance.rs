@@ -72,8 +72,13 @@ struct IslandState {
     pass: bool,
     /// Tela cheia no monitor dela, com a opção de sumir ligada.
     covered: bool,
+    /// Quanto a linha recolhida cresceu para a romanização (0 a 1).
+    roman: f32,
     geom: IslandGeom,
 }
+
+/// Quanto a linha recolhida cresce para mostrar a romanização, em DIP.
+const ROMAN_GROW: f32 = 14.0;
 
 /// Lugar da ilha: a janela em pixels e as partes em DIP da janela.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -118,6 +123,7 @@ impl IslandState {
             last_title: String::new(),
             pass: true,
             covered: false,
+            roman: 0.0,
             geom: IslandGeom {
                 window: Default::default(),
                 scale: 1.0,
@@ -203,7 +209,19 @@ impl IslandState {
             let (line_y, card_y) = if notch { (0.0, 0.0) } else { (5.0, 8.0) };
             let line = Rect::new((mw - lw) / 2.0 + shift, line_y, lw, lh);
             // Fácil de achar: a área vai até a borda de cima da tela.
-            let hot = Rect::new(line.x - 16.0, 0.0, line.w + 32.0, line.bottom() + 10.0);
+            // Com a letra, a linha pode crescer para a romanização: a área
+            // cobre o tamanho maior.
+            let grow = if c.tall() && c.line_text {
+                ROMAN_GROW
+            } else {
+                0.0
+            };
+            let hot = Rect::new(
+                line.x - 16.0,
+                0.0,
+                line.w + 32.0,
+                line.bottom() + grow + 10.0,
+            );
             (
                 (b.left, b.top),
                 Rect::new((mw - cw) / 2.0, card_y, cw, ch),
@@ -1320,6 +1338,26 @@ impl Instance {
             return Ok(None);
         };
         let (t, g, cfg) = (st.t, st.geom, st.cfg.clone());
+        // A linha cresce (e volta) suavemente quando a linha cantada tem
+        // romanização para mostrar.
+        let roman_target = if cfg.tall() && cfg.line_text && self.view.strip_has_roman(&source.now)
+        {
+            1.0
+        } else {
+            0.0
+        };
+        let roman = if still {
+            roman_target
+        } else {
+            let step = (dt * 6.0).min(1.0);
+            st.roman + (roman_target - st.roman) * step
+        };
+        let roman = if (roman - roman_target).abs() < 0.01 {
+            roman_target
+        } else {
+            roman
+        };
+        let roman_moving = roman != roman_target;
         let forced_until = st.forced_until;
         if self.opacity <= 0.0 {
             self.host.set_visible(false);
@@ -1336,6 +1374,7 @@ impl Instance {
         let settled = spring_settled
             && controls_settled
             && palette_settled
+            && !roman_moving
             && self.opacity == target
             && !moving
             && !self.view.animating();
@@ -1347,6 +1386,9 @@ impl Instance {
             self.view.cover_angle.get()
         };
         self.view.cover_angle.set(angle);
+        if let Some(st) = self.island.as_mut() {
+            st.roman = roman;
+        }
         if settled && self.drawn_settled {
             return Ok(forced_until.filter(|&w| w > now));
         }
@@ -1372,6 +1414,7 @@ impl Instance {
         let fill = fill.with_alpha(fill.a * self.opacity);
         let card_radius = d.background.radius.min(d.size[1] / 2.0);
         let from = g.collapsed;
+        let from = sonivitra_render::Rect::new(from.x, from.y, from.w, from.h + ROMAN_GROW * roman);
         let notch = cfg.notch();
         let from_radius = if cfg.bubble() {
             from.w / 2.0

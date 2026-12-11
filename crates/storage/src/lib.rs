@@ -411,14 +411,18 @@ impl Island {
             "mini" => ("line", "fade", false, Design::island_mini()),
             "lyrics" => ("notch", "slide", true, Design::island_lyrics()),
             "spectrum" => ("line", "spring", true, Design::island_spectrum()),
-            "roman" => ("line", "spring", true, Design::island_roman()),
+            "roman" => ("line", "spring", true, Design::island()),
             _ => return None,
         };
         self.mode = mode.into();
         self.anim = anim.into();
-        self.cover = live;
-        self.spectrum = live;
+        // Letra e romanização: a linha recolhida só com a linha cantada,
+        // no meio (cresce para a romanização quando há).
+        let roman = name == "roman";
+        self.cover = live && !roman;
+        self.spectrum = live && !roman;
         self.line_text = live;
+        self.line_center = roman;
         self.style = name.into();
         Some(design)
     }
