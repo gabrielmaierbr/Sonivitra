@@ -1665,7 +1665,7 @@ impl Instance {
         let base = island::fill_color(&self.palette, d.background.opacity);
         let base = base.with_alpha(base.a * faint);
         let fill = base.with_alpha(base.a * self.opacity);
-        let card_radius = d.background.radius.min(d.size[1] / 2.0);
+        let card_radius = d.background.radius.min(d.size[1] / 2.0) * cfg.roundness;
         let from = g.collapsed;
         // Embaixo na tela, a linha cresce para cima.
         let grow = ROMAN_GROW * roman;
@@ -1678,9 +1678,9 @@ impl Instance {
         let from_radius = if cfg.bubble() {
             from.w / 2.0
         } else if notch {
-            (from.h * 0.45).min(14.0)
+            (from.h * 0.45).min(14.0) * cfg.roundness
         } else {
-            from.w.min(from.h) / 2.0
+            from.w.min(from.h) / 2.0 * cfg.roundness
         };
         // Aparecendo ou sumindo (sem música, tela cheia, oculta): a linha
         // nasce de um ponto no meio dela com a mesma animação de abrir.
@@ -1750,6 +1750,8 @@ impl Instance {
             1.0
         };
         shape(a.rect, a.radius, fill.with_alpha(fill.a * grow * a.fill));
+        let (ar, ag, ab) = self.appearance.accent;
+        let look = line_spectrum(&cfg, &self.palette, Color::rgba(ar, ag, ab, 1.0));
         let c = island::Collapsed {
             rect: if cfg.bubble() || !a.morph {
                 from
@@ -1759,6 +1761,7 @@ impl Instance {
             bubble: cfg.bubble(),
             cover: cfg.cover,
             spectrum: cfg.spectrum,
+            look,
             ring: cfg.bubble_ring,
             angle: if spin { angle } else { 0.0 },
         };
@@ -1778,7 +1781,7 @@ impl Instance {
                 &frame,
                 &self.palette,
                 &source.now,
-                island::live_text_rect(c.rect, cfg.cover, cfg.spectrum),
+                island::live_text_rect(c.rect, cfg.cover, cfg.spectrum.then_some(&look)),
                 a.collapsed * line_content * faint,
                 sonivitra_widgets::media::StripText {
                     center: cfg.line_center,
@@ -1832,6 +1835,27 @@ fn view_bar(view: &MediaWidget, x: f32, y: f32) -> bool {
 /// Margem para os efeitos passarem das bordas (DIP do desenho).
 fn overflow_of(design: &Design) -> f32 {
     if design.overflow { OVERFLOW } else { 0.0 }
+}
+
+/// O espectro da linha recolhida como a ilha pede (`accent` = cor de
+/// destaque do Windows).
+pub fn line_spectrum(
+    c: &sonivitra_storage::Island,
+    palette: &Palette,
+    accent: Color,
+) -> sonivitra_widgets::island::LineSpectrum {
+    sonivitra_widgets::island::LineSpectrum {
+        bars: c.spectrum_bars as usize,
+        style: sonivitra_storage::ISLAND_SPECTRUM_STYLES
+            .into_iter()
+            .find(|s| *s == c.spectrum_style)
+            .unwrap_or("pill"),
+        color: match c.spectrum_color.as_str() {
+            "text" => Some(palette.text),
+            "accent" => Some(accent),
+            _ => None,
+        },
+    }
 }
 
 fn idle_after(config: &WidgetConfig) -> Option<Duration> {

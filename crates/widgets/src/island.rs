@@ -17,10 +17,81 @@ pub struct Collapsed {
     pub cover: bool,
     /// Pílula com o espectro pequeno à direita.
     pub spectrum: bool,
+    /// Como é esse espectro.
+    pub look: LineSpectrum,
     /// Bolha com o espectro em volta.
     pub ring: bool,
     /// Ângulo da capa girando, em graus (0 = parada).
     pub angle: f32,
+}
+
+/// O espectro pequeno da linha recolhida.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LineSpectrum {
+    pub bars: usize,
+    /// `pill` (pílulas no meio), `rise` (sobem de baixo), `dots` (pontos
+    /// que crescem) ou `blocks` (retos, no meio).
+    pub style: &'static str,
+    /// Cor própria; `None` = a das barras da paleta.
+    pub color: Option<Color>,
+}
+
+impl Default for LineSpectrum {
+    fn default() -> Self {
+        Self {
+            bars: 5,
+            style: "pill",
+            color: None,
+        }
+    }
+}
+
+impl LineSpectrum {
+    const BAR: f32 = 3.0;
+    const GAP: f32 = 2.5;
+
+    fn bar_w(&self) -> f32 {
+        if self.style == "dots" { 4.0 } else { Self::BAR }
+    }
+
+    /// Largura ocupada, em DIP.
+    pub fn width(&self) -> f32 {
+        self.bars as f32 * (self.bar_w() + Self::GAP) - Self::GAP
+    }
+
+    fn paint(&self, frame: &Frame<'_>, palette: &Palette, levels: &[f32], r: Rect, alpha: f32) {
+        let pad = (r.h * 0.18).max(3.0);
+        let side = r.h - 2.0 * pad;
+        let bars = regroup(levels, self.bars.max(1));
+        let bw = self.bar_w();
+        let x0 = r.right() - pad - self.width() - 2.0;
+        let mid = r.y + r.h / 2.0;
+        let color = self.color.unwrap_or(palette.bar_high);
+        let color = color.with_alpha(color.a * alpha);
+        for (i, &v) in bars.iter().enumerate() {
+            let v = v.clamp(0.0, 1.0);
+            let x = x0 + i as f32 * (bw + Self::GAP);
+            match self.style {
+                "rise" => {
+                    let h = 3.0 + v * (side - 3.0);
+                    let bottom = mid + side / 2.0;
+                    frame.fill_round_rect(Rect::new(x, bottom - h, bw, h), bw / 2.0, color);
+                }
+                "dots" => {
+                    let d = 2.0 + v * (bw + 2.0);
+                    frame.fill_circle(x + bw / 2.0, mid, d / 2.0, color);
+                }
+                "blocks" => {
+                    let h = 3.0 + v * (side - 3.0);
+                    frame.fill_rect(Rect::new(x, mid - h / 2.0, bw, h), color);
+                }
+                _ => {
+                    let h = 3.0 + v * (side - 3.0);
+                    frame.fill_round_rect(Rect::new(x, mid - h / 2.0, bw, h), bw / 2.0, color);
+                }
+            }
+        }
+    }
 }
 
 /// Fundo da ilha: a cor da pílula e do widget aberto.
@@ -110,29 +181,14 @@ pub fn paint_collapsed(
             draw();
         }
     }
-    if !c.spectrum {
-        return;
-    }
-    let bars = regroup(levels, 5);
-    let bw = 3.0;
-    let gap = 2.5;
-    let total = bars.len() as f32 * (bw + gap) - gap;
-    let x0 = r.right() - pad - total - 2.0;
-    let mid = r.y + r.h / 2.0;
-    for (i, &v) in bars.iter().enumerate() {
-        let h = 3.0 + v.clamp(0.0, 1.0) * (side - 3.0);
-        let color = palette.bar_high;
-        frame.fill_round_rect(
-            Rect::new(x0 + i as f32 * (bw + gap), mid - h / 2.0, bw, h),
-            bw / 2.0,
-            color.with_alpha(color.a * alpha),
-        );
+    if c.spectrum {
+        c.look.paint(frame, palette, levels, r, alpha);
     }
 }
 
 /// Espaço livre da pílula (entre a capa e o espectro, quando há): onde vai
 /// a letra ou o nome da música.
-pub fn live_text_rect(r: Rect, cover: bool, spectrum: bool) -> Rect {
+pub fn live_text_rect(r: Rect, cover: bool, spectrum: Option<&LineSpectrum>) -> Rect {
     let pad = (r.h * 0.18).max(3.0);
     let side = r.h - 2.0 * pad;
     let edge = r.h / 2.0;
@@ -141,8 +197,8 @@ pub fn live_text_rect(r: Rect, cover: bool, spectrum: bool) -> Rect {
     } else {
         r.x + edge
     };
-    let right = if spectrum {
-        r.right() - pad - (5.0 * 5.5 - 2.5) - 2.0 - 8.0
+    let right = if let Some(look) = spectrum {
+        r.right() - pad - look.width() - 2.0 - 8.0
     } else {
         r.right() - edge
     };

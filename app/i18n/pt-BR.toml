@@ -527,3 +527,19 @@
 "color.text" = "Texto"
 
 "island.scale" = "Escala"
+
+"preset.roman" = "Letra e romanização"
+
+"island.roundness" = "Arredondamento"
+"island.spectrum_bars" = "Barras do espectro"
+"island.spectrum_style.title" = "Estilo do espectro"
+"island.spectrum_style.desc" = ""
+"island.spectrum_style.pill" = "Pílulas"
+"island.spectrum_style.rise" = "Subindo de baixo"
+"island.spectrum_style.dots" = "Pontos"
+"island.spectrum_style.blocks" = "Blocos"
+"island.spectrum_color.title" = "Cor do espectro"
+"island.spectrum_color.desc" = ""
+"island.spectrum_color.auto" = "Automática"
+"island.spectrum_color.text" = "Cor do texto"
+"island.spectrum_color.accent" = "Cor de destaque do Windows"

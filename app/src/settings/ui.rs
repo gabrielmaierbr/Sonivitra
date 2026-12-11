@@ -48,6 +48,8 @@ pub mod icon {
     pub const THEME: &str = "\u{E706}";
     /// Lupa com mais (tamanho).
     pub const ZOOM: &str = "\u{E8A3}";
+    /// Forma (arredondamento).
+    pub const SHAPE: &str = "\u{E7C3}";
     pub const PHOTO: &str = "\u{EB9F}";
     pub const BARS: &str = "\u{E9D2}";
     pub const PEAK: &str = "\u{E9D9}";

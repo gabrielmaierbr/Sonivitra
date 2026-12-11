@@ -311,6 +311,14 @@ pub struct Island {
     pub cover: bool,
     /// Linha recolhida com o espectro pequeno à direita.
     pub spectrum: bool,
+    /// Esse espectro: quantas barras, o estilo (um de
+    /// [`ISLAND_SPECTRUM_STYLES`]) e a cor (um de [`ISLAND_SPECTRUM_COLORS`]).
+    pub spectrum_bars: u32,
+    pub spectrum_style: String,
+    pub spectrum_color: String,
+    /// Arredondamento dos cantos (linha e widget aberto): 0 = cantos quase
+    /// retos, 1 = o normal.
+    pub roundness: f32,
     /// No meio da linha: a linha cantada (ou o nome da música, sem letra),
     /// rolando quando não cabe.
     pub line_text: bool,
@@ -341,6 +349,10 @@ pub const ISLAND_ANIMS: [&str; 8] = [
     "spring", "unfold", "drop", "curtain", "slide", "zoom", "pop", "fade",
 ];
 /// Cores da ilha.
+/// Espectro da linha recolhida: barras, estilos e cores.
+pub const ISLAND_SPECTRUM_BARS: (u32, u32) = (3, 12);
+pub const ISLAND_SPECTRUM_STYLES: [&str; 4] = ["pill", "rise", "dots", "blocks"];
+pub const ISLAND_SPECTRUM_COLORS: [&str; 3] = ["auto", "text", "accent"];
 /// Limites da escala da ilha.
 pub const ISLAND_SCALE: (f32, f32) = (0.5, 2.0);
 /// Limites da opacidade da ilha recolhida.
@@ -401,6 +413,10 @@ impl Default for Island {
             color: "black".into(),
             collapsed_opacity: 1.0,
             scale: 1.0,
+            spectrum_bars: 5,
+            spectrum_style: "pill".into(),
+            spectrum_color: "auto".into(),
+            roundness: 1.0,
             shift: false,
             hide_fullscreen: true,
         }
@@ -501,6 +517,20 @@ impl Island {
         if !ISLAND_COLORS.contains(&self.color.as_str()) {
             self.color = d.color.clone();
         }
+        self.spectrum_bars = self
+            .spectrum_bars
+            .clamp(ISLAND_SPECTRUM_BARS.0, ISLAND_SPECTRUM_BARS.1);
+        if !ISLAND_SPECTRUM_STYLES.contains(&self.spectrum_style.as_str()) {
+            self.spectrum_style = d.spectrum_style.clone();
+        }
+        if !ISLAND_SPECTRUM_COLORS.contains(&self.spectrum_color.as_str()) {
+            self.spectrum_color = d.spectrum_color.clone();
+        }
+        self.roundness = if self.roundness.is_finite() {
+            self.roundness.clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
         self.scale = if self.scale.is_finite() {
             self.scale.clamp(ISLAND_SCALE.0, ISLAND_SCALE.1)
         } else {

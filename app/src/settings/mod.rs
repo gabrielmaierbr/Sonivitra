@@ -1890,7 +1890,11 @@ fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
         p.changed();
     }
 
-    // Remover fica à parte, longe das opções.
+    // Remover fica à parte, longe das opções. O widget da ilha é parte
+    // dela: some junto com a ilha, não daqui.
+    if island {
+        return;
+    }
     p.y += 16.0;
     let confirming = *p.confirm_remove == Some(wid);
     let label = if confirming {
@@ -2259,6 +2263,44 @@ fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         if let Some(v) = toggle(ui, p, "island.spectrum", icon::BARS, "", isl.spectrum) {
             next.spectrum = v;
         }
+        if isl.spectrum {
+            let (lo, hi) = sonivitra_storage::ISLAND_SPECTRUM_BARS;
+            if let Some(v) = number_setting(
+                ui,
+                p,
+                "island.spectrum_bars",
+                icon::BARS,
+                s.get("island.spectrum_bars"),
+                &isl.spectrum_bars.to_string(),
+                isl.spectrum_bars as f32,
+                (lo as f32, hi as f32),
+                1.0,
+            ) {
+                next.spectrum_bars = v.round() as u32;
+            }
+            let styles = sonivitra_storage::ISLAND_SPECTRUM_STYLES;
+            if let Some(i) = combo(
+                ui,
+                p,
+                "spectrum_style",
+                icon::BARS,
+                &styles,
+                &isl.spectrum_style,
+            ) {
+                next.spectrum_style = styles[i].into();
+            }
+            let colors = sonivitra_storage::ISLAND_SPECTRUM_COLORS;
+            if let Some(i) = combo(
+                ui,
+                p,
+                "spectrum_color",
+                icon::COLOR,
+                &colors,
+                &isl.spectrum_color,
+            ) {
+                next.spectrum_color = colors[i].into();
+            }
+        }
         if let Some(v) = toggle(ui, p, "island.line_text", icon::LYRICS, "", isl.line_text) {
             next.line_text = v;
         }
@@ -2332,6 +2374,21 @@ fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         0.05,
     ) {
         model.config.widgets[index].island.collapsed_opacity = v;
+        p.changed();
+    }
+    let round = model.config.widgets[index].island.roundness;
+    if let Some(v) = number_setting(
+        ui,
+        p,
+        "island.roundness",
+        icon::SHAPE,
+        s.get("island.roundness"),
+        &format!("{:.0}%", round * 100.0),
+        round,
+        (0.0, 1.0),
+        0.05,
+    ) {
+        model.config.widgets[index].island.roundness = v;
         p.changed();
     }
     let anims = sonivitra_storage::ISLAND_ANIMS;
@@ -2568,18 +2625,20 @@ fn island_thumb(
     } else if !isl.bubble() {
         ui.frame.fill_round_rect(rect, h / 2.0, fill);
     }
+    let look = crate::instance::line_spectrum(isl, palette, ui.theme.accent);
     let c = island::Collapsed {
         rect,
         bubble: isl.bubble(),
         cover: isl.cover,
         spectrum: isl.spectrum,
+        look,
         ring: isl.bubble_ring,
         angle: 0.0,
     };
     let now = sonivitra_widgets::media::NowPlaying::default();
     island::paint_collapsed(ui.frame, palette, &now, &p.previews.levels, &c, fill, 1.0);
     if isl.tall() && isl.line_text {
-        let t = island::live_text_rect(rect, isl.cover, isl.spectrum);
+        let t = island::live_text_rect(rect, isl.cover, isl.spectrum.then_some(&look));
         if isl.style == "roman" {
             ui.text(
                 "夜の街に光が灯る",

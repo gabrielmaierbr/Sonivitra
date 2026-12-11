@@ -336,9 +336,9 @@ impl PartId {
 /// Máximo de barras do espectro (é também o número de bandas analisadas).
 pub const MAX_BANDS: u32 = 128;
 
-pub const PRESETS: [&str; 10] = [
+pub const PRESETS: [&str; 11] = [
     "fluent", "minimal", "spectrum", "ambient", "vinyl", "lyrics", "neon", "card", "strip",
-    "player",
+    "player", "roman",
 ];
 
 impl Default for Design {
@@ -451,6 +451,7 @@ impl Design {
             "card" => Some(Self::card()),
             "strip" => Some(Self::strip()),
             "player" => Some(Self::player()),
+            "roman" => Some(Self::roman_preset()),
             _ => None,
         }
     }
@@ -912,6 +913,21 @@ impl Design {
 
     /// Ilha aberta com a letra e a romanização: como `island`, um pouco mais
     /// alta, com lugar para a linha cantada e a romanização embaixo dela.
+    /// O widget aberto da ilha "Letra e romanização", como widget comum:
+    /// capa grande, título, artista, a linha cantada (com a romanização
+    /// embaixo) e o progresso com os tempos.
+    pub fn roman_preset() -> Self {
+        let mut d = Self::island_roman();
+        d.preset = "roman".into();
+        d.background = Background {
+            opacity: 0.7,
+            blur: true,
+            radius: 24.0,
+            ..d.background
+        };
+        d
+    }
+
     pub fn island_roman() -> Self {
         let size = [400.0, 156.0];
         Self {
