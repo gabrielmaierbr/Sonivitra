@@ -263,13 +263,18 @@ pub fn open_frame(
             }
         }
         "curtain" => {
-            // Abre como cortina: já na altura final, a largura sai do meio.
-            let w = (from.w + (card.w - from.w) * tt).max(1.0);
-            let rect = Rect::new(card.x + (card.w - w) / 2.0, card.y, w, card.h);
+            // Abre como cortina: logo no começo ganha a altura final; a
+            // largura sai do meio. Fechada, é a própria linha.
+            let th = ramp(0.0, 0.25);
+            let l = |a: f32, b: f32, k: f32| a + (b - a) * k;
+            let w = l(from.w, card.w, tt).max(1.0);
+            let h = l(from.h, card.h, th).max(1.0);
+            let mid = l(from.x + from.w / 2.0, card.x + card.w / 2.0, th);
+            let rect = Rect::new(mid - w / 2.0, l(from.y, card.y, th), w, h);
             OpenFrame {
                 morph: true,
                 rect,
-                radius: card_radius,
+                radius: l(from_radius, card_radius, th),
                 fill: 1.0,
                 content: ramp(0.5, 1.0),
                 collapsed: 1.0 - ramp(0.0, 0.25),
@@ -395,6 +400,27 @@ pub fn spring(t: &mut f32, v: &mut f32, target: f32, dt: f32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fechada_nenhuma_animacao_passa_da_linha() {
+        let from = Rect::new(100.0, 8.0, 300.0, 36.0);
+        let card = Rect::new(60.0, 4.0, 380.0, 150.0);
+        for anim in sonivitra_storage::ISLAND_ANIMS {
+            let f = open_frame(anim, 0.0, from, card, 18.0, 28.0);
+            assert_eq!(f.content, 0.0, "{anim}");
+            // O fundo do widget, se aparece, é a própria linha.
+            if f.fill > 0.0 {
+                let r = f.rect;
+                assert!(
+                    (r.x - from.x).abs() < 0.5
+                        && (r.y - from.y).abs() < 0.5
+                        && (r.w - from.w).abs() < 0.5
+                        && (r.h - from.h).abs() < 0.5,
+                    "{anim}: {r:?}"
+                );
+            }
+        }
+    }
 
     #[test]
     fn mola_chega_ao_alvo() {
