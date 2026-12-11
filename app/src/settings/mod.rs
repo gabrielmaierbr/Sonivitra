@@ -1556,10 +1556,10 @@ fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
         model.config.widgets[index].design.buttons = b;
         p.changed();
     }
-    // Comportamento.
-    section(ui, p, s.get("section.behavior"));
+    // Na tela, mouse e música.
     let wc = &model.config.widgets[index];
     let (hidden, locked, through) = (wc.hidden, wc.placement.locked, wc.placement.click_through);
+    section(ui, p, s.get("section.screen"));
     if let Some(v) = toggle_setting(
         ui,
         p,
@@ -1575,39 +1575,8 @@ fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
     }
     let on_bar = model.config.widgets[index].placement.on_taskbar();
     let island_line = island && !model.config.widgets[index].island.bubble();
-    if !on_bar
-        && !island_line
-        && let Some(v) = toggle_setting(
-            ui,
-            p,
-            "locked",
-            icon::LOCK,
-            s.get("locked.title"),
-            s.get("locked.desc"),
-            locked,
-            s,
-        )
-    {
-        model.config.widgets[index].placement.locked = v;
-        p.changed();
-    }
     // A ilha cuida dos cliques e fica sempre por cima.
     let on_bar = on_bar || island;
-    if !on_bar
-        && let Some(v) = toggle_setting(
-            ui,
-            p,
-            "clickthrough",
-            icon::MOUSE,
-            s.get("clickthrough.title"),
-            s.get("clickthrough.desc"),
-            through,
-            s,
-        )
-    {
-        model.config.widgets[index].placement.click_through = v;
-        p.changed();
-    }
     let on_top = model.config.widgets[index].placement.on_top;
     if !on_bar
         && let Some(v) = toggle_setting(
@@ -1640,23 +1609,70 @@ fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
         model.config.widgets[index].placement.peek = v;
         p.changed();
     }
-    // Romanização escolhida em Letras: este widget usa ou não.
-    if model.config.lyrics.enabled
-        && model.config.lyrics.romanization != "off"
+    const FPS: [u32; 8] = [30, 60, 120, 144, 165, 180, 240, 0];
+    let wc = &model.config.widgets[index];
+    let options: Vec<String> = FPS
+        .iter()
+        .map(|&f| match f {
+            0 => s.get("fps.display").to_string(),
+            n => s.fmt("fps.value", &[("n", &n.to_string())]),
+        })
+        .collect();
+    let sel = FPS.iter().position(|&f| f == wc.fps).unwrap_or(1);
+    if let Some(i) = combo_setting(
+        ui,
+        p,
+        "fps",
+        icon::STOPWATCH,
+        s.get("fps.title"),
+        s.get("fps.desc"),
+        &options,
+        sel,
+    ) {
+        model.config.widgets[index].fps = FPS[i];
+        p.changed();
+    }
+
+    // Mouse: a ilha em linha cuida sozinha dos cliques (sem nada aqui).
+    let on_desktop = !model.config.widgets[index].placement.on_taskbar() && !island;
+    if on_desktop || (island && !island_line) {
+        section(ui, p, s.get("section.mouse"));
+    }
+    let on_bar = model.config.widgets[index].placement.on_taskbar();
+    if !on_bar
+        && !island_line
         && let Some(v) = toggle_setting(
             ui,
             p,
-            "widget_romanize",
-            icon::GLOBE,
-            s.get("widget_roman.title"),
-            s.get("widget_roman.desc"),
-            model.config.widgets[index].romanize,
+            "locked",
+            icon::LOCK,
+            s.get("locked.title"),
+            s.get("locked.desc"),
+            locked,
             s,
         )
     {
-        model.config.widgets[index].romanize = v;
+        model.config.widgets[index].placement.locked = v;
         p.changed();
     }
+    let on_bar = on_bar || island;
+    if !on_bar
+        && let Some(v) = toggle_setting(
+            ui,
+            p,
+            "clickthrough",
+            icon::MOUSE,
+            s.get("clickthrough.title"),
+            s.get("clickthrough.desc"),
+            through,
+            s,
+        )
+    {
+        model.config.widgets[index].placement.click_through = v;
+        p.changed();
+    }
+
+    section(ui, p, s.get("section.music"));
     // Segundos com uma casa decimal; 0 = nunca. Fora dos limites, fica no
     // mais próximo. Vírgula ou ponto, como o usuário digitar.
     let idle = model.config.widgets[index].hide_idle;
@@ -1705,30 +1721,26 @@ fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
         Rect::new(field.right() + 8.0, cy - 12.0, unit_w + 2.0, 24.0),
         ui.theme.text2,
     );
-    const FPS: [u32; 8] = [30, 60, 120, 144, 165, 180, 240, 0];
-    let wc = &model.config.widgets[index];
-    let options: Vec<String> = FPS
-        .iter()
-        .map(|&f| match f {
-            0 => s.get("fps.display").to_string(),
-            n => s.fmt("fps.value", &[("n", &n.to_string())]),
-        })
-        .collect();
-    let sel = FPS.iter().position(|&f| f == wc.fps).unwrap_or(1);
-    if let Some(i) = combo_setting(
-        ui,
-        p,
-        "fps",
-        icon::STOPWATCH,
-        s.get("fps.title"),
-        s.get("fps.desc"),
-        &options,
-        sel,
-    ) {
-        model.config.widgets[index].fps = FPS[i];
+    // Romanização escolhida em Letras: este widget usa ou não.
+    if model.config.lyrics.enabled
+        && model.config.lyrics.romanization != "off"
+        && let Some(v) = toggle_setting(
+            ui,
+            p,
+            "widget_romanize",
+            icon::GLOBE,
+            s.get("widget_roman.title"),
+            s.get("widget_roman.desc"),
+            model.config.widgets[index].romanize,
+            s,
+        )
+    {
+        model.config.widgets[index].romanize = v;
         p.changed();
     }
 
+    // Remover fica à parte, longe das opções.
+    p.y += 16.0;
     let confirming = *p.confirm_remove == Some(wid);
     let label = if confirming {
         s.get("remove.confirm")
@@ -1960,29 +1972,9 @@ fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         return;
     };
     let wid = model.config.widgets[index].id;
-    // Música, cores e o desenho do widget aberto: a página de sempre.
-    let open_label = s.get("island.edit_open");
-    let bw = ui.st.body.measure(open_label, 500.0).0 + 40.0;
-    let (_, c) = setting_card(
-        ui,
-        p,
-        icon::EDIT,
-        s.get("island.edit"),
-        &source_summary(&model.config.widgets[index].source, s),
-        bw,
-    );
-    if ui.button(
-        id("island.edit"),
-        Rect::new(c.x, c.y + (c.h - 32.0) / 2.0, c.w, 32.0),
-        open_label,
-        false,
-    ) {
-        *p.target = Some(Page::Widget(wid));
-    }
-
     island_styles(ui, p, model, index);
 
-    section(ui, p, s.get("island.look"));
+    section(ui, p, s.get("island.place"));
     let combo = |ui: &mut Ui,
                  p: &mut PageCtx,
                  key: &str,
@@ -2012,20 +2004,6 @@ fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         let isl = &mut model.config.widgets[index].island;
         isl.mode = modes[i].into();
         isl.style.clear();
-        p.changed();
-    }
-    let anims = sonivitra_storage::ISLAND_ANIMS;
-    let anim = model.config.widgets[index].island.anim.clone();
-    if let Some(i) = combo(ui, p, "anim", icon::SYNC, &anims, &anim) {
-        let isl = &mut model.config.widgets[index].island;
-        isl.anim = anims[i].into();
-        isl.style.clear();
-        p.changed();
-    }
-    let colors = ["black", "cover"];
-    let color = model.config.widgets[index].island.color.clone();
-    if let Some(i) = combo(ui, p, "color", icon::COLOR, &colors, &color) {
-        model.config.widgets[index].island.color = colors[i].into();
         p.changed();
     }
     let isl = model.config.widgets[index].island.clone();
@@ -2142,7 +2120,51 @@ fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         p.changed();
     }
 
-    section(ui, p, s.get("section.behavior"));
+    // Monitor: o principal ou um escolhido.
+    let monitors = sonivitra_platform::monitor::all();
+    if monitors.len() > 1 {
+        let mut options = vec![s.get("island.monitor.primary").to_string()];
+        options.extend(
+            (1..=monitors.len()).map(|n| s.fmt("island.monitor.n", &[("n", &n.to_string())])),
+        );
+        let current = model.config.widgets[index].placement.monitor.clone();
+        let sel = current
+            .as_deref()
+            .and_then(|d| monitors.iter().position(|m| m.device == d))
+            .map_or(0, |i| i + 1);
+        if let Some(i) = combo_setting(
+            ui,
+            p,
+            "island.monitor",
+            icon::FULL_SCREEN,
+            s.get("island.monitor.title"),
+            "",
+            &options,
+            sel,
+        ) {
+            model.config.widgets[index].placement.monitor =
+                (i > 0).then(|| monitors[i - 1].device.clone());
+            p.changed();
+        }
+    }
+
+    section(ui, p, s.get("island.look"));
+    let colors = ["black", "cover"];
+    let color = model.config.widgets[index].island.color.clone();
+    if let Some(i) = combo(ui, p, "color", icon::COLOR, &colors, &color) {
+        model.config.widgets[index].island.color = colors[i].into();
+        p.changed();
+    }
+    let anims = sonivitra_storage::ISLAND_ANIMS;
+    let anim = model.config.widgets[index].island.anim.clone();
+    if let Some(i) = combo(ui, p, "anim", icon::SYNC, &anims, &anim) {
+        let isl = &mut model.config.widgets[index].island;
+        isl.anim = anims[i].into();
+        isl.style.clear();
+        p.changed();
+    }
+
+    section(ui, p, s.get("island.open_close"));
     let opens = ["hover", "click", "always"];
     let open = model.config.widgets[index].island.open.clone();
     if let Some(i) = combo(ui, p, "open", icon::MOUSE, &opens, &open) {
@@ -2207,6 +2229,8 @@ fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         model.config.widgets[index].island.track_seconds = v;
         p.changed();
     }
+
+    section(ui, p, s.get("island.fullscreen_section"));
     if let Some(v) = toggle_setting(
         ui,
         p,
@@ -2220,32 +2244,26 @@ fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         model.config.widgets[index].island.hide_fullscreen = v;
         p.changed();
     }
-    // Monitor: o principal ou um escolhido.
-    let monitors = sonivitra_platform::monitor::all();
-    if monitors.len() > 1 {
-        let mut options = vec![s.get("island.monitor.primary").to_string()];
-        options.extend(
-            (1..=monitors.len()).map(|n| s.fmt("island.monitor.n", &[("n", &n.to_string())])),
-        );
-        let current = model.config.widgets[index].placement.monitor.clone();
-        let sel = current
-            .as_deref()
-            .and_then(|d| monitors.iter().position(|m| m.device == d))
-            .map_or(0, |i| i + 1);
-        if let Some(i) = combo_setting(
-            ui,
-            p,
-            "island.monitor",
-            icon::FULL_SCREEN,
-            s.get("island.monitor.title"),
-            "",
-            &options,
-            sel,
-        ) {
-            model.config.widgets[index].placement.monitor =
-                (i > 0).then(|| monitors[i - 1].device.clone());
-            p.changed();
-        }
+
+    section(ui, p, s.get("island.opened"));
+    // Música, cores e o desenho do widget aberto: a página de sempre.
+    let open_label = s.get("island.edit_open");
+    let bw = ui.st.body.measure(open_label, 500.0).0 + 40.0;
+    let (_, c) = setting_card(
+        ui,
+        p,
+        icon::EDIT,
+        s.get("island.edit"),
+        &source_summary(&model.config.widgets[index].source, s),
+        bw,
+    );
+    if ui.button(
+        id("island.edit"),
+        Rect::new(c.x, c.y + (c.h - 32.0) / 2.0, c.w, 32.0),
+        open_label,
+        false,
+    ) {
+        *p.target = Some(Page::Widget(wid));
     }
 }
 
