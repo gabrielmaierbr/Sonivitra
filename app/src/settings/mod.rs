@@ -2192,6 +2192,21 @@ fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         model.config.widgets[index].island.color = colors[i].into();
         p.changed();
     }
+    let opacity = model.config.widgets[index].island.collapsed_opacity;
+    if let Some(v) = number_setting(
+        ui,
+        p,
+        "island.collapsed_opacity",
+        icon::BACKGROUND,
+        s.get("island.collapsed_opacity"),
+        &format!("{:.0}%", opacity * 100.0),
+        opacity,
+        sonivitra_storage::ISLAND_OPACITY,
+        0.05,
+    ) {
+        model.config.widgets[index].island.collapsed_opacity = v;
+        p.changed();
+    }
     let anims = sonivitra_storage::ISLAND_ANIMS;
     let anim = model.config.widgets[index].island.anim.clone();
     if let Some(i) = combo(ui, p, "anim", icon::SYNC, &anims, &anim) {

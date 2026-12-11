@@ -321,6 +321,9 @@ pub struct Island {
     /// Cor da ilha: `black` (preto puro), `cover` (da capa), `accent` (de
     /// destaque do Windows) ou `wallpaper` (do papel de parede).
     pub color: String,
+    /// Opacidade da ilha recolhida (aberta, ela fica inteira), de
+    /// `ISLAND_OPACITY.0` a 1.
+    pub collapsed_opacity: f32,
     /// Desloca a linha alguns pixels de tempos em tempos (telas OLED).
     pub shift: bool,
     /// Some com um jogo ou vídeo em tela cheia.
@@ -335,6 +338,8 @@ pub const ISLAND_ANIMS: [&str; 8] = [
     "spring", "unfold", "drop", "curtain", "slide", "zoom", "pop", "fade",
 ];
 /// Cores da ilha.
+/// Limites da opacidade da ilha recolhida.
+pub const ISLAND_OPACITY: (f32, f32) = (0.1, 1.0);
 pub const ISLAND_COLORS: [&str; 4] = ["black", "cover", "accent", "wallpaper"];
 /// Lugares da ilha na tela.
 pub const ISLAND_POSITIONS: [&str; 8] = [
@@ -389,6 +394,7 @@ impl Default for Island {
             line_center: false,
             spin: false,
             color: "black".into(),
+            collapsed_opacity: 1.0,
             shift: false,
             hide_fullscreen: true,
         }
@@ -489,6 +495,12 @@ impl Island {
         if !ISLAND_COLORS.contains(&self.color.as_str()) {
             self.color = d.color.clone();
         }
+        self.collapsed_opacity = if self.collapsed_opacity.is_finite() {
+            self.collapsed_opacity
+                .clamp(ISLAND_OPACITY.0, ISLAND_OPACITY.1)
+        } else {
+            1.0
+        };
         self.idle_seconds = if self.idle_seconds.is_finite() {
             self.idle_seconds
                 .round()

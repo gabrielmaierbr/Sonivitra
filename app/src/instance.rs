@@ -1577,8 +1577,11 @@ impl Instance {
             scroll: self.lyrics_scroll,
         });
         let d = self.view.design();
+        // Recolhida, a ilha tem a opacidade escolhida; abrindo, chega à
+        // inteira.
+        let faint = cfg.collapsed_opacity + (1.0 - cfg.collapsed_opacity) * t.clamp(0.0, 1.0);
         let fill = island::fill_color(&self.palette, d.background.opacity);
-        let fill = fill.with_alpha(fill.a * self.opacity);
+        let fill = fill.with_alpha(fill.a * self.opacity * faint);
         let card_radius = d.background.radius.min(d.size[1] / 2.0);
         let from = g.collapsed;
         // Embaixo na tela, a linha cresce para cima.
@@ -1665,7 +1668,7 @@ impl Instance {
             &c,
             // A bolha desenha o próprio fundo; a linha já foi desenhada acima.
             fill.with_alpha(if cfg.bubble() && !notch { fill.a } else { 0.0 }),
-            a.collapsed * self.opacity,
+            a.collapsed * self.opacity * faint,
         );
         if cfg.tall() && cfg.line_text && c.rect.h >= 16.0 {
             self.view.paint_strip_text(
@@ -1673,7 +1676,7 @@ impl Instance {
                 &self.palette,
                 &source.now,
                 island::live_text_rect(c.rect, cfg.cover, cfg.spectrum),
-                a.collapsed * self.opacity,
+                a.collapsed * self.opacity * faint,
                 sonivitra_widgets::media::StripText {
                     center: cfg.line_center,
                     playing,
