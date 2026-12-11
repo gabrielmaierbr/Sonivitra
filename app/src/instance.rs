@@ -738,6 +738,31 @@ impl Instance {
             self.drawn_settled = false;
             self.next_frame = now;
         }
+        // O mouse sobre o widget aberto, conferido daqui: com a passagem de
+        // cliques (ou a janela deixando de receber o mouse) os avisos de
+        // entrar e sair não chegam, e os botões ficariam sempre à mostra.
+        let over_card = cursor && open && inside(g.card);
+        if over_card {
+            let (ox, oy) = self.origin();
+            let local = self.view.to_content(x - ox, y - oy);
+            if !self.mouse_inside || self.pointer_at != Some(local) {
+                self.mouse_inside = true;
+                self.pointer_at = Some(local);
+                if self.seeking.is_none() {
+                    self.hover = self.view.hit_test(local.0, local.1);
+                }
+                self.drawn_settled = false;
+                self.next_frame = self.next_frame.min(now);
+            }
+        } else if self.mouse_inside && !self.host.is_dragging() && self.seeking.is_none() {
+            self.mouse_inside = false;
+            self.pointer_at = None;
+            self.hover = None;
+            self.link_hover = false;
+            self.return_hover = false;
+            self.drawn_settled = false;
+            self.next_frame = self.next_frame.min(now);
+        }
         Ok(())
     }
 
@@ -1213,6 +1238,15 @@ impl Instance {
             reveal: match self.view.controls {
                 ControlsPlacement::None => 0.0,
                 p if p.on_hover() && !self.mouse_inside => 0.0,
+                // Sobre a capa: só com o mouse em cima dela.
+                ControlsPlacement::Cover
+                    if self.view.design().cover.visible
+                        && !self
+                            .pointer_at
+                            .is_some_and(|(x, y)| self.view.over_cover(x, y)) =>
+                {
+                    0.0
+                }
                 _ => 1.0,
             },
             playing: if playing(source) { 1.0 } else { 0.0 },

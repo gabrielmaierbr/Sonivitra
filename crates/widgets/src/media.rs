@@ -657,6 +657,13 @@ impl MediaWidget {
         (self.design.size[0], self.design.size[1])
     }
 
+    /// O ponto (em DIP do conteúdo) está sobre a capa com os botões em cima
+    /// dela? Eles só aparecem com o mouse ali.
+    pub fn over_cover(&self, x: f32, y: f32) -> bool {
+        let r = rect(self.design.cover.rect);
+        self.on_cover() && x >= r.x && x <= r.right() && y >= r.y && y <= r.bottom()
+    }
+
     /// Os botões ficam sobre a capa? (Sem capa visível, ficam no lugar fixo.)
     fn on_cover(&self) -> bool {
         self.controls == ControlsPlacement::Cover && self.design.cover.visible
