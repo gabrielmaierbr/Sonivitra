@@ -284,7 +284,13 @@ pub struct MediaWidget {
     /// Margem em volta do widget onde os efeitos podem desenhar (DIP); 0 =
     /// tudo fica dentro das bordas.
     pub overflow: f32,
+    /// Volume mudado pela roda do mouse (0 a 1) e quando: uma barra aparece
+    /// por um instante embaixo do widget.
+    pub volume_hint: std::cell::Cell<Option<(f32, std::time::Instant)>>,
 }
+
+/// Quanto tempo a barra do volume fica à vista.
+const VOLUME_SECONDS: f32 = 1.4;
 
 fn rect([x, y, w, h]: [f32; 4]) -> Rect {
     Rect::new(x, y, w, h)
@@ -394,6 +400,7 @@ impl MediaWidget {
             lyrics_at: std::cell::Cell::new(LyricsFrame::default()),
             picture: load_picture(graphics, &design.picture.file),
             picture_start: std::time::Instant::now(),
+            volume_hint: std::cell::Cell::new(None),
             overflow: 0.0,
         })
     }
@@ -410,7 +417,39 @@ impl MediaWidget {
             let n = self.note_since.borrow();
             !n.0.is_empty() && n.1.elapsed().as_secs_f32() < NOTE_SECONDS + 0.5
         };
-        gif || note
+        let volume = self
+            .volume_hint
+            .get()
+            .is_some_and(|(_, t)| t.elapsed().as_secs_f32() < VOLUME_SECONDS);
+        gif || note || volume
+    }
+
+    /// Fração da faixa sob o ponto (DIP) na barra de progresso; `loose`
+    /// aceita qualquer altura (arrastando, o mouse pode sair da barra).
+    pub fn progress_at(&self, x: f32, y: f32, loose: bool) -> Option<f32> {
+        let p = &self.design.progress;
+        if !p.visible {
+            return None;
+        }
+        let area = rect(p.rect);
+        let bar = if p.times {
+            Rect::new(area.x, area.y, area.w, 14.0_f32.min(area.h))
+        } else {
+            area
+        };
+        let hit = loose
+            || (x >= bar.x - 6.0
+                && x <= bar.right() + 6.0
+                && y >= bar.y - 8.0
+                && y <= bar.bottom() + 8.0);
+        (hit && bar.w > 0.0).then(|| ((x - bar.x) / bar.w).clamp(0.0, 1.0))
+    }
+
+    /// O ponto (DIP) está sobre a letra?
+    pub fn over_lyrics(&self, x: f32, y: f32) -> bool {
+        let l = &self.design.lyrics;
+        let r = rect(l.rect);
+        l.visible && x >= r.x && x <= r.right() && y >= r.y && y <= r.bottom()
     }
 
     /// Troca o desenho; os estilos de texto só são refeitos se mudaram.
@@ -1457,6 +1496,27 @@ impl MediaWidget {
                 if let Some(circle) = self.button_circle(b) {
                     paint_button(frame, palette, b, circle, controls, opacity);
                 }
+            }
+        }
+        if let Some((level, since)) = self.volume_hint.get() {
+            let t = since.elapsed().as_secs_f32();
+            if t < VOLUME_SECONDS {
+                let a = ((VOLUME_SECONDS - t) / 0.4).min(1.0) * opacity;
+                // No meio do fundo (que pode ser menor que o widget), por cima
+                // do resto, como o aviso de volume do Windows.
+                let bw = (card.w * 0.45).clamp(40.0, 160.0);
+                let r = Rect::new(
+                    card.x + (card.w - bw) / 2.0,
+                    card.y + card.h / 2.0 - 2.0,
+                    bw,
+                    4.0,
+                );
+                frame.fill_round_rect(
+                    Rect::new(r.x - 12.0, r.y - 10.0, r.w + 24.0, r.h + 20.0),
+                    12.0,
+                    Color::rgba(0, 0, 0, 0.75 * a),
+                );
+                paint_progress(frame, palette, r, level, a);
             }
         }
         if let Some(t) = before {

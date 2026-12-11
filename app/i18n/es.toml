@@ -375,3 +375,6 @@
 "hotkey.show_hide.desc" = ""
 "on_top.title" = "Siempre encima"
 "on_top.desc" = "Queda delante de las demás ventanas. Con clics a través, se ve sin estorbar los clics"
+
+"wheel_volume.title" = "La rueda del ratón cambia el volumen"
+"wheel_volume.desc" = "Sobre un widget, la rueda cambia el volumen del reproductor en el mezclador de Windows. Sobre la letra, sigue desplazándola"

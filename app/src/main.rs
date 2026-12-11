@@ -494,6 +494,21 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 MouseOutcome::Command(action) if source.present => {
                     println!("{}: {action:?}", source.app_id());
                     watcher.control(source.app_id(), action);
+                    if let sonivitra_media::Control::Seek(ms) = action
+                        && let Some(s) = w.source_key.as_ref().and_then(|k| sources.get_mut(k))
+                    {
+                        s.seek_to(ms);
+                    }
+                }
+                MouseOutcome::Volume(notches) => {
+                    if let Some(level) = w
+                        .source_key
+                        .as_ref()
+                        .and_then(|k| sources.get_mut(k))
+                        .and_then(|s| s.change_volume(notches * 0.05))
+                    {
+                        w.show_volume(level);
+                    }
                 }
                 MouseOutcome::Moved(p) => {
                     // A posição de cada widget é salva assim que ele é solto.
@@ -664,6 +679,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             0.0
         };
         for w in &mut widgets {
+            w.wheel_volume = config.wheel_volume;
             let romanization = if w.romanize {
                 romanization
             } else {

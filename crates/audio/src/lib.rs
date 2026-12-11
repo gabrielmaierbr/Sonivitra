@@ -2,6 +2,8 @@
 //!
 //! Privacidade: o áudio nunca é gravado em disco nem enviado; é analisado só em memória.
 
+pub mod volume;
+
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
 use std::thread::JoinHandle;

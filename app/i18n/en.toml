@@ -375,3 +375,6 @@
 "hotkey.show_hide.desc" = ""
 "on_top.title" = "Always on top"
 "on_top.desc" = "Stays in front of other windows. With click-through, it stays visible without getting in the way of clicks"
+
+"wheel_volume.title" = "Mouse wheel changes the volume"
+"wheel_volume.desc" = "Over a widget, the wheel changes the player's volume in the Windows mixer. Over the lyrics, it still scrolls them"

@@ -9,7 +9,7 @@ use std::time::Instant;
 
 use sonivitra_audio::Capture;
 use sonivitra_media::{Controls, MediaEvent, PlaybackState, SessionSnapshot};
-use sonivitra_platform::process::{list_processes, roots_for_aumid};
+use sonivitra_platform::process::{list_processes, roots_for_aumid, tree_of};
 use sonivitra_spectrum::{Analyzer, Config};
 use sonivitra_widgets::media::NowPlaying;
 
@@ -60,6 +60,7 @@ pub struct Source {
     pub lyrics_retry: Option<Instant>,
     /// Fonte de demonstração: espectro gerado, faixa repetindo sem fim.
     demo: Option<crate::demo::Spectrum>,
+    demo_volume: f32,
 }
 
 impl Source {
@@ -87,6 +88,7 @@ impl Source {
             lyrics_query: None,
             lyrics_retry: None,
             demo: None,
+            demo_volume: 0.7,
         }
     }
 
@@ -99,6 +101,10 @@ impl Source {
         s.now = now;
         s.duration_ms = duration_ms;
         s.demo = Some(crate::demo::Spectrum::new());
+        s.controls = sonivitra_media::Controls {
+            seek: true,
+            ..s.controls
+        };
         s
     }
 
@@ -131,6 +137,26 @@ impl Source {
             p = p.min(self.duration_ms);
         }
         p
+    }
+
+    /// Posição pedida ao player (arrastando o progresso): vale já, sem
+    /// esperar o player confirmar.
+    pub fn seek_to(&mut self, position_ms: i64) {
+        self.set_position(position_ms);
+    }
+
+    /// Muda o volume do aplicativo no mixer do Windows; devolve o novo (0 a 1).
+    pub fn change_volume(&mut self, delta: f32) -> Option<f32> {
+        if self.demo.is_some() {
+            self.demo_volume = (self.demo_volume + delta).clamp(0.0, 1.0);
+            return Some(self.demo_volume);
+        }
+        let procs = list_processes();
+        let pids: Vec<u32> = roots_for_aumid(&self.app_id, &procs)
+            .into_iter()
+            .flat_map(|(p, _)| tree_of(p.pid, &procs))
+            .collect();
+        sonivitra_audio::volume::change_app_volume(&pids, delta)
     }
 
     /// Ancora a posição informada pelo player, preservando o andamento

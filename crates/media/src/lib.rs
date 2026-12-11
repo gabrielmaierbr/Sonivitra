@@ -42,6 +42,8 @@ pub enum Control {
     Shuffle(bool),
     /// Repetir: 0 = não, 1 = a faixa, 2 = a lista.
     Repeat(u8),
+    /// Vai para esta posição da faixa, em ms.
+    Seek(i64),
 }
 
 /// Comandos que o player aceita agora (variam por player e por faixa).
@@ -54,6 +56,8 @@ pub struct Controls {
     /// O player aceita mudar a ordem aleatória / a repetição.
     pub shuffle: bool,
     pub repeat: bool,
+    /// O player aceita mudar a posição da faixa.
+    pub seek: bool,
     /// Ordem aleatória ligada agora.
     pub shuffle_on: bool,
     /// Repetição agora: 0 = não, 1 = a faixa, 2 = a lista.
@@ -108,6 +112,8 @@ impl MediaSessions {
                             _ => M::None,
                         })?
                     }
+                    // Em unidades de 100 ns.
+                    Control::Seek(ms) => s.TryChangePlaybackPositionAsync(ms.max(0) * 10_000)?,
                 };
                 return op.join();
             }
@@ -160,6 +166,7 @@ fn read_session(s: &Session, current_id: Option<&str>) -> windows::core::Result<
             previous: c.IsPreviousEnabled().unwrap_or(false),
             shuffle: c.IsShuffleEnabled().unwrap_or(false),
             repeat: c.IsRepeatEnabled().unwrap_or(false),
+            seek: c.IsPlaybackPositionEnabled().unwrap_or(false),
             ..Default::default()
         })
         .map(|mut c| {

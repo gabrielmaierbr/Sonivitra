@@ -40,6 +40,8 @@ pub enum MouseOutcome {
     Command(Control),
     /// O widget foi arrastado para uma nova posição (a salvar).
     Moved(Placement),
+    /// Roda do mouse: muda o volume do player (dentes, positivo = mais alto).
+    Volume(f32),
 }
 
 pub struct Instance {
@@ -116,6 +118,12 @@ pub struct Instance {
     peek_until: Option<Instant>,
     /// Escondido pelo atalho "mostrar e esconder".
     pub global_hidden: bool,
+    /// Arrastando a barra de progresso: fração da faixa sob o mouse.
+    seeking: Option<f32>,
+    /// Último ponto do mouse (DIP do desenho), para a roda saber onde está.
+    pointer_at: Option<(f32, f32)>,
+    /// Roda do mouse muda o volume (opção geral).
+    pub wheel_volume: bool,
 }
 
 impl Instance {
@@ -225,6 +233,9 @@ impl Instance {
             on_top: config.placement.on_top && taskbar.is_none(),
             peek_until: None,
             global_hidden: false,
+            seeking: None,
+            pointer_at: None,
+            wheel_volume: true,
         })
     }
 
@@ -478,11 +489,21 @@ impl Instance {
             let (x, y) = pt(x, y);
             view.lyrics_return_at(x, y)
         };
+        // Mudar a posição: só se o player aceita e a duração é conhecida.
+        let can_seek = source.present && source.controls.seek && source.duration_ms > 0;
+        let bar = |x: i32, y: i32, loose: bool| {
+            let (x, y) = pt(x, y);
+            view.progress_at(x, y, loose).filter(|_| can_seek)
+        };
         let mut outcome = MouseOutcome::None;
         match event {
             Mouse::Move(x, y) => {
                 self.mouse_inside = true;
-                if self.host.is_dragging() {
+                self.pointer_at = Some(pt(x, y));
+                if self.seeking.is_some() {
+                    self.seeking = bar(x, y, true);
+                    self.next_frame = Instant::now();
+                } else if self.host.is_dragging() {
                     self.host.drag_to_cursor();
                 } else {
                     self.hover = at(x, y);
@@ -491,7 +512,8 @@ impl Instance {
                 }
             }
             Mouse::Leave => {
-                if !self.host.is_dragging() {
+                if !self.host.is_dragging() && self.seeking.is_none() {
+                    self.pointer_at = None;
                     self.mouse_inside = false;
                     self.hover = None;
                     self.link_hover = false;
@@ -500,6 +522,10 @@ impl Instance {
             }
             Mouse::Down(x, y) => match at(x, y) {
                 Some(b) => self.pressed = Some(b).filter(|&b| enabled(source, b)),
+                None if bar(x, y, false).is_some() => {
+                    self.seeking = bar(x, y, false);
+                    self.next_frame = Instant::now();
+                }
                 None if back(x, y) => self.pressed_return = true,
                 None if link(x, y).is_some() => self.pressed_link = link(x, y),
                 None if !self.locked => {
@@ -509,8 +535,17 @@ impl Instance {
                 None => {}
             },
             Mouse::Wheel(notches) => {
-                // Só rola se há letra no widget; cada dente, ~2 linhas.
-                if self.view.design().lyrics.visible && source.now.lyrics.is_some() {
+                // Sobre a letra, rola a letra (~2 linhas por dente); no resto
+                // do widget, muda o volume do player.
+                let on_lyrics = self
+                    .pointer_at
+                    .is_some_and(|(x, y)| self.view.over_lyrics(x, y));
+                let scroll = self.view.design().lyrics.visible
+                    && source.now.lyrics.is_some()
+                    && (on_lyrics || !self.wheel_volume);
+                if !scroll && self.wheel_volume && source.present {
+                    outcome = MouseOutcome::Volume(notches);
+                } else if scroll {
                     let step = self.view.design().lyrics.size * 2.6;
                     self.lyrics_scroll -= notches * step;
                     self.lyrics_scrolled_at = Instant::now();
@@ -518,7 +553,10 @@ impl Instance {
                 }
             }
             Mouse::Up(x, y) => {
-                if self.host.is_dragging() {
+                if let Some(frac) = self.seeking.take() {
+                    let ms = (frac as f64 * source.duration_ms as f64) as i64;
+                    outcome = MouseOutcome::Command(Control::Seek(ms));
+                } else if self.host.is_dragging() {
                     if let Some(p) = self.host.end_drag() {
                         outcome = MouseOutcome::Moved(p);
                     }
@@ -552,8 +590,12 @@ impl Instance {
                 }
             }
         }
+        let over_bar = self.seeking.is_some()
+            || self
+                .pointer_at
+                .is_some_and(|(x, y)| view_bar(&self.view, x, y) && can_seek);
         let cursor = match self.hover {
-            None if self.link_hover || self.return_hover => Cursor::Hand,
+            None if self.link_hover || self.return_hover || over_bar => Cursor::Hand,
             Some(b) if enabled(source, b) => Cursor::Hand,
             Some(_) => Cursor::Arrow,
             None if !self.locked => Cursor::Move,
@@ -562,6 +604,15 @@ impl Instance {
         self.host.set_cursor(cursor);
         self.drawn_settled = false;
         outcome
+    }
+
+    /// Volume novo do player: a barra aparece por um instante.
+    pub fn show_volume(&mut self, level: f32) {
+        self.view
+            .volume_hint
+            .set(Some((level, std::time::Instant::now())));
+        self.drawn_settled = false;
+        self.next_frame = Instant::now();
     }
 
     /// Como os botões devem ficar agora (o desenho chega lá aos poucos).
@@ -729,8 +780,13 @@ impl Instance {
         {
             self.lyrics_scroll = 0.0;
         }
+        // Arrastando o progresso: a posição (e a letra) segue o mouse.
+        let position_ms = match self.seeking {
+            Some(f) => (f as f64 * source.duration_ms as f64) as i64,
+            None => source.position_ms(),
+        };
         self.view.lyrics_at.set(LyricsFrame {
-            position_ms: source.position_ms(),
+            position_ms,
             duration_ms: source.duration_ms,
             still,
             romanization: self.romanization,
@@ -783,7 +839,11 @@ impl Instance {
     }
 }
 
-/// Pedido de espaço na barra, se o widget fica nela.
+/// O ponto (DIP do desenho) está sobre a barra de progresso?
+fn view_bar(view: &MediaWidget, x: f32, y: f32) -> bool {
+    view.progress_at(x, y, false).is_some()
+}
+
 /// Margem para os efeitos passarem das bordas (DIP do desenho).
 fn overflow_of(design: &Design) -> f32 {
     if design.overflow { OVERFLOW } else { 0.0 }

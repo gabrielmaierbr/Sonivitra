@@ -1697,6 +1697,19 @@ fn page_general(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         model.config.snap = v;
         p.changed();
     }
+    if let Some(v) = toggle_setting(
+        ui,
+        p,
+        "wheel_volume",
+        icon::AUDIO,
+        s.get("wheel_volume.title"),
+        s.get("wheel_volume.desc"),
+        model.config.wheel_volume,
+        s,
+    ) {
+        model.config.wheel_volume = v;
+        p.changed();
+    }
 
     let startup = sonivitra_platform::autostart::command().is_some();
     if let Some(v) = toggle_setting(

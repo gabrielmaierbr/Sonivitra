@@ -92,6 +92,22 @@ pub enum MatchKind {
     ExeName,
 }
 
+/// O processo e todos os descendentes dele.
+pub fn tree_of(root: u32, procs: &[ProcessInfo]) -> Vec<u32> {
+    let mut out = vec![root];
+    let mut i = 0;
+    while i < out.len() {
+        let parent = out[i];
+        for p in procs {
+            if p.parent_pid == parent && p.pid != parent && !out.contains(&p.pid) {
+                out.push(p.pid);
+            }
+        }
+        i += 1;
+    }
+    out
+}
+
 /// Processos-raiz que correspondem ao AUMID de uma sessão de mídia.
 ///
 /// Retorna apenas raízes da árvore (processo cujo pai não está no conjunto),
