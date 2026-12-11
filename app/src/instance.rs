@@ -51,7 +51,14 @@ const ISLAND_MARGIN: f32 = 16.0;
 
 /// Ilha: estado de abrir e fechar e onde cada parte fica.
 struct IslandState {
+    /// Como ela está agora: a configuração, reduzida quando está sem música
+    /// (ver [`IslandState::shown`]).
     cfg: sonivitra_storage::Island,
+    /// A configuração como o usuário escolheu.
+    saved: sonivitra_storage::Island,
+    /// Sem música desde quando, e se já passou do tempo da opção.
+    quiet_since: Option<Instant>,
+    quiet: bool,
     /// Monitor escolhido (ausente = principal).
     monitor: Option<String>,
     /// Abertura (0 = recolhida, 1 = aberta) e velocidade da mola.
@@ -90,8 +97,10 @@ struct IslandGeom {
     card: sonivitra_render::Rect,
     collapsed: sonivitra_render::Rect,
     hot: sonivitra_render::Rect,
-    /// Borda de cima do monitor (onde o notch fica preso).
+    /// Borda onde o notch fica preso (a de cima do monitor ou, com
+    /// `bottom`, a de baixo da área útil).
     top: f32,
+    bottom: bool,
 }
 
 impl IslandGeom {
@@ -109,9 +118,26 @@ impl IslandGeom {
 }
 
 impl IslandState {
+    /// A configuração como aparece: sem música há um tempo, com a opção
+    /// "reduzir", só a linha fina (ou uma bolha menor).
+    fn shown(&self) -> sonivitra_storage::Island {
+        let mut c = self.saved.clone();
+        if self.quiet && c.idle == "shrink" {
+            c.cover = false;
+            c.spectrum = false;
+            c.line_text = false;
+            c.bubble_ring = false;
+            c.bubble_size = (c.bubble_size * 0.5).max(sonivitra_storage::BUBBLE_SIZE.0 * 0.75);
+        }
+        c
+    }
+
     fn new(config: &WidgetConfig) -> Self {
         Self {
             cfg: config.island.clone(),
+            saved: config.island.clone(),
+            quiet_since: None,
+            quiet: false,
             monitor: config.placement.monitor.clone(),
             t: 0.0,
             v: 0.0,
@@ -131,6 +157,7 @@ impl IslandState {
                 collapsed: sonivitra_render::Rect::new(0.0, 0.0, 1.0, 1.0),
                 hot: sonivitra_render::Rect::new(0.0, 0.0, 1.0, 1.0),
                 top: 0.0,
+                bottom: false,
             },
         }
     }
@@ -144,23 +171,7 @@ impl IslandState {
         let c = &self.cfg;
         let margin = ISLAND_MARGIN;
         // Tudo em DIP a partir de `base` (canto da área útil ou do monitor).
-        let (base, card, collapsed, hot) = if c.bubble() && !c.bubble_free() {
-            // Bolha presa no topo, no meio: como a linha (um pouco abaixo da
-            // borda) ou como o notch (encostada nela). Abre para baixo.
-            let b = &m.bounds;
-            let mw = (b.right - b.left) as f32 / s;
-            let size = c.bubble_size;
-            let notch = c.notch();
-            let (by, card_y) = if notch { (0.0, 0.0) } else { (5.0, 8.0) };
-            let bubble = Rect::new((mw - size) / 2.0, by, size, size);
-            let hot = Rect::new(bubble.x - 8.0, 0.0, size + 16.0, bubble.bottom() + 8.0);
-            (
-                (b.left, b.top),
-                Rect::new((mw - cw) / 2.0, card_y, cw, ch),
-                bubble,
-                hot,
-            )
-        } else if c.bubble() {
+        let (base, card, collapsed, hot, edge) = if c.bubble_free() {
             let w = &m.work;
             let (ww, wh) = ((w.right - w.left) as f32 / s, (w.bottom - w.top) as f32 / s);
             let size = c.bubble_size;
@@ -183,18 +194,35 @@ impl IslandState {
             let cx = cx.min(ww - cw).max(0.0);
             let cy = cy.min(wh - ch).max(0.0);
             let bubble = Rect::new(bx, by, size, size);
-            ((w.left, w.top), Rect::new(cx, cy, cw, ch), bubble, bubble)
+            (
+                (w.left, w.top),
+                Rect::new(cx, cy, cw, ch),
+                bubble,
+                bubble,
+                0.0,
+            )
         } else {
+            // Linha, notch ou bolha presa, no lugar escolhido. Em cima ela
+            // fica por cima de tudo (até da barra); nos outros lados, dentro
+            // da área útil.
             let b = &m.bounds;
-            let mw = (b.right - b.left) as f32 / s;
+            let w = &m.work;
+            let d = |v: i32| v as f32 / s;
+            let mw = d(b.right - b.left);
+            let (wt, wb) = (d(w.top - b.top), d(w.bottom - b.top));
+            let (wl, wr) = (d(w.left - b.left), d(w.right - b.left));
             let notch = c.notch();
-            let (lw, lh) = match (notch, c.tall()) {
-                (true, true) if c.line_text => (250.0, 30.0),
-                (false, true) if c.line_text => (240.0, 30.0),
-                (true, true) => (220.0, 30.0),
-                (true, false) => (170.0, 10.0),
-                (false, true) => (210.0, 30.0),
-                (false, false) => (150.0, 7.0),
+            let (lw, lh) = if c.bubble() {
+                (c.bubble_size, c.bubble_size)
+            } else {
+                match (notch, c.tall()) {
+                    (true, true) if c.line_text => (250.0, 30.0),
+                    (false, true) if c.line_text => (240.0, 30.0),
+                    (true, true) => (220.0, 30.0),
+                    (true, false) => (170.0, 10.0),
+                    (false, true) => (210.0, 30.0),
+                    (false, false) => (150.0, 7.0),
+                }
             };
             // Telas OLED: a linha anda um pouco de tempos em tempos.
             let shift = if c.shift {
@@ -205,29 +233,81 @@ impl IslandState {
             } else {
                 0.0
             };
-            // O notch encosta na borda de cima; a linha fica um pouco abaixo.
-            let (line_y, card_y) = if notch { (0.0, 0.0) } else { (5.0, 8.0) };
-            let line = Rect::new((mw - lw) / 2.0 + shift, line_y, lw, lh);
-            // Fácil de achar: a área vai até a borda de cima da tela.
-            // Com a letra, a linha pode crescer para a romanização: a área
-            // cobre o tamanho maior.
+            let pos = c.position.as_str();
+            let left = pos.ends_with("left");
+            let right = pos.ends_with("right");
+            let top = pos.starts_with("top");
+            let bottom = pos.starts_with("bottom");
+            // O notch encosta na borda; a linha fica um pouco longe dela.
+            let gap = if notch { 0.0 } else { 5.0 };
+            let card_gap = if notch { 0.0 } else { 8.0 };
+            // Nos cantos, longe do lado (o notch precisa das curvas).
+            let side = match (top || bottom, notch) {
+                (false, _) => gap,
+                (true, true) => 24.0,
+                (true, false) => 12.0,
+            };
+            let lx = if left {
+                wl + side
+            } else if right {
+                wr - lw - side
+            } else {
+                (mw - lw) / 2.0
+            } + shift;
+            let ly = if top {
+                gap
+            } else if bottom {
+                wb - lh - gap
+            } else {
+                (wt + wb - lh) / 2.0
+            };
+            let line = Rect::new(lx, ly, lw, lh);
+            let cx = if left {
+                line.x
+            } else if right {
+                line.right() - cw
+            } else {
+                (mw - cw) / 2.0
+            };
+            let cy = if top {
+                card_gap
+            } else if bottom {
+                wb - ch - card_gap
+            } else {
+                line.y + lh / 2.0 - ch / 2.0
+            };
+            let cx = cx.min(wr - cw).max(wl);
+            let cy = cy.min(wb - ch).max(if top { 0.0 } else { wt });
+            // Fácil de achar: a área vai até a borda. Com a letra, a linha
+            // pode crescer para a romanização: a área cobre o tamanho maior.
             let grow = if c.tall() && c.line_text {
                 ROMAN_GROW
             } else {
                 0.0
             };
-            let hot = Rect::new(
-                line.x - 16.0,
-                0.0,
-                line.w + 32.0,
-                line.bottom() + grow + 10.0,
+            let pad = if c.bubble() { 8.0 } else { 16.0 };
+            let (hx0, hx1) = (
+                if left && !top && !bottom {
+                    wl
+                } else {
+                    line.x - pad
+                },
+                if right && !top && !bottom {
+                    wr
+                } else {
+                    line.right() + pad
+                },
             );
-            (
-                (b.left, b.top),
-                Rect::new((mw - cw) / 2.0, card_y, cw, ch),
-                line,
-                hot,
-            )
+            let (hy0, hy1) = if top {
+                (0.0, line.bottom() + grow + 10.0)
+            } else if bottom {
+                (line.y - grow - 10.0, wb)
+            } else {
+                (line.y - 10.0, line.bottom() + grow + 10.0)
+            };
+            let hot = Rect::new(hx0, hy0, hx1 - hx0, hy1 - hy0);
+            let edge = if bottom { wb } else { 0.0 };
+            ((b.left, b.top), Rect::new(cx, cy, cw, ch), line, hot, edge)
         };
         let ux = card.x.min(collapsed.x).min(hot.x);
         let uy = card.y.min(collapsed.y).min(hot.y);
@@ -248,7 +328,8 @@ impl IslandState {
             card: local(card),
             collapsed: local(collapsed),
             hot: local(hot),
-            top: -oy,
+            top: edge - oy,
+            bottom: c.notch() && c.at_bottom(),
         }
     }
 }
@@ -591,7 +672,7 @@ impl Instance {
         }
         // Recolhida, só a área dela recebe o mouse (no modo clique, para
         // receber o clique); aberta, o widget inteiro.
-        let pass = !(over && (open || st.cfg.open == "click"));
+        let pass = st.cfg.click_through || !(over && (open || st.cfg.open == "click"));
         if pass != st.pass {
             st.pass = pass;
             self.host.set_click_through(pass);
@@ -696,7 +777,13 @@ impl Instance {
         if let Some(hc) = self.appearance.high_contrast {
             return Palette::high_contrast(hc.window, hc.text, hc.highlight);
         }
-        match self.colors.as_str() {
+        // A ilha pode ter a cor de destaque ou do papel de parede própria.
+        let island_color = self.island.as_ref().map_or("", |s| s.cfg.color.as_str());
+        let scheme = match island_color {
+            "accent" | "wallpaper" => island_color,
+            _ => self.colors.as_str(),
+        };
+        match scheme {
             "brand" => None,
             "accent" => Palette::from_color(self.appearance.accent),
             "wallpaper" => self.appearance.wallpaper.and_then(Palette::from_color),
@@ -719,7 +806,8 @@ impl Instance {
         config: &WidgetConfig,
     ) -> windows::core::Result<()> {
         if let Some(st) = &mut self.island {
-            st.cfg = config.island.clone();
+            st.saved = config.island.clone();
+            st.cfg = st.shown();
             st.monitor = config.placement.monitor.clone();
             if config.design != *self.view.design() {
                 self.view.set_design(graphics, &config.design)?;
@@ -969,6 +1057,7 @@ impl Instance {
                     if let (MouseOutcome::IslandMoved(pos), Some(st)) = (&outcome, &mut self.island)
                     {
                         st.cfg.bubble_pos = *pos;
+                        st.saved.bubble_pos = *pos;
                     }
                     if let Err(e) = self.layout_island() {
                         eprintln!("ilha: {e}");
@@ -1288,11 +1377,30 @@ impl Instance {
         if st.forced_until.is_some() && !forced {
             st.forced_until = None;
         }
+        // Sem música há um tempo: reduz ou some, se pedido.
+        if source.state == PlaybackState::Playing {
+            st.quiet_since = None;
+        } else {
+            st.quiet_since.get_or_insert(now);
+        }
+        let quiet_at = st
+            .quiet_since
+            .filter(|_| st.saved.idle != "keep")
+            .map(|t| t + Duration::from_secs_f32(st.saved.idle_seconds));
+        let quiet = quiet_at.is_some_and(|t| now >= t);
+        let relayout = quiet != st.quiet;
+        if relayout {
+            st.quiet = quiet;
+            st.cfg = st.shown();
+        }
+        let quiet_wake = quiet_at.filter(|&t| t > now);
+        let quiet_hidden = quiet && st.saved.idle == "hide" && !forced && !st.pinned;
         let want_open = st.cfg.open == "always" || st.by_pointer || forced || st.pinned;
         let target = if source.present
             && !self.hidden
             && (!self.global_hidden || forced || st.pinned)
             && (!st.covered || forced || st.pinned)
+            && !quiet_hidden
         {
             1.0
         } else {
@@ -1334,18 +1442,24 @@ impl Instance {
         if palette_settled {
             self.palette = colors;
         }
+        if relayout {
+            self.layout_island()?;
+            self.drawn_settled = false;
+        }
         let Some(st) = &self.island else {
             return Ok(None);
         };
         let (t, g, cfg) = (st.t, st.geom, st.cfg.clone());
         // A linha cresce (e volta) suavemente quando a linha cantada tem
         // romanização para mostrar.
-        let roman_target = if cfg.tall() && cfg.line_text && self.view.strip_has_roman(&source.now)
-        {
-            1.0
-        } else {
-            0.0
-        };
+        let playing_now = source.state == PlaybackState::Playing;
+        let roman_target =
+            if cfg.tall() && cfg.line_text && playing_now && self.view.strip_has_roman(&source.now)
+            {
+                1.0
+            } else {
+                0.0
+            };
         let roman = if still {
             roman_target
         } else {
@@ -1390,7 +1504,11 @@ impl Instance {
             st.roman = roman;
         }
         if settled && self.drawn_settled {
-            return Ok(forced_until.filter(|&w| w > now));
+            let wake = [forced_until.filter(|&w| w > now), quiet_wake]
+                .into_iter()
+                .flatten()
+                .min();
+            return Ok(wake);
         }
         if now < self.next_frame {
             return Ok(Some(self.next_frame));
@@ -1414,7 +1532,13 @@ impl Instance {
         let fill = fill.with_alpha(fill.a * self.opacity);
         let card_radius = d.background.radius.min(d.size[1] / 2.0);
         let from = g.collapsed;
-        let from = sonivitra_render::Rect::new(from.x, from.y, from.w, from.h + ROMAN_GROW * roman);
+        // Embaixo na tela, a linha cresce para cima.
+        let grow = ROMAN_GROW * roman;
+        let from = if cfg.at_bottom() {
+            sonivitra_render::Rect::new(from.x, from.y - grow, from.w, from.h + grow)
+        } else {
+            sonivitra_render::Rect::new(from.x, from.y, from.w, from.h + grow)
+        };
         let notch = cfg.notch();
         let from_radius = if cfg.bubble() {
             from.w / 2.0
@@ -1428,14 +1552,19 @@ impl Instance {
         frame.reset_transform();
         // O notch fica preso à borda de cima: nada aparece acima dela.
         if notch {
-            frame.push_clip(sonivitra_render::Rect::new(0.0, g.top, 10_000.0, 10_000.0));
+            let keep = if g.bottom {
+                sonivitra_render::Rect::new(0.0, -10_000.0, 10_000.0, 10_000.0 + g.top)
+            } else {
+                sonivitra_render::Rect::new(0.0, g.top, 10_000.0, 10_000.0)
+            };
+            frame.push_clip(keep);
         }
         let shape = |r: sonivitra_render::Rect, radius: f32, color: Color| {
             if color.a <= 0.0 {
                 return;
             }
             if notch {
-                island::paint_notch(&frame, r, radius, g.top, color);
+                island::paint_notch(&frame, r, radius, g.top, g.bottom, color);
             } else {
                 frame.fill_round_rect(r, radius, color);
             }
@@ -1448,6 +1577,7 @@ impl Instance {
                 from,
                 from.w / 2.0,
                 g.top,
+                g.bottom,
                 fill.with_alpha(fill.a * a.collapsed),
             );
         }
@@ -1495,13 +1625,16 @@ impl Instance {
                 &source.now,
                 island::live_text_rect(c.rect, cfg.cover, cfg.spectrum),
                 a.collapsed * self.opacity,
-                cfg.line_center,
+                sonivitra_widgets::media::StripText {
+                    center: cfg.line_center,
+                    playing,
+                },
             );
         }
         let open_alpha = a.content * self.opacity;
         if open_alpha > 0.0 {
             let outline = if notch {
-                island::notch_outline(a.rect, a.radius, g.top)
+                island::notch_outline(a.rect, a.radius, g.top, g.bottom)
             } else {
                 island::outline_of(a.rect, a.radius)
             };

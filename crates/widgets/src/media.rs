@@ -6,6 +6,15 @@ use sonivitra_storage::design::{self, Design};
 
 use crate::palette::{Palette, mix};
 
+/// Como o texto da ilha recolhida aparece.
+#[derive(Debug, Clone, Copy)]
+pub struct StripText {
+    /// No meio quando cabe.
+    pub center: bool,
+    /// Tocando: a linha cantada; pausada, o nome da música.
+    pub playing: bool,
+}
+
 /// O que o widget mostra.
 #[derive(Default)]
 pub struct NowPlaying {
@@ -469,8 +478,9 @@ impl MediaWidget {
         now: &NowPlaying,
         r: Rect,
         alpha: f32,
-        center: bool,
+        opts: StripText,
     ) {
+        let StripText { center, playing } = opts;
         if alpha <= 0.0 || r.w < 12.0 {
             return;
         }
@@ -487,7 +497,8 @@ impl MediaWidget {
         let line_h = style.measure("Ág", 1000.0).1;
         let at = self.lyrics_at.get();
         let pos = at.position_ms;
-        let sung = self.strip_line(now);
+        // Pausada: o nome da música em vez da letra.
+        let sung = self.strip_line(now).filter(|_| playing);
         // Com romanização e altura para ela: as duas linhas juntas, no meio.
         let small_h = self.strip_small.measure("Ág", 1000.0).1;
         let two = sung.as_ref().is_some_and(|s| s.1.is_some()) && r.h >= line_h + small_h + 6.0;

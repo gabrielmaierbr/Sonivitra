@@ -19,7 +19,7 @@ pub struct Previews {
     current: Option<MediaWidget>,
     /// Prévias dos estilos salvos, refeitas quando o desenho muda.
     saved: Vec<MediaWidget>,
-    levels: Vec<f32>,
+    pub levels: Vec<f32>,
 }
 
 impl Previews {
@@ -35,7 +35,11 @@ impl Previews {
                     .apply_style(name)
                     .unwrap_or_default();
                 let mut view = MediaWidget::new(graphics, &design)?;
-                view.controls = ControlsPlacement::Inline;
+                // Alguns estilos põem os botões sobre a capa (só com o mouse).
+                view.controls = match sonivitra_storage::Island::style_controls(name) {
+                    "cover" => ControlsPlacement::Cover,
+                    _ => ControlsPlacement::Inline,
+                };
                 Ok(view)
             })
             .collect::<windows::core::Result<Vec<_>>>()?;

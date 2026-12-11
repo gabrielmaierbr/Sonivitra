@@ -929,6 +929,17 @@ impl Design {
         d.with_progress()
     }
 
+    /// Botões sobre a capa (ao passar o mouse): o título e o artista ficam
+    /// com o espaço dos botões fixos.
+    pub fn controls_on_cover(&mut self) {
+        let c = self.controls.rect;
+        for t in [&mut self.title, &mut self.artist] {
+            if t.rect[1] < c[1] + c[3] && t.rect[1] + t.rect[3] > c[1] && c[0] > t.rect[0] {
+                t.rect[2] = (c[0] + c[2] - t.rect[0]).max(t.rect[2]);
+            }
+        }
+    }
+
     /// Mínima: uma faixa pequena com capa redonda, nome, artista e botões.
     pub fn island_mini() -> Self {
         let size = [310.0, 64.0];

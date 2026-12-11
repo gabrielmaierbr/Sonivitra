@@ -230,13 +230,57 @@ pub fn open_frame(
             }
         }
         "slide" => {
-            // Desce de cima, aparecendo.
+            // Vem do lado da linha (de cima, se ela fica em cima), aparecendo.
+            let (dx, dy) = toward(from, card);
             let off = (1.0 - tt) * (card.h * 0.5 + 12.0);
+            let (x, y) = (card.x - dx * off, card.y - dy * off);
             OpenFrame {
-                rect: Rect::new(card.x, card.y - off, card.w, card.h),
-                origin: (card.x, card.y - off),
+                rect: Rect::new(x, y, card.w, card.h),
+                origin: (x, y),
                 ..still
             }
+        }
+        "drop" => {
+            // O contrário de desdobrar: primeiro a altura, depois a largura.
+            let th = (tt / 0.55).min(1.08);
+            let tw = ((tt - 0.3) / 0.7).clamp(0.0, 1.08);
+            let l = |a: f32, b: f32, k: f32| a + (b - a) * k;
+            let rect = Rect::new(
+                l(from.x, card.x, tw),
+                l(from.y, card.y, th),
+                l(from.w, card.w, tw).max(1.0),
+                l(from.h, card.h, th).max(1.0),
+            );
+            OpenFrame {
+                morph: true,
+                rect,
+                radius: from_radius + (card_radius - from_radius) * tw.min(1.0),
+                fill: 1.0,
+                content: ramp(0.6, 1.0),
+                collapsed: 1.0 - ramp(0.0, 0.3),
+                collapsed_fill: 0.0,
+                ..still
+            }
+        }
+        "curtain" => {
+            // Abre como cortina: já na altura final, a largura sai do meio.
+            let w = (from.w + (card.w - from.w) * tt).max(1.0);
+            let rect = Rect::new(card.x + (card.w - w) / 2.0, card.y, w, card.h);
+            OpenFrame {
+                morph: true,
+                rect,
+                radius: card_radius,
+                fill: 1.0,
+                content: ramp(0.5, 1.0),
+                collapsed: 1.0 - ramp(0.0, 0.25),
+                collapsed_fill: 0.0,
+                ..still
+            }
+        }
+        "pop" => {
+            // Salta do centro do widget, passando um pouco do tamanho.
+            let k = 0.25 + 0.75 * tt + 0.12 * (lin * std::f32::consts::PI).sin();
+            scaled(card.x + card.w / 2.0, card.y + card.h / 2.0, k)
         }
         "zoom" => {
             // Cresce do centro da linha (ou da bolha) até o lugar dele.
@@ -263,30 +307,52 @@ pub fn open_frame(
     }
 }
 
-/// Contorno do notch: cantos de cima retos (presos à borda `top`) e os de
-/// baixo arredondados.
-pub fn notch_outline(r: Rect, radius: f32, top: f32) -> Vec<(f32, f32)> {
-    let radius = radius.min(r.w / 2.0).min(r.h.max(1.0));
-    let up = Rect::new(r.x, top - radius, r.w, r.bottom() - top + radius);
-    outline_of(up, radius)
+/// Direção (unitária) do centro de `from` para o de `card`; de cima para
+/// baixo quando eles coincidem.
+fn toward(from: Rect, card: Rect) -> (f32, f32) {
+    let dx = (card.x + card.w / 2.0) - (from.x + from.w / 2.0);
+    let dy = (card.y + card.h / 2.0) - (from.y + from.h / 2.0);
+    let len = (dx * dx + dy * dy).sqrt();
+    if len < 1.0 {
+        (0.0, 1.0)
+    } else {
+        (dx / len, dy / len)
+    }
 }
 
-/// Fundo do notch: preso à borda de cima, com a curva de encaixe dos dois
-/// lados (como o recorte da câmera dos notebooks).
-pub fn paint_notch(frame: &Frame<'_>, r: Rect, radius: f32, top: f32, color: Color) {
+/// O retângulo do notch passando da borda (onde os cantos retos somem).
+fn notch_body(r: Rect, radius: f32, edge: f32, bottom: bool) -> Rect {
+    if bottom {
+        Rect::new(r.x, r.y, r.w, edge - r.y + radius)
+    } else {
+        Rect::new(r.x, edge - radius, r.w, r.bottom() - edge + radius)
+    }
+}
+
+/// Contorno do notch: cantos do lado da borda `edge` retos (presos a ela) e
+/// os do outro lado arredondados. `bottom`: preso à borda de baixo.
+pub fn notch_outline(r: Rect, radius: f32, edge: f32, bottom: bool) -> Vec<(f32, f32)> {
     let radius = radius.min(r.w / 2.0).min(r.h.max(1.0));
-    let up = Rect::new(r.x, top - radius, r.w, r.bottom() - top + radius);
-    frame.fill_round_rect(up, radius, color);
+    outline_of(notch_body(r, radius, edge, bottom), radius)
+}
+
+/// Fundo do notch: preso à borda, com a curva de encaixe dos dois lados
+/// (como o recorte da câmera dos notebooks).
+pub fn paint_notch(frame: &Frame<'_>, r: Rect, radius: f32, edge: f32, bottom: bool, color: Color) {
+    let radius = radius.min(r.w / 2.0).min(r.h.max(1.0));
+    frame.fill_round_rect(notch_body(r, radius, edge, bottom), radius, color);
     let e = (radius * 0.6).clamp(2.0, 10.0);
+    // Para dentro da tela: para baixo (preso em cima) ou para cima.
+    let dir = if bottom { -1.0 } else { 1.0 };
     for side in [-1.0f32, 1.0] {
-        // Canto de dentro: à esquerda, a curva vai de (x - e, top) até
-        // (x, top + e), por fora do notch.
+        // Canto de dentro: à esquerda, a curva vai de (x - e, borda) até
+        // (x, borda + e), por fora do notch.
         let x = if side < 0.0 { r.x } else { r.right() };
-        let (cx, cy) = (x + side * e, top + e);
-        let mut pts = vec![(x, top), (x, top + e)];
+        let (cx, cy) = (x + side * e, edge + dir * e);
+        let mut pts = vec![(x, edge), (x, edge + dir * e)];
         for i in 0..=8 {
             let a = std::f32::consts::FRAC_PI_2 * i as f32 / 8.0;
-            pts.push((cx - side * e * a.cos(), cy - e * a.sin()));
+            pts.push((cx - side * e * a.cos(), cy - dir * e * a.sin()));
         }
         frame.fill_polygon(&pts, color);
     }

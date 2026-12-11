@@ -17,7 +17,7 @@ use std::time::Instant;
 use sonivitra_platform::appearance::Appearance;
 use sonivitra_platform::monitor::Anchor;
 use sonivitra_render::{Color, Graphics, Image, Rect, Surface};
-use sonivitra_storage::{Config, MAX_WIDGETS, Source as SourceConfig, WidgetConfig};
+use sonivitra_storage::{Config, Source as SourceConfig, WidgetConfig};
 
 use crate::i18n::{Lang, Strings};
 use ui::{Input, Key, Response, Styles, Theme, Ui, UiState, icon, id};
@@ -758,11 +758,11 @@ fn page_widgets(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
     update_cards(ui, p, model, false);
 
     let used = model.config.slots_used();
-    let max = MAX_WIDGETS.to_string();
-    let slots = s.fmt(
-        "widgets.slots",
-        &[("used", &used.to_string()), ("max", &max)],
-    );
+    let slots = if used == 1 {
+        s.get("widgets.count_one").to_string()
+    } else {
+        s.fmt("widgets.count", &[("n", &used.to_string())])
+    };
     let add_label = s.get("widgets.add");
     let add_w = ui.st.body.measure(add_label, 500.0).0 + 40.0;
     ui.text(
@@ -771,7 +771,7 @@ fn page_widgets(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         Rect::new(p.x, p.y, p.w - add_w - 16.0, 32.0),
         ui.theme.text2,
     );
-    if used < MAX_WIDGETS {
+    {
         let r = Rect::new(p.x + p.w - add_w, p.y, add_w, 32.0);
         if ui.button(id("widgets.add"), r, add_label, true) {
             let n = model.config.widgets.iter().map(|w| w.id).max().unwrap_or(0) + 1;
@@ -819,19 +819,12 @@ fn page_widgets(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
             }
         }
         p.y += 48.0;
-    } else {
-        p.y += 32.0;
-        let msg = s.fmt("widgets.limit", &[("max", &max)]);
-        let h = ui.st.caption_wrap.measure(&msg, p.w).1;
-        ui.text(
-            &msg,
-            &ui.st.caption_wrap,
-            Rect::new(p.x, p.y, p.w, h + 2.0),
-            ui.theme.text2,
-        );
-        p.y += h + 16.0;
     }
 
+    // Ações da linha, feitas depois do laço (ele só lê os widgets).
+    let mut toggle_hidden = None;
+    let mut remove = None;
+    let confirm = *p.confirm_remove;
     for wc in model
         .config
         .widgets
@@ -839,7 +832,17 @@ fn page_widgets(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         .filter(|w| !w.placement.on_island())
     {
         let card = Rect::new(p.x, p.y, p.w, 68.0);
-        let r: Response = ui.interact(id(&format!("widget.card.{}", wc.id)), card, true);
+        // Mostrar/esconder e remover, à direita, antes da seta.
+        let confirming = confirm == Some(wc.id);
+        let confirm_label = s.get("remove.confirm");
+        let del_w = if confirming {
+            ui.st.body.measure(confirm_label, 400.0).0 + 28.0
+        } else {
+            36.0
+        };
+        let actions_w = 36.0 + 4.0 + del_w + 8.0;
+        let open_area = Rect::new(card.x, card.y, card.w - 40.0 - actions_w, card.h);
+        let r: Response = ui.interact(id(&format!("widget.card.{}", wc.id)), open_area, true);
         ui.card(card);
         if r.hovered {
             let fill = if r.held {
@@ -865,7 +868,7 @@ fn page_widgets(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         } else {
             ui.st.caption.measure(badge, 500.0).0 + 24.0
         };
-        let text_w = p.w - 56.0 - 48.0 - badge_w;
+        let text_w = p.w - 56.0 - 48.0 - badge_w - actions_w;
         ui.text(
             &wc.name,
             &ui.st.body,
@@ -882,7 +885,12 @@ fn page_widgets(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
             ui.text(
                 badge,
                 &ui.st.caption,
-                Rect::new(card.right() - 48.0 - badge_w, p.y, badge_w, 68.0),
+                Rect::new(
+                    card.right() - 48.0 - actions_w - badge_w,
+                    p.y,
+                    badge_w,
+                    68.0,
+                ),
                 ui.theme.text2,
             );
         }
@@ -892,11 +900,45 @@ fn page_widgets(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
             Rect::new(card.right() - 40.0, p.y, 24.0, 68.0),
             ui.theme.text2,
         );
-        ui.focus_ring(r, card, 6.0);
+        let bx = card.right() - 40.0 - actions_w;
+        let eye = Rect::new(bx, p.y + 16.0, 36.0, 36.0);
+        let glyph = if wc.hidden { icon::HIDE } else { icon::VIEW };
+        if ui.icon_button(id(&format!("widget.hide.{}", wc.id)), eye, glyph) {
+            toggle_hidden = Some(wc.id);
+        }
+        let del = Rect::new(eye.right() + 4.0, p.y + 18.0, del_w, 32.0);
+        if confirming {
+            if ui.button(
+                id(&format!("widget.remove.{}", wc.id)),
+                del,
+                confirm_label,
+                true,
+            ) {
+                remove = Some(wc.id);
+            }
+        } else if ui.icon_button(
+            id(&format!("widget.remove.{}", wc.id)),
+            Rect::new(del.x, p.y + 16.0, 36.0, 36.0),
+            icon::DELETE,
+        ) {
+            *p.confirm_remove = Some(wc.id);
+        }
+        ui.focus_ring(r, open_area, 6.0);
         if r.clicked {
             *p.target = Some(Page::Widget(wc.id));
         }
         p.y += 72.0;
+    }
+    if let Some(wid) = toggle_hidden
+        && let Some(w) = model.config.widgets.iter_mut().find(|w| w.id == wid)
+    {
+        w.hidden = !w.hidden;
+        p.changed();
+    }
+    if let Some(wid) = remove {
+        model.config.widgets.retain(|w| w.id != wid);
+        *p.confirm_remove = None;
+        p.changed();
     }
 }
 
@@ -1931,15 +1973,6 @@ fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
     use sonivitra_storage::{BUBBLE_SIZE, ISLAND_DELAY, ISLAND_TRACK};
     let s = model.strings;
     page_title(ui, p, s.get("island.title"));
-    let intro = s.get("island.intro");
-    let h = ui.st.caption_wrap.measure(intro, p.w).1;
-    ui.text(
-        intro,
-        &ui.st.caption_wrap,
-        Rect::new(p.x, p.y, p.w, h + 2.0),
-        ui.theme.text2,
-    );
-    p.y += h + 16.0;
     let exists = model.config.island().is_some();
     if let Some(v) = toggle_setting(
         ui,
@@ -2005,6 +2038,15 @@ fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         isl.mode = modes[i].into();
         isl.style.clear();
         p.changed();
+    }
+    // Lugar na tela (a bolha solta fica onde o usuário arrastar).
+    let isl = model.config.widgets[index].island.clone();
+    if !isl.bubble_free() {
+        let spots = sonivitra_storage::ISLAND_POSITIONS;
+        if let Some(i) = combo(ui, p, "position", icon::LOCATION, &spots, &isl.position) {
+            model.config.widgets[index].island.position = spots[i].into();
+            p.changed();
+        }
     }
     let isl = model.config.widgets[index].island.clone();
     let mut next = isl.clone();
@@ -2149,7 +2191,7 @@ fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
     }
 
     section(ui, p, s.get("island.look"));
-    let colors = ["black", "cover"];
+    let colors = sonivitra_storage::ISLAND_COLORS;
     let color = model.config.widgets[index].island.color.clone();
     if let Some(i) = combo(ui, p, "color", icon::COLOR, &colors, &color) {
         model.config.widgets[index].island.color = colors[i].into();
@@ -2230,7 +2272,47 @@ fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         p.changed();
     }
 
+    if let Some(v) = toggle_setting(
+        ui,
+        p,
+        "island.click_through",
+        icon::MOUSE,
+        s.get("island.click_through"),
+        s.get("island.click_through_desc"),
+        isl.click_through,
+        s,
+    ) {
+        model.config.widgets[index].island.click_through = v;
+        p.changed();
+    }
+
+    // Quando ela some ou encolhe.
     section(ui, p, s.get("island.fullscreen_section"));
+    let idles = sonivitra_storage::ISLAND_IDLES;
+    if let Some(i) = combo(ui, p, "idle", icon::HIDE, &idles, &isl.idle) {
+        model.config.widgets[index].island.idle = idles[i].into();
+        p.changed();
+    }
+    if isl.idle != "keep" {
+        let label = s.fmt(
+            "hotkeys.seconds",
+            &[("n", &format!("{:.0}", isl.idle_seconds))],
+        );
+        if let Some(v) = number_setting(
+            ui,
+            p,
+            "island.idle_seconds",
+            icon::STOPWATCH,
+            s.get("island.idle_seconds"),
+            &label,
+            isl.idle_seconds,
+            sonivitra_storage::ISLAND_IDLE_SECONDS,
+            1.0,
+        ) {
+            model.config.widgets[index].island.idle_seconds = v;
+            p.changed();
+        }
+    }
     if let Some(v) = toggle_setting(
         ui,
         p,
@@ -2267,6 +2349,69 @@ fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
     }
 }
 
+/// A ilha recolhida de um estilo, pequena, no meio de `r` (a borda de cima
+/// de `r` faz o papel da borda da tela).
+fn island_thumb(
+    ui: &mut Ui,
+    p: &PageCtx,
+    isl: &sonivitra_storage::Island,
+    palette: &sonivitra_widgets::palette::Palette,
+    r: Rect,
+) {
+    use sonivitra_widgets::island;
+    let k = 0.85;
+    let (w, h) = if isl.bubble() {
+        (28.0, 28.0)
+    } else if isl.style == "roman" {
+        (220.0 * k, 30.0)
+    } else if isl.tall() {
+        (210.0 * k, 26.0)
+    } else {
+        (150.0 * k, 7.0)
+    };
+    let notch = isl.notch();
+    let y = if notch { r.y } else { r.y + 3.0 };
+    let rect = Rect::new(r.x + (r.w - w) / 2.0, y, w, h);
+    let fill = palette.background;
+    if notch && !isl.bubble() {
+        island::paint_notch(ui.frame, rect, (h * 0.45).min(14.0), r.y, false, fill);
+    } else if !isl.bubble() {
+        ui.frame.fill_round_rect(rect, h / 2.0, fill);
+    }
+    let c = island::Collapsed {
+        rect,
+        bubble: isl.bubble(),
+        cover: isl.cover,
+        spectrum: isl.spectrum,
+        ring: isl.bubble_ring,
+        angle: 0.0,
+    };
+    let now = sonivitra_widgets::media::NowPlaying::default();
+    island::paint_collapsed(ui.frame, palette, &now, &p.previews.levels, &c, fill, 1.0);
+    if isl.tall() && isl.line_text {
+        let t = island::live_text_rect(rect, isl.cover, isl.spectrum);
+        if isl.style == "roman" {
+            ui.text(
+                "夜の街に光が灯る",
+                &ui.st.caption_center,
+                Rect::new(t.x, t.y + 1.0, t.w, 15.0),
+                palette.lyrics,
+            );
+            ui.text(
+                "yoru no machi ni hikari",
+                &ui.st.caption_center,
+                Rect::new(t.x, t.y + 14.0, t.w, 15.0),
+                palette.secondary,
+            );
+        } else {
+            // Um traço no lugar da letra.
+            let lr = Rect::new(t.x, t.y + t.h / 2.0 - 2.0, t.w * 0.8, 4.0);
+            ui.frame
+                .fill_round_rect(lr, 2.0, palette.secondary.with_alpha(0.5));
+        }
+    }
+}
+
 /// Estilos prontos da ilha: formato, animação e desenho de uma vez.
 fn island_styles(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     use sonivitra_storage::ISLAND_STYLES;
@@ -2275,8 +2420,10 @@ fn island_styles(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) 
     let cols = if p.w >= 640.0 { 3 } else { 2 };
     let gap = 8.0;
     let tile_w = (p.w - gap * (cols as f32 - 1.0)) / cols as f32;
-    let preview_h = (tile_w * 0.42).clamp(70.0, 130.0);
-    let label_h = 44.0;
+    // Em cima, como ela fica recolhida; embaixo, aberta.
+    let band = 40.0;
+    let preview_h = (tile_w * 0.42).clamp(70.0, 130.0) + band;
+    let label_h = 30.0;
     let tile_h = preview_h + label_h;
     let current = model.config.widgets[index].island.style.clone();
     let palette = sonivitra_widgets::palette::Palette::brand().with_island_black(true);
@@ -2304,56 +2451,33 @@ fn island_styles(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) 
             tile.w - 24.0,
             preview_h - 16.0,
         );
-        if *name == "roman" {
-            // A linha recolhida com a letra e a romanização embaixo.
-            let w = (area.w * 0.86).min(300.0);
-            let pill = Rect::new(
-                area.x + (area.w - w) / 2.0,
-                area.y + area.h / 2.0 - 24.0,
-                w,
-                48.0,
-            );
-            ui.frame.fill_round_rect(pill, 24.0, palette.background);
-            ui.text(
-                "夜の街に光が灯る",
-                &ui.st.body_center,
-                Rect::new(pill.x, pill.y + 5.0, pill.w, 22.0),
-                palette.lyrics,
-            );
-            ui.text(
-                "yoru no machi ni hikari ga tomoru",
-                &ui.st.caption_center,
-                Rect::new(pill.x, pill.y + 25.0, pill.w, 18.0),
-                palette.secondary,
-            );
-        } else {
-            p.previews.set_lyrics_sample(s.get("preview.lyrics"));
-            p.previews.draw(
-                ui.frame,
-                &p.previews.island[i],
-                &palette,
-                area,
-                s.get("preview.title"),
-                s.get("preview.artist"),
-                1.0,
-            );
-        }
+        // Recolhida: a linha, o notch ou a bolha, como o estilo deixa.
+        let mut isl = sonivitra_storage::Island::default();
+        let _ = isl.apply_style(name);
+        let top = tile.y + 6.0;
+        island_thumb(
+            ui,
+            p,
+            &isl,
+            &palette,
+            Rect::new(tile.x, top, tile.w, band - 6.0),
+        );
+        let area = Rect::new(area.x, area.y + band - 4.0, area.w, area.h - band + 4.0);
+        p.previews.set_lyrics_sample(s.get("preview.lyrics"));
+        p.previews.draw(
+            ui.frame,
+            &p.previews.island[i],
+            &palette,
+            area,
+            s.get("preview.title"),
+            s.get("preview.artist"),
+            1.0,
+        );
         ui.text(
             s.get(&key),
             &ui.st.body_center,
             Rect::new(tile.x + 4.0, tile.bottom() - label_h, tile.w - 8.0, 22.0),
             ui.theme.text,
-        );
-        ui.text(
-            s.get(&format!("{key}.desc")),
-            &ui.st.caption_center,
-            Rect::new(
-                tile.x + 4.0,
-                tile.bottom() - label_h + 20.0,
-                tile.w - 8.0,
-                18.0,
-            ),
-            ui.theme.text2,
         );
         ui.focus_ring(r, tile, 6.0);
         if r.clicked {
@@ -2365,7 +2489,7 @@ fn island_styles(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) 
                 design.buttons.size = w.design.buttons.size;
                 design.sanitize();
                 w.design = design;
-                w.appearance.controls = "inline".into();
+                w.appearance.controls = sonivitra_storage::Island::style_controls(name).into();
                 // Letra com romanização: liga o que ela precisa.
                 if *name == "roman" {
                     w.romanize = true;

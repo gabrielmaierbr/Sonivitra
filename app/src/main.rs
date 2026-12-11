@@ -10,7 +10,8 @@
 //!
 //! Opções: `--config <arquivo>`, `--settings` abre a central ao iniciar,
 //! `--seconds <s>` encerra depois de N segundos, `--demo` mostra uma faixa
-//! fictícia (capa, letra e espectro gerados) em todos os widgets.
+//! fictícia (capa, letra e espectro gerados) em todos os widgets e
+//! `--demo-paused` deixa ela pausada.
 
 // Sem janela de console na versão final (as mensagens continuam indo para a
 // saída padrão quando ela é redirecionada).
@@ -172,7 +173,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             lyrics: Some(std::sync::Arc::new(lyrics)),
             ..Default::default()
         };
-        sources.insert(demo::KEY.to_string(), Source::demo(now, duration));
+        let mut source = Source::demo(now, duration);
+        // `--demo-paused`: a faixa fictícia começa pausada.
+        if args.iter().any(|a| a == "--demo-paused") {
+            source.state = sonivitra_media::PlaybackState::Paused;
+        }
+        sources.insert(demo::KEY.to_string(), source);
         println!("modo de demonstração");
     }
     println!("idioma da interface: {}", strings.lang.code());

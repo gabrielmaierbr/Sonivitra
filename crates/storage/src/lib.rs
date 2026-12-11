@@ -18,7 +18,7 @@ pub use design::{Design, PartId, PresetFile};
 pub const VERSION: u32 = 1;
 
 /// Número máximo de widgets salvos (ocultos também contam).
-pub const MAX_WIDGETS: usize = 4;
+pub const MAX_WIDGETS: usize = usize::MAX;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Config {
@@ -304,6 +304,16 @@ pub struct Island {
     pub bubble_dock: String,
     /// Bolha solta: para onde o widget cresce (um de [`BUBBLE_OPENS`]).
     pub bubble_open: String,
+    /// Onde a linha, o notch ou a bolha presa fica na tela (um de
+    /// [`ISLAND_POSITIONS`]).
+    pub position: String,
+    /// Sem música tocando: `keep` (como está), `shrink` (só a linha fina)
+    /// ou `hide` (some).
+    pub idle: String,
+    /// Depois de quantos segundos sem música `idle` vale.
+    pub idle_seconds: f32,
+    /// Os cliques atravessam a ilha (o mouse ainda abre ela).
+    pub click_through: bool,
     /// Como abre: `hover` (mouse em cima), `click` ou `always` (sempre aberta).
     pub open: String,
     /// Atraso para abrir com o mouse e para fechar depois que ele sai, em s.
@@ -323,7 +333,8 @@ pub struct Island {
     pub line_center: bool,
     /// Capa recolhida girando enquanto toca.
     pub spin: bool,
-    /// Cor da linha recolhida: `black` (preto puro) ou `cover` (da capa).
+    /// Cor da ilha: `black` (preto puro), `cover` (da capa), `accent` (de
+    /// destaque do Windows) ou `wallpaper` (do papel de parede).
     pub color: String,
     /// Desloca a linha alguns pixels de tempos em tempos (telas OLED).
     pub shift: bool,
@@ -335,7 +346,25 @@ pub struct Island {
 pub const ISLAND_MODES: [&str; 3] = ["line", "notch", "bubble"];
 /// Animações de abrir: mola (cresce a partir da linha), desdobrar (primeiro
 /// a largura, depois a altura), deslizar de cima, aproximar e esmaecer.
-pub const ISLAND_ANIMS: [&str; 5] = ["spring", "unfold", "slide", "zoom", "fade"];
+pub const ISLAND_ANIMS: [&str; 8] = [
+    "spring", "unfold", "drop", "curtain", "slide", "zoom", "pop", "fade",
+];
+/// Cores da ilha.
+pub const ISLAND_COLORS: [&str; 4] = ["black", "cover", "accent", "wallpaper"];
+/// Lugares da ilha na tela.
+pub const ISLAND_POSITIONS: [&str; 8] = [
+    "top",
+    "bottom",
+    "left",
+    "right",
+    "top_left",
+    "top_right",
+    "bottom_left",
+    "bottom_right",
+];
+/// Sem música: como fica, e depois de quanto tempo (s).
+pub const ISLAND_IDLES: [&str; 3] = ["keep", "shrink", "hide"];
+pub const ISLAND_IDLE_SECONDS: (f32, f32) = (1.0, 60.0);
 /// Estilos prontos: formato, animação e desenho do widget aberto juntos.
 pub const ISLAND_STYLES: [&str; 7] = [
     "island", "notch", "bubble", "mini", "lyrics", "spectrum", "roman",
@@ -361,6 +390,10 @@ impl Default for Island {
             bubble_ring: false,
             bubble_dock: "free".into(),
             bubble_open: "center".into(),
+            position: "top".into(),
+            idle: "keep".into(),
+            idle_seconds: 5.0,
+            click_through: false,
             open: "hover".into(),
             open_delay: 0.3,
             close_delay: 0.6,
@@ -386,9 +419,25 @@ impl Island {
         self.mode == "bubble"
     }
 
-    /// Presa à borda de cima da tela (o notch ou a bolha presa nela).
+    /// Presa à borda da tela (o notch ou a bolha presa nela). Nos lados
+    /// (meio da esquerda ou da direita), o notch vira uma linha solta.
     pub fn notch(&self) -> bool {
-        self.mode == "notch" || (self.bubble() && self.bubble_dock == "notch")
+        (self.mode == "notch" || (self.bubble() && self.bubble_dock == "notch"))
+            && !matches!(self.position.as_str(), "left" | "right")
+    }
+
+    /// Fica embaixo na tela (o widget abre para cima).
+    pub fn at_bottom(&self) -> bool {
+        self.position.starts_with("bottom")
+    }
+
+    /// Botões de reprodução do estilo pronto: `cover` (sobre a capa, ao
+    /// passar o mouse) ou `inline` (fixos).
+    pub fn style_controls(name: &str) -> &'static str {
+        match name {
+            "bubble" | "spectrum" | "roman" => "cover",
+            _ => "inline",
+        }
     }
 
     /// Bolha solta: o usuário arrasta e escolhe o lugar.
@@ -416,13 +465,18 @@ impl Island {
         };
         self.mode = mode.into();
         self.anim = anim.into();
-        // Letra e romanização: a linha recolhida só com a linha cantada,
-        // no meio (cresce para a romanização quando há).
+        // Letra e romanização: capa girando e a linha cantada no meio (a
+        // linha cresce para a romanização quando há), sem espectro.
         let roman = name == "roman";
-        self.cover = live && !roman;
+        self.cover = live;
         self.spectrum = live && !roman;
         self.line_text = live;
         self.line_center = roman;
+        self.spin = roman;
+        let mut design = design;
+        if Self::style_controls(name) == "cover" {
+            design.controls_on_cover();
+        }
         self.style = name.into();
         Some(design)
     }
@@ -441,6 +495,22 @@ impl Island {
         if !["hover", "click", "always"].contains(&self.open.as_str()) {
             self.open = d.open;
         }
+        if !ISLAND_POSITIONS.contains(&self.position.as_str()) {
+            self.position = d.position.clone();
+        }
+        if !ISLAND_IDLES.contains(&self.idle.as_str()) {
+            self.idle = d.idle.clone();
+        }
+        if !ISLAND_COLORS.contains(&self.color.as_str()) {
+            self.color = d.color.clone();
+        }
+        self.idle_seconds = if self.idle_seconds.is_finite() {
+            self.idle_seconds
+                .round()
+                .clamp(ISLAND_IDLE_SECONDS.0, ISLAND_IDLE_SECONDS.1)
+        } else {
+            d.idle_seconds
+        };
         if !BUBBLE_DOCKS.contains(&self.bubble_dock.as_str()) {
             self.bubble_dock = d.bubble_dock.clone();
         }
@@ -956,7 +1026,7 @@ impl Config {
             return Err(Error::NewerVersion(config.version));
         }
         config.migrate();
-        // Até [`MAX_WIDGETS`] widgets e uma ilha.
+        // Uma ilha só (widgets, quantos quiser).
         let (mut widgets, mut islands) = (0, 0);
         config.widgets.retain(|w| {
             let n = if w.placement.surface == "island" {
@@ -1053,18 +1123,18 @@ mod tests {
     }
 
     #[test]
-    fn limite_de_quatro_widgets() {
+    fn widgets_sem_limite_e_uma_ilha() {
         let mut c = Config::default();
-        for i in 0..4 {
+        for i in 0..6 {
             c.add(WidgetConfig::new(0, &format!("w{i}"), "Spotify.exe"))
                 .unwrap();
         }
-        assert!(matches!(
-            c.add(WidgetConfig::new(0, "quinto", "x")),
-            Err(Error::LimitReached)
-        ));
         let ids: Vec<u32> = c.widgets.iter().map(|w| w.id).collect();
-        assert_eq!(ids, vec![1, 2, 3, 4]);
+        assert_eq!(ids, vec![1, 2, 3, 4, 5, 6]);
+        let mut island = WidgetConfig::new(0, "ilha", "");
+        island.placement.surface = "island".into();
+        c.add(island.clone()).unwrap();
+        assert!(matches!(c.add(island), Err(Error::LimitReached)));
     }
 
     #[test]
