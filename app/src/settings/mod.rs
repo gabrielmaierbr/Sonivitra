@@ -2156,6 +2156,21 @@ fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         model.config.widgets[index].island.position = spot.into();
         p.changed();
     }
+    let scale = model.config.widgets[index].island.scale;
+    if let Some(v) = number_setting(
+        ui,
+        p,
+        "island.scale",
+        icon::ZOOM,
+        s.get("island.scale"),
+        &format!("{:.0}%", scale * 100.0),
+        scale,
+        sonivitra_storage::ISLAND_SCALE,
+        0.05,
+    ) {
+        model.config.widgets[index].island.scale = v;
+        p.changed();
+    }
     let isl = model.config.widgets[index].island.clone();
     let mut next = isl.clone();
     let toggle = |ui: &mut Ui, p: &mut PageCtx, key: &str, glyph: &str, desc: &str, on: bool| {

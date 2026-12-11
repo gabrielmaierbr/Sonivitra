@@ -166,7 +166,9 @@ impl IslandState {
     fn geometry(&self, size: (f32, f32), text_scale: f32) -> IslandGeom {
         use sonivitra_render::Rect;
         let m = sonivitra_platform::monitor::by_device_or_primary(self.monitor.as_deref());
-        let s = m.scale() * text_scale;
+        // A escala da ilha aumenta ou diminui tudo junto (linha, widget
+        // aberto, distâncias).
+        let s = m.scale() * text_scale * self.cfg.scale;
         let (cw, ch) = size;
         let c = &self.cfg;
         let margin = ISLAND_MARGIN;
@@ -713,11 +715,19 @@ impl Instance {
             _ if held(st.away_since, st.cfg.close_delay) => st.by_pointer = false,
             _ => {}
         }
-        // Recolhida, só a área dela recebe o mouse (no modo clique, para
-        // receber o clique; no clique duplo, para o clique não ir para o que
-        // está atrás); aberta, o widget inteiro.
+        // Sem a passagem de cliques, a ilha segura os cliques sobre ela:
+        // recolhida, sobre a linha (nos modos de clique, a área toda que
+        // abre); aberta, o widget até a borda.
         let catches = matches!(st.cfg.open.as_str(), "click" | "double_click");
-        let pass = st.cfg.click_through || !(over && (open || catches));
+        let on_island = cursor
+            && self.opacity > 0.0
+            && (dragging
+                || if open {
+                    inside(reach)
+                } else {
+                    inside(g.collapsed) || (catches && inside(g.hot))
+                });
+        let pass = st.cfg.click_through || !on_island;
         if pass != st.pass {
             st.pass = pass;
             self.host.set_click_through(pass);

@@ -321,6 +321,9 @@ pub struct Island {
     /// Cor da ilha: `black` (preto puro), `cover` (da capa), `accent` (de
     /// destaque do Windows) ou `wallpaper` (do papel de parede).
     pub color: String,
+    /// Tamanho da ilha (recolhida e aberta), de `ISLAND_SCALE.0` a
+    /// `ISLAND_SCALE.1`; 1 = normal.
+    pub scale: f32,
     /// Opacidade da ilha recolhida (aberta, ela fica inteira), de
     /// `ISLAND_OPACITY.0` a 1.
     pub collapsed_opacity: f32,
@@ -338,6 +341,8 @@ pub const ISLAND_ANIMS: [&str; 8] = [
     "spring", "unfold", "drop", "curtain", "slide", "zoom", "pop", "fade",
 ];
 /// Cores da ilha.
+/// Limites da escala da ilha.
+pub const ISLAND_SCALE: (f32, f32) = (0.5, 2.0);
 /// Limites da opacidade da ilha recolhida.
 pub const ISLAND_OPACITY: (f32, f32) = (0.1, 1.0);
 pub const ISLAND_COLORS: [&str; 4] = ["black", "cover", "accent", "wallpaper"];
@@ -395,6 +400,7 @@ impl Default for Island {
             spin: false,
             color: "black".into(),
             collapsed_opacity: 1.0,
+            scale: 1.0,
             shift: false,
             hide_fullscreen: true,
         }
@@ -495,6 +501,11 @@ impl Island {
         if !ISLAND_COLORS.contains(&self.color.as_str()) {
             self.color = d.color.clone();
         }
+        self.scale = if self.scale.is_finite() {
+            self.scale.clamp(ISLAND_SCALE.0, ISLAND_SCALE.1)
+        } else {
+            1.0
+        };
         self.collapsed_opacity = if self.collapsed_opacity.is_finite() {
             self.collapsed_opacity
                 .clamp(ISLAND_OPACITY.0, ISLAND_OPACITY.1)
