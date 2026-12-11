@@ -85,6 +85,22 @@ struct IslandGeom {
     card: sonivitra_render::Rect,
     collapsed: sonivitra_render::Rect,
     hot: sonivitra_render::Rect,
+    /// Borda de cima do monitor (onde o notch fica preso).
+    top: f32,
+}
+
+impl IslandGeom {
+    /// A bolha, em pixels a partir do canto da janela (o ímã encosta ela).
+    fn snap_body(&self) -> Option<windows::Win32::Foundation::RECT> {
+        let c = self.collapsed;
+        let px = |v: f32| (v * self.scale).round() as i32;
+        Some(windows::Win32::Foundation::RECT {
+            left: px(c.x),
+            top: px(c.y),
+            right: px(c.right()),
+            bottom: px(c.bottom()),
+        })
+    }
 }
 
 impl IslandState {
@@ -108,6 +124,7 @@ impl IslandState {
                 card: sonivitra_render::Rect::new(0.0, 0.0, 1.0, 1.0),
                 collapsed: sonivitra_render::Rect::new(0.0, 0.0, 1.0, 1.0),
                 hot: sonivitra_render::Rect::new(0.0, 0.0, 1.0, 1.0),
+                top: 0.0,
             },
         }
     }
@@ -139,7 +156,13 @@ impl IslandState {
         } else {
             let b = &m.bounds;
             let mw = (b.right - b.left) as f32 / s;
-            let (lw, lh) = if c.live { (210.0, 30.0) } else { (150.0, 7.0) };
+            let notch = c.notch();
+            let (lw, lh) = match (notch, c.live) {
+                (true, true) => (220.0, 30.0),
+                (true, false) => (170.0, 10.0),
+                (false, true) => (210.0, 30.0),
+                (false, false) => (150.0, 7.0),
+            };
             // Telas OLED: a linha anda um pouco de tempos em tempos.
             let shift = if c.shift {
                 let secs = std::time::SystemTime::now()
@@ -149,12 +172,14 @@ impl IslandState {
             } else {
                 0.0
             };
-            let line = Rect::new((mw - lw) / 2.0 + shift, 5.0, lw, lh);
+            // O notch encosta na borda de cima; a linha fica um pouco abaixo.
+            let (line_y, card_y) = if notch { (0.0, 0.0) } else { (5.0, 8.0) };
+            let line = Rect::new((mw - lw) / 2.0 + shift, line_y, lw, lh);
             // Fácil de achar: a área vai até a borda de cima da tela.
             let hot = Rect::new(line.x - 16.0, 0.0, line.w + 32.0, line.bottom() + 10.0);
             (
                 (b.left, b.top),
-                Rect::new((mw - cw) / 2.0, 8.0, cw, ch),
+                Rect::new((mw - cw) / 2.0, card_y, cw, ch),
                 line,
                 hot,
             )
@@ -178,6 +203,7 @@ impl IslandState {
             card: local(card),
             collapsed: local(collapsed),
             hot: local(hot),
+            top: -oy,
         }
     }
 }
@@ -315,6 +341,7 @@ impl Instance {
         if let Some(st) = &mut island {
             st.geom = st.geometry(view.size(), appearance.text_scale);
             host.set_fixed(st.geom.window);
+            host.set_snap_body(st.geom.snap_body());
             host.set_click_through(true);
         } else {
             host.set_click_through(config.placement.click_through);
@@ -459,6 +486,7 @@ impl Instance {
         }
         let resize = g.window != st.geom.window || g.scale != st.geom.scale;
         st.geom = g;
+        self.host.set_snap_body(g.snap_body());
         self.drawn_settled = false;
         if resize {
             self.host.set_fixed(g.window);
@@ -1300,31 +1328,57 @@ impl Instance {
         let fill = island::fill_color(&self.palette, d.background.opacity);
         let fill = fill.with_alpha(fill.a * self.opacity);
         let card_radius = d.background.radius.min(d.size[1] / 2.0);
-        let tt = t.clamp(0.0, 1.08);
         let from = g.collapsed;
-        let r = island::lerp_rect(from, g.card, tt);
-        let r0 = from.w.min(from.h) / 2.0;
-        let radius = r0 + (card_radius - r0) * tt.min(1.0);
+        let notch = cfg.notch();
+        let from_radius = if notch {
+            (from.h * 0.45).min(14.0)
+        } else {
+            from.w.min(from.h) / 2.0
+        };
+        let a = island::open_frame(&cfg.anim, t, from, g.card, from_radius, card_radius);
         let frame = self.surface.begin(graphics, Color::TRANSPARENT);
         frame.reset_transform();
-        // Fundo que cresce da linha (ou da bolha) até o widget.
-        let grow = if cfg.bubble() {
-            (tt / 0.25).min(1.0)
+        // O notch fica preso à borda de cima: nada aparece acima dela.
+        if notch {
+            frame.push_clip(sonivitra_render::Rect::new(0.0, g.top, 10_000.0, 10_000.0));
+        }
+        let shape = |r: sonivitra_render::Rect, radius: f32, color: Color| {
+            if color.a <= 0.0 {
+                return;
+            }
+            if notch {
+                island::paint_notch(&frame, r, radius, g.top, color);
+            } else {
+                frame.fill_round_rect(r, radius, color);
+            }
+        };
+        // A linha (ou o notch) recolhida, quando o widget não cresce dela.
+        if !cfg.bubble() {
+            shape(
+                from,
+                from_radius,
+                fill.with_alpha(fill.a * a.collapsed_fill),
+            );
+        }
+        // Fundo do widget, crescendo ou aparecendo.
+        let grow = if cfg.bubble() && a.morph {
+            (a.t / 0.25).min(1.0)
         } else {
             1.0
         };
-        if grow > 0.0 {
-            frame.fill_round_rect(r, radius, fill.with_alpha(fill.a * grow));
-        }
-        let collapsed_alpha = (1.0 - tt / 0.35).clamp(0.0, 1.0) * self.opacity;
+        shape(a.rect, a.radius, fill.with_alpha(fill.a * grow * a.fill));
         let c = island::Collapsed {
-            rect: if cfg.bubble() { from } else { r },
+            rect: if cfg.bubble() || !a.morph {
+                from
+            } else {
+                a.rect
+            },
             bubble: cfg.bubble(),
             live: cfg.live,
             ring: cfg.bubble_ring,
             angle: if spin { angle } else { 0.0 },
         };
-        // A pílula já foi desenhada acima: aqui só o que vai dentro dela.
+        // O fundo já foi desenhado acima: aqui só o que vai dentro dele.
         island::paint_collapsed(
             &frame,
             &self.palette,
@@ -1332,12 +1386,17 @@ impl Instance {
             &source.levels,
             &c,
             fill.with_alpha(0.0),
-            collapsed_alpha,
+            a.collapsed * self.opacity,
         );
-        let open_alpha = ((tt - 0.4) / 0.6).clamp(0.0, 1.0) * self.opacity;
+        let open_alpha = a.content * self.opacity;
         if open_alpha > 0.0 {
-            let clipped = frame.push_shape_clip(&island::outline_of(r, radius));
-            frame.set_transform(1.0, g.card.x, g.card.y);
+            let outline = if notch {
+                island::notch_outline(a.rect, a.radius, g.top)
+            } else {
+                island::outline_of(a.rect, a.radius)
+            };
+            let clipped = frame.push_shape_clip(&outline);
+            frame.set_transform(a.scale, a.origin.0, a.origin.1);
             self.view.paint(
                 &frame,
                 &self.palette,
@@ -1351,6 +1410,9 @@ impl Instance {
             if clipped {
                 frame.pop_shape_clip();
             }
+        }
+        if notch {
+            frame.pop_clip();
         }
         frame.present()?;
         self.host.set_visible(true);

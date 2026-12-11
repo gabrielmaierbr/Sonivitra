@@ -513,22 +513,36 @@ impl MediaWidget {
         }
         let i = b.slot();
         let play = b == Button::PlayPause;
-        let area = match self.controls {
-            ControlsPlacement::None => return None,
-            _ if self.on_cover() => rect(self.design.cover.rect),
-            _ => rect(self.design.controls.rect),
+        let bt = &self.design.buttons;
+        let part = match b {
+            Button::Previous => &bt.previous,
+            Button::Next => &bt.next,
+            _ => &bt.play,
         };
-        let (cx, cy) = (area.x + area.w / 2.0, area.y + area.h / 2.0);
+        if self.controls == ControlsPlacement::None || !part.visible {
+            return None;
+        }
+        let size = bt.size / 100.0;
         if self.on_cover() {
-            // Proporcional à capa, como no desenho original (capa de 112).
-            let k = (area.w.min(area.h) / 112.0).clamp(0.4, 2.0);
-            let r = if play { 20.0 } else { 15.0 } * k;
-            Some((cx + i * 36.0 * k, cy, r))
-        } else {
-            let step = area.w / 3.0;
-            let max = (area.h / 2.0).min(step / 2.0);
-            let r = if play { max } else { max * 0.8 };
+            // Proporcional à capa, como no desenho original (capa de 112), e
+            // sempre dentro dela.
+            let area = rect(self.design.cover.rect);
+            let (cx, cy) = (area.x + area.w / 2.0, area.y + area.h / 2.0);
+            let half = area.w.min(area.h) / 2.0;
+            let k = (half / 56.0).clamp(0.4, 2.0);
+            let side = (15.0 * k * size).min(half * 0.3);
+            let r = if play {
+                (20.0 * k * size).min(half * 0.42)
+            } else {
+                side
+            };
+            let step = (36.0 * k * size).min(half * 0.86 - side).max(r + side);
             Some((cx + i * step, cy, r))
+        } else {
+            let a = rect(part.rect);
+            let max = a.w.min(a.h) / 2.0;
+            let r = if play { max } else { max * 0.8 } * size;
+            Some((a.x + a.w / 2.0, a.y + a.h / 2.0, r))
         }
     }
 
@@ -1494,7 +1508,15 @@ impl MediaWidget {
             }
             for b in Button::ALL {
                 if let Some(circle) = self.button_circle(b) {
-                    paint_button(frame, palette, b, circle, controls, opacity);
+                    paint_button(
+                        frame,
+                        palette,
+                        b,
+                        circle,
+                        controls,
+                        opacity,
+                        ButtonStyle::of(&self.design.buttons.style),
+                    );
                 }
             }
         }
@@ -1791,28 +1813,89 @@ fn paint_button(
     (cx, cy, r): (f32, f32, f32),
     view: &ControlsView,
     opacity: f32,
+    style: ButtonStyle,
 ) {
     let i = b.index();
     let enabled = view.enabled[i];
     let alpha = view.reveal * opacity * (0.35 + 0.65 * enabled);
     let hover = view.hover[i] * enabled;
-    // Afunda um pouco ao clicar e cresce levemente com o mouse em cima.
-    let r = r * (1.0 + 0.06 * hover - 0.1 * view.press[i]);
-    let icon_color = if b == Button::PlayPause {
-        frame.fill_circle(
-            cx,
-            cy,
-            r,
-            palette.button.with_alpha((0.88 + 0.12 * hover) * alpha),
-        );
-        palette.on_button.with_alpha(alpha)
-    } else {
-        if hover > 0.0 {
-            frame.fill_circle(cx, cy, r, palette.button.with_alpha(0.2 * hover * alpha));
+    let press = view.press[i];
+    let play = b == Button::PlayPause;
+    let ink = palette.button;
+    // Fundo de cada estilo; devolve a cor do ícone e o tamanho dele.
+    let (icon_color, s) = match style {
+        ButtonStyle::Fluent => {
+            // Como o painel de mídia do Windows 11: o principal num círculo
+            // cheio; os outros só com o ícone e um quadrado suave no mouse.
+            let r = r * (1.0 + 0.04 * hover - 0.08 * press);
+            if play {
+                frame.fill_circle(cx, cy, r, ink.with_alpha((0.9 + 0.1 * hover) * alpha));
+                (palette.on_button.with_alpha(alpha), r * 0.8)
+            } else {
+                if hover > 0.0 {
+                    let side = r * 1.7;
+                    frame.fill_round_rect(
+                        Rect::new(cx - side / 2.0, cy - side / 2.0, side, side),
+                        side * 0.22,
+                        ink.with_alpha(0.13 * hover * alpha),
+                    );
+                }
+                (ink.with_alpha(alpha), r * 0.78)
+            }
         }
-        palette.button.with_alpha(alpha)
+        ButtonStyle::Glass => {
+            // Vidro: todos em círculos translúcidos com borda fina.
+            let r = r * (1.0 + 0.05 * hover - 0.08 * press);
+            let fill = if play { 0.26 } else { 0.14 } + 0.12 * hover;
+            frame.fill_circle(cx, cy, r, ink.with_alpha(fill * alpha));
+            frame.stroke_round_rect(
+                Rect::new(cx - r, cy - r, r * 2.0, r * 2.0),
+                r,
+                1.0,
+                ink.with_alpha((0.35 + 0.25 * hover) * alpha),
+            );
+            (ink.with_alpha(alpha), r * 0.74)
+        }
+        ButtonStyle::Outline => {
+            // Contorno: o círculo enche com o mouse.
+            let r = r * (1.0 - 0.08 * press);
+            let w = (r * if play { 0.1 } else { 0.07 }).max(1.2);
+            if hover > 0.0 {
+                frame.fill_circle(cx, cy, r, ink.with_alpha(0.9 * hover * alpha));
+            }
+            frame.stroke_round_rect(
+                Rect::new(cx - r + w / 2.0, cy - r + w / 2.0, r * 2.0 - w, r * 2.0 - w),
+                r,
+                w,
+                ink.with_alpha(0.75 * alpha),
+            );
+            let c = mix(ink, palette.on_button, hover);
+            (c.with_alpha(alpha), r * 0.72)
+        }
+        ButtonStyle::Minimal => {
+            // Só os ícones; o do mouse cresce e acende.
+            let grow = 1.0 + 0.12 * hover - 0.1 * press;
+            let a = (0.78 + 0.22 * hover) * alpha;
+            (ink.with_alpha(a), r * if play { 1.05 } else { 0.85 } * grow)
+        }
+        ButtonStyle::Capsule => {
+            // Pílulas lado a lado; a do meio cheia.
+            let k = 1.0 - 0.06 * press;
+            let (w, h) = (r * 2.0 * k, r * 1.5 * k);
+            let pill = Rect::new(cx - w / 2.0, cy - h / 2.0, w, h);
+            if play {
+                frame.fill_round_rect(pill, h / 2.0, ink.with_alpha((0.9 + 0.1 * hover) * alpha));
+                (palette.on_button.with_alpha(alpha), r * 0.72)
+            } else {
+                frame.fill_round_rect(pill, h / 2.0, ink.with_alpha((0.12 + 0.14 * hover) * alpha));
+                (ink.with_alpha(alpha), r * 0.68)
+            }
+        }
+        ButtonStyle::Terminal => {
+            paint_terminal_button(frame, palette, b, (cx, cy, r), view, hover, press, alpha);
+            return;
+        }
     };
-    let s = r * 0.8;
     match b {
         Button::PlayPause => paint_play_pause(frame, cx, cy, s, view.playing, icon_color),
         Button::Shuffle => {
@@ -1821,7 +1904,7 @@ fn paint_button(
             } else {
                 icon_color.with_alpha(icon_color.a * 0.75)
             };
-            paint_shuffle(frame, cx, cy, r * 1.2, c);
+            paint_shuffle(frame, cx, cy, s * 1.5, c);
         }
         Button::Repeat => {
             let c = if view.repeat > 0 {
@@ -1829,7 +1912,7 @@ fn paint_button(
             } else {
                 icon_color.with_alpha(icon_color.a * 0.75)
             };
-            paint_repeat(frame, cx, cy, r * 1.2, view.repeat == 1, c);
+            paint_repeat(frame, cx, cy, s * 1.5, view.repeat == 1, c);
         }
         Button::Next | Button::Previous => {
             // Desenhado como "próxima"; "anterior" é o espelho.
@@ -1845,6 +1928,112 @@ fn paint_button(
             let bw = s * 0.16;
             let bx = cx + d * (s * 0.28 + bw / 2.0) - bw / 2.0;
             frame.fill_round_rect(Rect::new(bx, cy - s * 0.45, bw, s * 0.9), 1.0, icon_color);
+        }
+    }
+}
+
+/// Visual dos botões de reprodução.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ButtonStyle {
+    Fluent,
+    Glass,
+    Outline,
+    Minimal,
+    Capsule,
+    Terminal,
+}
+
+impl ButtonStyle {
+    pub fn of(name: &str) -> Self {
+        match name {
+            "glass" => Self::Glass,
+            "outline" => Self::Outline,
+            "minimal" => Self::Minimal,
+            "capsule" => Self::Capsule,
+            "terminal" => Self::Terminal,
+            _ => Self::Fluent,
+        }
+    }
+}
+
+/// Estilo terminal: colchetes e ícones em pixels, como num shell com fonte
+/// de programador; o mouse vira um cursor em bloco.
+#[allow(clippy::too_many_arguments)]
+fn paint_terminal_button(
+    frame: &Frame<'_>,
+    palette: &Palette,
+    b: Button,
+    (cx, cy, r): (f32, f32, f32),
+    view: &ControlsView,
+    hover: f32,
+    press: f32,
+    alpha: f32,
+) {
+    let ink = palette.button;
+    let (w, h) = (r * 1.8, r * 1.55);
+    let bx = Rect::new(cx - w / 2.0, cy - h / 2.0, w, h);
+    let line = (r * 0.09).max(1.0);
+    // Cursor em bloco no mouse; afunda um pouco no clique.
+    let block = (hover * 0.92 + press * 0.08).min(1.0);
+    if block > 0.0 {
+        frame.fill_rect(bx, ink.with_alpha(block * alpha));
+    }
+    let c = mix(ink, palette.on_button, block).with_alpha(alpha);
+    // Colchetes [ ].
+    let arm = w * 0.14;
+    for (x, d) in [(bx.x, 1.0), (bx.right() - line, -1.0)] {
+        frame.fill_rect(Rect::new(x, bx.y, line, h), c);
+        let ax = if d > 0.0 { x } else { x + line - arm };
+        frame.fill_rect(Rect::new(ax, bx.y, arm, line), c);
+        frame.fill_rect(Rect::new(ax, bx.bottom() - line, arm, line), c);
+    }
+    // Ícones numa grade de pixels.
+    let u = (r * 0.13).max(1.0);
+    let px = |x: f32, y: f32, pw: f32, ph: f32| {
+        frame.fill_rect(Rect::new(cx + x * u, cy + y * u, pw * u, ph * u), c);
+    };
+    // Triângulo em degraus apontando para a direita, a partir de `x0`.
+    let steps = |x0: f32, dir: f32| {
+        for i in 0..4 {
+            let hgt = 7.0 - 2.0 * i as f32;
+            let x = if dir > 0.0 {
+                x0 + i as f32
+            } else {
+                x0 - i as f32 - 1.0
+            };
+            px(x, -hgt / 2.0, 1.0, hgt);
+        }
+    };
+    match b {
+        Button::PlayPause if view.playing > 0.5 => {
+            px(-2.5, -3.5, 2.0, 7.0);
+            px(0.5, -3.5, 2.0, 7.0);
+        }
+        Button::PlayPause => steps(-1.5, 1.0),
+        Button::Next => {
+            steps(-2.5, 1.0);
+            px(1.5, -3.5, 1.0, 7.0);
+        }
+        Button::Previous => {
+            steps(2.5, -1.0);
+            px(-2.5, -3.5, 1.0, 7.0);
+        }
+        Button::Shuffle | Button::Repeat => {
+            let on = if b == Button::Shuffle {
+                view.shuffle > 0.5
+            } else {
+                view.repeat > 0
+            };
+            let glyph = if on {
+                palette.bar_high.with_alpha(alpha)
+            } else {
+                c
+            };
+            if b == Button::Shuffle {
+                paint_shuffle(frame, cx, cy, r * 1.1, glyph);
+            } else {
+                paint_repeat(frame, cx, cy, r * 1.1, view.repeat == 1, glyph);
+            }
         }
     }
 }

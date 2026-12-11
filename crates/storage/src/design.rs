@@ -28,8 +28,12 @@ pub struct Design {
     pub title: Text,
     pub artist: Text,
     pub spectrum: Spectrum,
-    /// Onde ficam os botões quando fixos (não sobre a capa).
+    /// Área ocupada pelos botões quando fixos (não sobre a capa): a união dos
+    /// três de [`Buttons`], recalculada a cada ajuste.
     pub controls: Part,
+    /// Botões de reprodução: estilo, tamanho e o lugar de cada um.
+    #[serde(default)]
+    pub buttons: Buttons,
     /// Letra sincronizada (só aparece com as letras ligadas em Geral).
     pub lyrics: Text,
     /// Barra de progresso da música.
@@ -238,6 +242,58 @@ impl Extras {
     }
 }
 
+/// Estilos dos botões de reprodução.
+pub const BUTTON_STYLES: [&str; 6] = [
+    "fluent", "glass", "outline", "minimal", "capsule", "terminal",
+];
+/// Tamanho dos botões em % do normal.
+pub const BUTTON_SIZE: (f32, f32) = (50.0, 200.0);
+
+/// Botões de reprodução: cada um é um elemento à parte no editor.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Buttons {
+    /// Um de [`BUTTON_STYLES`].
+    pub style: String,
+    /// % do tamanho normal.
+    pub size: f32,
+    pub previous: ButtonPart,
+    pub play: ButtonPart,
+    pub next: ButtonPart,
+}
+
+impl Default for Buttons {
+    fn default() -> Self {
+        Self {
+            style: "fluent".into(),
+            size: 100.0,
+            previous: ButtonPart::default(),
+            play: ButtonPart::default(),
+            next: ButtonPart::default(),
+        }
+    }
+}
+
+/// Um botão: lugar próprio e se aparece.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ButtonPart {
+    pub visible: bool,
+    /// Largura zero = ainda sem lugar: um terço da área dos botões.
+    pub rect: Rect,
+    pub locked: bool,
+}
+
+impl Default for ButtonPart {
+    fn default() -> Self {
+        Self {
+            visible: true,
+            rect: [0.0; 4],
+            locked: false,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Part {
@@ -252,7 +308,9 @@ pub enum PartId {
     Title,
     Artist,
     Spectrum,
-    Controls,
+    Previous,
+    Play,
+    Next,
     Lyrics,
     Progress,
     Picture,
@@ -260,12 +318,14 @@ pub enum PartId {
 }
 
 impl PartId {
-    pub const ALL: [PartId; 9] = [
+    pub const ALL: [PartId; 11] = [
         Self::Cover,
         Self::Title,
         Self::Artist,
         Self::Spectrum,
-        Self::Controls,
+        Self::Previous,
+        Self::Play,
+        Self::Next,
         Self::Lyrics,
         Self::Progress,
         Self::Picture,
@@ -425,6 +485,7 @@ impl Design {
             picture: Picture::default(),
             extras: Extras::default(),
             overflow: false,
+            buttons: Buttons::default(),
         }
         .with_progress()
     }
@@ -464,6 +525,7 @@ impl Design {
             picture: Picture::default(),
             extras: Extras::default(),
             overflow: false,
+            buttons: Buttons::default(),
         }
         .with_progress()
     }
@@ -497,6 +559,7 @@ impl Design {
             picture: Picture::default(),
             extras: Extras::default(),
             overflow: false,
+            buttons: Buttons::default(),
         }
         .with_progress()
     }
@@ -539,6 +602,7 @@ impl Design {
             picture: Picture::default(),
             extras: Extras::default(),
             overflow: false,
+            buttons: Buttons::default(),
         }
         .with_progress()
     }
@@ -582,6 +646,7 @@ impl Design {
             picture: Picture::default(),
             extras: Extras::default(),
             overflow: false,
+            buttons: Buttons::default(),
         }
         .with_progress()
     }
@@ -628,6 +693,7 @@ impl Design {
             picture: Picture::default(),
             extras: Extras::default(),
             overflow: false,
+            buttons: Buttons::default(),
         }
         .with_progress()
     }
@@ -671,6 +737,7 @@ impl Design {
             picture: Picture::default(),
             extras: Extras::default(),
             overflow: false,
+            buttons: Buttons::default(),
         }
         .with_progress()
     }
@@ -718,6 +785,7 @@ impl Design {
             picture: Picture::default(),
             extras: Extras::default(),
             overflow: false,
+            buttons: Buttons::default(),
         }
         .with_progress()
     }
@@ -766,6 +834,7 @@ impl Design {
             picture: Picture::default(),
             extras: Extras::default(),
             overflow: false,
+            buttons: Buttons::default(),
         }
         .with_progress()
     }
@@ -814,14 +883,104 @@ impl Design {
             picture: Picture::default(),
             extras: Extras::default(),
             overflow: false,
+            buttons: Buttons::default(),
         }
         .with_progress()
     }
 
     /// Ilha aberta: cartão escuro com cantos bem redondos; capa à esquerda,
-    /// nome e artista, botões e a barra de progresso com tempos.
+    /// nome, artista e a linha cantada, botões e a barra de progresso com
+    /// tempos.
     pub fn island() -> Self {
-        let size = [400.0, 124.0];
+        let size = [400.0, 140.0];
+        Self {
+            lyrics: Text {
+                single: true,
+                ..text([126.0, 64.0, 258.0, 22.0], 14.0, "left", true)
+            },
+            progress: Progress {
+                visible: true,
+                rect: [126.0, 92.0, 258.0, 34.0],
+                locked: false,
+                knob: true,
+                times: true,
+            },
+            ..Self::island_base(size, [14.0, 22.0, 96.0, 96.0], 22.0)
+        }
+        .with_progress()
+    }
+
+    /// Notch: largo e baixo, preso à borda de cima (os cantos de cima ficam
+    /// retos); capa pequena, nome, artista, botões e progresso fino.
+    pub fn island_notch() -> Self {
+        let size = [520.0, 92.0];
+        let mut d = Self::island_base(size, [16.0, 14.0, 64.0, 64.0], 14.0);
+        d.background.radius = 26.0;
+        d.title = text([94.0, 16.0, 270.0, 24.0], 16.0, "left", true);
+        d.artist = text([94.0, 40.0, 270.0, 20.0], 13.0, "left", false);
+        d.controls.rect = [380.0, 12.0, 126.0, 40.0];
+        d.progress = Progress {
+            visible: true,
+            rect: [94.0, 64.0, 412.0, 14.0],
+            locked: false,
+            knob: true,
+            times: false,
+        };
+        d.with_progress()
+    }
+
+    /// Mínima: uma faixa pequena com capa redonda, nome, artista e botões.
+    pub fn island_mini() -> Self {
+        let size = [310.0, 64.0];
+        let mut d = Self::island_base(size, [10.0, 10.0, 44.0, 44.0], 22.0);
+        d.cover.shape = "circle".into();
+        d.title = text([64.0, 12.0, 146.0, 22.0], 14.0, "left", true);
+        d.artist = text([64.0, 33.0, 146.0, 18.0], 12.0, "left", false);
+        d.controls.rect = [214.0, 12.0, 86.0, 40.0];
+        d.progress = Progress::below(size);
+        d.with_progress()
+    }
+
+    /// Letras: capa pequena e botões em cima; embaixo, a letra em destaque.
+    pub fn island_lyrics() -> Self {
+        let size = [460.0, 156.0];
+        let mut d = Self::island_base(size, [16.0, 14.0, 52.0, 52.0], 12.0);
+        d.background.radius = 28.0;
+        d.title = text([80.0, 16.0, 250.0, 24.0], 15.0, "left", true);
+        d.artist = text([80.0, 40.0, 250.0, 20.0], 12.0, "left", false);
+        d.controls.rect = [340.0, 18.0, 104.0, 40.0];
+        d.lyrics = text([16.0, 76.0, 428.0, 60.0], 18.0, "left", true);
+        d.progress = Progress {
+            visible: true,
+            rect: [16.0, 140.0, 428.0, 8.0],
+            locked: false,
+            knob: false,
+            times: false,
+        };
+        d.with_progress()
+    }
+
+    /// Espectro: capa, nome e botões; o espectro grande ocupa o resto.
+    pub fn island_spectrum() -> Self {
+        let size = [420.0, 132.0];
+        let mut d = Self::island_base(size, [16.0, 18.0, 96.0, 96.0], 20.0);
+        d.title = text([126.0, 18.0, 180.0, 26.0], 17.0, "left", true);
+        d.artist = text([126.0, 44.0, 180.0, 20.0], 13.0, "left", false);
+        d.controls.rect = [310.0, 18.0, 96.0, 40.0];
+        d.spectrum = Spectrum {
+            visible: true,
+            rect: [126.0, 72.0, 280.0, 42.0],
+            bands: 28,
+            peaks: false,
+            ..Spectrum::default()
+        };
+        d.progress = Progress::below(size);
+        d.with_progress()
+    }
+
+    /// Base dos desenhos da ilha: fundo cheio e redondo, capa arredondada,
+    /// nome, artista e botões (cada desenho ajusta o resto).
+    fn island_base(size: [f32; 2], cover: Rect, cover_radius: f32) -> Self {
         Self {
             preset: "custom".into(),
             size,
@@ -833,12 +992,12 @@ impl Design {
                 inset: [0.0; 4],
             },
             cover: Cover {
-                rect: [14.0, 14.0, 96.0, 96.0],
-                radius: 22.0,
+                rect: cover,
+                radius: cover_radius,
                 ..Cover::default()
             },
             title: text([126.0, 18.0, 166.0, 28.0], 18.0, "left", true),
-            artist: text([126.0, 46.0, 166.0, 22.0], 14.0, "left", false),
+            artist: text([126.0, 44.0, 166.0, 22.0], 14.0, "left", false),
             spectrum: Spectrum {
                 visible: false,
                 rect: [126.0, 80.0, 260.0, 20.0],
@@ -848,20 +1007,14 @@ impl Design {
                 rect: [292.0, 16.0, 96.0, 42.0],
                 locked: false,
             },
+            buttons: Buttons::default(),
             lyrics: no_lyrics(size),
             font: String::new(),
-            progress: Progress {
-                visible: true,
-                rect: [126.0, 78.0, 258.0, 34.0],
-                locked: false,
-                knob: true,
-                times: true,
-            },
+            progress: Progress::below(size),
             picture: Picture::default(),
             extras: Extras::default(),
             overflow: false,
         }
-        .with_progress()
     }
 
     /// Desenho para a barra de tarefas: altura da barra, capa quadrada à
@@ -1041,6 +1194,7 @@ impl Design {
             picture: Picture::default(),
             extras: Extras::default(),
             overflow: false,
+            buttons: Buttons::default(),
         };
         d.sanitize();
         // `sanitize` não conhece este nome: o desenho da barra não vira "custom".
@@ -1059,7 +1213,40 @@ impl Design {
         if self.extras.rect[2].is_nan() || self.extras.rect[2] <= 0.0 {
             self.extras = Extras::corner(self.size);
         }
+        self.place_buttons();
         self
+    }
+
+    /// Botões ainda sem lugar ganham um terço da área dos botões; a área
+    /// passa a ser a união dos visíveis.
+    fn place_buttons(&mut self) {
+        let [x, y, w, h] = self.controls.rect;
+        let third = w / 3.0;
+        let b = &mut self.buttons;
+        for (i, part) in [&mut b.previous, &mut b.play, &mut b.next]
+            .into_iter()
+            .enumerate()
+        {
+            if part.rect[2].is_nan() || part.rect[2] <= 0.0 {
+                part.rect = [x + third * i as f32, y, third, h];
+            }
+        }
+        let shown: Vec<Rect> = [&b.previous, &b.play, &b.next]
+            .into_iter()
+            .filter(|p| p.visible)
+            .map(|p| p.rect)
+            .collect();
+        if let Some(first) = shown.first() {
+            let mut u = *first;
+            for r in &shown[1..] {
+                let (r0, b0) = (u[0] + u[2], u[1] + u[3]);
+                u[0] = u[0].min(r[0]);
+                u[1] = u[1].min(r[1]);
+                u[2] = r0.max(r[0] + r[2]) - u[0];
+                u[3] = b0.max(r[1] + r[3]) - u[1];
+            }
+            self.controls.rect = u;
+        }
     }
 
     pub fn rect(&self, part: PartId) -> Rect {
@@ -1068,7 +1255,9 @@ impl Design {
             PartId::Title => self.title.rect,
             PartId::Artist => self.artist.rect,
             PartId::Spectrum => self.spectrum.rect,
-            PartId::Controls => self.controls.rect,
+            PartId::Previous => self.buttons.previous.rect,
+            PartId::Play => self.buttons.play.rect,
+            PartId::Next => self.buttons.next.rect,
             PartId::Lyrics => self.lyrics.rect,
             PartId::Progress => self.progress.rect,
             PartId::Picture => self.picture.rect,
@@ -1082,7 +1271,9 @@ impl Design {
             PartId::Title => &mut self.title.rect,
             PartId::Artist => &mut self.artist.rect,
             PartId::Spectrum => &mut self.spectrum.rect,
-            PartId::Controls => &mut self.controls.rect,
+            PartId::Previous => &mut self.buttons.previous.rect,
+            PartId::Play => &mut self.buttons.play.rect,
+            PartId::Next => &mut self.buttons.next.rect,
             PartId::Lyrics => &mut self.lyrics.rect,
             PartId::Progress => &mut self.progress.rect,
             PartId::Picture => &mut self.picture.rect,
@@ -1096,7 +1287,9 @@ impl Design {
             PartId::Title => self.title.visible,
             PartId::Artist => self.artist.visible,
             PartId::Spectrum => self.spectrum.visible,
-            PartId::Controls => true,
+            PartId::Previous => self.buttons.previous.visible,
+            PartId::Play => self.buttons.play.visible,
+            PartId::Next => self.buttons.next.visible,
             PartId::Lyrics => self.lyrics.visible,
             PartId::Progress => self.progress.visible,
             PartId::Picture => self.picture.visible,
@@ -1110,7 +1303,9 @@ impl Design {
             PartId::Title => self.title.visible = on,
             PartId::Artist => self.artist.visible = on,
             PartId::Spectrum => self.spectrum.visible = on,
-            PartId::Controls => {}
+            PartId::Previous => self.buttons.previous.visible = on,
+            PartId::Play => self.buttons.play.visible = on,
+            PartId::Next => self.buttons.next.visible = on,
             PartId::Lyrics => self.lyrics.visible = on,
             PartId::Progress => self.progress.visible = on,
             PartId::Picture => self.picture.visible = on,
@@ -1124,7 +1319,9 @@ impl Design {
             PartId::Title => self.title.locked,
             PartId::Artist => self.artist.locked,
             PartId::Spectrum => self.spectrum.locked,
-            PartId::Controls => self.controls.locked,
+            PartId::Previous => self.buttons.previous.locked,
+            PartId::Play => self.buttons.play.locked,
+            PartId::Next => self.buttons.next.locked,
             PartId::Lyrics => self.lyrics.locked,
             PartId::Progress => self.progress.locked,
             PartId::Picture => self.picture.locked,
@@ -1138,7 +1335,9 @@ impl Design {
             PartId::Title => self.title.locked = on,
             PartId::Artist => self.artist.locked = on,
             PartId::Spectrum => self.spectrum.locked = on,
-            PartId::Controls => self.controls.locked = on,
+            PartId::Previous => self.buttons.previous.locked = on,
+            PartId::Play => self.buttons.play.locked = on,
+            PartId::Next => self.buttons.next.locked = on,
             PartId::Lyrics => self.lyrics.locked = on,
             PartId::Progress => self.progress.locked = on,
             PartId::Picture => self.picture.locked = on,
@@ -1190,6 +1389,11 @@ impl Design {
             self.picture.file.clear();
         }
         self.picture.radius = finite(self.picture.radius, 0.0).clamp(0.0, 200.0);
+        if !BUTTON_STYLES.contains(&self.buttons.style.as_str()) {
+            self.buttons.style = "fluent".into();
+        }
+        self.buttons.size = finite(self.buttons.size, 100.0).clamp(BUTTON_SIZE.0, BUTTON_SIZE.1);
+        self.place_buttons();
         for part in PartId::ALL {
             let r = self.rect_mut(part);
             for v in r.iter_mut() {
@@ -1200,6 +1404,7 @@ impl Design {
             r[0] = r[0].clamp(0.0, w - r[2]);
             r[1] = r[1].clamp(0.0, h - r[3]);
         }
+        self.place_buttons();
         // Recuo do fundo: no máximo um terço do widget de cada lado. O
         // desfoque do Windows cobre a janela toda, então não combina com ele.
         let [w, h] = self.size;

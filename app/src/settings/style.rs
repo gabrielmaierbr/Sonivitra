@@ -632,8 +632,12 @@ fn gallery(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
                 let w = &mut model.config.widgets[index];
                 // A fonte é escolha do usuário, não do preset.
                 let font = w.design.font.clone();
+                let (style, size) = (w.design.buttons.style.clone(), w.design.buttons.size);
                 w.design = Design::preset(name).unwrap_or_default();
                 w.design.font = font;
+                // O estilo dos botões também: vale para qualquer preset.
+                w.design.buttons.style = style;
+                w.design.buttons.size = size;
                 // No Letras a capa é pequena: os botões vão para o canto.
                 if *name == "lyrics" && w.appearance.controls == "cover" {
                     w.appearance.controls = "hover".into();

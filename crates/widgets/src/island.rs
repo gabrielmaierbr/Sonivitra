@@ -112,6 +112,149 @@ pub fn paint_collapsed(
     }
 }
 
+/// Um quadro da abertura: onde fica o fundo, como o conteúdo é desenhado e
+/// quanto de cada parte aparece.
+#[derive(Debug, Clone, Copy)]
+pub struct OpenFrame {
+    /// Abertura limitada (pode passar um pouco de 1 com a mola).
+    pub t: f32,
+    /// O fundo cresce da linha (mola e desdobrar) em vez de aparecer.
+    pub morph: bool,
+    pub rect: Rect,
+    pub radius: f32,
+    /// Escala e canto do conteúdo (o widget aberto).
+    pub scale: f32,
+    pub origin: (f32, f32),
+    /// Opacidades: do fundo do widget, do conteúdo, do recolhido e do fundo
+    /// do recolhido (quando ele não vira o widget).
+    pub fill: f32,
+    pub content: f32,
+    pub collapsed: f32,
+    pub collapsed_fill: f32,
+}
+
+/// Quadro da abertura `t` (0 = recolhida, 1 = aberta) com a animação `anim`.
+pub fn open_frame(
+    anim: &str,
+    t: f32,
+    from: Rect,
+    card: Rect,
+    from_radius: f32,
+    card_radius: f32,
+) -> OpenFrame {
+    let tt = t.clamp(0.0, 1.08);
+    let lin = t.clamp(0.0, 1.0);
+    let ramp = |a: f32, b: f32| ((tt - a) / (b - a)).clamp(0.0, 1.0);
+    let still = OpenFrame {
+        t: tt,
+        morph: false,
+        rect: card,
+        radius: card_radius,
+        scale: 1.0,
+        origin: (card.x, card.y),
+        fill: lin,
+        content: lin,
+        collapsed: (1.0 - lin * 2.0).clamp(0.0, 1.0),
+        collapsed_fill: (1.0 - lin * 1.5).clamp(0.0, 1.0),
+    };
+    // Centrado em `(cx, cy)` com escala `k`.
+    let scaled = |cx: f32, cy: f32, k: f32| {
+        let (w, h) = (card.w * k, card.h * k);
+        let rect = Rect::new(cx - w / 2.0, cy - h / 2.0, w, h);
+        OpenFrame {
+            rect,
+            radius: card_radius * k,
+            scale: k,
+            origin: (rect.x, rect.y),
+            ..still
+        }
+    };
+    match anim {
+        "unfold" => {
+            // Primeiro a largura, depois a altura.
+            let tw = (tt / 0.55).min(1.08);
+            let th = ((tt - 0.3) / 0.7).clamp(0.0, 1.08);
+            let l = |a: f32, b: f32, k: f32| a + (b - a) * k;
+            let rect = Rect::new(
+                l(from.x, card.x, tw),
+                l(from.y, card.y, th),
+                l(from.w, card.w, tw).max(1.0),
+                l(from.h, card.h, th).max(1.0),
+            );
+            OpenFrame {
+                morph: true,
+                rect,
+                radius: from_radius + (card_radius - from_radius) * th.min(1.0),
+                fill: 1.0,
+                content: ramp(0.6, 1.0),
+                collapsed: 1.0 - ramp(0.0, 0.3),
+                collapsed_fill: 0.0,
+                ..still
+            }
+        }
+        "slide" => {
+            // Desce de cima, aparecendo.
+            let off = (1.0 - tt) * (card.h * 0.5 + 12.0);
+            OpenFrame {
+                rect: Rect::new(card.x, card.y - off, card.w, card.h),
+                origin: (card.x, card.y - off),
+                ..still
+            }
+        }
+        "zoom" => {
+            // Cresce do centro da linha (ou da bolha) até o lugar dele.
+            let (fx, fy) = (from.x + from.w / 2.0, from.y + from.h / 2.0);
+            let (tx, ty) = (card.x + card.w / 2.0, card.y + card.h / 2.0);
+            scaled(fx + (tx - fx) * lin, fy + (ty - fy) * lin, 0.55 + 0.45 * tt)
+        }
+        "fade" => scaled(
+            card.x + card.w / 2.0,
+            card.y + card.h / 2.0,
+            0.97 + 0.03 * lin,
+        ),
+        _ => OpenFrame {
+            // Mola: o fundo cresce da linha (ou da bolha) até o widget.
+            morph: true,
+            rect: lerp_rect(from, card, tt),
+            radius: from_radius + (card_radius - from_radius) * tt.min(1.0),
+            fill: 1.0,
+            content: ramp(0.4, 1.0),
+            collapsed: 1.0 - ramp(0.0, 0.35),
+            collapsed_fill: 0.0,
+            ..still
+        },
+    }
+}
+
+/// Contorno do notch: cantos de cima retos (presos à borda `top`) e os de
+/// baixo arredondados.
+pub fn notch_outline(r: Rect, radius: f32, top: f32) -> Vec<(f32, f32)> {
+    let radius = radius.min(r.w / 2.0).min(r.h.max(1.0));
+    let up = Rect::new(r.x, top - radius, r.w, r.bottom() - top + radius);
+    outline_of(up, radius)
+}
+
+/// Fundo do notch: preso à borda de cima, com a curva de encaixe dos dois
+/// lados (como o recorte da câmera dos notebooks).
+pub fn paint_notch(frame: &Frame<'_>, r: Rect, radius: f32, top: f32, color: Color) {
+    let radius = radius.min(r.w / 2.0).min(r.h.max(1.0));
+    let up = Rect::new(r.x, top - radius, r.w, r.bottom() - top + radius);
+    frame.fill_round_rect(up, radius, color);
+    let e = (radius * 0.6).clamp(2.0, 10.0);
+    for side in [-1.0f32, 1.0] {
+        // Canto de dentro: à esquerda, a curva vai de (x - e, top) até
+        // (x, top + e), por fora do notch.
+        let x = if side < 0.0 { r.x } else { r.right() };
+        let (cx, cy) = (x + side * e, top + e);
+        let mut pts = vec![(x, top), (x, top + e)];
+        for i in 0..=8 {
+            let a = std::f32::consts::FRAC_PI_2 * i as f32 / 8.0;
+            pts.push((cx - side * e * a.cos(), cy - e * a.sin()));
+        }
+        frame.fill_polygon(&pts, color);
+    }
+}
+
 /// Interpolação entre dois retângulos (`t` pode passar um pouco de 1: a mola
 /// passa do ponto e volta).
 pub fn lerp_rect(a: Rect, b: Rect, t: f32) -> Rect {

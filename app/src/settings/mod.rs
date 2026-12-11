@@ -1530,6 +1530,13 @@ fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
         model.config.widgets[index].appearance.controls = c.into();
         p.changed();
     }
+    if !on_bar
+        && model.config.widgets[index].appearance.controls != "none"
+        && let Some(b) = buttons_settings(ui, p, model, index)
+    {
+        model.config.widgets[index].design.buttons = b;
+        p.changed();
+    }
     // Comportamento.
     section(ui, p, s.get("section.behavior"));
     let wc = &model.config.widgets[index];
@@ -1938,6 +1945,8 @@ fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         *p.target = Some(Page::Widget(wid));
     }
 
+    island_styles(ui, p, model, index);
+
     section(ui, p, s.get("island.look"));
     let combo = |ui: &mut Ui,
                  p: &mut PageCtx,
@@ -1962,10 +1971,20 @@ fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
             sel,
         )
     };
-    let modes = ["line", "bubble"];
+    let modes = sonivitra_storage::ISLAND_MODES;
     let mode = model.config.widgets[index].island.mode.clone();
     if let Some(i) = combo(ui, p, "mode", icon::ISLAND, &modes, &mode) {
-        model.config.widgets[index].island.mode = modes[i].into();
+        let isl = &mut model.config.widgets[index].island;
+        isl.mode = modes[i].into();
+        isl.style.clear();
+        p.changed();
+    }
+    let anims = sonivitra_storage::ISLAND_ANIMS;
+    let anim = model.config.widgets[index].island.anim.clone();
+    if let Some(i) = combo(ui, p, "anim", icon::SYNC, &anims, &anim) {
+        let isl = &mut model.config.widgets[index].island;
+        isl.anim = anims[i].into();
+        isl.style.clear();
         p.changed();
     }
     let colors = ["black", "cover"];
@@ -2179,6 +2198,88 @@ fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
             p.changed();
         }
     }
+}
+
+/// Estilos prontos da ilha: formato, animação e desenho de uma vez.
+fn island_styles(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    use sonivitra_storage::ISLAND_STYLES;
+    let s = model.strings;
+    section(ui, p, s.get("island.styles"));
+    let cols = if p.w >= 640.0 { 3 } else { 2 };
+    let gap = 8.0;
+    let tile_w = (p.w - gap * (cols as f32 - 1.0)) / cols as f32;
+    let preview_h = (tile_w * 0.42).clamp(70.0, 130.0);
+    let label_h = 44.0;
+    let tile_h = preview_h + label_h;
+    let current = model.config.widgets[index].island.style.clone();
+    let palette = sonivitra_widgets::palette::Palette::brand().with_island_black(true);
+    for (i, name) in ISLAND_STYLES.iter().enumerate() {
+        let (col, row) = (i % cols, i / cols);
+        let tile = Rect::new(
+            p.x + col as f32 * (tile_w + gap),
+            p.y + row as f32 * (tile_h + gap),
+            tile_w,
+            tile_h,
+        );
+        let key = format!("island.style.{name}");
+        let r = ui.interact(id(&key), tile, true);
+        ui.card(tile);
+        if r.hovered {
+            ui.frame.fill_round_rect(tile, 6.0, ui.theme.subtle_hover);
+        }
+        if current == *name {
+            ui.frame
+                .stroke_round_rect(ui::inset(tile, 1.0), 6.0, 2.0, ui.theme.accent);
+        }
+        let area = Rect::new(
+            tile.x + 12.0,
+            tile.y + 12.0,
+            tile.w - 24.0,
+            preview_h - 16.0,
+        );
+        p.previews.set_lyrics_sample(s.get("preview.lyrics"));
+        p.previews.draw(
+            ui.frame,
+            &p.previews.island[i],
+            &palette,
+            area,
+            s.get("preview.title"),
+            s.get("preview.artist"),
+            1.0,
+        );
+        ui.text(
+            s.get(&key),
+            &ui.st.body_center,
+            Rect::new(tile.x + 4.0, tile.bottom() - label_h, tile.w - 8.0, 22.0),
+            ui.theme.text,
+        );
+        ui.text(
+            s.get(&format!("{key}.desc")),
+            &ui.st.caption_center,
+            Rect::new(
+                tile.x + 4.0,
+                tile.bottom() - label_h + 20.0,
+                tile.w - 8.0,
+                18.0,
+            ),
+            ui.theme.text2,
+        );
+        ui.focus_ring(r, tile, 6.0);
+        if r.clicked {
+            let w = &mut model.config.widgets[index];
+            if let Some(mut design) = w.island.apply_style(name) {
+                // Fonte e botões são escolha do usuário, não do estilo.
+                design.font = w.design.font.clone();
+                design.buttons.style = w.design.buttons.style.clone();
+                design.buttons.size = w.design.buttons.size;
+                design.sanitize();
+                w.design = design;
+                w.appearance.controls = "inline".into();
+                p.changed();
+            }
+        }
+    }
+    p.y += ISLAND_STYLES.len().div_ceil(cols) as f32 * (tile_h + gap) + 4.0;
 }
 
 /// Lado de um par (largura, altura) pelo índice.
@@ -2615,6 +2716,53 @@ fn controls_combo(
         sel,
     )
     .map(|i| CONTROLS[i])
+}
+
+/// Estilo e tamanho dos botões de reprodução; devolve os botões mudados.
+fn buttons_settings(
+    ui: &mut Ui,
+    p: &mut PageCtx,
+    model: &Model,
+    index: usize,
+) -> Option<sonivitra_storage::design::Buttons> {
+    use sonivitra_storage::design::{BUTTON_SIZE, BUTTON_STYLES};
+    let s = model.strings;
+    let current = &model.config.widgets[index].design.buttons;
+    let mut b = current.clone();
+    let options: Vec<String> = BUTTON_STYLES
+        .iter()
+        .map(|k| s.get(&format!("buttons.style.{k}")).to_string())
+        .collect();
+    let sel = BUTTON_STYLES
+        .iter()
+        .position(|k| *k == b.style)
+        .unwrap_or(0);
+    if let Some(i) = combo_setting(
+        ui,
+        p,
+        "buttons.style",
+        icon::COLOR,
+        s.get("buttons.style.title"),
+        s.get("buttons.style.desc"),
+        &options,
+        sel,
+    ) {
+        b.style = BUTTON_STYLES[i].into();
+    }
+    if let Some(v) = number_setting(
+        ui,
+        p,
+        "buttons.size",
+        icon::RESIZE,
+        s.get("buttons.size"),
+        &format!("{:.0}%", b.size),
+        b.size,
+        BUTTON_SIZE,
+        5.0,
+    ) {
+        b.size = v;
+    }
+    (b != *current).then_some(b)
 }
 
 /// Cartões de atualização. Na página Widgets só aparecem a pergunta da

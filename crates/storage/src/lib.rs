@@ -272,8 +272,15 @@ pub struct WidgetConfig {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Island {
-    /// `line` (linha no topo da tela, centralizada) ou `bubble` (só a capa).
+    /// `line` (pílula no topo da tela, centralizada), `notch` (presa à borda
+    /// de cima, como o recorte da câmera de um notebook) ou `bubble` (só a capa).
     pub mode: String,
+    /// Como o widget aparece: um de [`ISLAND_ANIMS`].
+    pub anim: String,
+    /// Estilo pronto aplicado por último (um de [`ISLAND_STYLES`]); vazio
+    /// depois de mudar algo à mão.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub style: String,
     /// Bolha: diâmetro da capa, em DIP.
     pub bubble_size: f32,
     /// Bolha: centralizada na horizontal (só a altura vale).
@@ -299,6 +306,14 @@ pub struct Island {
     pub hide_fullscreen: bool,
 }
 
+/// Formatos da ilha recolhida.
+pub const ISLAND_MODES: [&str; 3] = ["line", "notch", "bubble"];
+/// Animações de abrir: mola (cresce a partir da linha), desdobrar (primeiro
+/// a largura, depois a altura), deslizar de cima, aproximar e esmaecer.
+pub const ISLAND_ANIMS: [&str; 5] = ["spring", "unfold", "slide", "zoom", "fade"];
+/// Estilos prontos: formato, animação e desenho do widget aberto juntos.
+pub const ISLAND_STYLES: [&str; 6] = ["island", "notch", "bubble", "mini", "lyrics", "spectrum"];
+
 /// Limites da ilha.
 pub const BUBBLE_SIZE: (f32, f32) = (32.0, 160.0);
 pub const ISLAND_DELAY: (f32, f32) = (0.0, 3.0);
@@ -308,6 +323,8 @@ impl Default for Island {
     fn default() -> Self {
         Self {
             mode: "line".into(),
+            anim: "spring".into(),
+            style: String::new(),
             bubble_size: 64.0,
             bubble_center: false,
             bubble_pos: [24.0, 24.0],
@@ -333,10 +350,40 @@ impl Island {
         self.mode == "bubble"
     }
 
+    /// Presa à borda de cima da tela.
+    pub fn notch(&self) -> bool {
+        self.mode == "notch"
+    }
+
+    /// Aplica um estilo pronto: muda formato, animação e a capa e espectro da
+    /// linha; devolve o desenho do widget aberto.
+    pub fn apply_style(&mut self, name: &str) -> Option<Design> {
+        let (mode, anim, live, design) = match name {
+            "island" => ("line", "spring", true, Design::island()),
+            "notch" => ("notch", "unfold", true, Design::island_notch()),
+            "bubble" => ("bubble", "zoom", true, Design::island()),
+            "mini" => ("line", "fade", false, Design::island_mini()),
+            "lyrics" => ("notch", "slide", true, Design::island_lyrics()),
+            "spectrum" => ("line", "spring", true, Design::island_spectrum()),
+            _ => return None,
+        };
+        self.mode = mode.into();
+        self.anim = anim.into();
+        self.live = live;
+        self.style = name.into();
+        Some(design)
+    }
+
     pub fn sanitize(&mut self) {
         let d = Self::default();
-        if !["line", "bubble"].contains(&self.mode.as_str()) {
+        if !ISLAND_MODES.contains(&self.mode.as_str()) {
             self.mode = d.mode;
+        }
+        if !ISLAND_ANIMS.contains(&self.anim.as_str()) {
+            self.anim = d.anim;
+        }
+        if !self.style.is_empty() && !ISLAND_STYLES.contains(&self.style.as_str()) {
+            self.style.clear();
         }
         if !["hover", "click", "always"].contains(&self.open.as_str()) {
             self.open = d.open;

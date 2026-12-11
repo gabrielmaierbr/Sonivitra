@@ -13,6 +13,8 @@ pub struct Previews {
     lyrics_sample: Option<(String, std::sync::Arc<sonivitra_lyrics::Lyrics>)>,
     /// Um por preset, na ordem de [`PRESETS`].
     pub presets: Vec<MediaWidget>,
+    /// Um por estilo pronto da ilha, na ordem de `ISLAND_STYLES`.
+    pub island: Vec<MediaWidget>,
     /// O desenho do widget aberto na central.
     current: Option<MediaWidget>,
     /// Prévias dos estilos salvos, refeitas quando o desenho muda.
@@ -26,6 +28,17 @@ impl Previews {
             .iter()
             .map(|p| MediaWidget::new(graphics, &Design::preset(p).unwrap_or_default()))
             .collect::<windows::core::Result<Vec<_>>>()?;
+        let island = sonivitra_storage::ISLAND_STYLES
+            .iter()
+            .map(|name| {
+                let design = sonivitra_storage::Island::default()
+                    .apply_style(name)
+                    .unwrap_or_default();
+                let mut view = MediaWidget::new(graphics, &design)?;
+                view.controls = ControlsPlacement::Inline;
+                Ok(view)
+            })
+            .collect::<windows::core::Result<Vec<_>>>()?;
         // Um espectro parado, com cara de música: graves mais fortes.
         let levels = (0..32)
             .map(|i| {
@@ -35,6 +48,7 @@ impl Previews {
             .collect();
         Ok(Self {
             presets,
+            island,
             current: None,
             saved: Vec::new(),
             levels,

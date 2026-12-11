@@ -85,7 +85,9 @@ fn part_name(part: PartId) -> &'static str {
         PartId::Title => "part.title",
         PartId::Artist => "part.artist",
         PartId::Spectrum => "part.spectrum",
-        PartId::Controls => "part.controls",
+        PartId::Previous => "part.previous",
+        PartId::Play => "part.play",
+        PartId::Next => "part.next",
         PartId::Lyrics => "part.lyrics",
         PartId::Progress => "part.progress",
         PartId::Picture => "part.picture",
@@ -104,7 +106,9 @@ fn controls_shown(model: &Model, index: usize, d: &Design) -> bool {
 
 fn editable(model: &Model, index: usize, d: &Design, part: PartId) -> bool {
     match part {
-        PartId::Controls => controls_shown(model, index, d),
+        PartId::Previous | PartId::Play | PartId::Next => {
+            controls_shown(model, index, d) && d.visible(part)
+        }
         _ => d.visible(part),
     }
 }
@@ -420,8 +424,10 @@ fn hit(
     if near(widget_corner) {
         return Some((Target::Widget, Mode::Corner(2)));
     }
-    const TOP_FIRST: [PartId; 9] = [
-        PartId::Controls,
+    const TOP_FIRST: [PartId; 11] = [
+        PartId::Previous,
+        PartId::Play,
+        PartId::Next,
         PartId::Extras,
         PartId::Picture,
         PartId::Progress,
@@ -593,12 +599,7 @@ fn keyboard(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
         });
     }
     if ui.key(Key::Delete) {
-        if part == PartId::Controls {
-            model.config.widgets[index].appearance.controls = "none".into();
-            p.changed();
-        } else {
-            change(p, model, index, |d| d.set_visible(part, false));
-        }
+        change(p, model, index, |d| d.set_visible(part, false));
         p.editor.selected = None;
     }
 }
@@ -621,8 +622,8 @@ fn elements(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
             row_h,
         );
         let key = part_name(part);
-        let visible = if part == PartId::Controls {
-            controls_on
+        let visible = if is_button(part) {
+            controls_on && d.visible(part)
         } else {
             d.visible(part)
         };
@@ -643,10 +644,10 @@ fn elements(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
         }
         let g = if visible { icon::VIEW } else { icon::HIDE };
         if ui.icon_button(id(&format!("eye.{key}")), eye_r, g) {
-            if part == PartId::Controls {
+            if is_button(part) && !controls_on {
                 // Ao mostrar de novo, ficam no próprio lugar, com o mouse.
-                model.config.widgets[index].appearance.controls =
-                    if visible { "none" } else { "hover" }.into();
+                model.config.widgets[index].appearance.controls = "hover".into();
+                change(p, model, index, |d| d.set_visible(part, true));
                 p.changed();
             } else {
                 change(p, model, index, |d| d.set_visible(part, !visible));
@@ -660,12 +661,19 @@ fn elements(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     p.y += card.h + 8.0;
 }
 
+/// Um dos botões de reprodução?
+fn is_button(part: PartId) -> bool {
+    matches!(part, PartId::Previous | PartId::Play | PartId::Next)
+}
+
 fn glyph(part: PartId) -> &'static str {
     match part {
         PartId::Cover => icon::PHOTO,
         PartId::Title | PartId::Artist => icon::FONT,
         PartId::Spectrum => icon::BARS,
-        PartId::Controls => icon::PLAY,
+        PartId::Previous => icon::PREVIOUS,
+        PartId::Play => icon::PLAY,
+        PartId::Next => icon::NEXT,
         PartId::Lyrics => icon::LYRICS,
         PartId::Progress => icon::PROGRESS,
         PartId::Picture => icon::PICTURE,
@@ -724,11 +732,14 @@ fn position(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
 /// Propriedades do elemento selecionado (por enquanto, os textos).
 fn properties(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let s = model.strings;
-    if p.editor.selected == Some(PartId::Controls) {
+    if p.editor.selected.is_some_and(is_button) {
         section(ui, p, s.get("part.controls"));
         if let Some(c) = super::controls_combo(ui, p, model, index) {
             model.config.widgets[index].appearance.controls = c.into();
             p.changed();
+        }
+        if let Some(b) = super::buttons_settings(ui, p, model, index) {
+            change(p, model, index, |d| d.buttons = b);
         }
         return;
     }

@@ -170,6 +170,9 @@ pub struct Host {
     /// Ilha: lugar fixo na tela, em pixels (calculado por quem chama), e
     /// sempre por cima.
     fixed: Option<RECT>,
+    /// Parte da janela que encosta nas bordas ao arrastar (pixels a partir
+    /// do canto da janela); sem ela, a janela menos a margem dos efeitos.
+    snap_body: Option<RECT>,
 }
 
 /// Lugar na barra de tarefas, em pixels de tela com a barra exibida.
@@ -240,6 +243,11 @@ impl Host {
         }
     }
 
+    /// Parte da janela que o ímã usa ao arrastar.
+    pub fn set_snap_body(&mut self, body: Option<RECT>) {
+        self.snap_body = body;
+    }
+
     /// Termina o arraste da janela fixa; devolve onde ela ficou, se saiu do
     /// lugar.
     pub fn end_drag_fixed(&mut self) -> Option<RECT> {
@@ -302,6 +310,7 @@ impl Host {
                 top_user: false,
                 top_peek: false,
                 fixed: None,
+                snap_body: None,
             })
         }
     }
@@ -628,7 +637,10 @@ impl Host {
         let (w, h) = (window.right - window.left, window.bottom - window.top);
         let e = self.margin_px(&self.monitor());
         // O widget em si, sem a margem dos efeitos.
-        let body = |x: i32, y: i32| (x + e, y + e, x + w - e, y + h - e);
+        let body = |x: i32, y: i32| match self.snap_body {
+            Some(b) => (x + b.left, y + b.top, x + b.right, y + b.bottom),
+            None => (x + e, y + e, x + w - e, y + h - e),
+        };
         let (l, t, r, b) = body(x, y);
         let Some(m) = monitor::at_point((l + r) / 2, (t + b) / 2) else {
             return (x, y);
