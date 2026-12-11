@@ -665,9 +665,19 @@ impl Instance {
         let inside =
             |r: sonivitra_render::Rect| x >= r.x && x <= r.right() && y >= r.y && y <= r.bottom();
         let open = st.t > 0.5;
+        // Aberta, vale o widget e tudo até a borda da tela (a área que abre
+        // inclusive): o mouse parado na borda não fecha e reabre sem parar.
+        let reach = {
+            let (x0, y0) = (g.card.x.min(g.hot.x), g.card.y.min(g.hot.y));
+            let (x1, y1) = (
+                g.card.right().max(g.hot.right()),
+                g.card.bottom().max(g.hot.bottom()),
+            );
+            sonivitra_render::Rect::new(x0, y0, x1 - x0, y1 - y0)
+        };
         let over = cursor
             && self.opacity > 0.0
-            && (dragging || if open { inside(g.card) } else { inside(g.hot) });
+            && (dragging || if open { inside(reach) } else { inside(g.hot) });
         let now = Instant::now();
         if over {
             st.away_since = None;
