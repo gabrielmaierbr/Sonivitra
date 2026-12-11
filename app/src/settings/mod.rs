@@ -1651,6 +1651,9 @@ fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
         model.config.widgets[index].placement.peek = v;
         p.changed();
     }
+    if !on_bar && model.config.widgets[index].placement.peek {
+        peek_seconds_setting(ui, p, model, index);
+    }
     const FPS: [u32; 8] = [30, 60, 120, 144, 165, 180, 240, 0];
     let wc = &model.config.widgets[index];
     let options: Vec<String> = FPS
@@ -2272,6 +2275,7 @@ fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         p.changed();
     }
 
+    peek_seconds_setting(ui, p, model, index);
     if let Some(v) = toggle_setting(
         ui,
         p,
@@ -2349,6 +2353,28 @@ fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
     }
 }
 
+/// Tempo à vista com o atalho "mostrar", do widget `index`.
+fn peek_seconds_setting(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    let s = model.strings;
+    let (lo, hi) = sonivitra_storage::PEEK_LIMITS;
+    let secs = model.config.widgets[index].peek_seconds.clamp(lo, hi);
+    let label = s.fmt("hotkeys.seconds", &[("n", &format!("{secs:.0}"))]);
+    if let Some(v) = number_setting(
+        ui,
+        p,
+        "peek_seconds",
+        icon::STOPWATCH,
+        s.get("peek_seconds"),
+        &label,
+        secs,
+        (lo, hi),
+        1.0,
+    ) {
+        model.config.widgets[index].peek_seconds = v;
+        p.changed();
+    }
+}
+
 /// A ilha recolhida de um estilo, pequena, no meio de `r` (a borda de cima
 /// de `r` faz o papel da borda da tela).
 fn island_thumb(
@@ -2370,7 +2396,7 @@ fn island_thumb(
         (150.0 * k, 7.0)
     };
     let notch = isl.notch();
-    let y = if notch { r.y } else { r.y + 3.0 };
+    let y = if notch { r.y } else { r.y + 8.0 };
     let rect = Rect::new(r.x + (r.w - w) / 2.0, y, w, h);
     let fill = palette.background;
     if notch && !isl.bubble() {
@@ -2454,14 +2480,17 @@ fn island_styles(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) 
         // Recolhida: a linha, o notch ou a bolha, como o estilo deixa.
         let mut isl = sonivitra_storage::Island::default();
         let _ = isl.apply_style(name);
-        let top = tile.y + 6.0;
+        // A borda de cima do cartão faz o papel da borda da tela; nada sai
+        // dele (o notch passa da borda e é cortado nela).
+        ui.frame.push_clip(tile);
         island_thumb(
             ui,
             p,
             &isl,
             &palette,
-            Rect::new(tile.x, top, tile.w, band - 6.0),
+            Rect::new(tile.x, tile.y, tile.w, band),
         );
+        ui.frame.pop_clip();
         let area = Rect::new(area.x, area.y + band - 4.0, area.w, area.h - band + 4.0);
         p.previews.set_lyrics_sample(s.get("preview.lyrics"));
         p.previews.draw(
@@ -2596,36 +2625,6 @@ fn page_hotkeys(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
                     p.changed();
                 }
                 None => {}
-            }
-            if matches!(action, "peek" | "island_peek") {
-                let (lo, hi) = sonivitra_storage::PEEK_LIMITS;
-                let hk = &model.config.hotkeys;
-                let current = if action == "peek" {
-                    hk.peek_seconds
-                } else {
-                    hk.island_peek_seconds
-                };
-                let secs = current.clamp(lo, hi);
-                let label = s.fmt("hotkeys.seconds", &[("n", &format!("{secs:.0}"))]);
-                if let Some(v) = slider_setting(
-                    ui,
-                    p,
-                    &format!("{action}_seconds"),
-                    icon::STOPWATCH,
-                    s.get("hotkeys.peek_seconds"),
-                    &label,
-                    (secs - lo) / (hi - lo),
-                    1.0 / (hi - lo),
-                ) {
-                    let v = (lo + v * (hi - lo)).round();
-                    let hk = &mut model.config.hotkeys;
-                    if action == "peek" {
-                        hk.peek_seconds = v;
-                    } else {
-                        hk.island_peek_seconds = v;
-                    }
-                    p.changed();
-                }
             }
         }
     }

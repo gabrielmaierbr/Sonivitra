@@ -340,17 +340,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                         watcher.control(source.app_id(), command);
                     }
                 }
-                "peek" => {
-                    let secs = config.hotkeys.peek_seconds;
-                    let until = Instant::now() + Duration::from_secs_f32(secs);
-                    for w in widgets.iter_mut().filter(|w| !w.is_island()) {
-                        w.peek(until);
-                    }
-                }
-                "island_peek" => {
-                    let secs = config.hotkeys.island_peek_seconds;
-                    let until = Instant::now() + Duration::from_secs_f32(secs);
-                    for w in widgets.iter_mut().filter(|w| w.is_island()) {
+                // Cada widget (e a ilha) fica à vista pelo próprio tempo.
+                "peek" | "island_peek" => {
+                    let island = action == "island_peek";
+                    let now = Instant::now();
+                    for w in widgets.iter_mut().filter(|w| w.is_island() == island) {
+                        let until = now + Duration::from_secs_f32(w.peek_seconds);
                         w.peek(until);
                     }
                 }

@@ -416,6 +416,8 @@ pub struct Instance {
     pub wheel_volume: bool,
     /// Aparece com o atalho "mostrar".
     accept_peek: bool,
+    /// Por quanto tempo, em segundos.
+    pub peek_seconds: f32,
     /// É a ilha (recolhida até o mouse passar).
     island: Option<IslandState>,
 }
@@ -550,6 +552,7 @@ impl Instance {
             lyrics_seen: 0,
             on_top: config.placement.on_top && taskbar.is_none(),
             accept_peek: config.placement.peek,
+            peek_seconds: config.peek_seconds,
             peek_until: None,
             global_hidden: false,
             seeking: None,
@@ -854,6 +857,7 @@ impl Instance {
         }
         self.on_top = config.placement.on_top && self.taskbar.is_none() && self.island.is_none();
         self.accept_peek = config.placement.peek;
+        self.peek_seconds = config.peek_seconds;
         if self.taskbar.is_none() && self.island.is_none() {
             self.host.set_on_top(self.on_top);
         }

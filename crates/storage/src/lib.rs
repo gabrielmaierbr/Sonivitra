@@ -104,10 +104,6 @@ pub struct Hotkeys {
     pub show_hide: String,
     /// Abre e fecha a ilha.
     pub island: String,
-    /// Quanto tempo o atalho "mostrar" deixa os widgets à vista, em segundos.
-    pub peek_seconds: f32,
-    /// Quanto tempo o atalho "mostrar a ilha" deixa ela aberta, em segundos.
-    pub island_peek_seconds: f32,
 }
 
 /// Limites do tempo do atalho "mostrar", em segundos.
@@ -124,8 +120,6 @@ impl Default for Hotkeys {
             click_through: String::new(),
             show_hide: String::new(),
             island: String::new(),
-            peek_seconds: 4.0,
-            island_peek_seconds: 4.0,
         }
     }
 }
@@ -176,15 +170,7 @@ impl Hotkeys {
         *slot = value;
     }
 
-    pub fn sanitize(&mut self) {
-        for s in [&mut self.peek_seconds, &mut self.island_peek_seconds] {
-            *s = if s.is_finite() {
-                s.round().clamp(PEEK_LIMITS.0, PEEK_LIMITS.1)
-            } else {
-                4.0
-            };
-        }
-    }
+    pub fn sanitize(&mut self) {}
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -272,6 +258,9 @@ pub struct WidgetConfig {
     pub hide_idle: f32,
     /// Aplica a romanização escolhida em Letras (senão, só o original).
     pub romanize: bool,
+    /// Quanto tempo o atalho "mostrar" deixa este widget (ou a ilha) à
+    /// vista, em segundos.
+    pub peek_seconds: f32,
     /// Ilha (só com `placement.surface = "island"`).
     #[serde(skip_serializing_if = "Island::is_default")]
     pub island: Island,
@@ -556,6 +545,7 @@ impl WidgetConfig {
             design: Design::default(),
             fps: 60,
             hide_idle: 0.0,
+            peek_seconds: 4.0,
             romanize: true,
             island: Island::default(),
         }
@@ -1045,6 +1035,11 @@ impl Config {
             w.placement.sanitize();
             w.island.sanitize();
             w.hide_idle = idle_seconds(w.hide_idle);
+            w.peek_seconds = if w.peek_seconds.is_finite() {
+                w.peek_seconds.round().clamp(PEEK_LIMITS.0, PEEK_LIMITS.1)
+            } else {
+                4.0
+            };
         }
         Ok(config)
     }

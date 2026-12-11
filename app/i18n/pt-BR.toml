@@ -203,7 +203,7 @@
 "source.betterlyrics" = "Better Lyrics"
 "source.unison" = "Unison"
 "source.lrclib" = "LRCLIB"
-"lyrics.off" = "Letras desligadas. Ligue em Configurações › Geral."
+"lyrics.off" = "Letras desligadas. Ligue em Configurações › Letras."
 "lyrics.searching" = "Procurando a letra…"
 "lyrics.not_found" = "Letra não encontrada"
 "lyrics.instrumental" = "Instrumental"
@@ -355,7 +355,6 @@
 "hotkeys.none" = "Nenhum"
 "hotkeys.waiting" = "Aperte as teclas…"
 "hotkeys.taken" = "Outro programa já usa esta combinação. Escolha outra."
-"hotkeys.peek_seconds" = "Tempo à vista"
 "hotkeys.seconds" = "{n} s"
 "hotkey.play_pause.title" = "Tocar ou pausar"
 "hotkey.play_pause.desc" = ""
@@ -503,3 +502,5 @@
 "island.anim.drop" = "Cair (altura e depois largura)"
 "island.anim.curtain" = "Cortina"
 "island.anim.pop" = "Saltar"
+
+"peek_seconds" = "Tempo à vista com o atalho"

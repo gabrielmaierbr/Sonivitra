@@ -203,7 +203,7 @@
 "source.betterlyrics" = "Better Lyrics"
 "source.unison" = "Unison"
 "source.lrclib" = "LRCLIB"
-"lyrics.off" = "Lyrics are off. Turn them on in Settings › General."
+"lyrics.off" = "Lyrics are off. Turn them on in Settings › Lyrics."
 "lyrics.searching" = "Looking for lyrics…"
 "lyrics.not_found" = "Lyrics not found"
 "lyrics.instrumental" = "Instrumental"
@@ -355,7 +355,6 @@
 "hotkeys.none" = "None"
 "hotkeys.waiting" = "Press the keys…"
 "hotkeys.taken" = "Another app already uses this combination. Choose another."
-"hotkeys.peek_seconds" = "Time on screen"
 "hotkeys.seconds" = "{n} s"
 "hotkey.play_pause.title" = "Play or pause"
 "hotkey.play_pause.desc" = ""
@@ -503,3 +502,5 @@
 "island.anim.drop" = "Drop (height, then width)"
 "island.anim.curtain" = "Curtain"
 "island.anim.pop" = "Pop"
+
+"peek_seconds" = "Time shown with the shortcut"
