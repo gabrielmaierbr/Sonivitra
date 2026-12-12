@@ -97,22 +97,35 @@ pub enum WordSync {
     Fade,
     /// O trecho cantado brilha na cor das barras.
     Glow,
-    /// O trecho cantado sobe um pouco.
-    Lift,
+    /// Um realce suave atrás da palavra cantada, deslizando de uma
+    /// palavra para a outra (as letras não saem do lugar).
+    Marker,
+    /// Uma linha embaixo da palavra cantada, deslizando como o realce.
+    Underline,
 }
 
 impl WordSync {
     /// Valores guardados na configuração, na ordem das opções.
-    pub const KEYS: [&str; 5] = ["off", "on", "fade", "glow", "lift"];
+    pub const KEYS: [&str; 6] = ["off", "on", "fade", "glow", "marker", "underline"];
 
     pub fn parse(s: &str) -> Self {
         match s {
             "off" => Self::Off,
             "fade" => Self::Fade,
             "glow" => Self::Glow,
-            "lift" => Self::Lift,
+            // "lift" (subindo) saiu: o realce faz o papel sem mexer na letra.
+            "marker" | "lift" => Self::Marker,
+            "underline" => Self::Underline,
             _ => Self::On,
         }
+    }
+
+    /// A palavra atual acende inteira (não é varrida).
+    fn whole(self) -> bool {
+        matches!(
+            self,
+            Self::Fade | Self::Glow | Self::Marker | Self::Underline
+        )
     }
 }
 
@@ -2086,10 +2099,10 @@ impl MediaWidget {
                 (tr.y + r.y, r.h)
             }
         };
-        let whole = matches!(effect, WordSync::Fade | WordSync::Glow | WordSync::Lift);
-        // Brilho e subindo: o texto apagado só no que falta cantar (por
-        // baixo do cantado ele apareceria dobrado).
-        if matches!(effect, WordSync::Glow | WordSync::Lift) && !still {
+        let whole = effect.whole();
+        // Brilho: o texto apagado só no que falta cantar (por baixo do
+        // cantado ele apareceria dobrado).
+        if effect == WordSync::Glow && !still {
             let u16_at = |b: usize| text[..b.min(text.len())].encode_utf16().count() as u32;
             let from = if s.frac > 0.0 {
                 u16_at(s.word.1)
@@ -2120,34 +2133,55 @@ impl MediaWidget {
         } else {
             rects.len()
         };
-        let lift = if effect == WordSync::Lift && !still {
-            2.0
-        } else {
-            0.0
+        let ease = |t: f32| {
+            let t = t.clamp(0.0, 1.0);
+            t * t * (3.0 - 2.0 * t)
         };
-        let lifted = Rect::new(tr.x, tr.y - lift, tr.w, tr.h);
+        // Realce e sublinhado: desliza da palavra anterior para a atual logo
+        // no começo dela (ou fica na última cantada, entre as palavras).
+        if matches!(effect, WordSync::Marker | WordSync::Underline) {
+            let current = rects.get(done).copied();
+            let previous = done.checked_sub(1).and_then(|i| rects.get(i)).copied();
+            let at = match (current, previous) {
+                (Some(cur), Some(prev)) if !still && (prev.y - cur.y).abs() < 1.0 => {
+                    let k = ease(s.frac * 4.0);
+                    Some(Rect::new(
+                        prev.x + (cur.x - prev.x) * k,
+                        cur.y,
+                        prev.w + (cur.w - prev.w) * k,
+                        cur.h,
+                    ))
+                }
+                (Some(cur), _) => Some(cur),
+                (None, prev) => prev,
+            };
+            if let Some(r) = at {
+                let (y, h) = row(r);
+                if effect == WordSync::Marker {
+                    frame.fill_round_rect(
+                        Rect::new(tr.x + r.x - 4.0, y - 1.0, r.w + 8.0, h + 2.0),
+                        (h * 0.3).min(8.0),
+                        c.lit.with_alpha(c.lit.a * 0.2),
+                    );
+                } else {
+                    let line_h = (h * 0.08).clamp(2.0, 3.0);
+                    frame.fill_round_rect(
+                        Rect::new(tr.x + r.x, y + h - line_h * 0.5, r.w, line_h),
+                        line_h / 2.0,
+                        c.lit.with_alpha(c.lit.a * 0.9),
+                    );
+                }
+            }
+        }
         for (k, r) in rects.iter().enumerate() {
             let (y, h) = row(*r);
-            let clip = Rect::new(tr.x + r.x, y - lift - 1.0, r.w, h + 2.0);
-            let a = if k >= done {
-                s.frac.clamp(0.0, 1.0)
-            } else {
-                1.0
+            let clip = Rect::new(tr.x + r.x, y - 1.0, r.w, h + 2.0);
+            let a = match k {
+                _ if k < done => 1.0,
+                // Realce e sublinhado: a palavra acende junto com o realce.
+                _ if matches!(effect, WordSync::Marker | WordSync::Underline) => ease(s.frac * 4.0),
+                _ => s.frac.clamp(0.0, 1.0),
             };
-            // Subindo: a palavra atual é desenhada uma vez só, subindo aos
-            // poucos enquanto troca de cor.
-            if k >= done && effect == WordSync::Lift && !still {
-                let e = a * a * (3.0 - 2.0 * a);
-                frame.push_clip(Rect::new(tr.x + r.x, y - lift - 1.0, r.w, h + lift + 2.0));
-                frame.text(
-                    text,
-                    style,
-                    Rect::new(tr.x, tr.y - lift * e, tr.w, tr.h),
-                    mix(c.dim, c.lit, e),
-                );
-                frame.pop_clip();
-                continue;
-            }
             if effect == WordSync::Glow && !still {
                 // A palavra atual troca da apagada para a acesa.
                 if k >= done {
@@ -2172,7 +2206,7 @@ impl MediaWidget {
                 frame.pop_clip();
             }
             frame.push_clip(clip);
-            frame.text(text, style, lifted, c.lit.with_alpha(c.lit.a * a));
+            frame.text(text, style, tr, c.lit.with_alpha(c.lit.a * a));
             frame.pop_clip();
         }
         // Borda suave na frente do destaque, em vez de um corte.
@@ -2185,7 +2219,7 @@ impl MediaWidget {
                     2.5,
                     h + 2.0,
                 ));
-                frame.text(text, style, lifted, c.lit.with_alpha(c.lit.a * a));
+                frame.text(text, style, tr, c.lit.with_alpha(c.lit.a * a));
                 frame.pop_clip();
             }
         }

@@ -7,8 +7,8 @@ use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree};
 use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
 use windows::Win32::UI::Shell::{
-    FileOpenDialog, FileSaveDialog, IFileDialog, IFileOpenDialog, IFileSaveDialog,
-    SIGDN_FILESYSPATH,
+    FileOpenDialog, FileSaveDialog, IFileDialog, IFileOpenDialog, IFileSaveDialog, IShellItem,
+    SHCreateItemFromParsingName, SIGDN_FILESYSPATH,
 };
 use windows::core::{HSTRING, Interface, PCWSTR, w};
 
@@ -82,6 +82,59 @@ pub fn open(owner: HWND, title: &str, kind: &str) -> Option<PathBuf> {
             CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
         let base: IFileDialog = dialog.cast().ok()?;
         prepare(&base, title, kind).ok()?;
+        run(&base, owner)
+    }
+}
+
+/// Abre o diálogo em `folder` (criada se preciso).
+fn start_in(dialog: &IFileDialog, folder: &std::path::Path) {
+    let _ = std::fs::create_dir_all(folder);
+    let Ok(folder) = std::path::absolute(folder) else {
+        return;
+    };
+    unsafe {
+        if let Ok(item) = SHCreateItemFromParsingName::<_, _, IShellItem>(
+            &HSTRING::from(folder.as_os_str()),
+            None,
+        ) {
+            let _ = dialog.SetFolder(&item);
+        }
+    }
+}
+
+/// "Salvar como" um `.toml`, começando em `folder`.
+pub fn save_toml(
+    owner: HWND,
+    title: &str,
+    kind: &str,
+    file_name: &str,
+    folder: &std::path::Path,
+) -> Option<PathBuf> {
+    unsafe {
+        let dialog: IFileSaveDialog =
+            CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+        let base: IFileDialog = dialog.cast().ok()?;
+        prepare_with(&base, title, kind, w!("*.toml")).ok()?;
+        base.SetDefaultExtension(w!("toml")).ok()?;
+        start_in(&base, folder);
+        let _ = base.SetFileName(&HSTRING::from(file_name));
+        run(&base, owner)
+    }
+}
+
+/// "Abrir" um `.toml`, começando em `folder`.
+pub fn open_toml(
+    owner: HWND,
+    title: &str,
+    kind: &str,
+    folder: &std::path::Path,
+) -> Option<PathBuf> {
+    unsafe {
+        let dialog: IFileOpenDialog =
+            CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+        let base: IFileDialog = dialog.cast().ok()?;
+        prepare_with(&base, title, kind, w!("*.toml")).ok()?;
+        start_in(&base, folder);
         run(&base, owner)
     }
 }

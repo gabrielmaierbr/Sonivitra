@@ -555,8 +555,22 @@
 "words.on" = "Varredura"
 "words.fade" = "Palavra acendendo"
 "words.glow" = "Brilho"
-"words.lift" = "Subindo"
 
 "animation_speed" = "Velocidade das animações"
 
 "color.highlight" = "Destaque da letra"
+
+"island.visible" = "Mostrar ilha dinâmica"
+"island.visible_desc" = "Desligada, a ilha fica guardada como está, mas não aparece"
+"island.width" = "Largura"
+"island.text_color" = "Cor da letra na linha"
+"island.highlight_color" = "Cor do destaque na linha"
+"island.share" = "Configuração da ilha"
+"island.share_desc" = "Salve a ilha num arquivo ou carregue uma salva"
+"island.share_kind" = "Ilha do Sonivitra"
+"island.share_invalid" = "Esse arquivo não é uma ilha do Sonivitra"
+
+"island.imported" = "Ilha \"{name}\" carregada."
+
+"words.marker" = "Marca-texto"
+"words.underline" = "Sublinhado"

@@ -555,8 +555,22 @@
 "words.on" = "Sweep"
 "words.fade" = "Word fading in"
 "words.glow" = "Glow"
-"words.lift" = "Lift"
 
 "animation_speed" = "Animation speed"
 
 "color.highlight" = "Lyrics highlight"
+
+"island.visible" = "Show dynamic island"
+"island.visible_desc" = "When off, the island keeps its settings but doesn't appear"
+"island.width" = "Width"
+"island.text_color" = "Lyrics color on the line"
+"island.highlight_color" = "Highlight color on the line"
+"island.share" = "Island settings file"
+"island.share_desc" = "Save the island to a file or load a saved one"
+"island.share_kind" = "Sonivitra island"
+"island.share_invalid" = "That file isn't a Sonivitra island"
+
+"island.imported" = "Island \"{name}\" loaded."
+
+"words.marker" = "Highlighter"
+"words.underline" = "Underline"

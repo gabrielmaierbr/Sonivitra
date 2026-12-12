@@ -94,15 +94,6 @@ impl LineSpectrum {
     }
 }
 
-/// Fundo da ilha: a cor da pílula e do widget aberto.
-pub fn fill_color(palette: &Palette, opacity_of_design: f32) -> Color {
-    if palette.background.a >= 1.0 {
-        palette.background
-    } else {
-        palette.background.with_alpha(opacity_of_design)
-    }
-}
-
 /// Contorno arredondado de `r` (para recortar o widget enquanto cresce).
 pub fn outline_of(r: Rect, radius: f32) -> Vec<(f32, f32)> {
     rounded_outline(r.w, r.h, radius.min(r.w / 2.0).min(r.h / 2.0))

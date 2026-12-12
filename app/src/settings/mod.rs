@@ -1746,17 +1746,22 @@ fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
     // Na tela, mouse e música.
     let wc = &model.config.widgets[index];
     let (hidden, locked, through) = (wc.hidden, wc.placement.locked, wc.placement.click_through);
-    section(ui, p, s.get("section.screen"));
-    if let Some(v) = toggle_setting(
-        ui,
-        p,
-        "visible",
-        icon::VIEW,
-        s.get("visible.title"),
-        s.get("visible.desc"),
-        !hidden,
-        s,
-    ) {
+    // A ilha se mostra e se esconde na aba dela.
+    if !island {
+        section(ui, p, s.get("section.screen"));
+    }
+    if !island
+        && let Some(v) = toggle_setting(
+            ui,
+            p,
+            "visible",
+            icon::VIEW,
+            s.get("visible.title"),
+            s.get("visible.desc"),
+            !hidden,
+            s,
+        )
+    {
         model.config.widgets[index].hidden = !v;
         p.changed();
     }
@@ -1844,54 +1849,10 @@ fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
     }
 
     section(ui, p, s.get("section.music"));
-    // Segundos com uma casa decimal; 0 = nunca. Fora dos limites, fica no
-    // mais próximo. Vírgula ou ponto, como o usuário digitar.
-    let idle = model.config.widgets[index].hide_idle;
-    let (min, max) = sonivitra_storage::IDLE_LIMITS;
-    let sep = s.get("decimal_sep");
-    let show = |v: f32| {
-        if v.fract() == 0.0 {
-            format!("{v:.0}")
-        } else {
-            format!("{v:.1}").replace('.', sep)
-        }
-    };
-    let desc = s.fmt("idle.desc", &[("min", &show(min)), ("max", &show(max))]);
-    let field_w = 96.0;
-    let unit = s.get("idle.unit");
-    let unit_w = ui.st.body.measure(unit, 200.0).0;
-    let (_, c) = setting_card(
-        ui,
-        p,
-        icon::HIDE,
-        s.get("idle.title"),
-        &desc,
-        field_w + 8.0 + unit_w,
-    );
-    let cy = c.y + c.h / 2.0;
-    let field = Rect::new(c.x, cy - 16.0, field_w, 32.0);
-    if let Some(t) = ui.text_box(id("hide_idle"), field, &show(idle), 5) {
-        let typed: String = t
-            .trim()
-            .replace(',', ".")
-            .chars()
-            .filter(|c| c.is_ascii_digit() || *c == '.')
-            .collect();
-        let n = match typed.parse::<f32>() {
-            Ok(v) => sonivitra_storage::idle_seconds(v),
-            Err(_) => idle,
-        };
-        if n != idle {
-            model.config.widgets[index].hide_idle = n;
-            p.changed();
-        }
+    // Sem música: a ilha encolhe ou some pela aba dela.
+    if !island {
+        hide_idle_setting(ui, p, model, index);
     }
-    ui.text(
-        unit,
-        &ui.st.body,
-        Rect::new(field.right() + 8.0, cy - 12.0, unit_w + 2.0, 24.0),
-        ui.theme.text2,
-    );
     // Romanização escolhida em Letras: este widget usa ou não.
     if model.config.lyrics.enabled
         && model.config.lyrics.romanization != "off"
@@ -2139,6 +2100,19 @@ fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         return;
     };
     let wid = model.config.widgets[index].id;
+    if let Some(v) = toggle_setting(
+        ui,
+        p,
+        "island.visible",
+        icon::VIEW,
+        s.get("island.visible"),
+        s.get("island.visible_desc"),
+        !model.config.widgets[index].hidden,
+        s,
+    ) {
+        model.config.widgets[index].hidden = !v;
+        p.changed();
+    }
     island_styles(ui, p, model, index);
 
     section(ui, p, s.get("island.place"));
@@ -2194,6 +2168,24 @@ fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         0.05,
     ) {
         model.config.widgets[index].island.scale = v;
+        p.changed();
+    }
+    // Largura: só a linha (ou o notch) recolhida; a bolha é redonda.
+    let width = model.config.widgets[index].island.width;
+    if !model.config.widgets[index].island.bubble()
+        && let Some(v) = number_setting(
+            ui,
+            p,
+            "island.width",
+            icon::RESIZE,
+            s.get("island.width"),
+            &format!("{:.0}%", width * 100.0),
+            width,
+            sonivitra_storage::ISLAND_WIDTH,
+            0.05,
+        )
+    {
+        model.config.widgets[index].island.width = v;
         p.changed();
     }
     let isl = model.config.widgets[index].island.clone();
@@ -2397,6 +2389,31 @@ fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         model.config.widgets[index].island.collapsed_opacity = v;
         p.changed();
     }
+    // Cores da linha recolhida (o widget aberto tem as dele, na página dele).
+    let isl = &model.config.widgets[index].island;
+    let (text_color, highlight_color) = (isl.text_color.clone(), isl.highlight_color.clone());
+    if let Some(v) = color_setting(
+        ui,
+        p,
+        s,
+        "island.text_color",
+        s.get("island.text_color"),
+        &text_color,
+    ) {
+        model.config.widgets[index].island.text_color = v;
+        p.changed();
+    }
+    if let Some(v) = color_setting(
+        ui,
+        p,
+        s,
+        "island.highlight_color",
+        s.get("island.highlight_color"),
+        &highlight_color,
+    ) {
+        model.config.widgets[index].island.highlight_color = v;
+        p.changed();
+    }
     let round = model.config.widgets[index].island.roundness;
     if let Some(v) = number_setting(
         ui,
@@ -2565,6 +2582,126 @@ fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
     ) {
         *p.target = Some(Page::Widget(wid));
     }
+    island_share(ui, p, model, index);
+}
+
+/// Exportar a ilha para um arquivo e importar uma salva (sugere a pasta
+/// `dynamic_island` dos dados).
+fn island_share(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    let s = model.strings;
+    let folder = sonivitra_storage::layout::island_dir(model.config_path);
+    let desc = p
+        .notice
+        .clone()
+        .unwrap_or_else(|| s.get("island.share_desc").to_string());
+    let (_, c) = setting_card(ui, p, icon::SHARE, s.get("island.share"), &desc, 248.0);
+    let y = c.y + (c.h - 32.0) / 2.0;
+    if ui.button(
+        id("island.export"),
+        Rect::new(c.x, y, 120.0, 32.0),
+        s.get("share.export"),
+        false,
+    ) && let Some(path) = files::save_toml(
+        p.hwnd,
+        s.get("share.export"),
+        s.get("island.share_kind"),
+        s.get("island.title"),
+        &folder,
+    ) {
+        let w = &model.config.widgets[index];
+        *p.notice = Some(match sonivitra_storage::layout::export_island(w, &path) {
+            Ok(()) => s.fmt("share.exported", &[("file", &path.display().to_string())]),
+            Err(e) => s.fmt("share.error", &[("error", &e.to_string())]),
+        });
+    }
+    if ui.button(
+        id("island.import"),
+        Rect::new(c.x + 128.0, y, 120.0, 32.0),
+        s.get("share.import"),
+        false,
+    ) && let Some(path) = files::open_toml(
+        p.hwnd,
+        s.get("share.import"),
+        s.get("island.share_kind"),
+        &folder,
+    ) {
+        let big = std::fs::metadata(&path).is_ok_and(|m| m.len() > 256 * 1024);
+        let read = if big {
+            Err(s.get("share.too_big").to_string())
+        } else {
+            sonivitra_storage::layout::import_island(&path).map_err(|e| match e {
+                sonivitra_storage::Error::NewerVersion(_) => s.get("share.newer").to_string(),
+                _ => s.get("island.share_invalid").to_string(),
+            })
+        };
+        *p.notice = Some(match read {
+            Ok(mut w) => {
+                // Continua sendo a mesma ilha (mesmo id), com o resto do arquivo.
+                w.id = model.config.widgets[index].id;
+                let name = path
+                    .file_stem()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                model.config.widgets[index] = w;
+                p.changed();
+                s.fmt("island.imported", &[("name", &name)])
+            }
+            Err(e) => e,
+        });
+    }
+}
+
+/// Some depois de tantos segundos sem música (widgets; a ilha tem o dela).
+fn hide_idle_setting(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    let s = model.strings;
+    // Segundos com uma casa decimal; 0 = nunca. Fora dos limites, fica no
+    // mais próximo. Vírgula ou ponto, como o usuário digitar.
+    let idle = model.config.widgets[index].hide_idle;
+    let (min, max) = sonivitra_storage::IDLE_LIMITS;
+    let sep = s.get("decimal_sep");
+    let show = |v: f32| {
+        if v.fract() == 0.0 {
+            format!("{v:.0}")
+        } else {
+            format!("{v:.1}").replace('.', sep)
+        }
+    };
+    let desc = s.fmt("idle.desc", &[("min", &show(min)), ("max", &show(max))]);
+    let field_w = 96.0;
+    let unit = s.get("idle.unit");
+    let unit_w = ui.st.body.measure(unit, 200.0).0;
+    let (_, c) = setting_card(
+        ui,
+        p,
+        icon::HIDE,
+        s.get("idle.title"),
+        &desc,
+        field_w + 8.0 + unit_w,
+    );
+    let cy = c.y + c.h / 2.0;
+    let field = Rect::new(c.x, cy - 16.0, field_w, 32.0);
+    if let Some(t) = ui.text_box(id("hide_idle"), field, &show(idle), 5) {
+        let typed: String = t
+            .trim()
+            .replace(',', ".")
+            .chars()
+            .filter(|c| c.is_ascii_digit() || *c == '.')
+            .collect();
+        let n = match typed.parse::<f32>() {
+            Ok(v) => sonivitra_storage::idle_seconds(v),
+            Err(_) => idle,
+        };
+        if n != idle {
+            model.config.widgets[index].hide_idle = n;
+            p.changed();
+        }
+    }
+    ui.text(
+        unit,
+        &ui.st.body,
+        Rect::new(field.right() + 8.0, cy - 12.0, unit_w + 2.0, 24.0),
+        ui.theme.text2,
+    );
 }
 
 /// Quadros por segundo do widget `index` (na ilha: o desenho e a animação
@@ -3203,7 +3340,7 @@ const SWATCHES: [&str; 8] = [
 /// Cor própria de cada elemento: amostras rápidas, campo `#RRGGBB` e voltar
 /// à automática.
 fn element_colors(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
-    use sonivitra_storage::{ElementColors, parse_hex};
+    use sonivitra_storage::ElementColors;
     let s = model.strings;
     for key in ElementColors::KEYS {
         let value = model.config.widgets[index]
@@ -3211,72 +3348,73 @@ fn element_colors(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize)
             .custom
             .get(key)
             .to_string();
-        let auto = value.is_empty();
-        let dot = 22.0;
-        let field_w = 96.0;
-        let reset = s.get("color.auto");
-        let reset_w = ui.st.body.measure(reset, 500.0).0 + 32.0;
-        let control_w = SWATCHES.len() as f32 * (dot + 6.0) + 8.0 + field_w + 8.0 + reset_w;
-        let desc = if auto { s.get("color.auto.desc") } else { "" };
-        let (_, c) = setting_card(
-            ui,
-            p,
-            icon::COLOR,
-            s.get(&format!("color.{key}")),
-            desc,
-            control_w,
-        );
-        let cy = c.y + c.h / 2.0;
-        let mut x = c.x;
-        let mut chosen: Option<String> = None;
-        for hex in SWATCHES {
-            let r = Rect::new(x, cy - dot / 2.0, dot, dot);
-            let (red, green, blue) = parse_hex(hex).unwrap_or_default();
-            let color = sonivitra_render::Color::rgba(red, green, blue, 1.0);
-            let resp = ui.interact(id(&format!("sw.{key}.{hex}")), r, true);
-            let selected = value.eq_ignore_ascii_case(hex);
-            ui.frame.fill_circle(r.x + dot / 2.0, cy, dot / 2.0, color);
-            if selected || resp.hovered {
-                ui.frame.stroke_round_rect(
-                    ui::inset(r, -3.0),
-                    dot / 2.0 + 3.0,
-                    2.0,
-                    ui.theme.accent,
-                );
-            } else {
-                ui.frame
-                    .stroke_round_rect(r, dot / 2.0, 1.0, ui.theme.card_stroke);
-            }
-            ui.focus_ring(resp, r, dot / 2.0);
-            if resp.clicked {
-                chosen = Some(hex.to_string());
-            }
-            x += dot + 6.0;
-        }
-        x += 8.0;
-        let field = Rect::new(x, cy - 16.0, field_w, 32.0);
-        if let Some(t) = ui.text_box(id(&format!("hex.{key}")), field, &value, 7)
-            && let Some((r, g, b)) = parse_hex(&t)
-        {
-            chosen = Some(format!("#{r:02X}{g:02X}{b:02X}"));
-        }
-        x += field_w + 8.0;
-        if ui.button(
-            id(&format!("auto.{key}")),
-            Rect::new(x, cy - 16.0, reset_w, 32.0),
-            reset,
-            false,
-        ) && !auto
-        {
-            chosen = Some(String::new());
-        }
-        if let Some(v) = chosen
-            && v != value
-        {
+        if let Some(v) = color_setting(ui, p, s, key, s.get(&format!("color.{key}")), &value) {
             model.config.widgets[index].appearance.custom.set(key, v);
             p.changed();
         }
     }
+}
+
+/// Uma cor escolhida: amostras, o código (`#RRGGBB`) e "Automática" (vazio).
+/// Devolve a nova, se mudou.
+fn color_setting(
+    ui: &mut Ui,
+    p: &mut PageCtx,
+    s: &Strings,
+    key: &str,
+    label: &str,
+    value: &str,
+) -> Option<String> {
+    use sonivitra_storage::parse_hex;
+    let auto = value.is_empty();
+    let dot = 22.0;
+    let field_w = 96.0;
+    let reset = s.get("color.auto");
+    let reset_w = ui.st.body.measure(reset, 500.0).0 + 32.0;
+    let control_w = SWATCHES.len() as f32 * (dot + 6.0) + 8.0 + field_w + 8.0 + reset_w;
+    let desc = if auto { s.get("color.auto.desc") } else { "" };
+    let (_, c) = setting_card(ui, p, icon::COLOR, label, desc, control_w);
+    let cy = c.y + c.h / 2.0;
+    let mut x = c.x;
+    let mut chosen: Option<String> = None;
+    for hex in SWATCHES {
+        let r = Rect::new(x, cy - dot / 2.0, dot, dot);
+        let (red, green, blue) = parse_hex(hex).unwrap_or_default();
+        let color = sonivitra_render::Color::rgba(red, green, blue, 1.0);
+        let resp = ui.interact(id(&format!("sw.{key}.{hex}")), r, true);
+        let selected = value.eq_ignore_ascii_case(hex);
+        ui.frame.fill_circle(r.x + dot / 2.0, cy, dot / 2.0, color);
+        if selected || resp.hovered {
+            ui.frame
+                .stroke_round_rect(ui::inset(r, -3.0), dot / 2.0 + 3.0, 2.0, ui.theme.accent);
+        } else {
+            ui.frame
+                .stroke_round_rect(r, dot / 2.0, 1.0, ui.theme.card_stroke);
+        }
+        ui.focus_ring(resp, r, dot / 2.0);
+        if resp.clicked {
+            chosen = Some(hex.to_string());
+        }
+        x += dot + 6.0;
+    }
+    x += 8.0;
+    let field = Rect::new(x, cy - 16.0, field_w, 32.0);
+    if let Some(t) = ui.text_box(id(&format!("hex.{key}")), field, value, 7)
+        && let Some((r, g, b)) = parse_hex(&t)
+    {
+        chosen = Some(format!("#{r:02X}{g:02X}{b:02X}"));
+    }
+    x += field_w + 8.0;
+    if ui.button(
+        id(&format!("auto.{key}")),
+        Rect::new(x, cy - 16.0, reset_w, 32.0),
+        reset,
+        false,
+    ) && !auto
+    {
+        chosen = Some(String::new());
+    }
+    chosen.filter(|v| v != value)
 }
 
 /// Onde ficam os botões de reprodução (na página do widget e no editor).

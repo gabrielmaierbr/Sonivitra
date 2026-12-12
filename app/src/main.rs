@@ -73,6 +73,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
     let config_path = value("--config")
         .map(PathBuf::from)
+        .map(current_data_path)
         .unwrap_or_else(sonivitra_storage::default_path);
     sonivitra_storage::set_config_path(&config_path);
     let quit_at = value("--seconds")
@@ -98,6 +99,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     if first_run {
         config.save(&config_path)?;
         println!("configuração inicial criada em {}", config_path.display());
+    } else if !args.iter().any(|a| a.starts_with("--demo"))
+        && sonivitra_storage::layout::is_single_file(&config_path)
+    {
+        // Arquivo antigo com tudo junto: cada parte vai para a sua pasta.
+        config.save(&config_path)?;
     }
 
     unsafe {
@@ -495,7 +501,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
         let overflowing = widgets.iter().any(|w| w.overflows());
         let islands = widgets.iter().any(Instance::is_island);
-        if (on_bar || overflowing || islands) && last_bar_track.elapsed() >= BAR_TRACK {
+        let through = widgets.iter().any(Instance::passes_clicks);
+        if (on_bar || overflowing || islands || through) && last_bar_track.elapsed() >= BAR_TRACK {
             last_bar_track = Instant::now();
             // Clique duplo: só observado se alguma ilha abre assim.
             let doubles = if widgets.iter().any(Instance::opens_on_double_click) {
@@ -509,8 +516,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     w.track_taskbar();
                 } else if w.is_island() {
                     w.track_island(&doubles)?;
-                } else if w.overflows() {
-                    w.track_margin();
+                } else {
+                    w.track_through();
+                    if w.overflows() {
+                        w.track_margin();
+                    }
                 }
             }
         }
@@ -850,13 +860,33 @@ pub(crate) fn startup_command(config_path: &std::path::Path) -> String {
 
 /// Se a pasta do programa mudou de lugar, o registro de inicialização aponta
 /// para um executável que não existe mais: passa a apontar para esta cópia.
+/// Se aponta para a pasta de dados com o nome antigo, passa para a atual.
 fn refresh_startup(config_path: &std::path::Path) {
     let Some(cmd) = sonivitra_platform::autostart::command() else {
         return;
     };
     let old_exe = cmd.trim_start_matches('"').split('"').next().unwrap_or("");
-    if !std::path::Path::new(old_exe).exists() {
+    let old_dir = format!("\\{}\\config.toml", sonivitra_storage::OLD_DATA_DIR);
+    if !std::path::Path::new(old_exe).exists() || cmd.contains(&old_dir) {
         let _ = sonivitra_platform::autostart::set(Some(&startup_command(config_path)));
+    }
+}
+
+/// `--config` apontando para a pasta de dados com o nome antigo (o registro de
+/// inicialização de versões antigas guarda esse caminho): usa a pasta atual,
+/// onde a configuração está de fato.
+fn current_data_path(path: PathBuf) -> PathBuf {
+    let Some(dir) = path.parent() else {
+        return path;
+    };
+    let old = dir
+        .file_name()
+        .is_some_and(|n| n.eq_ignore_ascii_case(sonivitra_storage::OLD_DATA_DIR));
+    match (old, dir.parent()) {
+        (true, Some(app)) if !path.exists() || app.join(sonivitra_storage::DATA_DIR).is_dir() => {
+            sonivitra_storage::data_dir(app).join(path.file_name().unwrap_or_default())
+        }
+        _ => path,
     }
 }
 

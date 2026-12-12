@@ -228,6 +228,12 @@ impl IslandState {
                     (false, false) => (150.0, 7.0),
                 }
             };
+            // Largura escolhida (a bolha é redonda: não estica).
+            let lw = if c.bubble() {
+                lw
+            } else {
+                (lw * c.width).min(mw - 2.0 * ISLAND_MARGIN)
+            };
             // Telas OLED: a linha anda um pouco de tempos em tempos.
             let shift = if c.shift {
                 let secs = std::time::SystemTime::now()
@@ -387,6 +393,13 @@ pub struct Instance {
     blur: bool,
     /// Cores na tela, aproximando-se das da faixa atual.
     palette: Palette,
+    /// Passagem de cliques escolhida (widgets da área de trabalho) e se os
+    /// cliques atravessam agora (não atravessam sobre os botões).
+    click_through: bool,
+    through_pass: bool,
+    /// Ilha: cores da linha recolhida (a cor da ilha e as cores próprias
+    /// dela); o widget aberto usa [`Self::palette`].
+    line_palette: Palette,
     /// Preferências do Windows (contraste, transparência, texto, animações).
     appearance: Appearance,
     /// Na barra de tarefas: largura pedida e mínima (DIP) e alinhamento.
@@ -545,6 +558,9 @@ impl Instance {
             theme: config.appearance.theme.clone(),
             blur,
             palette: Palette::brand(),
+            line_palette: Palette::brand(),
+            click_through: config.placement.click_through && !config.placement.on_island(),
+            through_pass: config.placement.click_through && !config.placement.on_island(),
             appearance: *appearance,
             taskbar,
             bar_items: config.placement.taskbar_items.clone(),
@@ -660,6 +676,7 @@ impl Instance {
         }
         self.layout_island()?;
         let dragging = self.host.is_dragging() || self.seeking.is_some();
+        let (ox, oy) = self.origin();
         let Some(st) = &mut self.island else {
             return Ok(());
         };
@@ -729,7 +746,13 @@ impl Instance {
                 } else {
                     inside(g.collapsed) || (catches && inside(g.hot))
                 });
-        let pass = st.cfg.click_through || !on_island;
+        // Com a passagem de cliques, só os botões de reprodução do widget
+        // aberto seguram o clique.
+        let on_button = open && cursor && inside(g.card) && {
+            let (lx, ly) = self.view.to_content(x - ox, y - oy);
+            self.view.hit_test(lx, ly).is_some()
+        };
+        let pass = (st.cfg.click_through && !on_button && self.pressed.is_none()) || !on_island;
         if pass != st.pass {
             st.pass = pass;
             self.host.set_click_through(pass);
@@ -743,7 +766,6 @@ impl Instance {
         // entrar e sair não chegam, e os botões ficariam sempre à mostra.
         let over_card = cursor && open && inside(g.card);
         if over_card {
-            let (ox, oy) = self.origin();
             let local = self.view.to_content(x - ox, y - oy);
             if !self.mouse_inside || self.pointer_at != Some(local) {
                 self.mouse_inside = true;
@@ -825,6 +847,66 @@ impl Instance {
         self.view.overflow > 0.0 && self.taskbar.is_none()
     }
 
+    /// Widget da área de trabalho com a passagem de cliques ligada.
+    pub fn passes_clicks(&self) -> bool {
+        self.click_through && self.island.is_none() && self.taskbar.is_none()
+    }
+
+    /// Passagem de cliques num widget da área de trabalho: os cliques
+    /// atravessam, menos sobre os botões de reprodução. Com a janela sem
+    /// receber o mouse, a posição dele é conferida daqui (botões que só
+    /// aparecem com o mouse em cima também aparecem).
+    pub fn track_through(&mut self) {
+        if !self.passes_clicks() {
+            return;
+        }
+        use windows::Win32::Foundation::RECT;
+        use windows::Win32::UI::WindowsAndMessaging::GetWindowRect;
+        let (cursor, p) = crate::host::cursor_pos();
+        let mut r = RECT::default();
+        let inside = cursor
+            && self.opacity > 0.0
+            && unsafe { GetWindowRect(self.host.hwnd, &mut r).is_ok() }
+            && p.x >= r.left
+            && p.x < r.right
+            && p.y >= r.top
+            && p.y < r.bottom;
+        let now = Instant::now();
+        let local = inside.then(|| {
+            let scale = 96.0 / self.surface.dpi();
+            let (ox, oy) = self.origin();
+            self.view.to_content(
+                (p.x - r.left) as f32 * scale - ox,
+                (p.y - r.top) as f32 * scale - oy,
+            )
+        });
+        let button = local.and_then(|(x, y)| self.view.hit_test(x, y));
+        match local {
+            Some(l) if !self.mouse_inside || self.pointer_at != Some(l) => {
+                self.mouse_inside = true;
+                self.pointer_at = Some(l);
+                self.hover = button;
+                self.drawn_settled = false;
+                self.next_frame = self.next_frame.min(now);
+            }
+            None if self.mouse_inside && self.pressed.is_none() => {
+                self.mouse_inside = false;
+                self.pointer_at = None;
+                self.hover = None;
+                self.link_hover = false;
+                self.return_hover = false;
+                self.drawn_settled = false;
+                self.next_frame = self.next_frame.min(now);
+            }
+            _ => {}
+        }
+        let pass = button.is_none() && self.pressed.is_none();
+        if pass != self.through_pass {
+            self.through_pass = pass;
+            self.host.set_click_through(pass);
+        }
+    }
+
     pub fn track_margin(&mut self) {
         self.host.track_margin();
     }
@@ -854,25 +936,12 @@ impl Instance {
         Ok(())
     }
 
-    /// Cores que o widget deve ter agora.
+    /// Cores que o widget deve ter agora (na ilha: o widget aberto).
     fn target_palette(&self, source: &Source) -> Palette {
         if let Some(hc) = self.appearance.high_contrast {
             return Palette::high_contrast(hc.window, hc.text, hc.highlight);
         }
-        // A ilha pode ter a cor de destaque ou do papel de parede própria.
-        let island_color = self.island.as_ref().map_or("", |s| s.cfg.color.as_str());
-        let scheme = match island_color {
-            "accent" | "wallpaper" => island_color,
-            _ => self.colors.as_str(),
-        };
-        // Destaque ou papel de parede na ilha: o fundo é a própria cor.
-        let fill = match island_color {
-            _ if !self.custom_colors.background.is_empty() => None,
-            "accent" => Some(self.appearance.accent),
-            "wallpaper" => self.appearance.wallpaper,
-            _ => None,
-        };
-        let palette = match scheme {
+        let palette = match self.colors.as_str() {
             "brand" => None,
             "accent" => Palette::from_color(self.appearance.accent),
             "wallpaper" => self.appearance.wallpaper.and_then(Palette::from_color),
@@ -889,21 +958,59 @@ impl Instance {
                 _ => !self.appearance.dark,
             };
         let palette = if light { palette.light() } else { palette };
-        let palette = palette
-            // A transparência do fundo é escolha do widget ("Fundo"): vale mesmo
-            // com os efeitos de transparência do Windows desligados.
-            .with_custom(&self.custom_colors)
-            .with_island_black(
-                self.island.as_ref().is_some_and(|s| s.cfg.color == "black")
-                    && self.custom_colors.background.is_empty(),
-            );
-        match fill {
-            Some(c) => palette.with_island_fill(c),
-            None => palette,
+        // A transparência do fundo é escolha do widget ("Fundo"): vale mesmo
+        // com os efeitos de transparência do Windows desligados.
+        let mut palette = palette.with_custom(&self.custom_colors);
+        // Ilha com as cores da capa e sem fundo próprio: o widget aberto tem
+        // o fundo da cor da ilha (preto, por padrão), como a linha.
+        if self.island.is_some()
+            && self.custom_colors.background.is_empty()
+            && self.colors == "cover"
+        {
+            palette.background = self.target_line_palette(source).background;
         }
+        palette
     }
 
-    /// Aplica a configuração alterada na central, sem recriar a janela.
+    /// Cores da linha recolhida da ilha: a "cor da ilha" e as cores próprias
+    /// da linha.
+    fn target_line_palette(&self, source: &Source) -> Palette {
+        if let Some(hc) = self.appearance.high_contrast {
+            return Palette::high_contrast(hc.window, hc.text, hc.highlight);
+        }
+        let Some(st) = &self.island else {
+            return self.palette;
+        };
+        let cfg = &st.cfg;
+        let accent = self.appearance.accent;
+        let wallpaper = self.appearance.wallpaper;
+        let mut palette = match cfg.color.as_str() {
+            "accent" => Palette::from_color(accent),
+            "wallpaper" => wallpaper.and_then(Palette::from_color),
+            _ => source.now.palette,
+        }
+        .unwrap_or_else(Palette::brand);
+        palette = match (cfg.color.as_str(), wallpaper) {
+            ("accent", _) => palette.with_island_fill(accent),
+            ("wallpaper", Some(w)) => palette.with_island_fill(w),
+            ("black", _) => palette.with_island_black(true),
+            _ => palette,
+        };
+        palette.background = palette.background.with_alpha(1.0);
+        let pick =
+            |v: &str| sonivitra_storage::parse_hex(v).map(|(r, g, b)| Color::rgba(r, g, b, 1.0));
+        if let Some(c) = pick(&cfg.text_color) {
+            palette.text = c;
+            palette.secondary = c.with_alpha(0.7);
+            palette.lyrics = c;
+            palette.lyrics_dim = c.with_alpha(0.6);
+        }
+        if let Some(c) = pick(&cfg.highlight_color) {
+            palette.highlight = Some(c);
+        }
+        palette
+    }
+
     pub fn reconfigure(
         &mut self,
         graphics: &Graphics,
@@ -943,6 +1050,8 @@ impl Instance {
             || self.taskbar.is_some()
             || (self.island.is_some() && !config.island.bubble_free());
         if self.island.is_none() {
+            self.click_through = config.placement.click_through;
+            self.through_pass = self.click_through;
             self.host.set_click_through(config.placement.click_through);
         }
         self.on_top = config.placement.on_top && self.taskbar.is_none() && self.island.is_none();
@@ -1568,9 +1677,13 @@ impl Instance {
             1.0 - (-dt / PALETTE_TAU).exp()
         };
         self.palette = self.palette.mix(&colors, k);
-        let palette_settled = self.palette.distance(&colors) < 0.004;
+        let line_colors = self.target_line_palette(source);
+        self.line_palette = self.line_palette.mix(&line_colors, k);
+        let palette_settled = self.palette.distance(&colors) < 0.004
+            && self.line_palette.distance(&line_colors) < 0.004;
         if palette_settled {
             self.palette = colors;
+            self.line_palette = line_colors;
         }
         if relayout {
             self.layout_island()?;
@@ -1662,8 +1775,14 @@ impl Instance {
         // Recolhida, a ilha tem a opacidade escolhida; abrindo, chega à
         // inteira.
         let faint = cfg.collapsed_opacity + (1.0 - cfg.collapsed_opacity) * t.clamp(0.0, 1.0);
-        let base = island::fill_color(&self.palette, d.background.opacity);
-        let base = base.with_alpha(base.a * faint);
+        // Fundo: da linha (cor e opacidade da ilha recolhida) ao do widget
+        // aberto (as cores e a opacidade dele), conforme abre.
+        let line_bg = self
+            .line_palette
+            .background
+            .with_alpha(cfg.collapsed_opacity);
+        let card_bg = self.palette.background.with_alpha(d.background.opacity);
+        let base = sonivitra_widgets::palette::mix(line_bg, card_bg, t.clamp(0.0, 1.0));
         let fill = base.with_alpha(base.a * self.opacity);
         let card_radius = d.background.radius.min(d.size[1] / 2.0) * cfg.roundness;
         let from = g.collapsed;
@@ -1751,7 +1870,7 @@ impl Instance {
         };
         shape(a.rect, a.radius, fill.with_alpha(fill.a * grow * a.fill));
         let (ar, ag, ab) = self.appearance.accent;
-        let look = line_spectrum(&cfg, &self.palette, Color::rgba(ar, ag, ab, 1.0));
+        let look = line_spectrum(&cfg, &self.line_palette, Color::rgba(ar, ag, ab, 1.0));
         let c = island::Collapsed {
             rect: if cfg.bubble() || !a.morph {
                 from
@@ -1768,7 +1887,7 @@ impl Instance {
         // O fundo já foi desenhado acima: aqui só o que vai dentro dele.
         island::paint_collapsed(
             &frame,
-            &self.palette,
+            &self.line_palette,
             &source.now,
             &source.levels,
             &c,
@@ -1779,7 +1898,7 @@ impl Instance {
         if cfg.tall() && cfg.line_text && c.rect.h >= 16.0 {
             self.view.paint_strip_text(
                 &frame,
-                &self.palette,
+                &self.line_palette,
                 &source.now,
                 island::live_text_rect(c.rect, cfg.cover, cfg.spectrum.then_some(&look)),
                 a.collapsed * line_content * faint,
@@ -1859,7 +1978,9 @@ pub fn line_spectrum(
 }
 
 fn idle_after(config: &WidgetConfig) -> Option<Duration> {
-    (config.hide_idle > 0.0).then(|| Duration::from_secs_f32(config.hide_idle))
+    // A ilha tem o próprio "sem música" (encolher ou sumir).
+    (config.hide_idle > 0.0 && !config.placement.on_island())
+        .then(|| Duration::from_secs_f32(config.hide_idle))
 }
 
 fn taskbar_request(config: &WidgetConfig) -> Option<(f32, f32, Align)> {

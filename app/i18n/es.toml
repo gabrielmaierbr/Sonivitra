@@ -555,8 +555,22 @@
 "words.on" = "Barrido"
 "words.fade" = "Palabra encendiéndose"
 "words.glow" = "Brillo"
-"words.lift" = "Elevación"
 
 "animation_speed" = "Velocidad de las animaciones"
 
 "color.highlight" = "Resaltado de la letra"
+
+"island.visible" = "Mostrar isla dinámica"
+"island.visible_desc" = "Desactivada, la isla guarda su configuración pero no aparece"
+"island.width" = "Ancho"
+"island.text_color" = "Color de la letra en la línea"
+"island.highlight_color" = "Color del resaltado en la línea"
+"island.share" = "Configuración de la isla"
+"island.share_desc" = "Guarda la isla en un archivo o carga una guardada"
+"island.share_kind" = "Isla de Sonivitra"
+"island.share_invalid" = "Ese archivo no es una isla de Sonivitra"
+
+"island.imported" = "Isla \"{name}\" cargada."
+
+"words.marker" = "Marcador"
+"words.underline" = "Subrayado"

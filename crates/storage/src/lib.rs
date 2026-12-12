@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 pub mod design;
+pub mod layout;
 pub use design::{Design, PartId, PresetFile};
 
 /// Versão atual do formato do arquivo.
@@ -53,7 +54,7 @@ pub struct Config {
     /// Procura de versões novas no GitHub.
     #[serde(default)]
     pub updates: UpdatesConfig,
-    #[serde(default, rename = "widget")]
+    #[serde(default, rename = "widget", skip_serializing_if = "Vec::is_empty")]
     pub widgets: Vec<WidgetConfig>,
     /// Estilos criados pelo usuário (desenho e cores), na lista abaixo dos
     /// presets. Ficam só neste arquivo.
@@ -356,6 +357,15 @@ pub struct Island {
     /// Tamanho da ilha (recolhida e aberta), de `ISLAND_SCALE.0` a
     /// `ISLAND_SCALE.1`; 1 = normal.
     pub scale: f32,
+    /// Largura da linha (ou do notch) recolhida, de `ISLAND_WIDTH.0` a
+    /// `ISLAND_WIDTH.1`; 1 = normal. Diferente da escala, só estica.
+    pub width: f32,
+    /// Cores da linha recolhida (`#RRGGBB`; vazio = automática): a letra (e
+    /// o nome da música) e o destaque por sílaba (no brilho, o halo).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub text_color: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub highlight_color: String,
     /// Opacidade da ilha recolhida (aberta, ela fica inteira), de
     /// `ISLAND_OPACITY.0` a 1.
     pub collapsed_opacity: f32,
@@ -379,6 +389,8 @@ pub const ISLAND_SPECTRUM_STYLES: [&str; 4] = ["pill", "rise", "dots", "blocks"]
 pub const ISLAND_SPECTRUM_COLORS: [&str; 3] = ["auto", "text", "accent"];
 /// Limites da escala da ilha.
 pub const ISLAND_SCALE: (f32, f32) = (0.5, 2.0);
+/// Limites da largura da linha recolhida.
+pub const ISLAND_WIDTH: (f32, f32) = (0.5, 3.0);
 /// Limites da opacidade da ilha recolhida.
 pub const ISLAND_OPACITY: (f32, f32) = (0.1, 1.0);
 pub const ISLAND_COLORS: [&str; 4] = ["black", "cover", "accent", "wallpaper"];
@@ -437,6 +449,9 @@ impl Default for Island {
             color: "black".into(),
             collapsed_opacity: 1.0,
             scale: 1.0,
+            width: 1.0,
+            text_color: String::new(),
+            highlight_color: String::new(),
             spectrum_bars: 5,
             spectrum_style: "pill".into(),
             spectrum_color: "auto".into(),
@@ -560,6 +575,16 @@ impl Island {
         } else {
             1.0
         };
+        self.width = if self.width.is_finite() {
+            self.width.clamp(ISLAND_WIDTH.0, ISLAND_WIDTH.1)
+        } else {
+            1.0
+        };
+        for c in [&mut self.text_color, &mut self.highlight_color] {
+            if parse_hex(c).is_none() {
+                c.clear();
+            }
+        }
         self.collapsed_opacity = if self.collapsed_opacity.is_finite() {
             self.collapsed_opacity
                 .clamp(ISLAND_OPACITY.0, ISLAND_OPACITY.1)
@@ -607,6 +632,22 @@ impl Default for WidgetConfig {
 }
 
 impl WidgetConfig {
+    /// Põe os valores dentro dos limites.
+    pub fn sanitize(&mut self) {
+        self.design.sanitize();
+        self.appearance.sanitize();
+        self.placement.sanitize();
+        self.island.sanitize();
+        self.hide_idle = idle_seconds(self.hide_idle);
+        self.peek_seconds = if self.peek_seconds.is_finite() {
+            self.peek_seconds
+                .round()
+                .clamp(PEEK_LIMITS.0, PEEK_LIMITS.1)
+        } else {
+            4.0
+        };
+    }
+
     pub fn new(id: u32, name: &str, app_id: &str) -> Self {
         Self {
             id,
@@ -1092,21 +1133,34 @@ impl Config {
         self.widgets.iter().find(|w| w.placement.on_island())
     }
 
-    /// Lê o arquivo; se não existir, devolve a configuração inicial.
+    /// Lê o geral e as partes (ver [`layout`]); sem nada, devolve a
+    /// configuração inicial.
     pub fn load(path: &Path) -> Result<Self, Error> {
-        let text = match std::fs::read_to_string(path) {
-            Ok(t) => t,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Self::default()),
+        let mut config = match std::fs::read_to_string(path) {
+            Ok(t) => Self::read(&t)?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Self::default(),
             Err(e) => return Err(e.into()),
         };
-        Self::parse(&text)
+        layout::fill(&mut config, path);
+        config.finish()
     }
 
+    /// Lê um arquivo com tudo junto.
     pub fn parse(text: &str) -> Result<Self, Error> {
-        let mut config: Config = toml::from_str(text).map_err(|e| Error::Parse(e.to_string()))?;
+        Self::read(text)?.finish()
+    }
+
+    fn read(text: &str) -> Result<Self, Error> {
+        let config: Config = toml::from_str(text).map_err(|e| Error::Parse(e.to_string()))?;
         if config.version > VERSION {
             return Err(Error::NewerVersion(config.version));
         }
+        Ok(config)
+    }
+
+    /// Migra e põe tudo dentro dos limites.
+    fn finish(mut self) -> Result<Self, Error> {
+        let config = &mut self;
         config.migrate();
         // Uma ilha só (widgets, quantos quiser).
         let (mut widgets, mut islands) = (0, 0);
@@ -1125,18 +1179,9 @@ impl Config {
         });
         config.hotkeys.sanitize();
         for w in &mut config.widgets {
-            w.design.sanitize();
-            w.appearance.sanitize();
-            w.placement.sanitize();
-            w.island.sanitize();
-            w.hide_idle = idle_seconds(w.hide_idle);
-            w.peek_seconds = if w.peek_seconds.is_finite() {
-                w.peek_seconds.round().clamp(PEEK_LIMITS.0, PEEK_LIMITS.1)
-            } else {
-                4.0
-            };
+            w.sanitize();
         }
-        Ok(config)
+        Ok(self)
     }
 
     /// Atualiza arquivos de versões anteriores para a atual.
@@ -1145,16 +1190,9 @@ impl Config {
         self.version = VERSION;
     }
 
-    /// Grava de forma atômica (arquivo temporário + troca), criando a pasta se preciso.
+    /// Grava o geral e as partes, cada um de forma atômica (ver [`layout`]).
     pub fn save(&self, path: &Path) -> Result<(), Error> {
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir)?;
-        }
-        let text = toml::to_string_pretty(self).map_err(|e| Error::Parse(e.to_string()))?;
-        let tmp = path.with_extension("toml.tmp");
-        std::fs::write(&tmp, text)?;
-        std::fs::rename(&tmp, path)?;
-        Ok(())
+        layout::save(self, path)
     }
 
     /// Acrescenta um widget, respeitando o limite de vagas.
@@ -1276,6 +1314,50 @@ mod tests {
         assert_eq!(Config::load(&path).unwrap(), c);
         assert!(!path.with_extension("toml.tmp").exists());
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn grava_em_partes_e_migra_o_arquivo_unico() {
+        let dir = std::env::temp_dir().join(format!("sonivitra-partes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("config.toml");
+        let mut c = Config::default();
+        c.hotkeys.next = "Ctrl+Right".into();
+        c.add(WidgetConfig::new(0, "a", "Spotify.exe")).unwrap();
+        c.add(WidgetConfig::new(0, "b", "Chrome")).unwrap();
+        let mut island = WidgetConfig::new(0, "ilha", "");
+        island.placement.surface = "island".into();
+        c.add(island).unwrap();
+        c.styles.push(SavedStyle {
+            name: "meu".into(),
+            design: Design::default(),
+            appearance: Appearance::default(),
+        });
+        // Formato antigo, tudo junto: lido igual e marcado para dividir.
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(&path, toml::to_string_pretty(&c).unwrap()).unwrap();
+        assert!(layout::is_single_file(&path));
+        assert_eq!(Config::load(&path).unwrap(), c);
+        // Dividido: cada parte no seu lugar, e lido igual.
+        c.save(&path).unwrap();
+        assert!(!layout::is_single_file(&path));
+        assert!(dir.join("hotkeys").join("hotkeys.toml").is_file());
+        assert!(dir.join("widgets").join("widget-1.toml").is_file());
+        assert!(dir.join("widgets").join("widget-2.toml").is_file());
+        assert!(dir.join("widgets").join("styles").join("01.toml").is_file());
+        assert!(dir.join("dynamic_island").join("island.toml").is_file());
+        assert_eq!(Config::load(&path).unwrap(), c);
+        // Widget removido: o arquivo dele some.
+        c.widgets.remove(0);
+        c.save(&path).unwrap();
+        assert!(!dir.join("widgets").join("widget-1.toml").exists());
+        assert_eq!(Config::load(&path).unwrap(), c);
+        // Ilha exportada e importada de volta.
+        let out = dir.join("minha.toml");
+        layout::export_island(c.island().unwrap(), &out).unwrap();
+        assert_eq!(&layout::import_island(&out).unwrap(), c.island().unwrap());
+        assert!(layout::import_island(&dir.join("widgets").join("widget-2.toml")).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
