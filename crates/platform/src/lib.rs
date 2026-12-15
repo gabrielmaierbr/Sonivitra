@@ -4,6 +4,7 @@
 //! em módulos substituíveis (ver [`desktop`]).
 
 pub mod appearance;
+pub mod apps;
 pub mod autostart;
 pub mod desktop;
 pub mod fullscreen;

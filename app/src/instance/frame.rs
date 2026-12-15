@@ -42,7 +42,9 @@ impl Instance {
         let leaving = self.peek_until.is_some() && !peek_on && !self.on_top;
         let target = if leaving {
             0.0
-        } else if source.present && !self.hidden && (peek_on || (!idle_out && !self.global_hidden))
+        } else if source.present
+            && !self.hidden
+            && (peek_on || (!idle_out && !self.global_hidden && !self.app_hidden))
         {
             1.0
         } else {

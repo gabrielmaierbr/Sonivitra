@@ -669,7 +669,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
         }
-        let check_fullscreen = fullscreen_pause != FullscreenPause::Off || on_bar || islands;
+        let hide_in_apps = widgets.iter().any(Instance::hides_in_apps);
+        let check_fullscreen =
+            fullscreen_pause != FullscreenPause::Off || on_bar || islands || hide_in_apps;
         if check_fullscreen && last_fullscreen_check.elapsed() >= Duration::from_millis(500) {
             last_fullscreen_check = Instant::now();
             // Só vale a tela cheia que dura: algo que cobre a tela por um
@@ -696,6 +698,15 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             } else {
                 None
             };
+            // Aplicativos em que o widget ou a ilha some.
+            let app = if hide_in_apps {
+                sonivitra_platform::apps::foreground()
+            } else {
+                None
+            };
+            for w in &mut widgets {
+                w.set_foreground_app(app.as_deref());
+            }
             for w in widgets.iter_mut().filter(|w| w.is_island()) {
                 let m = Some(w.monitor());
                 w.set_island_covered(occupied == m, maximized == m);

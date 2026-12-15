@@ -701,3 +701,8 @@
 "fx_motion.aqua_motion" = "Aqua"
 
 "island.open.manual" = "Só ao trocar de música ou pelo atalho"
+
+"hide_apps.title" = "Sumir nestes aplicativos"
+"hide_apps.desc" = "Some enquanto um deles está em uso (ex.: o navegador, para não cobrir as abas)"
+"hide_apps.add" = "Adicionar aplicativo aberto…"
+"hide_apps.remove" = "Remover"

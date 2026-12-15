@@ -701,3 +701,8 @@
 "fx_motion.aqua_motion" = "Aqua"
 
 "island.open.manual" = "Only on track change or with the shortcut"
+
+"hide_apps.title" = "Hide in these apps"
+"hide_apps.desc" = "Hides while one of them is in use (e.g. the browser, so it doesn't cover the tabs)"
+"hide_apps.add" = "Add an open app…"
+"hide_apps.remove" = "Remove"

@@ -701,3 +701,8 @@
 "fx_motion.aqua_motion" = "Aqua"
 
 "island.open.manual" = "Solo al cambiar de canción o con el atajo"
+
+"hide_apps.title" = "Ocultar en estas aplicaciones"
+"hide_apps.desc" = "Se oculta mientras una de ellas está en uso (p. ej., el navegador, para no tapar las pestañas)"
+"hide_apps.add" = "Añadir una aplicación abierta…"
+"hide_apps.remove" = "Quitar"

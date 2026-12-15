@@ -900,6 +900,11 @@ pub struct Placement {
     /// Aparece por cima de tudo com o atalho "mostrar".
     #[serde(default = "yes")]
     pub peek: bool,
+    /// Some enquanto um destes aplicativos está em uso (executáveis em
+    /// minúsculas, ex.: `chrome.exe`). Vale para a ilha e para o widget
+    /// sempre por cima.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hide_in: Vec<String>,
 }
 
 fn beside() -> String {
@@ -1035,6 +1040,7 @@ impl Default for Placement {
             taskbar_cover_size: 0.0,
             on_top: false,
             peek: true,
+            hide_in: Vec::new(),
         }
     }
 }

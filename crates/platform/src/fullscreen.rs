@@ -100,7 +100,7 @@ pub fn maximized_monitor() -> Option<HMONITOR> {
 }
 
 /// Nome do executável dono da janela, em minúsculas.
-fn process_name(hwnd: HWND) -> Option<String> {
+pub(crate) fn process_name(hwnd: HWND) -> Option<String> {
     unsafe {
         let mut pid = 0u32;
         GetWindowThreadProcessId(hwnd, Some(&mut pid));

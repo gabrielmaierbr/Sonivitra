@@ -314,6 +314,13 @@ pub(crate) fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: 
         model.config.widgets[index].placement.on_top = v;
         p.changed();
     }
+    // Por cima de tudo, ele pode atrapalhar um aplicativo: some nele.
+    if !on_bar
+        && on_top
+        && crate::settings::modules::hide_apps::hide_apps_setting(ui, p, model, index)
+    {
+        p.changed();
+    }
     let accept = model.config.widgets[index].placement.peek;
     if !on_bar
         && let Some(v) = toggle_setting(

@@ -84,6 +84,8 @@ impl Instance {
             && !self.hidden
             && (!self.global_hidden || forced || st.pinned)
             && (!st.covered || forced || st.pinned)
+            // No aplicativo da lista, nem a troca de música mostra; só o atalho.
+            && (!self.app_hidden || st.pinned)
             && !quiet_hidden
             && !swapping
         {

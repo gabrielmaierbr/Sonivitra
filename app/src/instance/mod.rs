@@ -143,6 +143,10 @@ pub struct Instance {
     pub(crate) lyrics_seen: usize,
     /// Sempre por cima (escolha do usuário).
     pub(crate) on_top: bool,
+    /// Aplicativos em que ele some (ilha, ou widget sempre por cima) e se
+    /// um deles está em uso agora.
+    pub(crate) hide_in: Vec<String>,
+    pub(crate) app_hidden: bool,
     /// Atalho "mostrar": por cima de tudo até esta hora; depois some
     /// suavemente e volta ao lugar de sempre.
     pub(crate) peek_until: Option<Instant>,
@@ -313,6 +317,8 @@ impl Instance {
             lyrics_scrolled_at: Instant::now(),
             lyrics_seen: 0,
             on_top: config.placement.on_top && taskbar.is_none(),
+            hide_in: config.placement.hide_in.clone(),
+            app_hidden: false,
             accept_peek: config.placement.peek,
             peek_seconds: config.peek_seconds,
             peek_until: None,
@@ -406,6 +412,7 @@ impl Instance {
             self.host.set_click_through(config.placement.click_through);
         }
         self.on_top = config.placement.on_top && self.taskbar.is_none() && self.island.is_none();
+        self.hide_in = config.placement.hide_in.clone();
         self.accept_peek = config.placement.peek;
         self.peek_seconds = config.peek_seconds;
         if self.taskbar.is_none() && self.island.is_none() {
@@ -468,6 +475,23 @@ impl Instance {
 
     pub fn monitor(&self) -> windows::Win32::Graphics::Gdi::HMONITOR {
         self.host.monitor_handle()
+    }
+
+    /// Aplicativo em uso agora (`chrome.exe`): some se ele está na lista
+    /// (a ilha sempre; o widget só sempre por cima, senão já fica atrás).
+    pub fn set_foreground_app(&mut self, app: Option<&str>) {
+        let applies = self.island.is_some() || self.on_top;
+        let hidden = applies && app.is_some_and(|a| self.hide_in.iter().any(|h| h == a));
+        if hidden != self.app_hidden {
+            self.app_hidden = hidden;
+            self.drawn_settled = false;
+            self.next_frame = Instant::now();
+        }
+    }
+
+    /// Algum aplicativo na lista de onde some.
+    pub fn hides_in_apps(&self) -> bool {
+        !self.hide_in.is_empty()
     }
 
     /// Pausa ou retoma; devolve `true` se mudou.

@@ -620,6 +620,9 @@ pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         model.config.widgets[index].island.hide_maximized = v;
         p.changed();
     }
+    if crate::settings::modules::hide_apps::hide_apps_setting(ui, p, model, index) {
+        p.changed();
+    }
 
     section(ui, p, s.get("island.opened"));
     // Música, cores e o desenho do widget aberto: a página de sempre.
