@@ -11,12 +11,27 @@ use crate::settings::{Model, PageCtx};
 pub(crate) fn lyrics_options(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let s = model.strings;
     let own = model.config.widgets[index].lyrics();
+    // Os efeitos de sempre e, depois, os efeitos de letra dos componentes
+    // (estes ficam no desenho, com as cores deles).
     let keys = sonivitra_widgets::widget::WordSync::KEYS;
+    let styles = sonivitra_storage::effects::LYRICS;
     let options: Vec<String> = keys
         .iter()
         .map(|k| s.get(&format!("words.{k}")).to_string())
+        .chain(
+            styles
+                .iter()
+                .map(|(k, _, _)| s.get(&format!("fx_lyrics.{k}")).to_string()),
+        )
         .collect();
-    let sel = keys.iter().position(|k| *k == own.word_sync).unwrap_or(1);
+    let design_fx = model.config.widgets[index].design.effects.lyrics.as_ref();
+    let sel = match design_fx {
+        Some(e) if own.word_sync != "off" => styles
+            .iter()
+            .position(|(k, _, _)| *k == e.style)
+            .map_or(1, |i| keys.len() + i),
+        _ => keys.iter().position(|k| *k == own.word_sync).unwrap_or(1),
+    };
     if let Some(i) = combo_setting(
         ui,
         p,
@@ -27,7 +42,20 @@ pub(crate) fn lyrics_options(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, in
         &options,
         sel,
     ) {
-        model.config.widgets[index].lyrics_mut().word_sync = keys[i].into();
+        let w = &mut model.config.widgets[index];
+        match keys.get(i) {
+            Some(k) => {
+                w.lyrics_mut().word_sync = (*k).into();
+                w.design.effects.lyrics = None;
+            }
+            None => {
+                if w.lyrics().word_sync == "off" {
+                    w.lyrics_mut().word_sync = "on".into();
+                }
+                w.design.effects.lyrics =
+                    sonivitra_storage::effects::Effect::lyrics(styles[i - keys.len()].0);
+            }
+        }
         p.changed();
     }
     let modes = sonivitra_storage::LYRICS_GAPS;

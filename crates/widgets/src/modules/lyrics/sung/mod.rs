@@ -9,6 +9,7 @@ use super::text::sung_rects;
 use crate::modules::easing::smoothstep;
 
 pub mod edge;
+pub mod fx;
 pub mod glow;
 pub mod marker;
 pub mod underline;
@@ -33,6 +34,8 @@ pub struct SungLook {
     /// Faixa de uma linha só (barra, ilha): vale só a posição na horizontal
     /// dos trechos (a medida centra na vertical numa caixa alta).
     pub one_line: bool,
+    /// Efeito do desenho (componente de letra): no lugar de `effect`.
+    pub fx: Option<fx::LyricsFx>,
 }
 
 /// Onde fica, na vertical, um trecho medido dentro do texto em `tr`.
@@ -71,8 +74,13 @@ pub fn paint(
         effect,
         still,
         one_line,
+        fx,
     } = look;
     let rows = Rows { tr, one_line };
+    if let Some(fx) = fx {
+        fx::paint(frame, style, text, wrap, s, rows, c, fx, still);
+        return;
+    }
     let whole = effect.whole();
     let glowing = effect == WordSync::Glow && !still;
     if glowing {

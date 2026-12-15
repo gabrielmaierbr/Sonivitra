@@ -174,6 +174,7 @@ impl MediaWidget {
                                 effect: at.words,
                                 still: at.still,
                                 one_line: true,
+                                fx: None,
                             },
                             colors,
                         );

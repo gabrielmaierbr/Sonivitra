@@ -126,6 +126,17 @@ pub(super) fn convert(f: &Fields) -> Result<Portable, PortableError> {
     design.sanitize();
     appearance.sanitize();
     let effects = effects(f);
+    for fx in &effects {
+        if let Some(slot) = design.effects.slot(fx.kind) {
+            *slot = Some(crate::effects::Effect {
+                style: fx.style.clone(),
+                a: fx.colors[0].clone(),
+                b: fx.colors[1].clone(),
+                period: fx.period,
+            });
+        }
+    }
+    design.effects.sanitize();
     if f.text("KIND") == "island" {
         let mut island: Island = section(&root, "island");
         island.style.clear();

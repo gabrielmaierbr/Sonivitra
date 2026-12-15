@@ -82,8 +82,9 @@ fn fit_number(key: &str, mut n: f32) -> f32 {
     n
 }
 
-/// Escreve o arquivo. `island` só para a ilha (os campos `ISLAND_*`); com
-/// efeitos, o arquivo é da versão 2.
+/// Escreve o arquivo. `island` só para a ilha (os campos `ISLAND_*`). Os
+/// efeitos vêm do desenho e de `effects` (o que não mora nele, como o
+/// movimento da ilha); com efeitos, o arquivo é da versão 2.
 ///
 /// O recuo do fundo (`background.inset`) não existe no formato: um desenho
 /// com recuo volta com o fundo inteiro.
@@ -94,6 +95,25 @@ pub fn write(
     island: Option<&Island>,
     effects: &[Fx],
 ) -> Result<String, PortableError> {
+    // Os efeitos do desenho, mais os de fora dele (movimento da ilha); um
+    // por categoria, o de `effects` vale por cima.
+    let mut all: Vec<Fx> = super::FxKind::ALL
+        .into_iter()
+        .filter_map(|kind| {
+            design.effects.get(kind).map(|e| Fx {
+                kind,
+                style: e.style.clone(),
+                colors: [e.a.clone(), e.b.clone()],
+                period: e.period,
+            })
+        })
+        .collect();
+    for fx in effects {
+        all.retain(|e| e.kind != fx.kind);
+        all.push(fx.clone());
+    }
+    all.sort_by_key(|e| super::FxKind::ALL.iter().position(|k| *k == e.kind));
+    let effects = all.as_slice();
     let version = if effects.is_empty() { 1 } else { 2 };
     // O formato não guarda a escala dos textos: vai nos tamanhos.
     let mut design = design.clone();

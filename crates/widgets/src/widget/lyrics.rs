@@ -210,6 +210,12 @@ impl MediaWidget {
                                 effect,
                                 still: at.still,
                                 one_line: false,
+                                fx: self
+                                    .design
+                                    .effects
+                                    .lyrics
+                                    .as_ref()
+                                    .and_then(sung::fx::LyricsFx::from_effect),
                             },
                             colors,
                         );

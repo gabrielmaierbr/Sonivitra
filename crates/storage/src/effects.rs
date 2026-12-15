@@ -1,0 +1,137 @@
+//! Efeitos de um desenho (os componentes do formato `.rs`): um estilo
+//! animado com duas cores para a letra, a barra de progresso, os botões ou
+//! a capa. Sem efeito, a parte usa o desenho de sempre.
+
+use serde::{Deserialize, Serialize};
+
+use crate::portable::FxKind;
+
+/// Um efeito: estilo (um de [`FxKind::styles`]), cores A e B (`#RRGGBB`) e
+/// o período da demonstração, em segundos.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Effect {
+    pub style: String,
+    pub a: String,
+    pub b: String,
+    pub period: f32,
+}
+
+/// Efeitos de cada parte do widget.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Effects {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lyrics: Option<Effect>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub progress: Option<Effect>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub buttons: Option<Effect>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cover: Option<Effect>,
+}
+
+/// Efeitos de letra com as cores de cada um.
+pub const LYRICS: [(&str, &str, &str); 10] = [
+    ("wash", "#6DE5EF", "#A293FF"),
+    ("dew", "#FFD892", "#FFA5AE"),
+    ("echo", "#FF96CE", "#B291FF"),
+    ("focus", "#A1F6CB", "#6DD7FF"),
+    ("spark", "#FFD686", "#FF8764"),
+    ("glow", "#E4ABFF", "#9872FA"),
+    ("fluent11_lyrics", "#70CCFF", "#5776DB"),
+    ("metro_lyrics", "#46B5FF", "#0078D4"),
+    ("material_lyrics", "#D0BCFF", "#9971E2"),
+    ("aqua_lyrics", "#FFD1CA", "#F38397"),
+];
+
+fn is_hex(c: &str) -> bool {
+    c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+impl Effect {
+    /// O efeito de letra `style` com as cores dele.
+    pub fn lyrics(style: &str) -> Option<Self> {
+        let (style, a, b) = LYRICS.iter().find(|(k, _, _)| *k == style)?;
+        Some(Self {
+            style: (*style).into(),
+            a: (*a).into(),
+            b: (*b).into(),
+            period: 4.0,
+        })
+    }
+
+    /// Válido para a categoria `kind`: estilo conhecido e cores certas (o
+    /// período volta para os limites).
+    fn sanitize(mut self, kind: FxKind) -> Option<Self> {
+        if !kind.styles().contains(&self.style.as_str()) || !is_hex(&self.a) || !is_hex(&self.b) {
+            return None;
+        }
+        self.period = if self.period.is_finite() {
+            self.period.clamp(1.0, 30.0)
+        } else {
+            4.0
+        };
+        Some(self)
+    }
+}
+
+impl Effects {
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// O efeito da categoria `kind` (movimento é da ilha, não do desenho).
+    pub fn get(&self, kind: FxKind) -> Option<&Effect> {
+        match kind {
+            FxKind::Lyrics => self.lyrics.as_ref(),
+            FxKind::Progress => self.progress.as_ref(),
+            FxKind::Buttons => self.buttons.as_ref(),
+            FxKind::Cover => self.cover.as_ref(),
+            FxKind::Motion => None,
+        }
+    }
+
+    /// Lugar do efeito da categoria `kind` (`None` para movimento).
+    pub fn slot(&mut self, kind: FxKind) -> Option<&mut Option<Effect>> {
+        match kind {
+            FxKind::Lyrics => Some(&mut self.lyrics),
+            FxKind::Progress => Some(&mut self.progress),
+            FxKind::Buttons => Some(&mut self.buttons),
+            FxKind::Cover => Some(&mut self.cover),
+            FxKind::Motion => None,
+        }
+    }
+
+    /// Tira os efeitos inválidos (estilo desconhecido, cor errada).
+    pub fn sanitize(&mut self) {
+        for kind in FxKind::ALL {
+            if let Some(slot) = self.slot(kind) {
+                *slot = slot.take().and_then(|e| e.sanitize(kind));
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn efeitos_de_letra_do_formato() {
+        let styles = FxKind::Lyrics.styles();
+        assert_eq!(styles.len(), LYRICS.len());
+        for (k, _, _) in LYRICS {
+            let e = Effect::lyrics(k).unwrap();
+            assert_eq!(e.clone().sanitize(FxKind::Lyrics), Some(e));
+        }
+        let mut fx = Effects {
+            lyrics: Some(Effect {
+                style: "nada".into(),
+                ..Effect::lyrics("dew").unwrap()
+            }),
+            ..Default::default()
+        };
+        fx.sanitize();
+        assert!(fx.is_empty());
+    }
+}

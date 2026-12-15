@@ -53,6 +53,9 @@ pub struct Design {
     /// como a fonte: fica ao trocar de desenho.
     #[serde(default = "one", skip_serializing_if = "is_one")]
     pub text_scale: f32,
+    /// Efeitos animados das partes (letra, progresso, botões, capa).
+    #[serde(default, skip_serializing_if = "crate::effects::Effects::is_empty")]
+    pub effects: crate::effects::Effects,
 }
 
 /// Limites de [`Design::text_scale`].
@@ -519,6 +522,7 @@ impl Design {
             lyrics: no_lyrics([360.0, 136.0]),
             font: String::new(),
             text_scale: 1.0,
+            effects: Default::default(),
             progress: Progress {
                 visible: true,
                 rect: [136.0, 116.0, 212.0, MIN_PART],
@@ -567,6 +571,7 @@ impl Design {
             lyrics: no_lyrics([300.0, 72.0]),
             font: String::new(),
             text_scale: 1.0,
+            effects: Default::default(),
             progress: Progress::default(),
             picture: Picture::default(),
             extras: Extras::default(),
@@ -602,6 +607,7 @@ impl Design {
             lyrics: no_lyrics([360.0, 128.0]),
             font: String::new(),
             text_scale: 1.0,
+            effects: Default::default(),
             progress: Progress::default(),
             picture: Picture::default(),
             extras: Extras::default(),
@@ -646,6 +652,7 @@ impl Design {
             lyrics: no_lyrics([260.0, 330.0]),
             font: String::new(),
             text_scale: 1.0,
+            effects: Default::default(),
             progress: Progress::default(),
             picture: Picture::default(),
             extras: Extras::default(),
@@ -691,6 +698,7 @@ impl Design {
             lyrics: no_lyrics([340.0, 120.0]),
             font: String::new(),
             text_scale: 1.0,
+            effects: Default::default(),
             progress: Progress::default(),
             picture: Picture::default(),
             extras: Extras::default(),
@@ -733,6 +741,7 @@ impl Design {
             lyrics: text([12.0, 80.0, 336.0, 124.0], 17.0, "left", true),
             font: String::new(),
             text_scale: 1.0,
+            effects: Default::default(),
             progress: Progress {
                 visible: true,
                 rect: [12.0, 222.0, 336.0, MIN_PART],
@@ -785,6 +794,7 @@ impl Design {
             lyrics: no_lyrics([360.0, 140.0]),
             font: String::new(),
             text_scale: 1.0,
+            effects: Default::default(),
             progress: Progress::default(),
             picture: Picture::default(),
             extras: Extras::default(),
@@ -828,6 +838,7 @@ impl Design {
             lyrics: no_lyrics([240.0, 316.0]),
             font: String::new(),
             text_scale: 1.0,
+            effects: Default::default(),
             progress: Progress {
                 visible: true,
                 rect: [24.0, 296.0, 192.0, MIN_PART],
@@ -879,6 +890,7 @@ impl Design {
             },
             font: String::new(),
             text_scale: 1.0,
+            effects: Default::default(),
             progress: Progress {
                 visible: true,
                 rect: [104.0, 88.0, 304.0, MIN_PART],
@@ -930,6 +942,7 @@ impl Design {
             lyrics: no_lyrics(size),
             font: String::new(),
             text_scale: 1.0,
+            effects: Default::default(),
             progress: Progress {
                 visible: true,
                 rect: [186.0, 98.0, 320.0, 38.0],
@@ -1120,6 +1133,7 @@ impl Design {
             lyrics: no_lyrics(size),
             font: String::new(),
             text_scale: 1.0,
+            effects: Default::default(),
             progress: Progress::below(size),
             picture: Picture::default(),
             extras: Extras::default(),
@@ -1301,6 +1315,7 @@ impl Design {
             },
             font: String::new(),
             text_scale: 1.0,
+            effects: Default::default(),
             progress: Progress::default(),
             picture: Picture::default(),
             extras: Extras::default(),
@@ -1559,6 +1574,7 @@ impl Design {
             1.0
         };
         s.gap = finite(s.gap, 2.0).clamp(0.0, 16.0);
+        self.effects.sanitize();
         self.text_scale = if self.text_scale.is_finite() {
             (self.text_scale * 20.0)
                 .round()

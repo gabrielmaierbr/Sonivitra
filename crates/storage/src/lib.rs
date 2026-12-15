@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 pub mod design;
+pub mod effects;
 pub mod layout;
 pub mod portable;
 pub use design::{Design, PartId, PresetFile};
