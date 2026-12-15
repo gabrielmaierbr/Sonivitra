@@ -1,0 +1,442 @@
+//! Quadro da ilha: a mola de abrir e fechar, a linha recolhida e as cores
+//! dela.
+
+use std::time::{Duration, Instant};
+
+use sonivitra_media::PlaybackState;
+use sonivitra_render::{Color, Graphics};
+use sonivitra_widgets::palette::Palette;
+use sonivitra_widgets::widget::LyricsFrame;
+
+use crate::source::Source;
+
+use crate::instance::Instance;
+use crate::instance::PALETTE_TAU;
+use crate::instance::controls::animate;
+use crate::instance::island::ISLAND_FADE;
+use crate::instance::island::ROMAN_GROW;
+
+/// O espectro da linha recolhida como a ilha pede (`accent` = cor de
+/// destaque do Windows).
+pub fn line_spectrum(
+    c: &sonivitra_storage::Island,
+    palette: &Palette,
+    accent: Color,
+) -> sonivitra_widgets::island::LineSpectrum {
+    sonivitra_widgets::island::LineSpectrum {
+        bars: c.spectrum_bars as usize,
+        style: sonivitra_storage::ISLAND_SPECTRUM_STYLES
+            .into_iter()
+            .find(|s| *s == c.spectrum_style)
+            .unwrap_or("pill"),
+        color: match c.spectrum_color.as_str() {
+            "text" => Some(palette.text),
+            "accent" => Some(accent),
+            _ => None,
+        },
+    }
+}
+
+impl Instance {
+    /// Cores da linha recolhida da ilha: a "cor da ilha" e as cores próprias
+    /// da linha.
+    pub(crate) fn target_line_palette(&self, source: &Source) -> Palette {
+        if let Some(hc) = self.appearance.high_contrast {
+            return Palette::high_contrast(hc.window, hc.text, hc.highlight);
+        }
+        let Some(st) = &self.island else {
+            return self.palette;
+        };
+        let cfg = &st.cfg;
+        let accent = self.appearance.accent;
+        let wallpaper = self.appearance.wallpaper;
+        let mut palette = match cfg.color.as_str() {
+            "accent" => Palette::from_color(accent),
+            "wallpaper" => wallpaper.and_then(Palette::from_color),
+            _ => source.now.palette,
+        }
+        .unwrap_or_else(Palette::brand);
+        palette = match (cfg.color.as_str(), wallpaper) {
+            ("accent", _) => palette.with_island_fill(accent),
+            ("wallpaper", Some(w)) => palette.with_island_fill(w),
+            ("black", _) => palette.with_island_black(true),
+            _ => palette,
+        };
+        palette.background = palette.background.with_alpha(1.0);
+        let pick =
+            |v: &str| sonivitra_storage::parse_hex(v).map(|(r, g, b)| Color::rgba(r, g, b, 1.0));
+        if let Some(c) = pick(&cfg.text_color) {
+            palette.text = c;
+            palette.secondary = c.with_alpha(0.7);
+            palette.lyrics = c;
+            palette.lyrics_dim = c.with_alpha(0.6);
+        }
+        if let Some(c) = pick(&cfg.highlight_color) {
+            palette.highlight = Some(c);
+        }
+        palette
+    }
+
+    /// Quadro da ilha: abre e fecha com a mola e desenha a passagem.
+    pub(crate) fn step_island(
+        &mut self,
+        graphics: &Graphics,
+        source: &Source,
+        dt: f32,
+        now: Instant,
+    ) -> windows::core::Result<Option<Instant>> {
+        use sonivitra_widgets::island;
+        let still = self.appearance.reduce_motion;
+        let Some(st) = &mut self.island else {
+            return Ok(None);
+        };
+        // Faixa nova: abre sozinha por alguns segundos.
+        if !source.now.title.is_empty() && source.now.title != st.last_title {
+            if !st.last_title.is_empty() && st.cfg.track_seconds > 0.0 {
+                st.forced_until = Some(now + Duration::from_secs_f32(st.cfg.track_seconds));
+            }
+            st.last_title = source.now.title.clone();
+        }
+        let forced = st.forced_until.is_some_and(|t| now < t);
+        if st.forced_until.is_some() && !forced {
+            st.forced_until = None;
+        }
+        // Sem música há um tempo: reduz ou some, se pedido.
+        if source.state == PlaybackState::Playing {
+            st.quiet_since = None;
+        } else {
+            st.quiet_since.get_or_insert(now);
+        }
+        let quiet_at = st
+            .quiet_since
+            .filter(|_| st.saved.idle != "keep")
+            .map(|t| t + Duration::from_secs_f32(st.saved.idle_seconds));
+        let quiet = quiet_at.is_some_and(|t| now >= t);
+        // Reduzir (e voltar ao normal): a linha some com a animação e volta
+        // já no tamanho novo.
+        let change = quiet != st.quiet;
+        let swapping =
+            change && st.saved.idle == "shrink" && st.t < 0.01 && !still && self.opacity > 0.0;
+        let relayout = change && !swapping;
+        if relayout {
+            st.quiet = quiet;
+            st.cfg = st.shown();
+        }
+        let quiet_wake = quiet_at.filter(|&t| t > now);
+        let quiet_hidden = quiet && st.saved.idle == "hide" && !forced && !st.pinned;
+        let want_open = st.cfg.open == "always" || st.by_pointer || forced || st.pinned;
+        let target = if source.present
+            && !self.hidden
+            && (!self.global_hidden || forced || st.pinned)
+            && (!st.covered || forced || st.pinned)
+            && !quiet_hidden
+            && !swapping
+        {
+            1.0
+        } else {
+            0.0
+        };
+        let step = if still {
+            1.0
+        } else {
+            dt / ISLAND_FADE.as_secs_f32()
+        };
+        self.opacity = if self.opacity < target {
+            (self.opacity + step).min(target)
+        } else {
+            (self.opacity - step).max(target)
+        };
+        let open_target = if want_open && self.opacity > 0.0 {
+            1.0
+        } else {
+            0.0
+        };
+        let spring_settled = if still {
+            st.t = open_target;
+            st.v = 0.0;
+            true
+        } else {
+            island::spring(&mut st.t, &mut st.v, open_target, dt)
+        };
+        let wanted = self.controls_target(source);
+        let controls_settled = if still {
+            self.shown = wanted;
+            true
+        } else {
+            animate(&mut self.shown, &wanted, dt)
+        };
+        let colors = self.target_palette(source);
+        let k = if still {
+            1.0
+        } else {
+            1.0 - (-dt / PALETTE_TAU).exp()
+        };
+        self.palette = self.palette.mix(&colors, k);
+        let line_colors = self.target_line_palette(source);
+        self.line_palette = self.line_palette.mix(&line_colors, k);
+        let palette_settled = self.palette.distance(&colors) < 0.004
+            && self.line_palette.distance(&line_colors) < 0.004;
+        if palette_settled {
+            self.palette = colors;
+            self.line_palette = line_colors;
+        }
+        if relayout {
+            self.layout_island()?;
+            self.drawn_settled = false;
+        }
+        let Some(st) = &self.island else {
+            return Ok(None);
+        };
+        let (t, g, cfg) = (st.t, st.geom, st.cfg.clone());
+        // A linha cresce (e volta) suavemente quando a linha cantada tem
+        // romanização para mostrar.
+        let playing_now = source.state == PlaybackState::Playing;
+        let roman_target =
+            if cfg.tall() && cfg.line_text && playing_now && self.view.strip_has_roman(&source.now)
+            {
+                1.0
+            } else {
+                0.0
+            };
+        let roman = if still {
+            roman_target
+        } else {
+            let step = (dt * 6.0).min(1.0);
+            st.roman + (roman_target - st.roman) * step
+        };
+        let roman = if (roman - roman_target).abs() < 0.01 {
+            roman_target
+        } else {
+            roman
+        };
+        let roman_moving = roman != roman_target;
+        let forced_until = st.forced_until;
+        if self.opacity <= 0.0 {
+            self.host.set_visible(false);
+            self.drawn_settled = false;
+            // Sumiu para trocar de tamanho: volta logo.
+            return Ok(swapping.then_some(now));
+        }
+        let playing = source.state == PlaybackState::Playing;
+        // Com algo se mexendo (espectro, capa girando, widget aberto), desenha
+        // na frequência do widget; parada, só quando algo muda.
+        let moving = playing
+            && (t > 0.0
+                || (cfg.bubble() && (cfg.bubble_ring || cfg.spin))
+                || (cfg.tall() && (cfg.spectrum || cfg.line_text || (cfg.cover && cfg.spin))));
+        let settled = spring_settled
+            && controls_settled
+            && palette_settled
+            && !roman_moving
+            && self.opacity == target
+            && !moving
+            && !self.view.animating();
+        // A capa gira no widget aberto (desenho) ou na ilha recolhida (opção).
+        let spin = cfg.spin;
+        let angle = if (spin || self.view.design().cover.spin) && playing && !still {
+            (self.view.cover_angle.get() + dt * 45.0) % 360.0
+        } else {
+            self.view.cover_angle.get()
+        };
+        self.view.cover_angle.set(angle);
+        if let Some(st) = self.island.as_mut() {
+            st.roman = roman;
+        }
+        if settled && self.drawn_settled {
+            let wake = [forced_until.filter(|&w| w > now), quiet_wake]
+                .into_iter()
+                .flatten()
+                .min();
+            return Ok(wake);
+        }
+        if now < self.next_frame {
+            return Ok(Some(self.next_frame));
+        }
+        let position_ms = match self.seeking {
+            Some(f) => (f as f64 * source.duration_ms as f64) as i64,
+            None => source.position_ms(),
+        };
+        self.view.lyrics_at.set(LyricsFrame {
+            position_ms,
+            duration_ms: source.duration_ms,
+            still,
+            romanization: self.romanization,
+            words: self.word_sync,
+            gaps: self.gaps,
+            blur: self.blur_lyrics,
+            scroll: self.lyrics_scroll,
+        });
+        let d = self.view.design();
+        // Recolhida, a ilha tem a opacidade escolhida; abrindo, chega à
+        // inteira.
+        let faint = cfg.collapsed_opacity + (1.0 - cfg.collapsed_opacity) * t.clamp(0.0, 1.0);
+        // Fundo: da linha (cor e opacidade da ilha recolhida) ao do widget
+        // aberto (as cores e a opacidade dele), conforme abre.
+        let line_bg = self
+            .line_palette
+            .background
+            .with_alpha(cfg.collapsed_opacity);
+        let card_bg = self.palette.background.with_alpha(d.background.opacity);
+        let base = sonivitra_widgets::palette::mix(line_bg, card_bg, t.clamp(0.0, 1.0));
+        let fill = base.with_alpha(base.a * self.opacity);
+        let card_radius = d.background.radius.min(d.size[1] / 2.0) * cfg.roundness;
+        let from = g.collapsed;
+        // Embaixo na tela, a linha cresce para cima.
+        let grow = ROMAN_GROW * roman;
+        let from = if cfg.at_bottom() {
+            sonivitra_render::Rect::new(from.x, from.y - grow, from.w, from.h + grow)
+        } else {
+            sonivitra_render::Rect::new(from.x, from.y, from.w, from.h + grow)
+        };
+        let notch = cfg.notch();
+        let from_radius = if cfg.bubble() {
+            from.w / 2.0
+        } else if notch {
+            (from.h * 0.45).min(14.0) * cfg.roundness
+        } else {
+            from.w.min(from.h) / 2.0 * cfg.roundness
+        };
+        // Aparecendo ou sumindo (sem música, tela cheia, oculta): a linha
+        // nasce de um ponto no meio dela com a mesma animação de abrir.
+        let appear = {
+            let o = self.opacity.clamp(0.0, 1.0);
+            o * o * (3.0 - 2.0 * o)
+        };
+        let (from, from_radius, line_fill, line_content) = if appear < 1.0 && !still {
+            let dot = from.w.min(from.h);
+            let seed = sonivitra_render::Rect::new(
+                from.x + (from.w - dot) / 2.0,
+                from.y + (from.h - dot) / 2.0,
+                dot,
+                dot,
+            );
+            let f = island::open_frame(&cfg.anim, appear, seed, from, dot / 2.0, from_radius);
+            (f.rect, f.radius, f.fill, f.content)
+        } else {
+            (from, from_radius, 1.0, 1.0)
+        };
+        let line = base.with_alpha(base.a * line_fill);
+        let a = island::open_frame(&cfg.anim, t, from, g.card, from_radius, card_radius);
+        let frame = self.surface.begin(graphics, Color::TRANSPARENT);
+        frame.reset_transform();
+        // O notch fica preso à borda de cima: nada aparece acima dela.
+        if notch {
+            let keep = if g.bottom {
+                sonivitra_render::Rect::new(0.0, -10_000.0, 10_000.0, 10_000.0 + g.top)
+            } else {
+                sonivitra_render::Rect::new(0.0, g.top, 10_000.0, 10_000.0)
+            };
+            frame.push_clip(keep);
+        }
+        let shape = |r: sonivitra_render::Rect, radius: f32, color: Color| {
+            if color.a <= 0.0 {
+                return;
+            }
+            if notch {
+                island::paint_notch(&frame, r, radius, g.top, g.bottom, color);
+            } else {
+                frame.fill_round_rect(r, radius, color);
+            }
+        };
+        // A linha (ou o notch) recolhida, quando o widget não cresce dela.
+        // A bolha presa à borda também tem o formato do notch.
+        if cfg.bubble() && notch {
+            island::paint_notch(
+                &frame,
+                from,
+                from.w / 2.0,
+                g.top,
+                g.bottom,
+                line.with_alpha(line.a * a.collapsed),
+            );
+        }
+        if !cfg.bubble() {
+            shape(
+                from,
+                from_radius,
+                line.with_alpha(line.a * a.collapsed_fill),
+            );
+        }
+        // Fundo do widget, crescendo ou aparecendo.
+        let grow = if cfg.bubble() && a.morph {
+            (a.t / 0.25).min(1.0)
+        } else {
+            1.0
+        };
+        shape(a.rect, a.radius, fill.with_alpha(fill.a * grow * a.fill));
+        let (ar, ag, ab) = self.appearance.accent;
+        let look = line_spectrum(&cfg, &self.line_palette, Color::rgba(ar, ag, ab, 1.0));
+        let c = island::Collapsed {
+            rect: if cfg.bubble() || !a.morph {
+                from
+            } else {
+                a.rect
+            },
+            bubble: cfg.bubble(),
+            cover: cfg.cover,
+            spectrum: cfg.spectrum,
+            look,
+            ring: cfg.bubble_ring,
+            angle: if spin { angle } else { 0.0 },
+        };
+        // O fundo já foi desenhado acima: aqui só o que vai dentro dele.
+        island::paint_collapsed(
+            &frame,
+            &self.line_palette,
+            &source.now,
+            &source.levels,
+            &c,
+            // A bolha desenha o próprio fundo; a linha já foi desenhada acima.
+            line.with_alpha(if cfg.bubble() && !notch { line.a } else { 0.0 }),
+            a.collapsed * line_content * faint,
+        );
+        if cfg.tall() && cfg.line_text && c.rect.h >= 16.0 {
+            self.view.paint_strip_text(
+                &frame,
+                &self.line_palette,
+                &source.now,
+                island::live_text_rect(c.rect, cfg.cover, cfg.spectrum.then_some(&look)),
+                a.collapsed * line_content * faint,
+                sonivitra_widgets::island::StripText {
+                    center: cfg.line_center,
+                    playing,
+                },
+            );
+        }
+        let open_alpha = a.content * self.opacity;
+        if open_alpha > 0.0 {
+            let outline = if notch {
+                island::notch_outline(a.rect, a.radius, g.top, g.bottom)
+            } else {
+                island::outline_of(a.rect, a.radius)
+            };
+            let clipped = frame.push_shape_clip(&outline);
+            frame.set_transform(a.scale, a.origin.0, a.origin.1);
+            self.view.paint(
+                &frame,
+                &self.palette,
+                &source.now,
+                &source.levels,
+                &source.peaks,
+                &self.shown,
+                open_alpha,
+            );
+            frame.reset_transform();
+            if clipped {
+                frame.pop_shape_clip();
+            }
+        }
+        if notch {
+            frame.pop_clip();
+        }
+        frame.present()?;
+        self.host.set_visible(true);
+        self.drawn_settled = settled;
+        self.frames += 1;
+        self.next_frame = match self.interval {
+            Some(i) => (self.next_frame + i).max(now),
+            None => now,
+        };
+        Ok(Some(self.next_frame))
+    }
+}

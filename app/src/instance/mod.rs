@@ -1,0 +1,508 @@
+//! Um widget em execução: janela, superfície, aparência e estado de animação.
+//!
+//! Aqui fica o que é comum a todo widget; o resto está nos arquivos ao lado:
+//! quadro de animação, botões, cores, mouse, área de trabalho, barra e ilha.
+
+use std::time::{Duration, Instant};
+
+use sonivitra_media::Control;
+use sonivitra_platform::appearance::Appearance;
+use sonivitra_platform::monitor::Anchor;
+use sonivitra_platform::taskbar::Align;
+use sonivitra_render::{Graphics, Surface};
+use sonivitra_storage::design::BarStyle;
+use sonivitra_storage::{Design, WidgetConfig};
+use sonivitra_widgets::palette::Palette;
+use sonivitra_widgets::widget::{
+    BarOrder, Button, ControlsView, MediaWidget, Romanization, WordSync,
+};
+
+use crate::host::{Changes, Host, Placement};
+use crate::select::Mode;
+
+use crate::instance::controls::controls_for;
+use crate::instance::island::ISLAND_MARGIN;
+use crate::instance::island::IslandState;
+use crate::instance::taskbar::taskbar_request;
+
+pub(crate) mod controls;
+pub(crate) mod desktop;
+pub(crate) mod frame;
+pub(crate) mod island;
+pub(crate) mod mouse;
+pub(crate) mod palette;
+pub(crate) mod taskbar;
+
+pub(crate) use island::paint::line_spectrum;
+pub(crate) use mouse::open_url;
+
+/// Margem em volta do widget quando os efeitos podem passar das bordas.
+pub(crate) const OVERFLOW: f32 = 56.0;
+
+/// Duração do aparecer/sumir (ver estados visuais).
+pub(crate) const FADE: Duration = Duration::from_millis(400);
+
+/// Constante de tempo das transições dos botões (aparecer, destaque, toque,
+/// tocar↔pausar): ~95% do caminho em 3×.
+pub(crate) const CONTROLS_TAU: f32 = 0.06;
+
+pub(crate) const MORPH_TAU: f32 = 0.09;
+
+/// Depois de rolar a letra sincronizada à mão, quanto tempo até ela voltar
+/// a acompanhar a música.
+pub(crate) const LYRICS_RETURN: Duration = Duration::from_secs(8);
+
+/// Troca de cores entre faixas.
+pub(crate) const PALETTE_TAU: f32 = 0.25;
+
+/// Resultado de um evento de mouse.
+pub enum MouseOutcome {
+    None,
+    /// Comando para o player.
+    Command(Control),
+    /// O widget foi arrastado para uma nova posição (a salvar).
+    Moved(Placement),
+    /// Roda do mouse: muda o volume do player (dentes, positivo = mais alto).
+    Volume(f32),
+    /// A bolha da ilha foi arrastada: novo lugar na área útil, em DIP.
+    IslandMoved([f32; 2]),
+}
+
+pub struct Instance {
+    /// Identificador na configuração.
+    pub id: u32,
+    pub name: String,
+    /// Como a fonte é escolhida.
+    pub mode: Mode,
+    /// Fonte seguida agora (identificador do aplicativo em minúsculas);
+    /// `None` = nenhuma sessão permitida.
+    pub source_key: Option<String>,
+    pub(crate) hidden: bool,
+    /// Some depois deste tempo sem música tocando.
+    pub(crate) hide_idle: Option<Duration>,
+    /// Desde quando nada toca.
+    pub(crate) idle_since: Option<Instant>,
+    /// Pausado por tela cheia: não desenha nem pede análise.
+    pub(crate) paused: bool,
+    /// Posição travada: sem arraste.
+    pub(crate) locked: bool,
+    pub(crate) host: Host,
+    pub(crate) surface: Surface,
+    pub(crate) view: MediaWidget,
+    pub(crate) opacity: f32,
+    pub(crate) interval: Option<Duration>,
+    pub(crate) next_frame: Instant,
+    /// Já desenhou o estado parado; não precisa redesenhar até algo mudar.
+    pub(crate) drawn_settled: bool,
+    pub frames: u32,
+    /// Mouse sobre o widget, botão sob ele e botão pressionado.
+    pub(crate) mouse_inside: bool,
+    pub(crate) hover: Option<Button>,
+    pub(crate) pressed: Option<Button>,
+    /// Link do crédito da letra apertado (abre ao soltar em cima dele).
+    pub(crate) pressed_link: Option<String>,
+    /// Clique começou no botão que volta a letra para a linha cantada.
+    pub(crate) pressed_return: bool,
+    pub(crate) return_hover: bool,
+    pub(crate) link_hover: bool,
+    /// Estado dos botões como está na tela, aproximando-se do alvo a cada quadro.
+    pub(crate) shown: ControlsView,
+    /// Cores da capa (`true`) ou da marca.
+    /// Paleta: `cover`, `brand`, `accent` ou `wallpaper`.
+    pub(crate) colors: String,
+    pub(crate) custom_colors: sonivitra_storage::ElementColors,
+    /// Claro ou escuro (`auto`, `dark`, `light`).
+    pub(crate) theme: String,
+    /// Fundo desfocado aplicado à janela agora.
+    pub(crate) blur: bool,
+    /// Cores na tela, aproximando-se das da faixa atual.
+    pub(crate) palette: Palette,
+    /// Passagem de cliques escolhida (widgets da área de trabalho) e se os
+    /// cliques atravessam agora (não atravessam sobre os botões).
+    pub(crate) click_through: bool,
+    pub(crate) through_pass: bool,
+    /// Ilha: cores da linha recolhida (a cor da ilha e as cores próprias
+    /// dela); o widget aberto usa [`Self::palette`].
+    pub(crate) line_palette: Palette,
+    /// Preferências do Windows (contraste, transparência, texto, animações).
+    pub(crate) appearance: Appearance,
+    /// Na barra de tarefas: largura pedida e mínima (DIP) e alinhamento.
+    pub(crate) taskbar: Option<(f32, f32, Align)>,
+    /// Na barra: itens em ordem e a letra no lugar do artista.
+    pub(crate) bar_items: Vec<String>,
+    pub(crate) bar_lyrics: bool,
+    pub(crate) bar_style: BarStyle,
+    /// Como mostrar a romanização das letras (opção geral).
+    pub romanization: Romanization,
+    /// Este widget aplica a romanização (escolha do widget).
+    pub romanize: bool,
+    pub word_sync: WordSync,
+    pub gaps: sonivitra_widgets::widget::Gaps,
+    pub blur_lyrics: f32,
+    /// Rolagem da letra com a roda do mouse (DIP), quando rolou por último
+    /// e de qual letra (outra letra zera a rolagem).
+    pub(crate) lyrics_scroll: f32,
+    pub(crate) lyrics_scrolled_at: Instant,
+    pub(crate) lyrics_seen: usize,
+    /// Sempre por cima (escolha do usuário).
+    pub(crate) on_top: bool,
+    /// Atalho "mostrar": por cima de tudo até esta hora; depois some
+    /// suavemente e volta ao lugar de sempre.
+    pub(crate) peek_until: Option<Instant>,
+    /// Escondido pelo atalho "mostrar e esconder".
+    pub global_hidden: bool,
+    /// Arrastando a barra de progresso: fração da faixa sob o mouse.
+    pub(crate) seeking: Option<f32>,
+    /// Último ponto do mouse (DIP do desenho), para a roda saber onde está.
+    pub(crate) pointer_at: Option<(f32, f32)>,
+    /// Roda do mouse muda o volume (opção geral).
+    pub wheel_volume: bool,
+    /// Aparece com o atalho "mostrar".
+    pub(crate) accept_peek: bool,
+    /// Por quanto tempo, em segundos.
+    pub peek_seconds: f32,
+    /// É a ilha (recolhida até o mouse passar).
+    pub(crate) island: Option<IslandState>,
+}
+
+/// Margem para os efeitos passarem das bordas (DIP do desenho).
+pub(crate) fn overflow_of(design: &Design) -> f32 {
+    if design.overflow { OVERFLOW } else { 0.0 }
+}
+
+pub(crate) fn idle_after(config: &WidgetConfig) -> Option<Duration> {
+    // A ilha tem o próprio "sem música" (encolher ou sumir).
+    (config.hide_idle > 0.0 && !config.placement.on_island())
+        .then(|| Duration::from_secs_f32(config.hide_idle))
+}
+
+/// Tamanho do widget com o tamanho do texto do Windows aplicado.
+pub(crate) fn scaled((w, h): (f32, f32), appearance: &Appearance) -> (f32, f32) {
+    (w * appearance.text_scale, h * appearance.text_scale)
+}
+
+impl Instance {
+    pub fn new(
+        graphics: &Graphics,
+        config: &WidgetConfig,
+        appearance: &Appearance,
+    ) -> windows::core::Result<Self> {
+        let placement = Placement {
+            monitor: config.placement.monitor.clone(),
+            anchor: Anchor::parse(&config.placement.anchor).unwrap_or_default(),
+            offset_dip: (config.placement.offset[0], config.placement.offset[1]),
+        };
+        let taskbar = taskbar_request(config);
+        let controls = controls_for(config);
+        let island = config
+            .placement
+            .on_island()
+            .then(|| IslandState::new(config));
+        let (mut view, mut host) = match taskbar {
+            _ if island.is_some() => {
+                let view = MediaWidget::new(graphics, &config.design)?;
+                let mut host = Host::create_fixed()?;
+                host.set_margin_dip(ISLAND_MARGIN);
+                (view, host)
+            }
+            Some((width, ..)) => (
+                MediaWidget::new(
+                    graphics,
+                    &Design::taskbar(
+                        width,
+                        48.0,
+                        &config.placement.taskbar_items,
+                        config.placement.taskbar_lyrics,
+                        config.placement.bar_style(),
+                    ),
+                )?,
+                Host::create_on_taskbar()?,
+            ),
+            None => {
+                let mut view = MediaWidget::new(graphics, &config.design)?;
+                let mut host = Host::create(scaled(view.size(), appearance), placement)?;
+                view.overflow = overflow_of(&config.design);
+                host.set_margin_dip(view.overflow * appearance.text_scale);
+                (view, host)
+            }
+        };
+        let mut island = island;
+        if let Some(st) = &mut island {
+            st.geom = st.geometry(view.size(), appearance.text_scale);
+            host.set_fixed(st.geom.window);
+            host.set_snap_body(st.geom.snap_body());
+            host.set_click_through(true);
+        } else {
+            host.set_click_through(config.placement.click_through);
+        }
+        if taskbar.is_none() && island.is_none() {
+            host.set_on_top(config.placement.on_top);
+        }
+        let r = host.target_rect();
+        let text_scale = if taskbar.is_some() {
+            1.0
+        } else {
+            appearance.text_scale
+        };
+        let dpi = match &island {
+            Some(st) => st.geom.scale * 96.0,
+            None => host.monitor().dpi as f32 * text_scale,
+        };
+        let surface = graphics.surface(
+            host.hwnd,
+            (r.right - r.left) as u32,
+            (r.bottom - r.top) as u32,
+            dpi,
+        )?;
+        view.bar_order = BarOrder::parse(&config.appearance.bar_order).unwrap_or_default();
+        view.bar_words = config.placement.taskbar_lyrics_words;
+        view.bar_marquee = config.placement.taskbar_marquee;
+        view.controls = controls;
+        let blur = config.design.background.blur
+            && !config.design.background.shaped()
+            && config.placement.surface != "island"
+            && taskbar.is_none();
+        if blur {
+            host.set_blur(true);
+        }
+        Ok(Self {
+            id: config.id,
+            name: config.name.clone(),
+            mode: Mode::from_config(&config.source),
+            source_key: None,
+            hidden: config.hidden,
+            hide_idle: idle_after(config),
+            idle_since: None,
+            paused: false,
+            locked: config.placement.locked
+                || taskbar.is_some()
+                || (island.is_some() && !config.island.bubble_free()),
+            host,
+            surface,
+            view,
+            opacity: 0.0,
+            interval: (config.fps > 0).then(|| Duration::from_secs_f64(1.0 / config.fps as f64)),
+            next_frame: Instant::now(),
+            drawn_settled: false,
+            frames: 0,
+            mouse_inside: false,
+            hover: None,
+            pressed: None,
+            pressed_link: None,
+            pressed_return: false,
+            return_hover: false,
+            link_hover: false,
+            shown: ControlsView::default(),
+            colors: config.appearance.colors.clone(),
+            custom_colors: config.appearance.custom.clone(),
+            theme: config.appearance.theme.clone(),
+            blur,
+            palette: Palette::brand(),
+            line_palette: Palette::brand(),
+            click_through: config.placement.click_through && !config.placement.on_island(),
+            through_pass: config.placement.click_through && !config.placement.on_island(),
+            appearance: *appearance,
+            taskbar,
+            bar_items: config.placement.taskbar_items.clone(),
+            bar_lyrics: config.placement.taskbar_lyrics,
+            bar_style: config.placement.bar_style(),
+            romanization: Romanization::Off,
+            romanize: config.romanize,
+            word_sync: WordSync::default(),
+            gaps: Default::default(),
+            blur_lyrics: 0.0,
+            lyrics_scroll: 0.0,
+            lyrics_scrolled_at: Instant::now(),
+            lyrics_seen: 0,
+            on_top: config.placement.on_top && taskbar.is_none(),
+            accept_peek: config.placement.peek,
+            peek_seconds: config.peek_seconds,
+            peek_until: None,
+            global_hidden: false,
+            seeking: None,
+            pointer_at: None,
+            wheel_volume: true,
+            island,
+        })
+    }
+
+    /// Fica na barra de tarefas?
+    pub fn on_taskbar(&self) -> bool {
+        self.taskbar.is_some()
+    }
+
+    /// É a ilha?
+    pub fn is_island(&self) -> bool {
+        self.island.is_some()
+    }
+
+    /// Onde o widget aberto começa na janela, em DIP.
+    pub(crate) fn origin(&self) -> (f32, f32) {
+        match &self.island {
+            Some(st) => (st.geom.card.x, st.geom.card.y),
+            None => (self.view.overflow, self.view.overflow),
+        }
+    }
+
+    /// Preferências do Windows mudaram.
+    pub fn set_appearance(&mut self, appearance: &Appearance) -> windows::core::Result<()> {
+        // Na barra, a altura é a da barra: o texto do Windows não muda o tamanho.
+        let rescale = appearance.text_scale != self.appearance.text_scale && self.taskbar.is_none();
+        self.appearance = *appearance;
+        self.drawn_settled = false;
+        self.next_frame = Instant::now();
+        if self.island.is_some() {
+            return self.layout_island();
+        }
+        if rescale {
+            // O widget inteiro cresce com o texto, mantendo as proporções.
+            self.host.set_size_dip(scaled(self.view.size(), appearance));
+            self.host
+                .set_margin_dip(self.view.overflow * appearance.text_scale);
+            self.apply_changes(Changes::default())?;
+        }
+        Ok(())
+    }
+
+    pub fn reconfigure(
+        &mut self,
+        graphics: &Graphics,
+        config: &WidgetConfig,
+    ) -> windows::core::Result<()> {
+        if let Some(st) = &mut self.island {
+            st.saved = config.island.clone();
+            st.cfg = st.shown();
+            st.monitor = config.placement.monitor.clone();
+            if config.design != *self.view.design() {
+                self.view.set_design(graphics, &config.design)?;
+            }
+        } else if self.taskbar.is_none() && config.design != *self.view.design() {
+            let overflow = overflow_of(&config.design);
+            let resize =
+                config.design.size != self.view.design().size || overflow != self.view.overflow;
+            self.view.set_design(graphics, &config.design)?;
+            self.view.overflow = overflow;
+            if resize {
+                self.host
+                    .set_margin_dip(overflow * self.appearance.text_scale);
+                self.host
+                    .set_size_dip(scaled(self.view.size(), &self.appearance));
+                self.apply_changes(Changes::default())?;
+            }
+        }
+        self.name = config.name.clone();
+        let mode = Mode::from_config(&config.source);
+        if mode != self.mode {
+            self.mode = mode;
+            self.source_key = None;
+        }
+        self.hidden = config.hidden;
+        self.hide_idle = idle_after(config);
+        self.romanize = config.romanize;
+        self.locked = config.placement.locked
+            || self.taskbar.is_some()
+            || (self.island.is_some() && !config.island.bubble_free());
+        if self.island.is_none() {
+            self.click_through = config.placement.click_through;
+            self.through_pass = self.click_through;
+            self.host.set_click_through(config.placement.click_through);
+        }
+        self.on_top = config.placement.on_top && self.taskbar.is_none() && self.island.is_none();
+        self.accept_peek = config.placement.peek;
+        self.peek_seconds = config.peek_seconds;
+        if self.taskbar.is_none() && self.island.is_none() {
+            self.host.set_on_top(self.on_top);
+        }
+        self.view.bar_order = BarOrder::parse(&config.appearance.bar_order).unwrap_or_default();
+        self.view.bar_words = config.placement.taskbar_lyrics_words;
+        self.view.bar_marquee = config.placement.taskbar_marquee;
+        self.view.controls = controls_for(config);
+        self.taskbar = taskbar_request(config);
+        let (items, lyrics, style) = (
+            &config.placement.taskbar_items,
+            config.placement.taskbar_lyrics,
+            config.placement.bar_style(),
+        );
+        if *items != self.bar_items || lyrics != self.bar_lyrics || style != self.bar_style {
+            self.bar_items = items.clone();
+            self.bar_lyrics = lyrics;
+            self.bar_style = style;
+            if self.taskbar.is_some() {
+                let [w, h] = self.view.design().size;
+                let fresh = Design::taskbar(w, h, &self.bar_items, lyrics, style);
+                self.view.set_design(graphics, &fresh)?;
+            }
+        }
+        self.interval = (config.fps > 0).then(|| Duration::from_secs_f64(1.0 / config.fps as f64));
+        // O acrílico do Windows é retangular: só com o formato de sempre.
+        let blur = config.design.background.blur
+            && !config.design.background.shaped()
+            && config.placement.surface != "island"
+            && self.taskbar.is_none();
+        if blur != self.blur {
+            self.blur = blur;
+            self.host.set_blur(blur);
+        }
+        self.colors = config.appearance.colors.clone();
+        self.custom_colors = config.appearance.custom.clone();
+        self.theme = config.appearance.theme.clone();
+        self.next_frame = Instant::now();
+        self.drawn_settled = false;
+        self.layout_island()
+    }
+
+    pub fn apply_changes(&mut self, changes: Changes) -> windows::core::Result<()> {
+        if self.island.is_some() {
+            return self.layout_island();
+        }
+        self.host.apply(changes);
+        if self.taskbar.is_some() {
+            // Tamanho e escala vêm da leitura da barra ([`Self::place_on_taskbar`]).
+            self.drawn_settled = false;
+            return Ok(());
+        }
+        let r = self.host.target_rect();
+        let dpi = self.host.monitor().dpi as f32 * self.appearance.text_scale;
+        self.drawn_settled = false;
+        self.surface
+            .resize((r.right - r.left) as u32, (r.bottom - r.top) as u32, dpi)
+    }
+
+    pub fn monitor(&self) -> windows::Win32::Graphics::Gdi::HMONITOR {
+        self.host.monitor_handle()
+    }
+
+    /// Pausa ou retoma; devolve `true` se mudou.
+    pub fn set_paused(&mut self, paused: bool) -> bool {
+        let changed = paused != self.paused;
+        self.paused = paused;
+        if changed {
+            self.drawn_settled = false;
+            self.next_frame = Instant::now();
+        }
+        changed
+    }
+
+    /// Precisa do áudio da fonte (visível e não pausado).
+    pub fn consumes(&self) -> bool {
+        !self.hidden && (!self.paused || self.peek_until.is_some())
+    }
+
+    pub fn hwnd(&self) -> isize {
+        self.host.hwnd.0 as isize
+    }
+
+    /// Mostra a letra (para saber se vale buscar).
+    pub fn shows_lyrics(&self) -> bool {
+        let strip = self
+            .island
+            .as_ref()
+            .is_some_and(|st| st.cfg.tall() && st.cfg.line_text);
+        (self.view.design().lyrics.visible || strip) && !self.hidden
+    }
+
+    /// Algo novo para mostrar (faixa, capa): redesenha mesmo se estava parado.
+    pub fn invalidate(&mut self) {
+        self.drawn_settled = false;
+    }
+}

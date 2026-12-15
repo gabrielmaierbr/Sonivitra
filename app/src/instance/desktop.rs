@@ -1,0 +1,99 @@
+//! Widget da área de trabalho: passagem de cliques, margem dos efeitos e o
+//! atalho "mostrar".
+
+use std::time::Instant;
+
+use crate::instance::Instance;
+
+impl Instance {
+    /// Efeitos além das bordas: a margem deixa os cliques passarem.
+    pub fn overflows(&self) -> bool {
+        self.view.overflow > 0.0 && self.taskbar.is_none()
+    }
+
+    /// Widget da área de trabalho com a passagem de cliques ligada.
+    pub fn passes_clicks(&self) -> bool {
+        self.click_through && self.island.is_none() && self.taskbar.is_none()
+    }
+
+    /// Passagem de cliques num widget da área de trabalho: os cliques
+    /// atravessam, menos sobre os botões de reprodução. Com a janela sem
+    /// receber o mouse, a posição dele é conferida daqui (botões que só
+    /// aparecem com o mouse em cima também aparecem).
+    pub fn track_through(&mut self) {
+        if !self.passes_clicks() {
+            return;
+        }
+        use windows::Win32::Foundation::RECT;
+        use windows::Win32::UI::WindowsAndMessaging::GetWindowRect;
+        let (cursor, p) = crate::host::cursor_pos();
+        let mut r = RECT::default();
+        let inside = cursor
+            && self.opacity > 0.0
+            && unsafe { GetWindowRect(self.host.hwnd, &mut r).is_ok() }
+            && p.x >= r.left
+            && p.x < r.right
+            && p.y >= r.top
+            && p.y < r.bottom;
+        let now = Instant::now();
+        let local = inside.then(|| {
+            let scale = 96.0 / self.surface.dpi();
+            let (ox, oy) = self.origin();
+            self.view.to_content(
+                (p.x - r.left) as f32 * scale - ox,
+                (p.y - r.top) as f32 * scale - oy,
+            )
+        });
+        let button = local.and_then(|(x, y)| self.view.hit_test(x, y));
+        match local {
+            Some(l) if !self.mouse_inside || self.pointer_at != Some(l) => {
+                self.mouse_inside = true;
+                self.pointer_at = Some(l);
+                self.hover = button;
+                self.drawn_settled = false;
+                self.next_frame = self.next_frame.min(now);
+            }
+            None if self.mouse_inside && self.pressed.is_none() => {
+                self.mouse_inside = false;
+                self.pointer_at = None;
+                self.hover = None;
+                self.link_hover = false;
+                self.return_hover = false;
+                self.drawn_settled = false;
+                self.next_frame = self.next_frame.min(now);
+            }
+            _ => {}
+        }
+        let pass = button.is_none() && self.pressed.is_none();
+        if pass != self.through_pass {
+            self.through_pass = pass;
+            self.host.set_click_through(pass);
+        }
+    }
+
+    pub fn track_margin(&mut self) {
+        self.host.track_margin();
+    }
+
+    /// Atalho "mostrar": por cima de tudo até `until`, aparecendo suavemente.
+    /// Não ativa a janela (o foco fica onde estava).
+    pub fn peek(&mut self, until: Instant) {
+        if let Some(st) = &mut self.island {
+            st.forced_until = Some(until);
+            self.drawn_settled = false;
+            self.next_frame = Instant::now();
+            return;
+        }
+        if self.taskbar.is_some() || self.hidden || !self.accept_peek {
+            return;
+        }
+        if !self.on_top && self.peek_until.is_none() {
+            // Atrás das janelas: some e reaparece já por cima.
+            self.opacity = 0.0;
+            self.host.set_peek(true);
+        }
+        self.peek_until = Some(until);
+        self.drawn_settled = false;
+        self.next_frame = Instant::now();
+    }
+}
