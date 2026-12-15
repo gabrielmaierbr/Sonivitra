@@ -635,3 +635,7 @@
 "catalog.aqua" = "Aqua"
 
 "text_scale.title" = "Tamaño del texto"
+
+"island.anim.emerge" = "Surgir de la isla"
+"island.anim.stretch" = "Estirar desde la isla"
+"island.anim.bloom" = "Gota que se hincha"

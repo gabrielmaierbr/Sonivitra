@@ -336,9 +336,76 @@ pub fn open_frame(
             }
         }
         "pop" => {
-            // Salta do centro do widget, passando um pouco do tamanho.
+            // Salta da ilha para o lugar dele, passando um pouco do tamanho.
             let k = 0.25 + 0.75 * tt + 0.12 * (lin * std::f32::consts::PI).sin();
-            scaled(card.x + card.w / 2.0, card.y + card.h / 2.0, k)
+            let (fx, fy) = (from.x + from.w / 2.0, from.y + from.h / 2.0);
+            let (tx, ty) = (card.x + card.w / 2.0, card.y + card.h / 2.0);
+            scaled(fx + (tx - fx) * lin, fy + (ty - fy) * lin, k)
+        }
+        // Como a ilha do celular: a forma da ilha vira o widget e o
+        // conteúdo cresce junto, dentro dela (não aparece pronto no lugar).
+        "emerge" => {
+            // Cresce por inteiro da ilha, com a mola.
+            let rect = lerp_rect(from, card, tt);
+            riding(
+                OpenFrame {
+                    morph: true,
+                    rect,
+                    radius: from_radius + (card_radius - from_radius) * tt.min(1.0),
+                    fill: 1.0,
+                    content: ramp(0.12, 0.55),
+                    collapsed: 1.0 - ramp(0.0, 0.2),
+                    collapsed_fill: 0.0,
+                    ..still
+                },
+                card,
+            )
+        }
+        "stretch" => {
+            // Primeiro alarga (como a ilha esticando para os lados) e depois
+            // desce até a altura do widget.
+            let tw = (tt / 0.4).min(1.06);
+            let th = ((tt - 0.22) / 0.78).clamp(0.0, 1.08);
+            let l = |a: f32, b: f32, k: f32| a + (b - a) * k;
+            let rect = Rect::new(
+                l(from.x, card.x, tw),
+                l(from.y, card.y, th),
+                l(from.w, card.w, tw).max(1.0),
+                l(from.h, card.h, th).max(1.0),
+            );
+            riding(
+                OpenFrame {
+                    morph: true,
+                    rect,
+                    radius: from_radius + (card_radius - from_radius) * th.min(1.0),
+                    fill: 1.0,
+                    content: ramp(0.3, 0.75),
+                    collapsed: 1.0 - ramp(0.0, 0.25),
+                    collapsed_fill: 0.0,
+                    ..still
+                },
+                card,
+            )
+        }
+        "bloom" => {
+            // Uma gota que incha: continua redonda como a ilha até o fim e
+            // só então assenta nos cantos do widget.
+            let rect = lerp_rect(from, card, tt);
+            let round = rect.w.min(rect.h) / 2.0;
+            let settle = ramp(0.7, 1.0);
+            riding(
+                OpenFrame {
+                    morph: true,
+                    rect,
+                    radius: round + (card_radius - round) * settle,
+                    fill: 1.0,
+                    content: ramp(0.25, 0.7),
+                    collapsed: 1.0 - ramp(0.0, 0.3),
+                    collapsed_fill: 0.0,
+                    ..still
+                },
+                card,
+            )
         }
         "zoom" => {
             // Cresce do centro da linha (ou da bolha) até o lugar dele.
@@ -362,6 +429,21 @@ pub fn open_frame(
             collapsed_fill: 0.0,
             ..still
         },
+    }
+}
+
+/// O conteúdo acompanha o fundo: na maior escala que cabe nele, no meio
+/// (ao chegar, é o próprio widget no lugar dele).
+fn riding(f: OpenFrame, card: Rect) -> OpenFrame {
+    let k = (f.rect.w / card.w).min(f.rect.h / card.h).clamp(0.2, 1.1);
+    let origin = (
+        f.rect.x + (f.rect.w - card.w * k) / 2.0,
+        f.rect.y + (f.rect.h - card.h * k) / 2.0,
+    );
+    OpenFrame {
+        scale: k,
+        origin,
+        ..f
     }
 }
 
@@ -472,6 +554,22 @@ mod tests {
                     "{anim}: {r:?}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn conteudo_cresce_com_a_ilha() {
+        let from = Rect::new(100.0, 8.0, 300.0, 36.0);
+        let card = Rect::new(60.0, 4.0, 380.0, 150.0);
+        for anim in ["emerge", "stretch", "bloom"] {
+            let mid = open_frame(anim, 0.5, from, card, 18.0, 28.0);
+            assert!(mid.scale < 1.0, "{anim}: {}", mid.scale);
+            // O conteúdo fica dentro do fundo.
+            assert!(mid.origin.0 >= mid.rect.x - 0.5 && mid.origin.1 >= mid.rect.y - 0.5);
+            let end = open_frame(anim, 1.0, from, card, 18.0, 28.0);
+            assert!((end.scale - 1.0).abs() < 1e-4, "{anim}");
+            assert!((end.origin.0 - card.x).abs() < 0.5 && (end.origin.1 - card.y).abs() < 0.5);
+            assert_eq!(end.content, 1.0, "{anim}");
         }
     }
 

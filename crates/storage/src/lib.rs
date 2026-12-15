@@ -473,9 +473,12 @@ pub struct Island {
 /// Formatos da ilha recolhida.
 pub const ISLAND_MODES: [&str; 3] = ["line", "notch", "bubble"];
 /// Animações de abrir: mola (cresce a partir da linha), desdobrar (primeiro
-/// a largura, depois a altura), deslizar de cima, aproximar e esmaecer.
-pub const ISLAND_ANIMS: [&str; 8] = [
-    "spring", "unfold", "drop", "curtain", "slide", "zoom", "pop", "fade",
+/// a largura, depois a altura), cair, cortina, deslizar de cima, aproximar,
+/// saltar, esmaecer e as que saem da ilha com o conteúdo crescendo junto
+/// (surgir, esticar e gota).
+pub const ISLAND_ANIMS: [&str; 11] = [
+    "spring", "unfold", "drop", "curtain", "slide", "zoom", "pop", "fade", "emerge", "stretch",
+    "bloom",
 ];
 /// Cores da ilha.
 /// Espectro da linha recolhida: barras, estilos e cores.
