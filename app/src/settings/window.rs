@@ -1,39 +1,106 @@
-//! Janela da central de configurações: janela comum do Windows com Mica.
+//! Janela da central de configurações: janela comum do Windows, com a barra
+//! de título feita pela central.
 //!
-//! O conteúdo é desenhado com transparência por cima do Mica (o quadro da
-//! janela é estendido sobre toda a área cliente). O procedimento da janela só
-//! enfileira eventos ([`take_events`]); a central reage no laço principal.
+//! A área cliente cobre também a barra de título (o fundo passa por trás
+//! dos botões); as bordas de redimensionar continuam as do Windows. A faixa
+//! de cima arrasta a janela e os botões minimizar, maximizar e fechar são
+//! desenhados pela central ([`CaptionButton`]), respondendo como os do
+//! Windows (inclusive os layouts do Windows 11 sobre o maximizar). O
+//! procedimento da janela só enfileira eventos ([`take_events`]); a central
+//! reage no laço principal.
 
 use std::cell::RefCell;
 
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{
     DWMSBT_MAINWINDOW, DWMWA_CAPTION_COLOR, DWMWA_SYSTEMBACKDROP_TYPE,
     DWMWA_USE_IMMERSIVE_DARK_MODE, DwmExtendFrameIntoClientArea, DwmSetWindowAttribute,
 };
 use windows::Win32::Graphics::Gdi::{
-    BeginPaint, EndPaint, MONITOR_DEFAULTTOPRIMARY, MonitorFromPoint, PAINTSTRUCT,
+    BeginPaint, EndPaint, MONITOR_DEFAULTTOPRIMARY, MonitorFromPoint, PAINTSTRUCT, ScreenToClient,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Controls::MARGINS;
-use windows::Win32::UI::HiDpi::GetDpiForWindow;
+use windows::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, ReleaseCapture, SetCapture, SetFocus, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
-    VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
+    GetKeyState, ReleaseCapture, SetCapture, SetFocus, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT,
+    TrackMouseEvent, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, GetClientRect, ICON_BIG, ICON_SMALL, IDC_ARROW,
-    IsIconic, LoadCursorW, MINMAXINFO, RegisterClassW, SW_RESTORE, SW_SHOW, SWP_NOACTIVATE,
-    SWP_NOZORDER, SendMessageW, SetForegroundWindow, SetWindowPos, ShowWindow, WINDOW_EX_STYLE,
-    WM_CHAR, WM_CLOSE, WM_DPICHANGED, WM_ERASEBKGND, WM_GETMINMAXINFO, WM_KEYDOWN, WM_LBUTTONDOWN,
-    WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WM_SETICON, WM_SETTINGCHANGE, WM_SIZE,
-    WM_SYSCOLORCHANGE, WM_SYSKEYDOWN, WNDCLASSW, WS_EX_NOREDIRECTIONBITMAP, WS_OVERLAPPEDWINDOW,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, GetClientRect, HTCAPTION, HTCLIENT, HTCLOSE,
+    HTMAXBUTTON, HTMINBUTTON, HTTOP, ICON_BIG, ICON_SMALL, IDC_ARROW, IsIconic, IsZoomed,
+    LoadCursorW, MINMAXINFO, NCCALCSIZE_PARAMS, PostMessageW, RegisterClassW, SC_CLOSE,
+    SC_MAXIMIZE, SC_MINIMIZE, SC_RESTORE, SM_CXPADDEDBORDER, SM_CYSIZEFRAME, SW_RESTORE, SW_SHOW,
+    SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SendMessageW,
+    SetForegroundWindow, SetWindowPos, ShowWindow, WINDOW_EX_STYLE, WM_CHAR, WM_CLOSE,
+    WM_DPICHANGED, WM_ERASEBKGND, WM_GETMINMAXINFO, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP,
+    WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCCALCSIZE, WM_NCHITTEST, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN,
+    WM_NCLBUTTONUP, WM_NCMOUSEMOVE, WM_PAINT, WM_SETICON, WM_SETTINGCHANGE, WM_SIZE,
+    WM_SYSCOLORCHANGE, WM_SYSCOMMAND, WM_SYSKEYDOWN, WNDCLASSW, WS_EX_NOREDIRECTIONBITMAP,
+    WS_OVERLAPPEDWINDOW,
 };
 use windows::core::{HSTRING, Result, w};
 
 use crate::tray;
 
 const WM_MOUSELEAVE: u32 = 0x02A3;
+const WM_NCMOUSELEAVE: u32 = 0x02A2;
+
+/// Altura da faixa de cima, que arrasta a janela, em DIP.
+pub const CAPTION_H: f32 = 36.0;
+/// Tamanho de cada botão da janela, em DIP.
+pub const CAPTION_BUTTON: (f32, f32) = (46.0, 32.0);
+
+/// Botões da janela, no canto de cima à direita.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CaptionButton {
+    Minimize,
+    Maximize,
+    Close,
+}
+
+impl CaptionButton {
+    pub const ALL: [Self; 3] = [Self::Minimize, Self::Maximize, Self::Close];
+
+    /// Posição na janela de largura `width` (DIP): `(x, y, w, h)`.
+    pub fn rect(self, width: f32) -> (f32, f32, f32, f32) {
+        let (w, h) = CAPTION_BUTTON;
+        let from_right = match self {
+            Self::Minimize => 3.0,
+            Self::Maximize => 2.0,
+            Self::Close => 1.0,
+        };
+        (width - from_right * w, 0.0, w, h)
+    }
+
+    fn at(x: f32, y: f32, width: f32) -> Option<Self> {
+        Self::ALL.into_iter().find(|b| {
+            let (bx, by, bw, bh) = b.rect(width);
+            x >= bx && x < bx + bw && y >= by && y < by + bh
+        })
+    }
+
+    /// Código do Windows para o lugar (os layouts do Windows 11 aparecem
+    /// sobre `HTMAXBUTTON`).
+    fn hit(self) -> u32 {
+        match self {
+            Self::Minimize => HTMINBUTTON,
+            Self::Maximize => HTMAXBUTTON,
+            Self::Close => HTCLOSE,
+        }
+    }
+
+    fn from_hit(hit: usize) -> Option<Self> {
+        Self::ALL.into_iter().find(|b| b.hit() as usize == hit)
+    }
+}
+
+/// Botão da janela sob o mouse e o apertado agora.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct CaptionState {
+    pub hover: Option<CaptionButton>,
+    pub pressed: Option<CaptionButton>,
+}
 
 /// Tamanho inicial e mínimo, em DIP.
 pub const INITIAL_SIZE: (f32, f32) = (1000.0, 700.0);
@@ -63,12 +130,30 @@ pub enum Event {
     Close,
     /// O Windows pediu para redesenhar.
     Paint,
+    /// O mouse entrou, saiu ou apertou um botão da janela.
+    Caption(CaptionState),
 }
 
 thread_local! {
     static EVENTS: RefCell<Vec<Event>> = const { RefCell::new(Vec::new()) };
     /// Primeira metade de um caractere fora do plano básico (ex.: emoji).
     static HIGH_SURROGATE: std::cell::Cell<u16> = const { std::cell::Cell::new(0) };
+    static CAPTION: std::cell::Cell<CaptionState> =
+        const { std::cell::Cell::new(CaptionState { hover: None, pressed: None }) };
+}
+
+fn set_caption_state(state: CaptionState) {
+    if CAPTION.with(|c| c.replace(state)) != state {
+        push(Event::Caption(state));
+    }
+}
+
+/// Espessura da borda de redimensionar em cima, em pixels.
+fn frame_thickness(hwnd: HWND) -> i32 {
+    unsafe {
+        let dpi = GetDpiForWindow(hwnd);
+        GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi)
+    }
 }
 
 /// Texto da área de transferência, se houver.
@@ -173,6 +258,16 @@ impl Window {
                     cyBottomHeight: -1,
                 },
             );
+            // Recalcula o quadro: a barra de título passa a ser da central.
+            let _ = SetWindowPos(
+                hwnd,
+                None,
+                0,
+                0,
+                0,
+                0,
+                SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+            );
             let (small, big) = tray::icon_sizes(GetDpiForWindow(hwnd));
             for (kind, size) in [(ICON_SMALL, small), (ICON_BIG, big)] {
                 if let Some(icon) = tray::app_icon(size) {
@@ -232,6 +327,11 @@ impl Window {
         }
     }
 
+    /// A janela está maximizada (o botão mostra "restaurar").
+    pub fn maximized(&self) -> bool {
+        unsafe { IsZoomed(self.hwnd).as_bool() }
+    }
+
     pub fn dpi(&self) -> f32 {
         unsafe { GetDpiForWindow(self.hwnd) as f32 }
     }
@@ -269,7 +369,98 @@ impl Drop for Window {
 unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     unsafe {
         match msg {
+            // Sem a barra de título do Windows: a área cliente sobe até o
+            // topo; as outras bordas continuam as dele.
+            WM_NCCALCSIZE if wp.0 != 0 => {
+                let params = &mut *(lp.0 as *mut NCCALCSIZE_PARAMS);
+                let top = params.rgrc[0].top;
+                let _ = DefWindowProcW(hwnd, msg, wp, lp);
+                params.rgrc[0].top = top;
+                // Maximizada, a janela passa da tela pela espessura da borda.
+                if IsZoomed(hwnd).as_bool() {
+                    params.rgrc[0].top += frame_thickness(hwnd);
+                }
+                LRESULT(0)
+            }
+            WM_NCHITTEST => {
+                let hit = DefWindowProcW(hwnd, msg, wp, lp);
+                if hit.0 != HTCLIENT as isize {
+                    return hit;
+                }
+                let (sx, sy) = point(lp);
+                let mut pt = POINT { x: sx, y: sy };
+                let _ = ScreenToClient(hwnd, &mut pt);
+                let mut rc = RECT::default();
+                let _ = GetClientRect(hwnd, &mut rc);
+                let k = GetDpiForWindow(hwnd).max(96) as f32 / 96.0;
+                let (x, y) = (pt.x as f32 / k, pt.y as f32 / k);
+                let maximized = IsZoomed(hwnd).as_bool();
+                if !maximized && pt.y < frame_thickness(hwnd) {
+                    return LRESULT(HTTOP as isize);
+                }
+                if let Some(b) = CaptionButton::at(x, y, rc.right as f32 / k) {
+                    return LRESULT(b.hit() as isize);
+                }
+                if y < CAPTION_H {
+                    return LRESULT(HTCAPTION as isize);
+                }
+                LRESULT(HTCLIENT as isize)
+            }
+            // Botões da janela: a central desenha; aqui só o estado e a ação.
+            WM_NCMOUSEMOVE => {
+                let _ = TrackMouseEvent(&mut TRACKMOUSEEVENT {
+                    cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
+                    dwFlags: TME_LEAVE | TME_NONCLIENT,
+                    hwndTrack: hwnd,
+                    dwHoverTime: 0,
+                });
+                let hover = CaptionButton::from_hit(wp.0);
+                let pressed = CAPTION
+                    .with(|c| c.get().pressed)
+                    .filter(|_| hover.is_some());
+                set_caption_state(CaptionState { hover, pressed });
+                if hover.is_some() {
+                    LRESULT(0)
+                } else {
+                    DefWindowProcW(hwnd, msg, wp, lp)
+                }
+            }
+            WM_NCMOUSELEAVE => {
+                set_caption_state(CaptionState::default());
+                DefWindowProcW(hwnd, msg, wp, lp)
+            }
+            WM_NCLBUTTONDOWN | WM_NCLBUTTONDBLCLK if CaptionButton::from_hit(wp.0).is_some() => {
+                let b = CaptionButton::from_hit(wp.0);
+                set_caption_state(CaptionState {
+                    hover: b,
+                    pressed: b,
+                });
+                LRESULT(0)
+            }
+            WM_NCLBUTTONUP if CaptionButton::from_hit(wp.0).is_some() => {
+                let b = CaptionButton::from_hit(wp.0);
+                if CAPTION.with(|c| c.get().pressed) == b {
+                    let command = match b {
+                        Some(CaptionButton::Minimize) => SC_MINIMIZE,
+                        Some(CaptionButton::Maximize) if IsZoomed(hwnd).as_bool() => SC_RESTORE,
+                        Some(CaptionButton::Maximize) => SC_MAXIMIZE,
+                        _ => SC_CLOSE,
+                    };
+                    let _ = PostMessageW(
+                        Some(hwnd),
+                        WM_SYSCOMMAND,
+                        WPARAM(command as usize),
+                        LPARAM(0),
+                    );
+                }
+                set_caption_state(CaptionState {
+                    hover: b,
+                    pressed: None,
+                });
+                LRESULT(0)
+            }
             WM_MOUSEMOVE => {
+                set_caption_state(CaptionState::default());
                 let _ = TrackMouseEvent(&mut TRACKMOUSEEVENT {
                     cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
                     dwFlags: TME_LEAVE,

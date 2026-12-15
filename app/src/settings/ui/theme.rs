@@ -25,8 +25,9 @@ pub mod space {
     pub const CONTROL_INSET: f32 = 20.0;
     /// Acima do título de uma seção.
     pub const SECTION: f32 = 16.0;
-    /// Margem do painel do conteúdo: em cima, à direita e embaixo.
-    pub const PANEL_TOP: f32 = 8.0;
+    /// Margem do painel do conteúdo: em cima (abaixo da faixa que arrasta
+    /// a janela), à direita e embaixo.
+    pub const PANEL_TOP: f32 = 36.0;
     pub const PANEL_EDGE: f32 = 12.0;
 }
 
@@ -199,6 +200,8 @@ pub struct Styles {
     pub caption_wrap: TextStyle,
     pub icon: TextStyle,
     pub icon_small: TextStyle,
+    /// Ícones dos botões da janela.
+    pub icon_tiny: TextStyle,
     /// Tamanho do texto do Windows (1.0 a 2.25): as alturas crescem junto.
     pub k: f32,
 }
@@ -234,6 +237,7 @@ impl Styles {
             caption_wrap: g.text_style_with(small, Regular, 12.0 * k, Leading, true)?,
             icon: g.text_style_with(icons, Regular, 16.0, Center, false)?,
             icon_small: g.text_style_with(icons, Regular, 12.0, Center, false)?,
+            icon_tiny: g.text_style_with(icons, Regular, 10.0, Center, false)?,
             k,
         })
     }

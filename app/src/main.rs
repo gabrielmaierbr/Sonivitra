@@ -431,6 +431,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 update: &updater.status,
                 hotkeys_failed: &hotkeys.failed,
                 packs: &packs.states,
+                now: now_track(&sources, windows_current.as_deref()),
             };
             let outcome = s.step(&graphics, &mut model)?;
             match outcome.update {
@@ -910,6 +911,31 @@ fn media_target<'a>(
         .filter(|s| s.present)
         .or_else(|| open().find(|s| s.state == sonivitra_media::PlaybackState::Playing))
         .or_else(|| open().next())
+}
+
+/// Música para o rodapé da central: a sessão atual do Windows; senão, uma
+/// que esteja tocando; senão, qualquer uma com título.
+fn now_track(
+    sources: &HashMap<String, Source>,
+    windows_current: Option<&str>,
+) -> Option<settings::NowTrack> {
+    let shown = |s: &&Source| s.present && !s.now.title.is_empty();
+    let playing = |s: &Source| s.state == sonivitra_media::PlaybackState::Playing;
+    let source = windows_current
+        .and_then(|k| sources.get(k))
+        .filter(shown)
+        .or_else(|| sources.values().filter(shown).find(|s| playing(s)))
+        .or_else(|| {
+            let mut open: Vec<&Source> = sources.values().filter(shown).collect();
+            open.sort_by_key(|s| s.app_id().to_lowercase());
+            open.first().copied()
+        })?;
+    Some(settings::NowTrack {
+        title: source.now.title.clone(),
+        artist: source.now.artist.clone(),
+        cover: source.now.cover.clone(),
+        playing: playing(source),
+    })
 }
 
 /// Aplicativos com sessão de mídia agora, em ordem alfabética.

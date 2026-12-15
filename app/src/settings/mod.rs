@@ -4,6 +4,7 @@
 //! está aberta). As mudanças valem na hora: a central altera a configuração e
 //! o laço principal salva e aplica aos widgets.
 
+mod chrome;
 mod editor;
 mod files;
 mod modules;
@@ -25,7 +26,7 @@ use pages::{
     about::page_about, general::page_general, hotkeys::page_hotkeys, island::page_island,
     lyrics::page_lyrics, widget::page_widget, widgets::page_widgets,
 };
-use ui::{Backdrop, Input, Key, Styles, Theme, Ui, UiState, icon, id, radius, space};
+use ui::{Input, Key, Styles, Theme, Ui, UiState, id, radius, space};
 use window::{Event, Window};
 
 /// O que a configuração e o mundo de fora oferecem à central.
@@ -42,6 +43,16 @@ pub struct Model<'a> {
     /// Dados de romanização de cada língua (japonês, chinês, coreano,
     /// cirílico).
     pub packs: &'a [crate::packs::State; 4],
+    /// Música tocando agora (rodapé da navegação).
+    pub now: Option<NowTrack>,
+}
+
+/// Música tocando agora, como a central mostra.
+pub struct NowTrack {
+    pub title: String,
+    pub artist: String,
+    pub cover: Option<Image>,
+    pub playing: bool,
 }
 
 /// Pedido da central sobre um dicionário de romanização (índice em
@@ -89,8 +100,8 @@ enum Page {
 }
 
 /// Largura da navegação aberta e recolhida, em DIP.
-const NAV_OPEN: f32 = 280.0;
-const NAV_CLOSED: f32 = 48.0;
+const NAV_OPEN: f32 = 256.0;
+const NAV_CLOSED: f32 = 68.0;
 /// Abaixo desta largura a navegação começa recolhida.
 const NAV_AUTO: f32 = 860.0;
 /// Coluna de conteúdo: largura máxima e margens.
@@ -126,6 +137,8 @@ pub struct Settings {
     editor: editor::EditorState,
     needs_frame: bool,
     last: Instant,
+    /// Botões da janela: sob o mouse e apertado.
+    caption: window::CaptionState,
 }
 
 impl Settings {
@@ -161,6 +174,7 @@ impl Settings {
             editor: editor::EditorState::default(),
             needs_frame: true,
             last: Instant::now(),
+            caption: window::CaptionState::default(),
         };
         settings.state.still = appearance.reduce_motion;
         settings.load_logo(graphics);
@@ -295,6 +309,13 @@ impl Settings {
                     self.input.down = false;
                 }
                 Event::Wheel(clicks) => self.input.wheel += clicks,
+                Event::Caption(state) => {
+                    self.caption = state;
+                    // Sobre os botões da janela, o mouse saiu da página.
+                    if state.hover.is_some() && !self.input.down {
+                        self.input.mouse = None;
+                    }
+                }
                 Event::Char(c) => self.input.chars.push(c),
                 Event::Key {
                     vk,
@@ -405,7 +426,7 @@ impl Settings {
         );
 
         if let Some(b) = self.theme.backdrop {
-            paint_backdrop(&ui, b, bounds);
+            chrome::paint_backdrop(&ui, b, bounds);
         }
 
         // Navegação lateral.
@@ -414,78 +435,11 @@ impl Settings {
             if nav_open { NAV_OPEN } else { NAV_CLOSED },
             0.08,
         );
-        let s = model.strings;
-        if ui.icon_button(
-            id("nav.toggle"),
-            Rect::new(4.0, 4.0, 40.0, 36.0),
-            icon::MENU,
-        ) {
+        let nav = chrome::paint_nav(&mut ui, model, self.page, self.logo.as_ref(), nav_w, h);
+        if nav.toggle {
             self.nav_open = Some(!nav_open);
         }
-        let item = |i: f32| Rect::new(4.0, 48.0 + i * 40.0, nav_w - 8.0, 36.0);
-        let mut target = None;
-        let island_id = model.config.island().map(|w| w.id);
-        let on_island = match self.page {
-            Page::Island => true,
-            Page::Widget(w) | Page::Editor(w) => Some(w) == island_id,
-            _ => false,
-        };
-        let on_widgets = !on_island && matches!(self.page, Page::Widgets | Page::Widget(_));
-        if ui.nav_item(
-            id("nav.widgets"),
-            item(0.0),
-            icon::TILES,
-            s.get("nav.widgets"),
-            on_widgets,
-        ) {
-            target = Some(Page::Widgets);
-        }
-        if ui.nav_item(
-            id("nav.island"),
-            item(1.0),
-            icon::ISLAND,
-            s.get("nav.island"),
-            on_island,
-        ) {
-            target = Some(Page::Island);
-        }
-        if ui.nav_item(
-            id("nav.lyrics"),
-            item(2.0),
-            icon::LYRICS,
-            s.get("section.lyrics"),
-            self.page == Page::Lyrics,
-        ) {
-            target = Some(Page::Lyrics);
-        }
-        if ui.nav_item(
-            id("nav.hotkeys"),
-            item(3.0),
-            icon::KEYBOARD,
-            s.get("nav.hotkeys"),
-            self.page == Page::Hotkeys,
-        ) {
-            target = Some(Page::Hotkeys);
-        }
-        if ui.nav_item(
-            id("nav.general"),
-            item(4.0),
-            icon::SETTINGS,
-            s.get("nav.general"),
-            self.page == Page::General,
-        ) {
-            target = Some(Page::General);
-        }
-        let about = Rect::new(4.0, h - 44.0, nav_w - 8.0, 36.0);
-        if ui.nav_item(
-            id("nav.about"),
-            about,
-            icon::INFO,
-            s.get("nav.about"),
-            self.page == Page::About,
-        ) {
-            target = Some(Page::About);
-        }
+        let mut target = nav.target;
 
         // Área de conteúdo: painel arredondado sobre o fundo.
         let panel = Rect::new(
@@ -561,6 +515,7 @@ impl Settings {
                 _ => {}
             }
         }
+        chrome::paint_caption(&ui, self.caption, self.window.maximized(), w);
         let animating = ui.finish(bounds);
         frame.present()?;
 
@@ -624,23 +579,4 @@ fn parent_page(config: &sonivitra_storage::Config, wid: u32) -> Page {
     } else {
         Page::Widgets
     }
-}
-
-/// Fundo da janela: base com um brilho violeta em cima à esquerda e outro,
-/// mais fraco, embaixo à esquerda.
-fn paint_backdrop(ui: &Ui, b: Backdrop, r: Rect) {
-    ui.frame.fill_rect(r, b.base);
-    let clear = |c: Color| c.with_alpha(0.0);
-    ui.frame.fill_radial(
-        r,
-        (0.0, 0.0),
-        (r.w * 0.55, r.h * 0.8),
-        &[(0.0, b.glow), (1.0, clear(b.glow))],
-    );
-    ui.frame.fill_radial(
-        r,
-        (0.0, r.h),
-        (r.w * 0.35, r.h * 0.55),
-        &[(0.0, b.low_glow), (1.0, clear(b.low_glow))],
-    );
 }

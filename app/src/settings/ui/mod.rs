@@ -35,7 +35,6 @@ pub fn id(name: &str) -> Id {
 
 /// Ícones da fonte Segoe Fluent Icons (Segoe MDL2 Assets no Windows 10).
 pub mod icon {
-    pub const MENU: &str = "\u{E700}";
     pub const SETTINGS: &str = "\u{E713}";
     pub const INFO: &str = "\u{E946}";
     pub const CHEVRON_DOWN: &str = "\u{E70D}";
@@ -90,6 +89,10 @@ pub mod icon {
     pub const NEXT: &str = "\u{E893}";
     pub const PREVIOUS: &str = "\u{E892}";
     pub const ISLAND: &str = "\u{E7F4}";
+    pub const CHROME_MINIMIZE: &str = "\u{E921}";
+    pub const CHROME_MAXIMIZE: &str = "\u{E922}";
+    pub const CHROME_RESTORE: &str = "\u{E923}";
+    pub const CHROME_CLOSE: &str = "\u{E8BB}";
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
