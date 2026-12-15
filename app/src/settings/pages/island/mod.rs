@@ -488,7 +488,7 @@ pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
     }
 
     section(ui, p, s.get("island.open_close"));
-    let opens = ["hover", "click", "double_click", "always"];
+    let opens = sonivitra_storage::ISLAND_OPENS;
     let open = model.config.widgets[index].island.open.clone();
     if let Some(i) = combo(ui, p, "open", icon::MOUSE, &opens, &open) {
         model.config.widgets[index].island.open = opens[i].into();

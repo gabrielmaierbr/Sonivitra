@@ -32,7 +32,7 @@ pub(super) const OPTIONS: &[(&str, &[&str])] = &[
     ("ISLAND_SPECTRUM_COLOR", &crate::ISLAND_SPECTRUM_COLORS),
     ("ISLAND_BUBBLE_DOCK", &crate::BUBBLE_DOCKS),
     ("ISLAND_BUBBLE_OPEN", &crate::BUBBLE_OPENS),
-    ("ISLAND_OPEN", &["hover", "click", "double_click", "always"]),
+    ("ISLAND_OPEN", &crate::ISLAND_OPENS),
     ("ISLAND_IDLE", &crate::ISLAND_IDLES),
 ];
 

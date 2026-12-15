@@ -46,7 +46,7 @@ impl Instance {
         if let (Some(st), Mouse::Down(..)) = (&mut self.island, event)
             && st.t < 0.5
         {
-            if st.cfg.open == "double_click" {
+            if matches!(st.cfg.open.as_str(), "double_click" | "manual") {
                 return outcome;
             }
             st.by_pointer = true;

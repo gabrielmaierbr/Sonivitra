@@ -420,7 +420,8 @@ pub struct Island {
     /// Os cliques atravessam a ilha (o mouse ainda abre ela).
     pub click_through: bool,
     /// Como abre: `hover` (mouse em cima), `click`, `double_click` (clique
-    /// duplo, também com a passagem de cliques) ou `always` (sempre aberta).
+    /// duplo, também com a passagem de cliques), `always` (sempre aberta) ou
+    /// `manual` (o mouse não abre: só a troca de música e o atalho).
     pub open: String,
     /// Atraso para abrir com o mouse e para fechar depois que ele sai, em s.
     pub open_delay: f32,
@@ -476,6 +477,10 @@ pub struct Island {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub motion: Option<crate::effects::Effect>,
 }
+
+/// Como a ilha abre: com o mouse em cima, clique, clique duplo, sempre
+/// aberta ou só sozinha (ao trocar de música) e pelo atalho.
+pub const ISLAND_OPENS: [&str; 5] = ["hover", "click", "double_click", "always", "manual"];
 
 /// Formatos da ilha recolhida.
 pub const ISLAND_MODES: [&str; 3] = ["line", "notch", "bubble"];
@@ -676,7 +681,7 @@ impl Island {
         {
             self.style.clear();
         }
-        if !["hover", "click", "double_click", "always"].contains(&self.open.as_str()) {
+        if !ISLAND_OPENS.contains(&self.open.as_str()) {
             self.open = d.open;
         }
         if !ISLAND_POSITIONS.contains(&self.position.as_str()) {

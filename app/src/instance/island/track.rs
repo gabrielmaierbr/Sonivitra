@@ -81,6 +81,9 @@ impl Instance {
                 st.by_pointer = true;
                 st.away_since = None;
             }
+            // O mouse não abre; aberta (música nova ou atalho), ela fica
+            // enquanto ele estiver em cima.
+            "manual" if open && over => st.by_pointer = true,
             _ if held(st.away_since, st.cfg.close_delay) => st.by_pointer = false,
             _ => {}
         }
@@ -94,7 +97,8 @@ impl Instance {
                 || if open {
                     inside(reach)
                 } else {
-                    inside(g.collapsed) || (catches && inside(g.hot))
+                    // No modo manual, os cliques passam pela linha.
+                    (st.cfg.open != "manual" && inside(g.collapsed)) || (catches && inside(g.hot))
                 });
         // Com a passagem de cliques, só os botões de reprodução do widget
         // aberto seguram o clique.

@@ -699,3 +699,5 @@
 "fx_motion.metro_motion" = "Metro"
 "fx_motion.material_motion" = "Material You"
 "fx_motion.aqua_motion" = "Aqua"
+
+"island.open.manual" = "Só ao trocar de música ou pelo atalho"
