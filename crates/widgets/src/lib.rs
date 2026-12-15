@@ -4,6 +4,7 @@
 //! (texto, capa decodificada, barras) e desenha num [`Frame`].
 
 pub mod island;
-pub mod media;
 pub mod modules;
 pub mod palette;
+pub mod taskbar;
+pub mod widget;

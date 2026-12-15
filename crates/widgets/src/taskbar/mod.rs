@@ -1,0 +1,224 @@
+//! Barra de tarefas: só a linha cantada da letra.
+
+use sonivitra_render::{Color, Frame, Rect};
+
+use crate::modules::lyrics::gaps;
+use crate::modules::lyrics::options::{Gaps, Romanization, WordSync};
+use crate::modules::lyrics::sung::{self, SungColors, SungLook};
+use crate::modules::lyrics::text::sung_rects;
+use crate::modules::shapes::rect;
+use crate::palette::{Palette, mix};
+use crate::widget::{MediaWidget, NowPlaying};
+
+impl MediaWidget {
+    /// Barra de tarefas: só a linha cantada. Com espaço, ela fica ao lado do
+    /// título e do artista; sem espaço, no lugar do artista, que volta sem
+    /// letra (ou num trecho sem canto).
+    pub(crate) fn paint_lyric_line(
+        &self,
+        frame: &Frame<'_>,
+        palette: &Palette,
+        now: &NowPlaying,
+        fade: impl Fn(Color) -> Color,
+    ) {
+        let mut r = self.text_rect(&self.design.lyrics);
+        // Ao lado do artista (ele já está à vista) ou no lugar dele.
+        let beside = self.design.artist.visible;
+        if beside {
+            // Centrada no espaço livre de verdade: do fim do título/artista
+            // (o espaço deles é reservado, mas o texto costuma ser menor) até
+            // o próximo item.
+            let d = &self.design;
+            let slot = rect(d.title.rect);
+            let used = self
+                .title
+                .measure(&now.title, slot.w)
+                .0
+                .max(self.artist.measure(&now.artist, slot.w).0)
+                .min(slot.w);
+            let start = slot.x + used + 12.0;
+            if start < r.x {
+                r.w += r.x - start;
+                r.x = start;
+            }
+        }
+        let style = &self.lyrics;
+        let at = self.lyrics_at.get();
+        let pos = at.position_ms;
+        let line = now
+            .lyrics
+            .as_deref()
+            .filter(|l| l.sync != sonivitra_lyrics::Sync::None)
+            .and_then(|l| {
+                let i = l.current(pos)?;
+                let quiet = at.gaps != Gaps::Off && l.gap(pos) > 0.5;
+                let line = &l.lines[i];
+                if line.text.trim().is_empty() || quiet {
+                    return None;
+                }
+                let text = match (at.romanization, line.roman.as_deref()) {
+                    (Romanization::Only, Some(r)) => r,
+                    _ => &line.text,
+                };
+                Some((l, i, text))
+            });
+        match line {
+            Some((l, i, text)) => {
+                let line = &l.lines[i];
+                let start = line.time_ms.unwrap_or(0);
+                // A linha nova aparece em 250 ms.
+                let k = if at.still {
+                    1.0
+                } else {
+                    ((pos - start) as f32 / 250.0).clamp(0.0, 1.0)
+                };
+                let c = palette.lyrics;
+                let color = fade(c.with_alpha(c.a * (0.35 + 0.65 * k)));
+                // "Ambas": a romanização embaixo, menor; as duas juntas no
+                // meio da altura da linha.
+                let roman = match (at.romanization, line.roman.as_deref()) {
+                    (Romanization::Both, Some(rt)) => Some(rt),
+                    _ => None,
+                };
+                if let Some(rt) = roman {
+                    let h1 = style.measure(text, 100_000.0).1;
+                    let (rw, h2) = self.roman.measure(rt, 100_000.0);
+                    let top = r.y + (r.h - h1 - 1.0 - h2) / 2.0;
+                    let rr = Rect::new(r.x, top + h1 + 1.0, r.w, h2);
+                    // Longa demais: rola com o tempo da linha, como o original.
+                    let overflow = (rw - r.w).max(0.0);
+                    let offset = if overflow > 0.5 && !at.still {
+                        let end = line
+                            .end_ms
+                            .or_else(|| l.lines.get(i + 1).and_then(|n| n.time_ms))
+                            .unwrap_or(start + 4_000);
+                        let t = ((pos - start) as f32 / (end - start).max(1) as f32 - 0.15) / 0.7;
+                        let t = t.clamp(0.0, 1.0);
+                        overflow * t * t * (3.0 - 2.0 * t)
+                    } else {
+                        0.0
+                    };
+                    let box_w = if overflow > 0.5 { rw + 2.0 } else { rr.w };
+                    let dim = palette.lyrics_dim;
+                    frame.push_clip(rr);
+                    frame.text(
+                        rt,
+                        &self.roman,
+                        Rect::new(rr.x - offset, rr.y, box_w, rr.h),
+                        fade(dim.with_alpha(dim.a * (0.35 + 0.65 * k))),
+                    );
+                    frame.pop_clip();
+                    r = Rect::new(r.x, top, r.w, h1);
+                }
+                // Palavra a palavra, se pedido e se a letra tiver os tempos.
+                let sung = (self.bar_words && at.words != WordSync::Off && text == line.text)
+                    .then(|| l.sung(i, pos))
+                    .flatten();
+                let full = style.measure(text, 100_000.0).0;
+                let overflow = (full - r.w).max(0.0);
+                // Sem animação (ou cabendo), a linha fica parada, com reticências.
+                if (overflow <= 0.5 || at.still) && sung.is_none() {
+                    frame.text(text, style, r, color);
+                    return;
+                }
+                // Linha que não cabe: rola para a esquerda acompanhando o
+                // canto (pela palavra cantada ou, sem ela, pelo tempo da
+                // linha), parada um pouco no começo e no fim.
+                let box_w = if overflow > 0.5 { full + 2.0 } else { r.w };
+                let rects = sung.map(|s| sung_rects(style, text, box_w, s, at.still));
+                let offset = if overflow > 0.5 {
+                    let lead = match &rects {
+                        Some(rs) => rs.last().map_or(0.0, |q| q.right()) - r.w * 0.5,
+                        None => {
+                            let end = line
+                                .end_ms
+                                .or_else(|| l.lines.get(i + 1).and_then(|n| n.time_ms))
+                                .unwrap_or(start + 4_000);
+                            let t =
+                                ((pos - start) as f32 / (end - start).max(1) as f32 - 0.15) / 0.7;
+                            let t = t.clamp(0.0, 1.0);
+                            overflow * t * t * (3.0 - 2.0 * t)
+                        }
+                    };
+                    lead.clamp(0.0, overflow)
+                } else {
+                    0.0
+                };
+                let tr = Rect::new(r.x - offset, r.y, box_w, r.h);
+                frame.push_clip(r);
+                match sung {
+                    Some(sg) => {
+                        let dim = fade(
+                            mix(palette.lyrics_dim, palette.lyrics, 0.35)
+                                .with_alpha(c.a * 0.8 * (0.35 + 0.65 * k)),
+                        );
+                        let colors = SungColors {
+                            dim,
+                            lit: match palette.highlight {
+                                Some(h) if at.words != WordSync::Glow => h.with_alpha(color.a),
+                                _ => color,
+                            },
+                            glow: palette
+                                .highlight
+                                .unwrap_or(palette.bar_high)
+                                .with_alpha(color.a),
+                        };
+                        sung::paint(
+                            frame,
+                            style,
+                            text,
+                            tr,
+                            box_w,
+                            sg,
+                            SungLook {
+                                effect: at.words,
+                                still: at.still,
+                                one_line: true,
+                            },
+                            colors,
+                        );
+                    }
+                    None => frame.text(text, style, tr, color),
+                }
+                frame.pop_clip();
+            }
+            None => {
+                // Trecho sem canto: o mesmo símbolo dos widgets da área de
+                // trabalho, no lugar da linha.
+                let gap = now
+                    .lyrics
+                    .as_deref()
+                    .filter(|l| l.sync != sonivitra_lyrics::Sync::None)
+                    .map(|l| (l.gap(pos), l.gap_progress(pos)))
+                    .filter(|&(k, _)| k > 0.0);
+                let alpha = fade(Color::rgba(255, 255, 255, 1.0)).a;
+                match (at.gaps, gap) {
+                    (Gaps::Note | Gaps::Dots, Some((k, _))) => gaps::paint_note(
+                        frame,
+                        &self.lyrics,
+                        &self.design.lyrics,
+                        palette,
+                        r,
+                        pos,
+                        alpha * if at.still { k.round() } else { k },
+                        at.still,
+                        at.gaps == Gaps::Note,
+                    ),
+                    (Gaps::Countdown, Some((k, frac))) => gaps::paint_countdown(
+                        frame,
+                        &self.lyrics,
+                        &self.design.lyrics,
+                        palette,
+                        r,
+                        frac.unwrap_or(0.0),
+                        alpha * k,
+                    ),
+                    _ if !beside && !now.artist.is_empty() => {
+                        frame.text(&now.artist, &self.artist, r, fade(palette.secondary));
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+}

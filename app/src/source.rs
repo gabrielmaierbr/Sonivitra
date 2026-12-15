@@ -11,7 +11,7 @@ use sonivitra_audio::Capture;
 use sonivitra_media::{Controls, MediaEvent, PlaybackState, SessionSnapshot};
 use sonivitra_platform::process::{list_processes, roots_for_aumid, tree_of};
 use sonivitra_spectrum::{Analyzer, Config};
-use sonivitra_widgets::media::NowPlaying;
+use sonivitra_widgets::widget::NowPlaying;
 
 /// O que mudou para os widgets depois de um evento de mídia.
 pub enum Change {

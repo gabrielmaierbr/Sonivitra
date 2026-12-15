@@ -108,3 +108,19 @@ pub fn paint(
         _ => bars::paint(frame, palette, area, shown, peaks, gap, order, opacity),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reagrupa_bandas() {
+        let l: Vec<f32> = (0..32).map(|i| i as f32 / 31.0).collect();
+        let g = regroup(&l, 8);
+        assert_eq!(g.len(), 8);
+        assert_eq!(g[7], 1.0);
+        assert!(g.windows(2).all(|p| p[0] <= p[1]));
+        assert_eq!(regroup(&l, 64).len(), 64);
+        assert!(regroup(&[], 8).is_empty());
+    }
+}

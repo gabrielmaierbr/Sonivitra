@@ -3,10 +3,14 @@
 
 use sonivitra_render::{Color, Frame, Rect};
 
-use crate::media::NowPlaying;
 use crate::modules::shapes::rounded_outline;
 use crate::modules::spectrum::{regroup, ring};
 use crate::palette::Palette;
+use crate::widget::NowPlaying;
+
+pub mod strip;
+
+pub use strip::StripText;
 
 /// Como a ilha recolhida aparece.
 #[derive(Debug, Clone, Copy)]

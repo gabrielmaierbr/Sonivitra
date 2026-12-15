@@ -3,10 +3,10 @@
 
 use sonivitra_render::{Frame, Graphics, Rect};
 use sonivitra_storage::{Design, WidgetConfig, design::PRESETS};
-use sonivitra_widgets::media::{
+use sonivitra_widgets::palette::Palette;
+use sonivitra_widgets::widget::{
     BarOrder, ControlsPlacement, ControlsView, MediaWidget, NowPlaying,
 };
-use sonivitra_widgets::palette::Palette;
 
 pub struct Previews {
     /// Letra de exemplo (traduzida), para as prévias que mostram a letra.
@@ -168,7 +168,7 @@ impl Previews {
             ..Default::default()
         };
         // Segunda linha em foco, sem animação.
-        view.lyrics_at.set(sonivitra_widgets::media::LyricsFrame {
+        view.lyrics_at.set(sonivitra_widgets::widget::LyricsFrame {
             position_ms: 1500,
             duration_ms: 4000,
             still: true,

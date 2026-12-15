@@ -173,7 +173,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             .thumbnail_pixels(&bytes, 32)
             .ok()
             .and_then(|px| Palette::from_cover(&px));
-        let now = sonivitra_widgets::media::NowPlaying {
+        let now = sonivitra_widgets::widget::NowPlaying {
             title: strings.get("demo.title").to_string(),
             artist: "Sonivitra".to_string(),
             cover,
@@ -733,9 +733,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         let romanization =
-            sonivitra_widgets::media::Romanization::parse(&config.lyrics.romanization);
-        let word_sync = sonivitra_widgets::media::WordSync::parse(&config.lyrics.word_sync);
-        let gaps = sonivitra_widgets::media::Gaps::parse(&config.lyrics.gaps);
+            sonivitra_widgets::widget::Romanization::parse(&config.lyrics.romanization);
+        let word_sync = sonivitra_widgets::widget::WordSync::parse(&config.lyrics.word_sync);
+        let gaps = sonivitra_widgets::widget::Gaps::parse(&config.lyrics.gaps);
         let blur = if config.lyrics.blur_neighbors {
             let a = config.lyrics.blur_amount;
             if a.is_finite() {
@@ -751,7 +751,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             let romanization = if w.romanize {
                 romanization
             } else {
-                sonivitra_widgets::media::Romanization::Off
+                sonivitra_widgets::widget::Romanization::Off
             };
             if w.romanization != romanization
                 || w.word_sync != word_sync

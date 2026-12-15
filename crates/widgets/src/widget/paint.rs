@@ -1,0 +1,379 @@
+//! Desenho do widget inteiro: fundo, capa, textos, espectro, imagem,
+//! botões e barra de progresso.
+
+use sonivitra_render::{Color, Frame, Rect, TextStyle};
+
+use crate::modules::buttons::{Button, ButtonStyle, ControlsView};
+use crate::modules::marquee::marquee_text;
+use crate::modules::shapes::{outline, rect};
+use crate::modules::{buttons, progress, spectrum};
+use crate::palette::Palette;
+use crate::widget::{MediaWidget, NowPlaying, VOLUME_SECONDS};
+
+impl MediaWidget {
+    /// Desenha o widget inteiro. `opacity` (0..1) permite aparecer e sumir suavemente.
+    #[allow(clippy::too_many_arguments)]
+    pub fn paint(
+        &self,
+        frame: &Frame<'_>,
+        palette: &Palette,
+        now: &NowPlaying,
+        levels: &[f32],
+        peaks: &[f32],
+        controls: &ControlsView,
+        opacity: f32,
+    ) {
+        self.reveal.set(controls.reveal);
+        self.pointer.set(controls.pointer);
+        let d = &self.design;
+        let fade = |c: Color| c.with_alpha(c.a * opacity);
+        let (w, h) = self.size();
+        // Com desfoque, o Windows arredonda a janela (8 px); o tom acompanha.
+        let bg_radius = if d.background.blur {
+            8.0
+        } else {
+            d.background.radius
+        };
+        // Fundo: a transparência vem do desenho, salvo quando a paleta pede
+        // fundo sólido (alto contraste, transparência desligada).
+        let bg = if d.preset == "taskbar" && palette.outline.a == 0.0 {
+            // Na barra, sem fundo: o widget deve parecer parte dela. Um
+            // alfa mínimo mantém o mouse chegando à janela.
+            palette.background.with_alpha(1.0 / 255.0)
+        } else if palette.background.a >= 1.0 {
+            palette.background
+        } else {
+            palette.background.with_alpha(d.background.opacity)
+        };
+        // Fundo recuado: um cartão menor que o widget; o que fica fora dele
+        // (a capa, por exemplo) sai do cartão.
+        let [il, it, ir, ib] = d.background.inset;
+        let card = Rect::new(il, it, (w - il - ir).max(1.0), (h - it - ib).max(1.0));
+        let inset = card.x > 0.0 || card.y > 0.0 || card.w < w || card.h < h;
+        // Outros formatos: o fundo e tudo o mais ficam dentro do contorno.
+        let shape = (d.preset != "taskbar")
+            .then(|| outline(&d.background.shape, card.w, card.h, d.background.radius))
+            .flatten()
+            .map(|p| {
+                p.into_iter()
+                    .map(|(x, y)| (x + card.x, y + card.y))
+                    .collect::<Vec<_>>()
+            });
+        let clipped = match &shape {
+            Some(points) => {
+                frame.fill_polygon(points, fade(bg));
+                if palette.outline.a > 0.0 {
+                    frame.stroke_polygon(points, 4.0, fade(palette.outline));
+                }
+                // Efeitos além das bordas (ou fundo recuado): nada de recorte.
+                self.overflow <= 0.0 && !inset && frame.push_shape_clip(points)
+            }
+            None => {
+                frame.fill_round_rect(card, bg_radius, fade(bg));
+                false
+            }
+        };
+        // O conteúdo encolhe o que for preciso para caber no formato.
+        let fit = shape
+            .as_ref()
+            .filter(|_| !inset)
+            .map(|_| self.content_fit());
+        let before = fit.map(|(k, cx, cy)| frame.push_scale(k, cx, cy));
+        if shape.is_none() && palette.outline.a > 0.0 {
+            frame.stroke_round_rect(
+                Rect::new(card.x + 1.0, card.y + 1.0, card.w - 2.0, card.h - 2.0),
+                (bg_radius - 1.0).max(0.0),
+                2.0,
+                fade(palette.outline),
+            );
+        }
+
+        let mut cover = rect(d.cover.rect);
+        let mut cover_radius = self.cover_radius();
+        let ring = d.cover.ring && d.cover.shape == "circle";
+        let mut ring_len = 0.0;
+        if ring {
+            // A capa encolhe o que for preciso para o anel caber no widget.
+            let (cx, cy) = (cover.x + cover.w / 2.0, cover.y + cover.h / 2.0);
+            let r = cover.w.min(cover.h) / 2.0;
+            let room =
+                cx.min(cy).min(w - cx).min(h - cy) - r - spectrum::ring::RING_GAP + self.overflow;
+            // Com a margem dos efeitos, as barras podem ser mais longas.
+            let share = if self.overflow > 0.0 {
+                0.5
+            } else {
+                spectrum::ring::RING_SHARE
+            };
+            let small = r.min((room + r) / (1.0 + share)).max(r * 0.6);
+            ring_len = (small * share).min(room + r - small).max(4.0);
+            cover = Rect::new(cx - small, cy - small, small * 2.0, small * 2.0);
+            cover_radius = small;
+        }
+        if d.cover.visible {
+            if d.cover.glow {
+                // Brilho: camadas cada vez maiores e mais fracas na cor da capa.
+                for i in (1..=6).rev() {
+                    let g = i as f32 * 3.0;
+                    let r = Rect::new(
+                        cover.x - g,
+                        cover.y - g,
+                        cover.w + 2.0 * g,
+                        cover.h + 2.0 * g,
+                    );
+                    frame.fill_round_rect(
+                        r,
+                        cover_radius + g,
+                        fade(palette.bar_low.with_alpha(0.07)),
+                    );
+                }
+            }
+            if ring {
+                let gain = d.spectrum.sensitivity;
+                spectrum::ring::paint(frame, palette, cover, ring_len, levels, gain, opacity);
+            }
+            let draw = || match &now.cover {
+                Some(image) => frame.image(image, cover, cover_radius, opacity),
+                None => frame.fill_round_rect(cover, cover_radius, fade(palette.placeholder)),
+            };
+            let angle = self.cover_angle.get();
+            if d.cover.spin && angle != 0.0 {
+                let (cx, cy) = (cover.x + cover.w / 2.0, cover.y + cover.h / 2.0);
+                frame.rotated(angle, cx, cy, draw);
+            } else {
+                draw();
+            }
+        }
+
+        let marquee = self.bar_marquee && d.preset == "taskbar" && !self.lyrics_at.get().still;
+        let since = if marquee {
+            let mut m = self.marquee.borrow_mut();
+            let key = format!("{}\u{1}{}", now.title, now.artist);
+            if m.0 != key {
+                *m = (key, std::time::Instant::now());
+            }
+            Some(m.1.elapsed().as_secs_f32())
+        } else {
+            None
+        };
+        let text_line = |text: &str, style: &TextStyle, r: Rect, color: Color| match since {
+            Some(t) => marquee_text(frame, text, style, r, color, t),
+            None => frame.text(text, style, r, color),
+        };
+        if d.title.visible && !now.title.is_empty() {
+            text_line(
+                &now.title,
+                &self.title,
+                self.text_rect(&d.title),
+                fade(palette.text),
+            );
+        }
+        if d.artist.visible && !now.artist.is_empty() {
+            let mut r = self.text_rect(&d.artist);
+            // Sem título, o artista sobe para o lugar dele.
+            if d.title.visible && now.title.is_empty() {
+                r.y = d.title.rect[1];
+            }
+            text_line(&now.artist, &self.artist, r, fade(palette.secondary));
+        }
+
+        if d.lyrics.visible && d.preset == "taskbar" {
+            self.paint_lyric_line(frame, palette, now, fade);
+        } else if d.lyrics.visible {
+            self.paint_lyrics(frame, palette, now, opacity);
+        }
+
+        if d.spectrum.visible {
+            let area = rect(d.spectrum.rect);
+            // Além das bordas: com sensibilidade alta, os picos crescem para
+            // fora do espaço do espectro (e do widget, se ele estiver na borda).
+            let gain = d.spectrum.sensitivity;
+            let limit = if self.overflow > 0.0 {
+                1.0 + self.overflow * 0.8 / area.h.max(1.0)
+            } else {
+                1.0
+            };
+            let boost = |v: Vec<f32>| -> Vec<f32> {
+                if gain == 1.0 && limit == 1.0 {
+                    v
+                } else {
+                    v.into_iter().map(|x| (x * gain).min(limit)).collect()
+                }
+            };
+            let shown = boost(spectrum::regroup(levels, d.spectrum.bands as usize));
+            let shown_peaks = if d.spectrum.peaks {
+                boost(spectrum::regroup(peaks, d.spectrum.bands as usize))
+            } else {
+                Vec::new()
+            };
+            spectrum::paint(
+                &d.spectrum.style,
+                frame,
+                palette,
+                area,
+                &shown,
+                &shown_peaks,
+                d.spectrum.gap,
+                self.bar_order,
+                opacity,
+            );
+        }
+
+        if d.picture.visible
+            && let Some((_, anim)) = &self.picture
+        {
+            let still = self.lyrics_at.get().still;
+            let ms = if still {
+                0
+            } else {
+                self.picture_start.elapsed().as_millis() as u64
+            };
+            if let Some(image) = anim.frame_at(ms) {
+                let area = rect(d.picture.rect);
+                let r = if d.picture.fit == "cover" {
+                    area
+                } else {
+                    // Inteira, centrada, sem distorcer.
+                    let k = (area.w / image.width as f32).min(area.h / image.height as f32);
+                    let (iw, ih) = (image.width as f32 * k, image.height as f32 * k);
+                    Rect::new(
+                        area.x + (area.w - iw) / 2.0,
+                        area.y + (area.h - ih) / 2.0,
+                        iw,
+                        ih,
+                    )
+                };
+                frame.image(image, r, d.picture.radius, opacity);
+            }
+        }
+
+        if d.progress.visible {
+            let at = self.lyrics_at.get();
+            let frac = if at.duration_ms > 0 {
+                (at.position_ms as f32 / at.duration_ms as f32).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            let area = rect(d.progress.rect);
+            if d.progress.times || d.progress.knob {
+                self.paint_progress_full(
+                    frame,
+                    palette,
+                    area,
+                    frac,
+                    at.position_ms,
+                    at.duration_ms,
+                    opacity,
+                );
+            } else {
+                progress::paint(
+                    frame,
+                    palette,
+                    area,
+                    frac,
+                    opacity,
+                    &d.progress.style,
+                    at.position_ms,
+                );
+            }
+        }
+
+        if controls.reveal > 0.0 {
+            if self.on_cover() {
+                let a = controls.reveal * opacity;
+                frame.fill_round_rect(cover, cover_radius, Color::rgba(0, 0, 0, 0.5 * a));
+            }
+            for b in Button::ALL {
+                if let Some(circle) = self.button_circle(b) {
+                    buttons::paint(
+                        frame,
+                        palette,
+                        b,
+                        circle,
+                        controls,
+                        opacity,
+                        ButtonStyle::of(&self.design.buttons.style),
+                    );
+                }
+            }
+        }
+        if let Some((level, since)) = self.volume_hint.get() {
+            let t = since.elapsed().as_secs_f32();
+            if t < VOLUME_SECONDS {
+                let a = ((VOLUME_SECONDS - t) / 0.4).min(1.0) * opacity;
+                // No meio do fundo (que pode ser menor que o widget), por cima
+                // do resto, como o aviso de volume do Windows.
+                let bw = (card.w * 0.45).clamp(40.0, 160.0);
+                let r = Rect::new(
+                    card.x + (card.w - bw) / 2.0,
+                    card.y + card.h / 2.0 - 2.0,
+                    bw,
+                    4.0,
+                );
+                frame.fill_round_rect(
+                    Rect::new(r.x - 12.0, r.y - 10.0, r.w + 24.0, r.h + 20.0),
+                    12.0,
+                    Color::rgba(0, 0, 0, 0.75 * a),
+                );
+                progress::plain::paint(frame, palette, r, level, a);
+            }
+        }
+        if let Some(t) = before {
+            frame.restore(t);
+        }
+        if clipped {
+            frame.pop_shape_clip();
+        }
+    }
+
+    /// Barra de progresso com bolinha na ponta e/ou o tempo tocado e a
+    /// duração embaixo (a barra fica no alto do espaço).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn paint_progress_full(
+        &self,
+        frame: &Frame<'_>,
+        palette: &Palette,
+        area: Rect,
+        frac: f32,
+        pos_ms: i64,
+        duration_ms: i64,
+        opacity: f32,
+    ) {
+        let p = &self.design.progress;
+        let knob_r = if p.knob {
+            6.0_f32.min(area.h / 2.0 + 2.0)
+        } else {
+            0.0
+        };
+        let bar_h = 14.0_f32.min(area.h);
+        let bar = if p.times {
+            Rect::new(area.x, area.y, area.w, bar_h)
+        } else {
+            area
+        };
+        progress::paint(frame, palette, bar, frac, opacity, &p.style, pos_ms);
+        if p.knob {
+            let cy = bar.y + bar.h / 2.0;
+            let cx = bar.x + bar.w * frac;
+            frame.fill_circle(cx, cy, knob_r, palette.button.with_alpha(opacity));
+        }
+        if p.times && duration_ms > 0 {
+            let clock = |ms: i64| {
+                let s = (ms.max(0) / 1000) as i32;
+                format!("{}:{:02}", s / 60, s % 60)
+            };
+            let style = &self.artist;
+            let c = palette.secondary.with_alpha(palette.secondary.a * opacity);
+            let y = bar.bottom() + 4.0;
+            let th = (area.bottom() - y).max(12.0);
+            frame.text(
+                &clock(pos_ms),
+                style,
+                Rect::new(area.x, y, area.w / 2.0, th),
+                c,
+            );
+            let end = clock(duration_ms);
+            let ew = style.measure(&end, area.w).0 + 2.0;
+            frame.text(&end, style, Rect::new(area.right() - ew, y, ew, th), c);
+        }
+    }
+}

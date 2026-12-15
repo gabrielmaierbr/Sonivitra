@@ -2794,7 +2794,7 @@ fn island_thumb(
         ring: isl.bubble_ring,
         angle: 0.0,
     };
-    let now = sonivitra_widgets::media::NowPlaying::default();
+    let now = sonivitra_widgets::widget::NowPlaying::default();
     island::paint_collapsed(ui.frame, palette, &now, &p.previews.levels, &c, fill, 1.0);
     if isl.tall() && isl.line_text {
         let t = island::live_text_rect(rect, isl.cover, isl.spectrum.then_some(&look));
@@ -3051,7 +3051,7 @@ fn page_lyrics(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
             model.config.lyrics.source = keys[i].into();
             p.changed();
         }
-        let keys = sonivitra_widgets::media::WordSync::KEYS;
+        let keys = sonivitra_widgets::widget::WordSync::KEYS;
         let options: Vec<String> = keys
             .iter()
             .map(|k| s.get(&format!("words.{k}")).to_string())

@@ -9,11 +9,11 @@ use sonivitra_platform::taskbar::{Align, OverlayPlacement, OverlayRequest, Snaps
 use sonivitra_render::{Color, Graphics, Surface};
 use sonivitra_storage::design::BarStyle;
 use sonivitra_storage::{Design, WidgetConfig};
-use sonivitra_widgets::media::{
+use sonivitra_widgets::palette::Palette;
+use sonivitra_widgets::widget::{
     BarOrder, Button, ControlsPlacement, ControlsView, LyricsFrame, MediaWidget, Romanization,
     WordSync,
 };
-use sonivitra_widgets::palette::Palette;
 
 use crate::host::{Changes, Cursor, Host, Mouse, Placement};
 use crate::select::Mode;
@@ -413,7 +413,7 @@ pub struct Instance {
     /// Este widget aplica a romanização (escolha do widget).
     pub romanize: bool,
     pub word_sync: WordSync,
-    pub gaps: sonivitra_widgets::media::Gaps,
+    pub gaps: sonivitra_widgets::widget::Gaps,
     pub blur_lyrics: f32,
     /// Rolagem da letra com a roda do mouse (DIP), quando rolou por último
     /// e de qual letra (outra letra zera a rolagem).
@@ -1902,7 +1902,7 @@ impl Instance {
                 &source.now,
                 island::live_text_rect(c.rect, cfg.cover, cfg.spectrum.then_some(&look)),
                 a.collapsed * line_content * faint,
-                sonivitra_widgets::media::StripText {
+                sonivitra_widgets::island::StripText {
                     center: cfg.line_center,
                     playing,
                 },
