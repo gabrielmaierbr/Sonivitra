@@ -132,6 +132,8 @@ pub struct Instance {
     /// Este widget aplica a romanização (escolha do widget).
     pub romanize: bool,
     pub word_sync: WordSync,
+    /// Ilha: destaque por sílaba da linha recolhida.
+    pub line_word_sync: WordSync,
     pub gaps: sonivitra_widgets::widget::Gaps,
     pub blur_lyrics: f32,
     /// Rolagem da letra com a roda do mouse (DIP), quando rolou por último
@@ -304,6 +306,7 @@ impl Instance {
             romanization: Romanization::Off,
             romanize: config.romanize,
             word_sync: WordSync::default(),
+            line_word_sync: WordSync::default(),
             gaps: Default::default(),
             blur_lyrics: 0.0,
             lyrics_scroll: 0.0,

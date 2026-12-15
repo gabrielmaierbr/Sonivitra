@@ -7,7 +7,6 @@ use crate::i18n::Strings;
 use crate::settings::modules::card::setting_card;
 use crate::settings::modules::combo::combo_setting;
 use crate::settings::modules::heading::{page_title, section};
-use crate::settings::modules::slider::slider_setting;
 use crate::settings::modules::toggle::toggle_setting;
 use crate::settings::ui::{Ui, icon, id};
 use crate::settings::{Model, PackAction, PageCtx};
@@ -51,87 +50,16 @@ pub(crate) fn page_lyrics(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
             model.config.lyrics.source = keys[i].into();
             p.changed();
         }
-        let keys = sonivitra_widgets::widget::WordSync::KEYS;
-        let options: Vec<String> = keys
-            .iter()
-            .map(|k| s.get(&format!("words.{k}")).to_string())
-            .collect();
-        let sel = keys
-            .iter()
-            .position(|k| *k == model.config.lyrics.word_sync)
-            .unwrap_or(1);
-        if let Some(i) = combo_setting(
+        // Efeito por sílaba, trechos sem canto e desfoque: cada widget e a
+        // ilha têm os seus.
+        setting_card(
             ui,
             p,
-            "word_sync",
             icon::LYRICS,
-            s.get("words.title"),
-            s.get("words.desc"),
-            &options,
-            sel,
-        ) {
-            model.config.lyrics.word_sync = keys[i].into();
-            p.changed();
-        }
-        let modes = ["note", "dots", "countdown", "dim", "hide", "off"];
-        let options: Vec<String> = [
-            "gaps.note",
-            "gaps.dots",
-            "gaps.countdown",
-            "gaps.dim",
-            "gaps.hide",
-            "gaps.off",
-        ]
-        .iter()
-        .map(|k| s.get(k).to_string())
-        .collect();
-        let sel = modes
-            .iter()
-            .position(|m| *m == model.config.lyrics.gaps)
-            .unwrap_or(0);
-        if let Some(i) = combo_setting(
-            ui,
-            p,
-            "gaps",
-            icon::MUSIC,
-            s.get("gaps.title"),
-            s.get("gaps.desc"),
-            &options,
-            sel,
-        ) {
-            model.config.lyrics.gaps = modes[i].into();
-            p.changed();
-        }
-        if let Some(v) = toggle_setting(
-            ui,
-            p,
-            "blur_neighbors",
-            icon::LYRICS,
-            s.get("lyrics_blur.title"),
-            s.get("lyrics_blur.desc"),
-            model.config.lyrics.blur_neighbors,
-            s,
-        ) {
-            model.config.lyrics.blur_neighbors = v;
-            p.changed();
-        }
-        if model.config.lyrics.blur_neighbors {
-            let amount = model.config.lyrics.blur_amount.clamp(0.05, 1.0);
-            let label = format!("{:.0}%", amount * 100.0);
-            if let Some(v) = slider_setting(
-                ui,
-                p,
-                "blur_amount",
-                icon::LYRICS,
-                s.get("lyrics_blur.amount"),
-                &label,
-                amount,
-                0.05,
-            ) {
-                model.config.lyrics.blur_amount = ((v * 20.0).round() / 20.0).max(0.05);
-                p.changed();
-            }
-        }
+            s.get("lyrics.per_widget.title"),
+            s.get("lyrics.per_widget.desc"),
+            0.0,
+        );
         romanization_section(ui, p, model);
     }
     lyrics_credits(ui, p, s);

@@ -46,6 +46,21 @@ public static class VisualCheck {
         PostMessageW(h, 0x202, IntPtr.Zero, l);
         return true;
     }
+    // Rola a central: o mouse "passa" por (x, y) (DIP da área cliente) e a
+    // roda gira `notches` vezes (negativo = para baixo). Só mensagens: o
+    // mouse de verdade não se mexe.
+    public static bool WheelSettings(int pid, double x, double y, int notches) {
+        var h = SettingsOf(pid);
+        if (h == IntPtr.Zero) return false;
+        double k = GetDpiForWindow(h) / 96.0;
+        int px = (int)(x * k), py = (int)(y * k);
+        var l = new IntPtr(((py & 0xFFFF) << 16) | (px & 0xFFFF));
+        PostMessageW(h, 0x200, IntPtr.Zero, l);
+        int delta = notches < 0 ? -120 : 120;
+        var w = new IntPtr((delta & 0xFFFF) << 16);
+        for (int i = 0; i < Math.Abs(notches); i++) PostMessageW(h, 0x20A, w, l);
+        return true;
+    }
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr h, System.Text.StringBuilder s, int n);
 
     // A central do processo `pid` (não a de outra cópia do Sonivitra aberta).

@@ -10,6 +10,7 @@ use crate::settings::modules::common::{
     buttons_settings, controls_combo, fps_setting, hide_idle_setting, peek_seconds_setting,
 };
 use crate::settings::modules::heading::{crumb, section};
+use crate::settings::modules::lyrics_options::lyrics_options;
 use crate::settings::modules::source::app_label;
 use crate::settings::modules::toggle::toggle_setting;
 use crate::settings::pages::widget::place::section_place;
@@ -393,6 +394,12 @@ pub(crate) fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: 
     {
         model.config.widgets[index].romanize = v;
         p.changed();
+    }
+
+    // Letra deste widget: efeito por sílaba, trechos sem canto e desfoque.
+    if model.config.lyrics.enabled {
+        section(ui, p, s.get("section.lyrics"));
+        lyrics_options(ui, p, model, index);
     }
 
     // Remover fica à parte, longe das opções. O widget da ilha é parte

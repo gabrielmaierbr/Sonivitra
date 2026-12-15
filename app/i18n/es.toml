@@ -192,7 +192,7 @@
 "bar_align.start" = "Junto a las aplicaciones"
 "bar_align.center" = "En el centro"
 "bar_align.end" = "Junto a la bandeja"
-"section.lyrics" = "Letras"
+"section.lyrics" = "Letra"
 "lyrics.title" = "Letras sincronizadas"
 "lyrics.desc" = "Busca la letra en Better Lyrics, Unison y LRCLIB."
 "source.title" = "Fuente de la letra"
@@ -574,3 +574,9 @@
 
 "words.marker" = "Marcador"
 "words.underline" = "Subrayado"
+
+"lyrics.per_widget.title" = "Efecto y partes sin canto"
+"lyrics.per_widget.desc" = "Cada widget tiene los suyos: elígelos en la página del widget. La línea recogida de la isla tiene su propio resaltado, en la pestaña Isla dinámica."
+"island.line_words.title" = "Resaltado en la línea recogida"
+"island.line_words.desc" = "Cómo se ilumina la línea cantada con la isla cerrada"
+"words.same" = "Igual que la isla abierta"

@@ -574,3 +574,9 @@
 
 "words.marker" = "Highlighter"
 "words.underline" = "Underline"
+
+"lyrics.per_widget.title" = "Effect and parts without singing"
+"lyrics.per_widget.desc" = "Each widget has its own: choose them on the widget's page. The collapsed island line has its own highlight, in the Dynamic island tab."
+"island.line_words.title" = "Highlight on the collapsed line"
+"island.line_words.desc" = "How the sung line lights up while the island is closed"
+"words.same" = "Same as the open island"

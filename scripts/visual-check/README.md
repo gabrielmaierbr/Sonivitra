@@ -12,7 +12,10 @@ de código que não devem mudar nada na tela (reorganização, limpeza).
 
 2. Fotografar com cada versão do programa. A demonstração fica parada no
    tempo (`--demo-at`), cada janela é fotografada sobre um fundo liso e a
-   central é percorrida por mensagens (o mouse não se mexe):
+   central é percorrida por mensagens (o mouse não se mexe). Além do topo
+   de cada página, a central é fotografada rolada: o fim da página do
+   widget (`widget-end`) e o meio da aba da ilha (`island-mid`).
+   `-NavPages` troca a lista; um item com três números só rola a página:
 
    ```powershell
    .\capture.ps1 -Exe ..\..\target\release\Sonivitra.exe -Configs <cenarios> -Out <antes> -Settings

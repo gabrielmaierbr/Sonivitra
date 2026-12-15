@@ -377,6 +377,7 @@ impl Instance {
                 sonivitra_widgets::island::StripText {
                     center: cfg.line_center,
                     playing,
+                    words: self.line_word_sync,
                 },
             );
         }

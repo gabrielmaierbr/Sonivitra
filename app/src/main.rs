@@ -735,18 +735,6 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
         let romanization =
             sonivitra_widgets::widget::Romanization::parse(&config.lyrics.romanization);
-        let word_sync = sonivitra_widgets::widget::WordSync::parse(&config.lyrics.word_sync);
-        let gaps = sonivitra_widgets::widget::Gaps::parse(&config.lyrics.gaps);
-        let blur = if config.lyrics.blur_neighbors {
-            let a = config.lyrics.blur_amount;
-            if a.is_finite() {
-                a.clamp(0.05, 1.0)
-            } else {
-                0.5
-            }
-        } else {
-            0.0
-        };
         for w in &mut widgets {
             w.wheel_volume = config.wheel_volume;
             let romanization = if w.romanize {
@@ -754,13 +742,26 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             } else {
                 sonivitra_widgets::widget::Romanization::Off
             };
+            // Letra: as opções deste widget (ou da ilha).
+            let own = config
+                .widgets
+                .iter()
+                .find(|c| c.id == w.id)
+                .map(|c| c.lyrics())
+                .unwrap_or_default();
+            let word_sync = sonivitra_widgets::widget::WordSync::parse(&own.word_sync);
+            let line_word_sync = sonivitra_widgets::widget::WordSync::parse(own.line_words());
+            let gaps = sonivitra_widgets::widget::Gaps::parse(&own.gaps);
+            let blur = own.blur();
             if w.romanization != romanization
                 || w.word_sync != word_sync
+                || w.line_word_sync != line_word_sync
                 || w.gaps != gaps
                 || w.blur_lyrics != blur
             {
                 w.romanization = romanization;
                 w.word_sync = word_sync;
+                w.line_word_sync = line_word_sync;
                 w.gaps = gaps;
                 w.blur_lyrics = blur;
                 w.invalidate();
@@ -1064,7 +1065,11 @@ fn update_lyrics(
             }
             continue;
         }
-        let prefer_words = config.lyrics.word_sync != "off";
+        // Tempos por palavra quando algum widget acende as sílabas.
+        let prefer_words = config.widgets.iter().any(|w| {
+            let l = w.lyrics();
+            l.word_sync != "off" || l.line_words() != "off"
+        });
         let q = s.lyrics_query().map(|q| sonivitra_lyrics::Query {
             prefer_words,
             only: sonivitra_lyrics::Provider::parse(&config.lyrics.source),

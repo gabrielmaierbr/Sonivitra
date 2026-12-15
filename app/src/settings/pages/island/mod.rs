@@ -297,6 +297,38 @@ pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         model.config.widgets[index].island = next;
         p.changed();
     }
+    // Letra na linha recolhida: destaque próprio (a ilha aberta tem o dela,
+    // na página do widget).
+    if model.config.lyrics.enabled && !isl.bubble() && isl.line_text {
+        let keys = sonivitra_widgets::widget::WordSync::KEYS;
+        let mut options = vec![s.get("words.same").to_string()];
+        options.extend(
+            keys.iter()
+                .map(|k| s.get(&format!("words.{k}")).to_string()),
+        );
+        let own = model.config.widgets[index].lyrics();
+        let sel = keys
+            .iter()
+            .position(|k| *k == own.line_word_sync)
+            .map_or(0, |i| i + 1);
+        if let Some(i) = combo_setting(
+            ui,
+            p,
+            "island.line_words",
+            icon::LYRICS,
+            s.get("island.line_words.title"),
+            s.get("island.line_words.desc"),
+            &options,
+            sel,
+        ) {
+            model.config.widgets[index].lyrics_mut().line_word_sync = if i == 0 {
+                String::new()
+            } else {
+                keys[i - 1].into()
+            };
+            p.changed();
+        }
+    }
 
     // Monitor: o principal ou um escolhido.
     let monitors = sonivitra_platform::monitor::all();

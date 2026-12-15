@@ -16,18 +16,20 @@ pub struct StripText {
     pub center: bool,
     /// Tocando: a linha cantada; pausada, o nome da música.
     pub playing: bool,
+    /// Destaque por sílaba da linha recolhida (a ilha aberta tem o dela).
+    pub words: WordSync,
 }
 
 impl MediaWidget {
     /// Linha cantada agora para a ilha recolhida: texto, romanização (com
-    /// a romanização "ambas"), começo e fim. `None` sem letra com tempos ou
-    /// num intervalo.
-    /// A linha cantada para a faixa: texto, romanização, início, fim e,
-    /// se o texto é o da letra (não só a romanização), o trecho cantado.
+    /// a romanização "ambas"), começo, fim e, se o texto é o da letra (não
+    /// só a romanização) e `words` acende as sílabas, o trecho cantado.
+    /// `None` sem letra com tempos ou num intervalo.
     #[allow(clippy::type_complexity)]
     pub(crate) fn strip_line(
         &self,
         now: &NowPlaying,
+        words: WordSync,
     ) -> Option<(
         String,
         Option<String>,
@@ -56,7 +58,7 @@ impl MediaWidget {
             .end_ms
             .or_else(|| l.lines.get(i + 1).and_then(|n| n.time_ms))
             .unwrap_or(start + 4_000);
-        let sung = (at.words != WordSync::Off && text == line.text)
+        let sung = (words != WordSync::Off && text == line.text)
             .then(|| l.sung(i, pos))
             .flatten();
         Some((text, roman, start, end, sung))
@@ -65,7 +67,8 @@ impl MediaWidget {
     /// A linha cantada agora tem romanização para mostrar embaixo (a ilha
     /// recolhida cresce para ela).
     pub fn strip_has_roman(&self, now: &NowPlaying) -> bool {
-        self.strip_line(now).is_some_and(|s| s.1.is_some())
+        self.strip_line(now, WordSync::Off)
+            .is_some_and(|s| s.1.is_some())
     }
 
     pub fn paint_strip_text(
@@ -77,7 +80,11 @@ impl MediaWidget {
         alpha: f32,
         opts: StripText,
     ) {
-        let StripText { center, playing } = opts;
+        let StripText {
+            center,
+            playing,
+            words,
+        } = opts;
         if alpha <= 0.0 || r.w < 12.0 {
             return;
         }
@@ -95,7 +102,7 @@ impl MediaWidget {
         let at = self.lyrics_at.get();
         let pos = at.position_ms;
         // Pausada: o nome da música em vez da letra.
-        let sung = self.strip_line(now).filter(|_| playing);
+        let sung = self.strip_line(now, words).filter(|_| playing);
         // Com romanização e altura para ela: as duas linhas juntas, no meio.
         let small_h = self.strip_small.measure("Ág", 1000.0).1;
         let two = sung.as_ref().is_some_and(|s| s.1.is_some()) && r.h >= line_h + small_h + 6.0;
@@ -153,7 +160,7 @@ impl MediaWidget {
                         let colors = SungColors {
                             dim: f(mix(palette.lyrics_dim, palette.lyrics, 0.35).with_alpha(0.8)),
                             lit: match palette.highlight {
-                                Some(h) if at.words != WordSync::Glow => f(h),
+                                Some(h) if words != WordSync::Glow => f(h),
                                 _ => f(palette.lyrics),
                             },
                             glow: f(palette.highlight.unwrap_or(palette.bar_high)),
@@ -166,7 +173,7 @@ impl MediaWidget {
                             full + 2.0,
                             sg,
                             SungLook {
-                                effect: at.words,
+                                effect: words,
                                 still: at.still,
                                 one_line: true,
                             },

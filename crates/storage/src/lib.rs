@@ -180,8 +180,9 @@ pub struct LyricsConfig {
     pub roman_chinese: bool,
     pub roman_korean: bool,
     pub roman_cyrillic: bool,
-    /// Destaque por sílaba, só com os tempos que a letra traz: `on` ou
-    /// `off`.
+    /// Valores gerais de antes de cada widget ter as próprias opções de
+    /// letra ([`WidgetLyrics`]): só servem para preencher os widgets de
+    /// arquivos antigos.
     pub word_sync: String,
     /// Trechos sem canto: `note` (símbolo musical), `dots` (três pontos),
     /// `countdown` (barra até a próxima linha), `dim` (a letra esmaece),
@@ -208,6 +209,78 @@ impl Default for LyricsConfig {
             blur_neighbors: false,
             blur_amount: 0.5,
         }
+    }
+}
+
+/// Trechos sem canto, na ordem das opções.
+pub const LYRICS_GAPS: [&str; 6] = ["note", "dots", "countdown", "dim", "hide", "off"];
+
+/// Letra de um widget (ou da ilha): como a linha cantada acende, o que fazer
+/// nos trechos sem canto e o desfoque das vizinhas. O que vale para todos
+/// (fonte das letras, romanização) fica em [`LyricsConfig`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WidgetLyrics {
+    /// Destaque por sílaba, só com os tempos que a letra traz: `off`, `on`
+    /// (varredura), `fade`, `glow`, `marker` ou `underline`.
+    pub word_sync: String,
+    /// Trechos sem canto: um de [`LYRICS_GAPS`].
+    pub gaps: String,
+    /// Desfoca as linhas anterior e seguinte à cantada.
+    pub blur_neighbors: bool,
+    /// Intensidade do desfoque, de 0 a 1.
+    pub blur_amount: f32,
+    /// Ilha: destaque na linha recolhida; vazio = o mesmo da ilha aberta.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub line_word_sync: String,
+}
+
+impl Default for WidgetLyrics {
+    fn default() -> Self {
+        Self::from_general(&LyricsConfig::default())
+    }
+}
+
+impl WidgetLyrics {
+    /// As opções gerais de antes (arquivos antigos).
+    pub fn from_general(l: &LyricsConfig) -> Self {
+        Self {
+            word_sync: l.word_sync.clone(),
+            gaps: l.gaps.clone(),
+            blur_neighbors: l.blur_neighbors,
+            blur_amount: l.blur_amount,
+            line_word_sync: String::new(),
+        }
+    }
+
+    /// Desfoque das vizinhas pronto para usar: 0 = desligado.
+    pub fn blur(&self) -> f32 {
+        if !self.blur_neighbors {
+            0.0
+        } else if self.blur_amount.is_finite() {
+            self.blur_amount.clamp(0.05, 1.0)
+        } else {
+            0.5
+        }
+    }
+
+    /// Destaque da linha recolhida da ilha.
+    pub fn line_words(&self) -> &str {
+        if self.line_word_sync.is_empty() {
+            &self.word_sync
+        } else {
+            &self.line_word_sync
+        }
+    }
+
+    fn sanitize(&mut self) {
+        if !LYRICS_GAPS.contains(&self.gaps.as_str()) {
+            self.gaps = "note".into();
+        }
+        if !self.blur_amount.is_finite() {
+            self.blur_amount = 0.5;
+        }
+        self.blur_amount = self.blur_amount.clamp(0.05, 1.0);
     }
 }
 
@@ -281,6 +354,11 @@ pub struct WidgetConfig {
     /// Quanto tempo o atalho "mostrar" deixa este widget (ou a ilha) à
     /// vista, em segundos.
     pub peek_seconds: f32,
+    /// Opções de letra deste widget. Ausente só em arquivos antigos (antes
+    /// de cada widget ter as suas): ao ler, recebe as gerais de então. Use
+    /// [`WidgetConfig::lyrics`] para ler.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lyrics: Option<WidgetLyrics>,
     /// Ilha (só com `placement.surface = "island"`).
     #[serde(skip_serializing_if = "Island::is_default")]
     pub island: Island,
@@ -638,6 +716,9 @@ impl WidgetConfig {
         self.appearance.sanitize();
         self.placement.sanitize();
         self.island.sanitize();
+        if let Some(l) = &mut self.lyrics {
+            l.sanitize();
+        }
         self.hide_idle = idle_seconds(self.hide_idle);
         self.peek_seconds = if self.peek_seconds.is_finite() {
             self.peek_seconds
@@ -661,8 +742,19 @@ impl WidgetConfig {
             hide_idle: 0.0,
             peek_seconds: 4.0,
             romanize: true,
+            lyrics: None,
             island: Island::default(),
         }
+    }
+
+    /// Opções de letra deste widget.
+    pub fn lyrics(&self) -> WidgetLyrics {
+        self.lyrics.clone().unwrap_or_default()
+    }
+
+    /// Opções de letra para mudar (criadas com os valores iniciais se faltam).
+    pub fn lyrics_mut(&mut self) -> &mut WidgetLyrics {
+        self.lyrics.get_or_insert_with(WidgetLyrics::default)
     }
 }
 
@@ -1178,7 +1270,13 @@ impl Config {
             }
         });
         config.hotkeys.sanitize();
+        // Arquivos de antes das opções de letra por widget: cada um fica com
+        // as gerais de então (a aparência não muda).
+        let general = WidgetLyrics::from_general(&config.lyrics);
         for w in &mut config.widgets {
+            if w.lyrics.is_none() {
+                w.lyrics = Some(general.clone());
+            }
             w.sanitize();
         }
         Ok(self)
@@ -1207,6 +1305,9 @@ impl Config {
             return Err(Error::LimitReached);
         }
         widget.id = self.widgets.iter().map(|w| w.id).max().unwrap_or(0) + 1;
+        if widget.lyrics.is_none() {
+            widget.lyrics = Some(WidgetLyrics::default());
+        }
         let id = widget.id;
         self.widgets.push(widget);
         Ok(id)
@@ -1216,6 +1317,37 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn letra_por_widget_vem_da_geral_em_arquivos_antigos() {
+        let text = "version = 1\n[lyrics]\nword_sync = \"glow\"\ngaps = \"dim\"\n\
+                    blur_neighbors = true\nblur_amount = 0.3\n\
+                    [[widget]]\nid = 1\n\
+                    [[widget]]\nid = 2\n[widget.lyrics]\nword_sync = \"off\"\ngaps = \"hide\"\n";
+        let c = Config::parse(text).unwrap();
+        let old = c.widgets[0].lyrics();
+        assert_eq!(old.word_sync, "glow");
+        assert_eq!(old.gaps, "dim");
+        assert_eq!(old.blur(), 0.3);
+        assert_eq!(old.line_words(), "glow");
+        let own = c.widgets[1].lyrics();
+        assert_eq!(own.word_sync, "off");
+        assert_eq!(own.gaps, "hide");
+        assert_eq!(own.blur(), 0.0);
+        // Gravado e lido de novo, cada um continua com as suas.
+        let again = Config::parse(&toml::to_string_pretty(&c).unwrap()).unwrap();
+        assert_eq!(again.widgets, c.widgets);
+    }
+
+    #[test]
+    fn letra_por_widget_fora_dos_limites() {
+        let text = "version = 1\n[[widget]]\nid = 1\n[widget.lyrics]\ngaps = \"x\"\n\
+                    blur_neighbors = true\nblur_amount = 7.0\nline_word_sync = \"marker\"\n";
+        let l = Config::parse(text).unwrap().widgets[0].lyrics();
+        assert_eq!(l.gaps, "note");
+        assert_eq!(l.blur(), 1.0);
+        assert_eq!(l.line_words(), "marker");
+    }
 
     #[test]
     fn ocultar_sem_musica_em_decimos() {

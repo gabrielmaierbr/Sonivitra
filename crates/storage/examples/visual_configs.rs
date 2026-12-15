@@ -87,19 +87,21 @@ fn main() {
     }
     save(dir, "styles", &c);
 
-    // Efeitos de letra: um processo por efeito (a opção ainda é geral).
+    // Efeitos de letra: um cenário por efeito (os nomes seguem os da
+    // referência).
     for (i, fx) in ["off", "on", "fade", "glow", "marker", "underline"]
         .iter()
         .enumerate()
     {
         let mut c = base();
-        c.lyrics.word_sync = fx.to_string();
         let at = [
             40.0 + (i % 3) as f32 * 520.0,
             120.0 + (i / 3) as f32 * 330.0,
         ];
         let design = Design::preset("lyrics").unwrap_or_default();
-        c.add(desktop(0, fx, design, at)).expect("widget");
+        let mut w = desktop(0, fx, design, at);
+        w.lyrics_mut().word_sync = fx.to_string();
+        c.add(w).expect("widget");
         save(dir, &format!("lyrics-{fx}"), &c);
     }
 
@@ -113,8 +115,9 @@ fn main() {
         ("bubble", true, "bottom"),
     ] {
         let mut c = base();
-        c.lyrics.word_sync = "glow".into();
-        c.add(island(mode, open, position)).expect("ilha");
+        let mut w = island(mode, open, position);
+        w.lyrics_mut().word_sync = "glow".into();
+        c.add(w).expect("ilha");
         let state = if open { "open" } else { "closed" };
         save(dir, &format!("island-{mode}-{state}"), &c);
     }
