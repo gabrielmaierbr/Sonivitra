@@ -3,8 +3,9 @@
 
 use sonivitra_render::{Color, Frame, Rect};
 
-use crate::media::{NowPlaying, paint_cover_ring, regroup};
+use crate::media::NowPlaying;
 use crate::modules::shapes::rounded_outline;
+use crate::modules::spectrum::{regroup, ring};
 use crate::palette::Palette;
 
 /// Como a ilha recolhida aparece.
@@ -130,7 +131,7 @@ pub fn paint_collapsed(
             // O anel fica entre a capa e a borda: a capa encolhe mais.
             small = radius * 0.7;
             let cover = Rect::new(cx - small, cy - small, small * 2.0, small * 2.0);
-            paint_cover_ring(
+            ring::paint(
                 frame,
                 palette,
                 cover,

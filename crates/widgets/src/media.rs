@@ -5,11 +5,13 @@ use sonivitra_render::{Align, Color, FontWeight, Frame, Graphics, Image, Rect, T
 use sonivitra_storage::design::{self, Design};
 
 use crate::modules::blurred_text::blurred_text;
-use crate::modules::easing::smoothstep;
+pub use crate::modules::buttons::{Button, ButtonStyle, ControlsView};
 use crate::modules::marquee::marquee_text;
 use crate::modules::picture::load_picture;
-use crate::modules::shapes::{outline, point_in, rect, rounded_outline};
+use crate::modules::shapes::{outline, point_in, rect};
+pub use crate::modules::spectrum::BarOrder;
 use crate::modules::text_style::{lyrics_style, roman_style, text_style};
+use crate::modules::{buttons, progress, spectrum};
 use crate::palette::{Palette, mix};
 
 /// Como o texto da ilha recolhida aparece.
@@ -176,60 +178,6 @@ const LYRICS_SCROLL_MS: f32 = 350.0;
 /// Opacidade das linhas fora de foco.
 const LYRICS_DIM: f32 = 0.38;
 
-/// Ordem das frequências no espectro, da esquerda para a direita.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum BarOrder {
-    /// Graves à esquerda, agudos à direita (como um equalizador).
-    #[default]
-    LowToHigh,
-    /// Agudos à esquerda, graves à direita.
-    HighToLow,
-}
-
-impl BarOrder {
-    pub fn parse(s: &str) -> Option<Self> {
-        match s {
-            "low-high" => Some(Self::LowToHigh),
-            "high-low" => Some(Self::HighToLow),
-            _ => None,
-        }
-    }
-}
-
-/// Botões de reprodução.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Button {
-    Previous,
-    PlayPause,
-    Next,
-    Shuffle,
-    Repeat,
-}
-
-impl Button {
-    pub const ALL: [Button; 5] = [
-        Self::Previous,
-        Self::PlayPause,
-        Self::Next,
-        Self::Shuffle,
-        Self::Repeat,
-    ];
-
-    /// Posição nas listas de [`ControlsView`].
-    pub fn index(self) -> usize {
-        self as usize
-    }
-
-    /// Lugar na fileira dos botões de reprodução, a partir do centro.
-    fn slot(self) -> f32 {
-        match self {
-            Self::Previous => -1.0,
-            Self::Next => 1.0,
-            _ => 0.0,
-        }
-    }
-}
-
 /// Onde ficam os botões de reprodução.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ControlsPlacement {
@@ -259,28 +207,6 @@ impl ControlsPlacement {
     pub fn on_hover(self) -> bool {
         matches!(self, Self::Cover | Self::Hover)
     }
-}
-
-/// Estado dos botões num quadro. Os valores são contínuos (0..1) para que quem
-/// chama possa animar cada transição.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct ControlsView {
-    /// 0 = escondidos, 1 = visíveis.
-    pub reveal: f32,
-    /// 0 = ícone de tocar, 1 = ícone de pausar; intermediários transformam um no outro.
-    pub playing: f32,
-    /// Por botão: 1 = o player aceita o comando, 0 = esmaecido.
-    pub enabled: [f32; 5],
-    /// Por botão: destaque do mouse.
-    pub hover: [f32; 5],
-    /// Por botão: afundado pelo clique.
-    pub press: [f32; 5],
-    /// Ordem aleatória ligada (0..1, animado).
-    pub shuffle: f32,
-    /// Repetição: 0 = não, 1 = a faixa, 2 = a lista.
-    pub repeat: u8,
-    /// Mouse sobre o widget (mostra o crédito da letra).
-    pub pointer: f32,
 }
 
 /// Recursos de desenho do widget (estilos de texto) e opções de aparência.
@@ -1334,7 +1260,7 @@ impl MediaWidget {
         } else {
             area
         };
-        paint_progress_styled(frame, palette, bar, frac, opacity, &p.style, pos_ms);
+        progress::paint(frame, palette, bar, frac, opacity, &p.style, pos_ms);
         if p.knob {
             let cy = bar.y + bar.h / 2.0;
             let cx = bar.x + bar.w * frac;
@@ -1378,7 +1304,7 @@ impl MediaWidget {
             _ => area.x,
         };
         let y = gap_top(area, nh) + nh * 0.58 - 2.0;
-        paint_progress(frame, palette, Rect::new(x, y, w, 4.0), frac, alpha);
+        progress::plain::paint(frame, palette, Rect::new(x, y, w, 4.0), frac, alpha);
     }
 
     /// O botão "voltar à linha cantada" está sob o ponto (DIP)?
@@ -1555,9 +1481,14 @@ impl MediaWidget {
             // A capa encolhe o que for preciso para o anel caber no widget.
             let (cx, cy) = (cover.x + cover.w / 2.0, cover.y + cover.h / 2.0);
             let r = cover.w.min(cover.h) / 2.0;
-            let room = cx.min(cy).min(w - cx).min(h - cy) - r - RING_GAP + self.overflow;
+            let room =
+                cx.min(cy).min(w - cx).min(h - cy) - r - spectrum::ring::RING_GAP + self.overflow;
             // Com a margem dos efeitos, as barras podem ser mais longas.
-            let share = if self.overflow > 0.0 { 0.5 } else { RING_SHARE };
+            let share = if self.overflow > 0.0 {
+                0.5
+            } else {
+                spectrum::ring::RING_SHARE
+            };
             let small = r.min((room + r) / (1.0 + share)).max(r * 0.6);
             ring_len = (small * share).min(room + r - small).max(4.0);
             cover = Rect::new(cx - small, cy - small, small * 2.0, small * 2.0);
@@ -1583,7 +1514,7 @@ impl MediaWidget {
             }
             if ring {
                 let gain = d.spectrum.sensitivity;
-                paint_cover_ring(frame, palette, cover, ring_len, levels, gain, opacity);
+                spectrum::ring::paint(frame, palette, cover, ring_len, levels, gain, opacity);
             }
             let draw = || match &now.cover {
                 Some(image) => frame.image(image, cover, cover_radius, opacity),
@@ -1653,46 +1584,23 @@ impl MediaWidget {
                     v.into_iter().map(|x| (x * gain).min(limit)).collect()
                 }
             };
-            let shown = boost(regroup(levels, d.spectrum.bands as usize));
+            let shown = boost(spectrum::regroup(levels, d.spectrum.bands as usize));
             let shown_peaks = if d.spectrum.peaks {
-                boost(regroup(peaks, d.spectrum.bands as usize))
+                boost(spectrum::regroup(peaks, d.spectrum.bands as usize))
             } else {
                 Vec::new()
             };
-            match d.spectrum.style.as_str() {
-                "mirrored" => paint_mirrored(
-                    frame,
-                    palette,
-                    area,
-                    &shown,
-                    d.spectrum.gap,
-                    self.bar_order,
-                    opacity,
-                ),
-                "curve" => paint_curve(frame, palette, area, &shown, self.bar_order, opacity),
-                "blocks" => paint_blocks(
-                    frame,
-                    palette,
-                    area,
-                    &shown,
-                    d.spectrum.gap,
-                    self.bar_order,
-                    opacity,
-                ),
-                "dots" => paint_dots(frame, palette, area, &shown, self.bar_order, opacity),
-                "wave" => paint_wave(frame, palette, area, &shown, self.bar_order, opacity),
-                "line" => paint_line(frame, palette, area, &shown, self.bar_order, opacity),
-                _ => paint_bars(
-                    frame,
-                    palette,
-                    area,
-                    &shown,
-                    &shown_peaks,
-                    d.spectrum.gap,
-                    self.bar_order,
-                    opacity,
-                ),
-            }
+            spectrum::paint(
+                &d.spectrum.style,
+                frame,
+                palette,
+                area,
+                &shown,
+                &shown_peaks,
+                d.spectrum.gap,
+                self.bar_order,
+                opacity,
+            );
         }
 
         if d.picture.visible
@@ -1742,7 +1650,7 @@ impl MediaWidget {
                     opacity,
                 );
             } else {
-                paint_progress_styled(
+                progress::paint(
                     frame,
                     palette,
                     area,
@@ -1761,7 +1669,7 @@ impl MediaWidget {
             }
             for b in Button::ALL {
                 if let Some(circle) = self.button_circle(b) {
-                    paint_button(
+                    buttons::paint(
                         frame,
                         palette,
                         b,
@@ -1791,7 +1699,7 @@ impl MediaWidget {
                     12.0,
                     Color::rgba(0, 0, 0, 0.75 * a),
                 );
-                paint_progress(frame, palette, r, level, a);
+                progress::plain::paint(frame, palette, r, level, a);
             }
         }
         if let Some(t) = before {
@@ -1869,19 +1777,6 @@ impl MediaWidget {
 
 /// Altura (fração da área) onde fica a linha cantada.
 const LYRICS_ANCHOR: f32 = 0.3;
-
-/// Barra de progresso: trilho fino e a parte tocada, centrados na altura.
-fn paint_progress(frame: &Frame<'_>, palette: &Palette, area: Rect, frac: f32, opacity: f32) {
-    let h = area.h.clamp(2.0, 4.0);
-    let track = Rect::new(area.x, area.y + (area.h - h) / 2.0, area.w, h);
-    let c = palette.secondary;
-    frame.fill_round_rect(track, h / 2.0, c.with_alpha(c.a * 0.25 * opacity));
-    if frac > 0.0 {
-        let done = Rect::new(track.x, track.y, (track.w * frac).max(h), h);
-        let f = palette.bar_high;
-        frame.fill_round_rect(done, h / 2.0, f.with_alpha(f.a * opacity));
-    }
-}
 
 /// Cores do destaque por sílaba (já com a transparência do quadro).
 #[derive(Clone, Copy)]
@@ -2060,753 +1955,8 @@ impl MediaWidget {
     }
 }
 
-/// Barra de progresso com o desenho escolhido (`style`, um de
-/// `PROGRESS_STYLES`). `pos_ms` anda a onda do estilo ondulado.
-fn paint_progress_styled(
-    frame: &Frame<'_>,
-    palette: &Palette,
-    area: Rect,
-    frac: f32,
-    opacity: f32,
-    style: &str,
-    pos_ms: i64,
-) {
-    let frac = frac.clamp(0.0, 1.0);
-    let rest = palette.secondary;
-    let rest = rest.with_alpha(rest.a * 0.25 * opacity);
-    let on = palette.bar_high.with_alpha(palette.bar_high.a * opacity);
-    let mid = area.y + area.h / 2.0;
-    match style {
-        "wavy" => {
-            // Como no Material You: o trecho tocado ondula, o resto é reto.
-            let amp = (area.h / 2.0 - 1.5).clamp(1.0, 3.0);
-            let width = 3.0;
-            let end = area.x + area.w * frac;
-            let gap = 4.0;
-            if end + gap < area.right() {
-                frame.fill_round_rect(
-                    Rect::new(end + gap, mid - 1.5, area.right() - end - gap, 3.0),
-                    1.5,
-                    rest,
-                );
-            }
-            if frac <= 0.0 {
-                return;
-            }
-            let wave = 18.0;
-            let phase = (pos_ms as f32 / 1000.0) * std::f32::consts::TAU * 0.6;
-            let y =
-                |x: f32| mid + amp * ((x - area.x) / wave * std::f32::consts::TAU - phase).sin();
-            let mut x = area.x;
-            let mut last = (x, y(x));
-            while x < end {
-                x = (x + 2.0).min(end);
-                let next = (x, y(x));
-                frame.line(last, next, width, on);
-                last = next;
-            }
-            frame.fill_circle(area.x, y(area.x), width / 2.0, on);
-            frame.fill_circle(last.0, last.1, width / 2.0, on);
-        }
-        "thick" => {
-            // Grossa, com um vão entre o tocado e o resto e um ponto no fim
-            // (como a barra do Material 3).
-            let h = area.h.clamp(4.0, 8.0);
-            let top = mid - h / 2.0;
-            let gap = 4.0;
-            let end = area.x + area.w * frac;
-            if end > area.x {
-                frame.fill_round_rect(
-                    Rect::new(area.x, top, (end - area.x).max(h), h),
-                    h / 2.0,
-                    on,
-                );
-            }
-            let start = (end + gap).max(area.x);
-            if start < area.right() {
-                frame.fill_round_rect(
-                    Rect::new(start, top, area.right() - start, h),
-                    h / 2.0,
-                    rest,
-                );
-                frame.fill_circle(area.right() - h / 2.0, mid, h / 4.0, on);
-            }
-        }
-        "segments" => {
-            let (seg, gap) = (10.0, 3.0);
-            let n = ((area.w + gap) / (seg + gap)).floor().max(1.0) as usize;
-            let seg = (area.w - gap * (n as f32 - 1.0)) / n as f32;
-            let h = area.h.clamp(2.0, 4.0);
-            let filled = frac * n as f32;
-            for i in 0..n {
-                let r = Rect::new(area.x + i as f32 * (seg + gap), mid - h / 2.0, seg, h);
-                frame.fill_round_rect(r, h / 2.0, rest);
-                let part = (filled - i as f32).clamp(0.0, 1.0);
-                if part > 0.0 {
-                    frame.fill_round_rect(Rect::new(r.x, r.y, r.w * part, h), h / 2.0, on);
-                }
-            }
-        }
-        "dots" => {
-            let step = 8.0;
-            let n = (area.w / step).floor().max(1.0) as usize;
-            let step = area.w / n as f32;
-            let now = (frac * n as f32).floor() as usize;
-            for i in 0..=n {
-                let x = area.x + i as f32 * step;
-                let (r, c) = if i == now {
-                    (3.0, on)
-                } else if i < now {
-                    (2.0, on)
-                } else {
-                    (1.5, rest)
-                };
-                frame.fill_circle(x, mid, r, c);
-            }
-        }
-        "gradient" => {
-            // Do tom das barras baixas ao das altas, mais grossa.
-            let h = area.h.clamp(3.0, 6.0);
-            let track = Rect::new(area.x, mid - h / 2.0, area.w, h);
-            frame.fill_round_rect(track, h / 2.0, rest);
-            let done = Rect::new(track.x, track.y, (track.w * frac).max(h), h);
-            if frac <= 0.0 {
-                return;
-            }
-            let outline: Vec<(f32, f32)> = rounded_outline(done.w, done.h, h / 2.0)
-                .into_iter()
-                .map(|(x, y)| (x + done.x, y + done.y))
-                .collect();
-            let clipped = frame.push_shape_clip(&outline);
-            let slices = 32;
-            let sw = track.w / slices as f32;
-            for i in 0..slices {
-                let x = track.x + i as f32 * sw;
-                if x > done.right() {
-                    break;
-                }
-                let c = mix(
-                    palette.bar_low,
-                    palette.bar_high,
-                    i as f32 / (slices - 1) as f32,
-                );
-                frame.fill_rect(
-                    Rect::new(x, done.y, sw + 0.5, h),
-                    c.with_alpha(c.a * opacity),
-                );
-            }
-            if clipped {
-                frame.pop_shape_clip();
-            }
-        }
-        _ => paint_progress(frame, palette, area, frac, opacity),
-    }
-}
-
 /// Por quanto tempo o aviso da letra (não encontrada…) fica sem o mouse.
 const NOTE_SECONDS: f32 = 5.0;
-
-/// Espaço entre a capa e o anel, e o comprimento máximo das barras em
-/// relação ao raio da capa.
-const RING_GAP: f32 = 3.0;
-const RING_SHARE: f32 = 0.3;
-
-/// Barras do espectro em círculo, saindo da borda da capa redonda. Metade de
-/// um lado e o espelho do outro, com os graves embaixo.
-pub(crate) fn paint_cover_ring(
-    frame: &Frame<'_>,
-    palette: &Palette,
-    cover: Rect,
-    len: f32,
-    levels: &[f32],
-    gain: f32,
-    opacity: f32,
-) {
-    let (cx, cy) = (cover.x + cover.w / 2.0, cover.y + cover.h / 2.0);
-    let r = cover.w.min(cover.h) / 2.0;
-    const HALF: usize = 32;
-    let shown = regroup(levels, HALF);
-    let step = std::f32::consts::PI / HALF as f32;
-    let width = (r * step * 0.55).clamp(1.5, 4.0);
-    for (i, &v) in shown.iter().enumerate() {
-        let v = (v * gain).clamp(0.0, 1.0);
-        let l = 1.5 + v * (len - 1.5).max(0.0);
-        let color = mix(palette.bar_low, palette.bar_high, v);
-        let color = color.with_alpha(color.a * opacity);
-        // De baixo (graves) para cima, dos dois lados.
-        let a = (i as f32 + 0.5) * step;
-        for side in [-1.0f32, 1.0] {
-            let (dx, dy) = (side * a.sin(), a.cos());
-            let r0 = r + RING_GAP;
-            frame.line(
-                (cx + dx * r0, cy + dy * r0),
-                (cx + dx * (r0 + l), cy + dy * (r0 + l)),
-                width,
-                color,
-            );
-        }
-    }
-}
-
-/// Reagrupa as bandas da análise em `n` barras (o máximo de cada grupo; com
-/// mais barras que bandas, repete as vizinhas).
-pub(crate) fn regroup(levels: &[f32], n: usize) -> Vec<f32> {
-    let m = levels.len();
-    if m == 0 || n == 0 {
-        return Vec::new();
-    }
-    (0..n)
-        .map(|j| {
-            let a = j * m / n;
-            let b = ((j + 1) * m / n).max(a + 1).min(m);
-            levels[a..b].iter().copied().fold(0.0, f32::max)
-        })
-        .collect()
-}
-
-fn paint_button(
-    frame: &Frame<'_>,
-    palette: &Palette,
-    b: Button,
-    (cx, cy, r): (f32, f32, f32),
-    view: &ControlsView,
-    opacity: f32,
-    style: ButtonStyle,
-) {
-    let i = b.index();
-    let enabled = view.enabled[i];
-    let alpha = view.reveal * opacity * (0.35 + 0.65 * enabled);
-    let hover = view.hover[i] * enabled;
-    let press = view.press[i];
-    let play = b == Button::PlayPause;
-    let ink = palette.button;
-    // Fundo de cada estilo; devolve a cor do ícone e o tamanho dele.
-    let (icon_color, s) = match style {
-        ButtonStyle::Fluent => {
-            // Como o painel de mídia do Windows 11: o principal num círculo
-            // cheio; os outros só com o ícone e um quadrado suave no mouse.
-            let r = r * (1.0 + 0.04 * hover - 0.08 * press);
-            if play {
-                frame.fill_circle(cx, cy, r, ink.with_alpha((0.9 + 0.1 * hover) * alpha));
-                (palette.on_button.with_alpha(alpha), r * 0.8)
-            } else {
-                if hover > 0.0 {
-                    let side = r * 1.7;
-                    frame.fill_round_rect(
-                        Rect::new(cx - side / 2.0, cy - side / 2.0, side, side),
-                        side * 0.22,
-                        ink.with_alpha(0.13 * hover * alpha),
-                    );
-                }
-                (ink.with_alpha(alpha), r * 0.78)
-            }
-        }
-        ButtonStyle::Glass => {
-            // Vidro: todos em círculos translúcidos com borda fina.
-            let r = r * (1.0 + 0.05 * hover - 0.08 * press);
-            let fill = if play { 0.26 } else { 0.14 } + 0.12 * hover;
-            frame.fill_circle(cx, cy, r, ink.with_alpha(fill * alpha));
-            frame.stroke_round_rect(
-                Rect::new(cx - r, cy - r, r * 2.0, r * 2.0),
-                r,
-                1.0,
-                ink.with_alpha((0.35 + 0.25 * hover) * alpha),
-            );
-            (ink.with_alpha(alpha), r * 0.74)
-        }
-        ButtonStyle::Outline => {
-            // Contorno: o círculo enche com o mouse.
-            let r = r * (1.0 - 0.08 * press);
-            let w = (r * if play { 0.1 } else { 0.07 }).max(1.2);
-            if hover > 0.0 {
-                frame.fill_circle(cx, cy, r, ink.with_alpha(0.9 * hover * alpha));
-            }
-            frame.stroke_round_rect(
-                Rect::new(cx - r + w / 2.0, cy - r + w / 2.0, r * 2.0 - w, r * 2.0 - w),
-                r,
-                w,
-                ink.with_alpha(0.75 * alpha),
-            );
-            let c = mix(ink, palette.on_button, hover);
-            (c.with_alpha(alpha), r * 0.72)
-        }
-        ButtonStyle::Minimal => {
-            // Só os ícones; o do mouse cresce e acende.
-            let grow = 1.0 + 0.12 * hover - 0.1 * press;
-            let a = (0.78 + 0.22 * hover) * alpha;
-            (ink.with_alpha(a), r * if play { 1.05 } else { 0.85 } * grow)
-        }
-        ButtonStyle::Capsule => {
-            // Pílulas lado a lado; a do meio cheia.
-            let k = 1.0 - 0.06 * press;
-            let (w, h) = (r * 2.0 * k, r * 1.5 * k);
-            let pill = Rect::new(cx - w / 2.0, cy - h / 2.0, w, h);
-            if play {
-                frame.fill_round_rect(pill, h / 2.0, ink.with_alpha((0.9 + 0.1 * hover) * alpha));
-                (palette.on_button.with_alpha(alpha), r * 0.72)
-            } else {
-                frame.fill_round_rect(pill, h / 2.0, ink.with_alpha((0.12 + 0.14 * hover) * alpha));
-                (ink.with_alpha(alpha), r * 0.68)
-            }
-        }
-        ButtonStyle::Terminal => {
-            paint_terminal_button(frame, palette, b, (cx, cy, r), view, hover, press, alpha);
-            return;
-        }
-    };
-    match b {
-        Button::PlayPause => paint_play_pause(frame, cx, cy, s, view.playing, icon_color),
-        Button::Shuffle => {
-            let c = if view.shuffle > 0.5 {
-                palette.bar_high.with_alpha(alpha)
-            } else {
-                icon_color.with_alpha(icon_color.a * 0.75)
-            };
-            paint_shuffle(frame, cx, cy, s * 1.5, c);
-        }
-        Button::Repeat => {
-            let c = if view.repeat > 0 {
-                palette.bar_high.with_alpha(alpha)
-            } else {
-                icon_color.with_alpha(icon_color.a * 0.75)
-            };
-            paint_repeat(frame, cx, cy, s * 1.5, view.repeat == 1, c);
-        }
-        Button::Next | Button::Previous => {
-            // Desenhado como "próxima"; "anterior" é o espelho.
-            let d = if b == Button::Next { 1.0 } else { -1.0 };
-            frame.fill_polygon(
-                &[
-                    (cx - d * s * 0.42, cy - s * 0.45),
-                    (cx - d * s * 0.42, cy + s * 0.45),
-                    (cx + d * s * 0.28, cy),
-                ],
-                icon_color,
-            );
-            let bw = s * 0.16;
-            let bx = cx + d * (s * 0.28 + bw / 2.0) - bw / 2.0;
-            frame.fill_round_rect(Rect::new(bx, cy - s * 0.45, bw, s * 0.9), 1.0, icon_color);
-        }
-    }
-}
-
-/// Visual dos botões de reprodução.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ButtonStyle {
-    Fluent,
-    Glass,
-    Outline,
-    Minimal,
-    Capsule,
-    Terminal,
-}
-
-impl ButtonStyle {
-    pub fn of(name: &str) -> Self {
-        match name {
-            "glass" => Self::Glass,
-            "outline" => Self::Outline,
-            "minimal" => Self::Minimal,
-            "capsule" => Self::Capsule,
-            "terminal" => Self::Terminal,
-            _ => Self::Fluent,
-        }
-    }
-}
-
-/// Estilo terminal: colchetes e ícones em pixels, como num shell com fonte
-/// de programador; o mouse vira um cursor em bloco.
-#[allow(clippy::too_many_arguments)]
-fn paint_terminal_button(
-    frame: &Frame<'_>,
-    palette: &Palette,
-    b: Button,
-    (cx, cy, r): (f32, f32, f32),
-    view: &ControlsView,
-    hover: f32,
-    press: f32,
-    alpha: f32,
-) {
-    let ink = palette.button;
-    let (w, h) = (r * 1.8, r * 1.55);
-    let bx = Rect::new(cx - w / 2.0, cy - h / 2.0, w, h);
-    let line = (r * 0.09).max(1.0);
-    // Cursor em bloco no mouse; afunda um pouco no clique.
-    let block = (hover * 0.92 + press * 0.08).min(1.0);
-    if block > 0.0 {
-        frame.fill_rect(bx, ink.with_alpha(block * alpha));
-    }
-    let c = mix(ink, palette.on_button, block).with_alpha(alpha);
-    // Colchetes [ ].
-    let arm = w * 0.14;
-    for (x, d) in [(bx.x, 1.0), (bx.right() - line, -1.0)] {
-        frame.fill_rect(Rect::new(x, bx.y, line, h), c);
-        let ax = if d > 0.0 { x } else { x + line - arm };
-        frame.fill_rect(Rect::new(ax, bx.y, arm, line), c);
-        frame.fill_rect(Rect::new(ax, bx.bottom() - line, arm, line), c);
-    }
-    // Ícones numa grade de pixels.
-    let u = (r * 0.13).max(1.0);
-    let px = |x: f32, y: f32, pw: f32, ph: f32| {
-        frame.fill_rect(Rect::new(cx + x * u, cy + y * u, pw * u, ph * u), c);
-    };
-    // Triângulo em degraus apontando para a direita, a partir de `x0`.
-    let steps = |x0: f32, dir: f32| {
-        for i in 0..4 {
-            let hgt = 7.0 - 2.0 * i as f32;
-            let x = if dir > 0.0 {
-                x0 + i as f32
-            } else {
-                x0 - i as f32 - 1.0
-            };
-            px(x, -hgt / 2.0, 1.0, hgt);
-        }
-    };
-    match b {
-        Button::PlayPause if view.playing > 0.5 => {
-            px(-2.5, -3.5, 2.0, 7.0);
-            px(0.5, -3.5, 2.0, 7.0);
-        }
-        Button::PlayPause => steps(-1.5, 1.0),
-        Button::Next => {
-            steps(-2.5, 1.0);
-            px(1.5, -3.5, 1.0, 7.0);
-        }
-        Button::Previous => {
-            steps(2.5, -1.0);
-            px(-2.5, -3.5, 1.0, 7.0);
-        }
-        Button::Shuffle | Button::Repeat => {
-            let on = if b == Button::Shuffle {
-                view.shuffle > 0.5
-            } else {
-                view.repeat > 0
-            };
-            let glyph = if on {
-                palette.bar_high.with_alpha(alpha)
-            } else {
-                c
-            };
-            if b == Button::Shuffle {
-                paint_shuffle(frame, cx, cy, r * 1.1, glyph);
-            } else {
-                paint_repeat(frame, cx, cy, r * 1.1, view.repeat == 1, glyph);
-            }
-        }
-    }
-}
-
-/// Ícone que se transforma de "tocar" (`t` = 0) em "pausar" (`t` = 1).
-///
-/// O triângulo é cortado ao meio em dois quadriláteros; cada um vira uma das
-/// barras do "pausar", interpolando vértice a vértice.
-fn paint_play_pause(frame: &Frame<'_>, cx: f32, cy: f32, s: f32, t: f32, color: Color) {
-    let t = smoothstep(t);
-    let h = s * 0.46;
-    // Tocar: triângulo de (-l, ±h) até (r, 0), deslocado para parecer centrado.
-    let (l, r) = (s * 0.32, s * 0.52);
-    let m = (r - l) / 2.0;
-    let play = [
-        [(-l, -h), (m, -h / 2.0), (m, h / 2.0), (-l, h)],
-        [(m, -h / 2.0), (r, 0.0), (r, 0.0), (m, h / 2.0)],
-    ];
-    // Pausar: duas barras.
-    let (a, bw) = (s * 0.36, s * 0.26);
-    let pause = [
-        [(-a, -h), (-a + bw, -h), (-a + bw, h), (-a, h)],
-        [(a - bw, -h), (a, -h), (a, h), (a - bw, h)],
-    ];
-    // Parado em "tocar": um triângulo só, sem a emenda das duas metades.
-    if t <= 0.0 {
-        frame.fill_polygon(&[(cx - l, cy - h), (cx + r, cy), (cx - l, cy + h)], color);
-        return;
-    }
-    // Na transição, a primeira metade passa um pouco da segunda para a
-    // suavização das bordas não deixar uma linha clara entre elas.
-    let overlap = 0.75 * (1.0 - t);
-    for (n, (p, q)) in play.iter().zip(&pause).enumerate() {
-        let mut pts = [(0.0, 0.0); 4];
-        for (k, pt) in pts.iter_mut().enumerate() {
-            *pt = (
-                cx + p[k].0 + (q[k].0 - p[k].0) * t,
-                cy + p[k].1 + (q[k].1 - p[k].1) * t,
-            );
-        }
-        if n == 0 {
-            pts[1].0 += overlap;
-            pts[2].0 += overlap;
-        }
-        frame.fill_polygon(&pts, color);
-    }
-}
-
-/// Posição da barra `i` (banda 0 = a mais grave) conforme a ordem.
-fn slot(i: usize, n: usize, order: BarOrder) -> usize {
-    match order {
-        BarOrder::LowToHigh => i,
-        BarOrder::HighToLow => n - 1 - i,
-    }
-}
-
-/// Barras de baixo para cima, clareando nas mais altas.
-#[allow(clippy::too_many_arguments)]
-fn paint_bars(
-    frame: &Frame<'_>,
-    palette: &Palette,
-    area: Rect,
-    levels: &[f32],
-    peaks: &[f32],
-    gap: f32,
-    order: BarOrder,
-    opacity: f32,
-) {
-    let n = levels.len();
-    if n == 0 {
-        return;
-    }
-    let bar_w = ((area.w - gap * (n - 1) as f32) / n as f32).max(1.0);
-    for (i, &level) in levels.iter().enumerate() {
-        let x = area.x + slot(i, n, order) as f32 * (bar_w + gap);
-        // Um traço mínimo mantém o espectro visível no silêncio.
-        let bar_h = (level.max(0.0) * area.h).max(2.0);
-        let color = mix(palette.bar_low, palette.bar_high, level);
-        frame.fill_round_rect(
-            Rect::new(x, area.bottom() - bar_h, bar_w, bar_h),
-            (bar_w / 2.0).min(2.0),
-            color.with_alpha(opacity),
-        );
-        if let Some(&peak) = peaks.get(i)
-            && peak > 0.02
-        {
-            let y = area.bottom() - peak.max(0.0) * area.h - 2.0;
-            frame.fill_rect(
-                Rect::new(x, y, bar_w, 1.5),
-                palette.peak.with_alpha(palette.peak.a * opacity),
-            );
-        }
-    }
-}
-
-/// Barras espelhadas, crescendo do meio para cima e para baixo.
-fn paint_mirrored(
-    frame: &Frame<'_>,
-    palette: &Palette,
-    area: Rect,
-    levels: &[f32],
-    gap: f32,
-    order: BarOrder,
-    opacity: f32,
-) {
-    let n = levels.len();
-    if n == 0 {
-        return;
-    }
-    let bar_w = ((area.w - gap * (n - 1) as f32) / n as f32).max(1.0);
-    let mid = area.y + area.h / 2.0;
-    for (i, &level) in levels.iter().enumerate() {
-        let x = area.x + slot(i, n, order) as f32 * (bar_w + gap);
-        let bar_h = (level.max(0.0) * area.h).max(2.0);
-        let color = mix(palette.bar_low, palette.bar_high, level);
-        frame.fill_round_rect(
-            Rect::new(x, mid - bar_h / 2.0, bar_w, bar_h),
-            (bar_w / 2.0).min(2.0),
-            color.with_alpha(opacity),
-        );
-    }
-}
-
-/// Barras em blocos, como um medidor de LED.
-fn paint_blocks(
-    frame: &Frame<'_>,
-    palette: &Palette,
-    area: Rect,
-    levels: &[f32],
-    gap: f32,
-    order: BarOrder,
-    opacity: f32,
-) {
-    let n = levels.len();
-    if n == 0 {
-        return;
-    }
-    let bar_w = ((area.w - gap * (n - 1) as f32) / n as f32).max(1.0);
-    // Blocos quase quadrados, separados por uma fresta.
-    let seg_gap = (bar_w * 0.25).clamp(1.0, 2.0);
-    let rows = ((area.h + seg_gap) / (bar_w * 0.6 + seg_gap))
-        .floor()
-        .clamp(3.0, 24.0) as usize;
-    let seg_h = (area.h - seg_gap * (rows - 1) as f32) / rows as f32;
-    for (i, &level) in levels.iter().enumerate() {
-        let x = area.x + slot(i, n, order) as f32 * (bar_w + gap);
-        let lit = (level.clamp(0.0, 1.0) * rows as f32).ceil() as usize;
-        for r in 0..rows {
-            let y = area.bottom() - (r + 1) as f32 * seg_h - r as f32 * seg_gap;
-            let k = r as f32 / (rows - 1).max(1) as f32;
-            let color = mix(palette.bar_low, palette.bar_high, k);
-            let a = if r < lit { opacity } else { 0.12 * opacity };
-            frame.fill_round_rect(Rect::new(x, y, bar_w, seg_h), 1.0, color.with_alpha(a));
-        }
-    }
-}
-
-/// Um ponto por banda, na altura do nível, sobre uma trilha discreta.
-fn paint_dots(
-    frame: &Frame<'_>,
-    palette: &Palette,
-    area: Rect,
-    levels: &[f32],
-    order: BarOrder,
-    opacity: f32,
-) {
-    let n = levels.len();
-    if n == 0 {
-        return;
-    }
-    let step = area.w / n as f32;
-    let r = (step * 0.32).clamp(1.0, area.h / 4.0);
-    for (i, &level) in levels.iter().enumerate() {
-        let cx = area.x + (slot(i, n, order) as f32 + 0.5) * step;
-        let v = level.max(0.0);
-        let cy = area.bottom() - r - v * (area.h - 2.0 * r);
-        frame.fill_circle(
-            cx,
-            area.bottom() - r,
-            r * 0.45,
-            palette.bar_low.with_alpha(0.25 * opacity),
-        );
-        frame.fill_circle(
-            cx,
-            cy,
-            r,
-            mix(palette.bar_low, palette.bar_high, v).with_alpha(opacity),
-        );
-    }
-}
-
-/// Pontos da curva suave (Catmull-Rom, 4 segmentos por intervalo): `(x, nível)`.
-fn smooth(levels: &[f32], order: BarOrder, area: Rect) -> Vec<(f32, f32)> {
-    let n = levels.len();
-    let mut ordered = vec![0.0; n];
-    for (i, &l) in levels.iter().enumerate() {
-        ordered[slot(i, n, order)] = l.max(0.0);
-    }
-    let at = |i: isize| ordered[i.clamp(0, n as isize - 1) as usize];
-    let step = area.w / (n - 1) as f32;
-    let mut out = Vec::with_capacity(n * 4 + 1);
-    for i in 0..n as isize - 1 {
-        let (p0, p1, p2, p3) = (at(i - 1), at(i), at(i + 1), at(i + 2));
-        for k in 0..4 {
-            let t = k as f32 / 4.0;
-            let (t2, t3) = (t * t, t * t * t);
-            let v = 0.5
-                * (2.0 * p1
-                    + (-p0 + p2) * t
-                    + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
-                    + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3);
-            out.push((area.x + (i as f32 + t) * step, v.max(0.0)));
-        }
-    }
-    out.push((area.right(), at(n as isize - 1)));
-    out
-}
-
-/// Onda espelhada em volta do meio, preenchida, com contorno claro.
-fn paint_wave(
-    frame: &Frame<'_>,
-    palette: &Palette,
-    area: Rect,
-    levels: &[f32],
-    order: BarOrder,
-    opacity: f32,
-) {
-    if levels.len() < 2 {
-        return;
-    }
-    let mid = area.y + area.h / 2.0;
-    let pts = smooth(levels, order, area);
-    let half = |v: f32| (v * area.h / 2.0).max(0.75);
-    let top: Vec<(f32, f32)> = pts.iter().map(|&(x, v)| (x, mid - half(v))).collect();
-    let mut shape = top.clone();
-    shape.extend(pts.iter().rev().map(|&(x, v)| (x, mid + half(v))));
-    frame.fill_polygon(&shape, palette.bar_low.with_alpha(0.6 * opacity));
-    for pair in top.windows(2) {
-        frame.line(pair[0], pair[1], 1.5, palette.bar_high.with_alpha(opacity));
-    }
-    for pair in shape[top.len()..].windows(2) {
-        frame.line(
-            pair[0],
-            pair[1],
-            1.5,
-            palette.bar_high.with_alpha(0.7 * opacity),
-        );
-    }
-}
-
-/// Só a linha da curva, fina, sem preenchimento.
-fn paint_line(
-    frame: &Frame<'_>,
-    palette: &Palette,
-    area: Rect,
-    levels: &[f32],
-    order: BarOrder,
-    opacity: f32,
-) {
-    if levels.len() < 2 {
-        return;
-    }
-    let pts = smooth(levels, order, area);
-    let y = |v: f32| area.bottom() - 1.0 - v * (area.h - 2.0);
-    for pair in pts.windows(2) {
-        let (a, b) = (pair[0], pair[1]);
-        let color = mix(palette.bar_low, palette.bar_high, (a.1 + b.1) / 2.0);
-        frame.line((a.0, y(a.1)), (b.0, y(b.1)), 2.0, color.with_alpha(opacity));
-    }
-}
-
-/// Curva suave sobre as bandas, preenchida até a base.
-fn paint_curve(
-    frame: &Frame<'_>,
-    palette: &Palette,
-    area: Rect,
-    levels: &[f32],
-    order: BarOrder,
-    opacity: f32,
-) {
-    let n = levels.len();
-    if n < 2 {
-        return;
-    }
-    let mut ordered = vec![0.0; n];
-    for (i, &l) in levels.iter().enumerate() {
-        ordered[slot(i, n, order)] = l.max(0.0);
-    }
-    // Catmull-Rom entre os pontos, 4 segmentos por intervalo.
-    let at = |i: isize| ordered[i.clamp(0, n as isize - 1) as usize];
-    let y = |v: f32| area.bottom() - (v * area.h).max(1.5);
-    let step = area.w / (n - 1) as f32;
-    let mut top = Vec::with_capacity(n * 4 + 1);
-    for i in 0..n as isize - 1 {
-        let (p0, p1, p2, p3) = (at(i - 1), at(i), at(i + 1), at(i + 2));
-        for k in 0..4 {
-            let t = k as f32 / 4.0;
-            let (t2, t3) = (t * t, t * t * t);
-            let v = 0.5
-                * (2.0 * p1
-                    + (-p0 + p2) * t
-                    + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
-                    + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3);
-            top.push((area.x + (i as f32 + t) * step, y(v.max(0.0))));
-        }
-    }
-    top.push((area.right(), y(at(n as isize - 1))));
-    let mut shape = top.clone();
-    shape.push((area.right(), area.bottom()));
-    shape.push((area.x, area.bottom()));
-    frame.fill_polygon(&shape, palette.bar_low.with_alpha(0.55 * opacity));
-    for pair in top.windows(2) {
-        frame.line(pair[0], pair[1], 2.0, palette.bar_high.with_alpha(opacity));
-    }
-}
 
 /// Altura do símbolo de intervalo: num espaço baixo (a barra), centrado; num
 /// alto, perto do lugar da linha cantada.
@@ -2818,47 +1968,6 @@ fn gap_top(area: Rect, line_h: f32) -> f32 {
     }
 }
 
-/// Ícone de ordem aleatória: duas setas que se cruzam.
-fn paint_shuffle(frame: &Frame<'_>, cx: f32, cy: f32, s: f32, c: Color) {
-    let (x0, x1) = (cx - s * 0.5, cx + s * 0.42);
-    let (ya, yb) = (cy - s * 0.3, cy + s * 0.3);
-    let w = (s * 0.11).max(1.4);
-    frame.line((x0, yb), (cx - s * 0.1, yb), w, c);
-    frame.line((cx - s * 0.1, yb), (cx + s * 0.15, ya), w, c);
-    frame.line((cx + s * 0.15, ya), (x1, ya), w, c);
-    frame.line((x0, ya), (cx - s * 0.1, ya), w, c);
-    frame.line((cx - s * 0.1, ya), (cx + s * 0.15, yb), w, c);
-    frame.line((cx + s * 0.15, yb), (x1, yb), w, c);
-    for y in [ya, yb] {
-        let a = s * 0.16;
-        frame.fill_polygon(
-            &[
-                (x1 + a * 0.9, y),
-                (x1 - a * 0.2, y - a),
-                (x1 - a * 0.2, y + a),
-            ],
-            c,
-        );
-    }
-}
-
-/// Ícone de repetir: um laço com seta; `one` marca "repetir a faixa".
-fn paint_repeat(frame: &Frame<'_>, cx: f32, cy: f32, s: f32, one: bool, c: Color) {
-    let w = (s * 0.11).max(1.4);
-    let r = Rect::new(cx - s * 0.45, cy - s * 0.3, s * 0.9, s * 0.6);
-    frame.stroke_round_rect(r, s * 0.18, w, c);
-    // Seta no alto, apontando para a direita, sobre o laço.
-    let (ax, ay) = (cx + s * 0.12, r.y);
-    let a = s * 0.17;
-    frame.fill_polygon(
-        &[(ax + a, ay), (ax - a * 0.3, ay - a), (ax - a * 0.3, ay + a)],
-        c,
-    );
-    if one {
-        frame.fill_circle(cx, cy, s * 0.12, c);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2866,11 +1975,11 @@ mod tests {
     #[test]
     fn reagrupa_bandas() {
         let l: Vec<f32> = (0..32).map(|i| i as f32 / 31.0).collect();
-        let g = regroup(&l, 8);
+        let g = spectrum::regroup(&l, 8);
         assert_eq!(g.len(), 8);
         assert_eq!(g[7], 1.0);
         assert!(g.windows(2).all(|p| p[0] <= p[1]));
-        assert_eq!(regroup(&l, 64).len(), 64);
-        assert!(regroup(&[], 8).is_empty());
+        assert_eq!(spectrum::regroup(&l, 64).len(), 64);
+        assert!(spectrum::regroup(&[], 8).is_empty());
     }
 }

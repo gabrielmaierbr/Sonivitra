@@ -3,7 +3,8 @@
 Fotografa o Sonivitra em cenários fixos e compara duas versões, para mudanças
 de código que não devem mudar nada na tela (reorganização, limpeza).
 
-1. Gerar os cenários (presets, efeitos de letra, ilha, barra e central):
+1. Gerar os cenários (presets, estilos de botão, espectro e progresso,
+   efeitos de letra, ilha, barra e central):
 
    ```powershell
    cargo run --release -p sonivitra-storage --example visual_configs -- <cenarios>
@@ -26,3 +27,10 @@ de código que não devem mudar nada na tela (reorganização, limpeza).
    ```
 
 As janelas abrem por cima das outras por alguns segundos durante a captura.
+
+Para ter a referência de uma versão anterior, compile-a numa cópia à parte
+(`git worktree add <pasta> <commit>`) e fotografe com o executável dela.
+
+Fundos translúcidos podem mostrar um pouco do que estava atrás da janela no
+instante da foto. Uma diferença só no fundo, que some ao repetir a captura,
+não é do código.
