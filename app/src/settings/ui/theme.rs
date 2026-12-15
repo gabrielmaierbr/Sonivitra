@@ -72,6 +72,10 @@ pub struct Theme {
     /// sobre ele; em alto contraste, as cores de realce do tema.
     pub selection: Color,
     pub on_selection: Color,
+    /// Item da navegação escolhido e sob o mouse: tons do destaque, para
+    /// aparecer sobre o brilho do fundo.
+    pub nav_selected: Color,
+    pub nav_hover: Color,
 }
 
 /// Cor opaca de `0xRRGGBB`.
@@ -118,6 +122,8 @@ impl Theme {
                 background: Some(window),
                 selection: c(hc.highlight),
                 on_selection: c(hc.highlight_text),
+                nav_selected: c(hc.highlight),
+                nav_hover: window,
             };
         }
         if appearance.dark {
@@ -149,6 +155,8 @@ impl Theme {
                 background: None,
                 selection: hex(0x373654),
                 on_selection: w(1.0),
+                nav_selected: hex(0xC6B4FF).with_alpha(0.22),
+                nav_hover: hex(0xC6B4FF).with_alpha(0.10),
             }
         } else {
             Self {
@@ -179,6 +187,8 @@ impl Theme {
                 background: None,
                 selection: hex(0xE2DBFB),
                 on_selection: b(0.896),
+                nav_selected: hex(0x5B45D6).with_alpha(0.16),
+                nav_hover: hex(0x5B45D6).with_alpha(0.08),
             }
         }
     }

@@ -3,17 +3,7 @@
 use sonivitra_render::Rect;
 
 use crate::settings::PageCtx;
-use crate::settings::ui::{Ui, icon, id, space};
-
-pub(crate) fn page_title(ui: &mut Ui, p: &mut PageCtx, title: &str) {
-    ui.text(
-        title,
-        &ui.st.title,
-        Rect::new(p.x, p.y, p.w, 40.0 * ui.st.k),
-        ui.theme.text,
-    );
-    p.y += 24.0 + 40.0 * ui.st.k;
-}
+use crate::settings::ui::{Ui, icon, id, radius, space};
 
 /// Título com subtítulo e, se houver, um botão de ação à direita; devolve
 /// `true` ao clicar no botão.
@@ -53,6 +43,33 @@ pub(crate) fn page_header(
     }
     p.y += title_h + 2.0 + sub_h + 24.0;
     clicked
+}
+
+/// Aviso em destaque: ícone de informação e o texto, num cartão tingido
+/// pelo destaque.
+pub(crate) fn info_banner(ui: &mut Ui, p: &mut PageCtx, text: &str) {
+    let text_w = p.w - 56.0 - 20.0;
+    let h = ui.st.caption_wrap.measure(text, text_w).1.max(20.0) + 28.0;
+    let r = Rect::new(p.x, p.y, p.w, h);
+    let tint = ui.theme.accent;
+    ui.frame
+        .fill_round_rect(r, radius::CARD, tint.with_alpha(0.12));
+    ui.frame
+        .stroke_round_rect(r, radius::CARD, 1.0, tint.with_alpha(0.35));
+    ui.text(
+        icon::INFO,
+        &ui.st.icon,
+        Rect::new(r.x + 16.0, r.y, 24.0, h),
+        tint,
+    );
+    ui.text(
+        text,
+        &ui.st.caption_wrap,
+        Rect::new(r.x + 56.0, r.y + 14.0, text_w, h - 28.0),
+        ui.theme.text,
+    );
+    p.y += h + 8.0;
+    p.group_end = None;
 }
 
 /// Marca de opção (círculo; cheio no meio quando escolhida), centrada em

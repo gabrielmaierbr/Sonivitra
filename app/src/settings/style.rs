@@ -566,6 +566,13 @@ fn gallery(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let preview_h = (tile_w * 0.62).clamp(90.0, 170.0);
     let tile_h = preview_h + LABEL_H;
     let current = model.config.widgets[index].design.preset.clone();
+    // As prévias no tema da central (no claro, as escuras ficariam apagadas
+    // sobre o cartão branco).
+    let palette = if ui.theme.dark {
+        sonivitra_widgets::palette::Palette::brand()
+    } else {
+        sonivitra_widgets::palette::Palette::brand().light()
+    };
     for (i, name) in PRESETS.iter().enumerate() {
         let (col, row) = (i % cols, i / cols);
         let tile = Rect::new(
@@ -595,7 +602,7 @@ fn gallery(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
         p.previews.draw(
             ui.frame,
             &p.previews.presets[i],
-            &sonivitra_widgets::palette::Palette::brand(),
+            &palette,
             area,
             s.get("preview.title"),
             s.get("preview.artist"),

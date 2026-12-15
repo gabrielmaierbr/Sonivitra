@@ -3,13 +3,13 @@
 use sonivitra_render::{Image, Rect};
 
 use crate::settings::modules::card::setting_card;
-use crate::settings::modules::heading::page_title;
+use crate::settings::modules::heading::page_header;
 use crate::settings::ui::{Ui, icon};
 use crate::settings::{Model, PageCtx};
 
 pub(crate) fn page_about(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, logo: Option<&Image>) {
     let s = model.strings;
-    page_title(ui, p, s.get("about.title"));
+    page_header(ui, p, s.get("about.title"), s.get("subtitle.about"), None);
     let h = 200.0;
     let card = Rect::new(p.x, p.y, p.w, h);
     ui.card(card);

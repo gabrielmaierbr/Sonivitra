@@ -17,11 +17,11 @@ impl<'f, 'a> Ui<'f, 'a> {
         let r = self.interact(id, rect, true);
         let t = self.theme;
         let fill = if selected {
-            t.selection
+            t.nav_selected
         } else if r.held {
-            t.subtle_pressed
+            t.nav_hover.with_alpha(t.nav_hover.a * 0.7)
         } else if r.hovered {
-            t.subtle_hover
+            t.nav_hover
         } else {
             Color::TRANSPARENT
         };

@@ -62,7 +62,7 @@ pub(super) fn paint_nav(
     let r = ui.interact(id("nav.logo"), head, true);
     if r.hovered {
         ui.frame
-            .fill_round_rect(head, radius::CONTROL + 2.0, ui.theme.subtle_hover);
+            .fill_round_rect(head, radius::CONTROL + 2.0, ui.theme.nav_hover);
     }
     if let Some(logo) = logo {
         let lh = 32.0;

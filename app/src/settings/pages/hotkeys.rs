@@ -3,7 +3,7 @@
 use sonivitra_render::Rect;
 
 use crate::settings::modules::card::setting_card;
-use crate::settings::modules::heading::{page_header, section};
+use crate::settings::modules::heading::{info_banner, page_header, section};
 use crate::settings::ui::{Ui, icon, id};
 use crate::settings::{Model, PageCtx, ui};
 
@@ -17,15 +17,7 @@ pub(crate) fn page_hotkeys(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         s.get("subtitle.hotkeys"),
         None,
     );
-    let intro = s.get("hotkeys.intro");
-    let h = ui.st.caption_wrap.measure(intro, p.w).1;
-    ui.text(
-        intro,
-        &ui.st.caption_wrap,
-        Rect::new(p.x, p.y, p.w, h + 2.0),
-        ui.theme.text2,
-    );
-    p.y += h + 16.0;
+    info_banner(ui, p, s.get("hotkeys.intro"));
     let groups: [(&str, &[(&str, &str)]); 3] = [
         (
             "hotkeys.music",

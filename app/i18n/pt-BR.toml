@@ -447,7 +447,7 @@
 
 "section.screen" = "Na tela"
 "section.mouse" = "Mouse"
-"section.music" = "Pausa e letra"
+"section.music" = "Pausa"
 "island.place" = "Formato e lugar"
 "island.open_close" = "Abrir e fechar"
 "island.fullscreen_section" = "Esconder"
@@ -598,3 +598,5 @@
 "subtitle.hotkeys" = "Controle a reprodução e os widgets em qualquer aplicativo."
 "subtitle.general" = "Ajuste o comportamento do Sonivitra no Windows."
 "island.edit_design" = "Editar desenho"
+
+"subtitle.about" = "Versão, licença e de onde vêm os dados."

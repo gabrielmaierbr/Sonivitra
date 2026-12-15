@@ -10,6 +10,7 @@ use crate::settings::modules::common::{
     buttons_settings, controls_combo, fps_setting, hide_idle_setting, peek_seconds_setting,
 };
 use crate::settings::modules::heading::{crumb, section};
+use crate::settings::modules::hero::preview_hero;
 use crate::settings::modules::lyrics_options::lyrics_options;
 use crate::settings::modules::source::app_label;
 use crate::settings::modules::toggle::toggle_setting;
@@ -38,6 +39,8 @@ pub(crate) fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: 
     if crumb(ui, p, parent, &name) {
         *p.target = Some(parent_page(model.config, wid));
     }
+    let config = model.config.widgets[index].clone();
+    preview_hero(ui, p, model, &config);
 
     // Nome.
     let (_, c) = setting_card(

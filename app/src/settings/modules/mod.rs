@@ -6,6 +6,7 @@ pub(crate) mod color;
 pub(crate) mod combo;
 pub(crate) mod common;
 pub(crate) mod heading;
+pub(crate) mod hero;
 pub(crate) mod lyrics_options;
 pub(crate) mod number;
 pub(crate) mod position;
