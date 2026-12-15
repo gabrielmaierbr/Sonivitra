@@ -31,7 +31,9 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
     );
     let r = Rect::new(c.x, c.y + (c.h - 32.0) / 2.0, 120.0, 32.0);
     if ui.button(id("editor.open"), r, s.get("editor.open"), true) {
-        *p.target = Some(Page::Editor(model.config.widgets[index].id));
+        let wid = model.config.widgets[index].id;
+        p.editor.back = Some(Page::Widget(wid));
+        *p.target = Some(Page::Editor(wid));
     }
 
     // Compartilhar.

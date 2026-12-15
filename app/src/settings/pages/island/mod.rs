@@ -36,6 +36,7 @@ pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         island_id.map(|_| s.get("island.edit_design")),
     );
     if let (true, Some(wid)) = (edit, island_id) {
+        p.editor.back = Some(Page::Island);
         *p.target = Some(Page::Editor(wid));
     }
     if let Some(w) = model.config.island() {

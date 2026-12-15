@@ -511,7 +511,7 @@ impl Settings {
         if !ui.editing() && (ui.key(Key::Back) || ui.key(Key::Escape)) {
             match self.page {
                 Page::Widget(wid) => target = Some(parent_page(model.config, wid)),
-                Page::Editor(wid) => target = Some(Page::Widget(wid)),
+                Page::Editor(wid) => target = Some(self.editor.back_to(wid)),
                 _ => {}
             }
         }

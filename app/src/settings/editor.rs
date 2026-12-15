@@ -32,6 +32,15 @@ pub struct EditorState {
     pub no_snap: bool,
     /// Nome digitado para salvar o estilo atual.
     pub style_name: Option<String>,
+    /// Página de onde o editor foi aberto (para onde voltar).
+    pub back: Option<Page>,
+}
+
+impl EditorState {
+    /// Para onde voltar ao sair do editor do widget `wid`.
+    pub fn back_to(&self, wid: u32) -> Page {
+        self.back.unwrap_or(Page::Widget(wid))
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -141,14 +150,20 @@ pub(super) fn page_editor(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: 
         *p.editor = EditorState {
             widget: Some(wid),
             no_snap: p.editor.no_snap,
+            back: p.editor.back,
             ..Default::default()
         };
     }
 
-    // Trilha: "nome > Editor avançado"; o primeiro item volta ao widget.
-    let name = model.config.widgets[index].name.clone();
-    if crumb(ui, p, &name, s.get("editor.title")) {
-        *p.target = Some(Page::Widget(wid));
+    // Trilha: "de onde veio > Editor avançado"; o primeiro item volta para
+    // lá (a aba da ilha ou a página do widget).
+    let back = p.editor.back_to(wid);
+    let parent = match back {
+        Page::Island => s.get("island.title").to_string(),
+        _ => model.config.widgets[index].name.clone(),
+    };
+    if crumb(ui, p, &parent, s.get("editor.title")) {
+        *p.target = Some(back);
     }
 
     // Barra: desfazer e refazer à esquerda; encaixe e concluir à direita.
@@ -177,7 +192,7 @@ pub(super) fn page_editor(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: 
     let done_w = ui.st.body.measure(done, 400.0).0 + 40.0;
     let done_rect = Rect::new(p.x + p.w - done_w, y, done_w, 32.0);
     if ui.button(id("editor.done"), done_rect, done, true) {
-        *p.target = Some(Page::Widget(wid));
+        *p.target = Some(back);
     }
     let snap_label = s.get("editor.snap");
     let label_w = ui.st.body.measure(snap_label, 400.0).0;
