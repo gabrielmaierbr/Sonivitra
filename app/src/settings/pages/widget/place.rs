@@ -99,7 +99,6 @@ pub(crate) fn section_place(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
             s.get("bar_round_cover.title"),
             "",
             wp.taskbar_round_cover,
-            s,
         )
     {
         model.config.widgets[index].placement.taskbar_round_cover = v;
@@ -115,7 +114,6 @@ pub(crate) fn section_place(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
             s.get("bar_spin_cover.title"),
             "",
             wp.taskbar_spin_cover,
-            s,
         )
     {
         model.config.widgets[index].placement.taskbar_spin_cover = v;
@@ -132,7 +130,6 @@ pub(crate) fn section_place(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
             s.get("bar_cover_ring.title"),
             "",
             wp.taskbar_cover_ring,
-            s,
         )
     {
         model.config.widgets[index].placement.taskbar_cover_ring = v;
@@ -180,7 +177,6 @@ pub(crate) fn section_place(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
         s.get("bar_marquee.title"),
         s.get("bar_marquee.desc"),
         wp.taskbar_marquee,
-        s,
     ) {
         model.config.widgets[index].placement.taskbar_marquee = v;
         p.changed();
@@ -194,7 +190,6 @@ pub(crate) fn section_place(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
         s.get("bar_lyrics.title"),
         s.get("bar_lyrics.desc"),
         wp.taskbar_lyrics,
-        s,
     ) {
         model.config.widgets[index].placement.taskbar_lyrics = v;
         p.changed();
@@ -210,7 +205,6 @@ pub(crate) fn section_place(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
             s.get("bar_lyrics.words"),
             s.get("bar_lyrics.words_desc"),
             wp.taskbar_lyrics_words,
-            s,
         )
     {
         model.config.widgets[index].placement.taskbar_lyrics_words = v;

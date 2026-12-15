@@ -25,7 +25,7 @@ use pages::{
     about::page_about, general::page_general, hotkeys::page_hotkeys, island::page_island,
     lyrics::page_lyrics, widget::page_widget, widgets::page_widgets,
 };
-use ui::{Input, Key, Styles, Theme, Ui, UiState, icon, id};
+use ui::{Backdrop, Input, Key, Styles, Theme, Ui, UiState, icon, id, radius, space};
 use window::{Event, Window};
 
 /// O que a configuração e o mundo de fora oferecem à central.
@@ -131,6 +131,7 @@ impl Settings {
     ) -> windows::core::Result<Self> {
         let theme = Theme::new(appearance);
         let window = Window::create(strings.get("window.title"), theme.dark)?;
+        window.set_caption(theme.caption());
         let (w, h) = window.client_size();
         let surface = graphics.surface(window.hwnd, w, h, window.dpi())?;
         let mut settings = Self {
@@ -177,6 +178,7 @@ impl Settings {
     ) -> windows::core::Result<()> {
         self.theme = Theme::new(appearance);
         self.window.set_dark(self.theme.dark);
+        self.window.set_caption(self.theme.caption());
         self.load_logo(graphics);
         if appearance.text_scale != self.styles.k {
             self.styles = Styles::new(graphics, appearance.text_scale)?;
@@ -376,6 +378,10 @@ impl Settings {
             dt,
         );
 
+        if let Some(b) = self.theme.backdrop {
+            paint_backdrop(&ui, b, bounds);
+        }
+
         // Navegação lateral.
         let nav_w = ui.anim(
             id("nav.width"),
@@ -455,14 +461,23 @@ impl Settings {
             target = Some(Page::About);
         }
 
-        // Área de conteúdo: camada com o canto superior esquerdo arredondado.
-        let layer = Rect::new(nav_w, 0.0, w - nav_w + 16.0, h + 16.0);
-        let (fill, stroke) = (self.theme.layer, self.theme.layer_stroke);
-        ui.frame.fill_round_rect(layer, 8.0, fill);
+        // Área de conteúdo: painel arredondado sobre o fundo.
+        let panel = Rect::new(
+            nav_w,
+            space::PANEL_TOP,
+            w - nav_w - space::PANEL_EDGE,
+            h - space::PANEL_TOP - space::PANEL_EDGE,
+        );
         ui.frame
-            .stroke_round_rect(ui::inset(layer, 0.5), 8.0, 1.0, stroke);
+            .fill_round_rect(panel, radius::PANEL, self.theme.panel);
+        ui.frame.stroke_round_rect(
+            ui::inset(panel, 0.5),
+            radius::PANEL,
+            1.0,
+            self.theme.panel_stroke,
+        );
 
-        let view = Rect::new(nav_w + 1.0, 1.0, w - nav_w - 1.0, h - 1.0);
+        let view = ui::inset(panel, 1.0);
         let col_w = (view.w - 2.0 * PAD).clamp(200.0, CONTENT_MAX);
         let col_x = view.x + PAD;
 
@@ -495,6 +510,7 @@ impl Settings {
             editor: &mut self.editor,
             graphics,
             hwnd: self.window.hwnd,
+            group_end: None,
         };
         match self.page {
             Page::Widgets => page_widgets(&mut ui, &mut page, model),
@@ -560,6 +576,9 @@ struct PageCtx<'a> {
     graphics: &'a Graphics,
     /// Janela da central (dona das caixas de diálogo).
     hwnd: windows::Win32::Foundation::HWND,
+    /// Onde terminou o último cartão de opção: o próximo, se começar ali,
+    /// entra no mesmo bloco.
+    group_end: Option<f32>,
 }
 
 impl PageCtx<'_> {
@@ -579,4 +598,23 @@ fn parent_page(config: &sonivitra_storage::Config, wid: u32) -> Page {
     } else {
         Page::Widgets
     }
+}
+
+/// Fundo da janela: base com um brilho violeta em cima à esquerda e outro,
+/// mais fraco, embaixo à esquerda.
+fn paint_backdrop(ui: &Ui, b: Backdrop, r: Rect) {
+    ui.frame.fill_rect(r, b.base);
+    let clear = |c: Color| c.with_alpha(0.0);
+    ui.frame.fill_radial(
+        r,
+        (0.0, 0.0),
+        (r.w * 0.55, r.h * 0.8),
+        &[(0.0, b.glow), (1.0, clear(b.glow))],
+    );
+    ui.frame.fill_radial(
+        r,
+        (0.0, r.h),
+        (r.w * 0.35, r.h * 0.55),
+        &[(0.0, b.low_glow), (1.0, clear(b.low_glow))],
+    );
 }

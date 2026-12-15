@@ -71,7 +71,6 @@ pub(crate) fn page_general(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         s.get("snap.title"),
         s.get("snap.desc"),
         model.config.snap,
-        s,
     ) {
         model.config.snap = v;
         p.changed();
@@ -84,7 +83,6 @@ pub(crate) fn page_general(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         s.get("wheel_volume.title"),
         s.get("wheel_volume.desc"),
         model.config.wheel_volume,
-        s,
     ) {
         model.config.wheel_volume = v;
         p.changed();
@@ -100,7 +98,6 @@ pub(crate) fn page_general(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         s.get("startup.title"),
         s.get("startup.desc"),
         startup,
-        s,
     ) {
         let cmd = v.then(|| crate::startup_command(model.config_path));
         if let Err(e) = sonivitra_platform::autostart::set(cmd.as_deref()) {
@@ -119,7 +116,6 @@ pub(crate) fn page_general(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         s.get("update.title"),
         s.get("update.desc"),
         on,
-        s,
     ) {
         model.config.updates.check = if v { "on" } else { "off" }.into();
         p.changed();

@@ -64,7 +64,6 @@ pub(crate) fn lyrics_options(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, in
         s.get("lyrics_blur.title"),
         s.get("lyrics_blur.desc"),
         own.blur_neighbors,
-        s,
     ) {
         model.config.widgets[index].lyrics_mut().blur_neighbors = v;
         p.changed();

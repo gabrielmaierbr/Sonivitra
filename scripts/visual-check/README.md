@@ -29,6 +29,9 @@ de código que não devem mudar nada na tela (reorganização, limpeza).
    .\compare.ps1 -Before <antes> -After <depois> -Heat <diferencas>
    ```
 
+Para outro tema, `-Extra` passa opções ao programa, por exemplo
+`-Extra "--preview-appearance light"` (tema claro) ou `high-contrast`.
+
 As janelas abrem por cima das outras por alguns segundos durante a captura.
 
 Para ter a referência de uma versão anterior, compile-a numa cópia à parte

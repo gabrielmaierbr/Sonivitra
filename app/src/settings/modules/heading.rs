@@ -3,7 +3,7 @@
 use sonivitra_render::Rect;
 
 use crate::settings::PageCtx;
-use crate::settings::ui::{Ui, icon, id};
+use crate::settings::ui::{Ui, icon, id, space};
 
 pub(crate) fn page_title(ui: &mut Ui, p: &mut PageCtx, title: &str) {
     ui.text(
@@ -16,7 +16,7 @@ pub(crate) fn page_title(ui: &mut Ui, p: &mut PageCtx, title: &str) {
 }
 
 pub(crate) fn section(ui: &mut Ui, p: &mut PageCtx, title: &str) {
-    p.y += 8.0;
+    p.y += space::SECTION;
     ui.text(
         title,
         &ui.st.body_strong,

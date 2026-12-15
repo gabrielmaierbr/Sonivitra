@@ -2,7 +2,7 @@
 
 use sonivitra_render::Rect;
 
-use super::{Id, Popup, Ui, icon, inset};
+use super::{Id, Popup, Ui, icon, inset, radius};
 
 impl<'f, 'a> Ui<'f, 'a> {
     /// Caixa de combinação: mostra a opção atual e abre a lista ao clicar.
@@ -31,9 +31,9 @@ impl<'f, 'a> Ui<'f, 'a> {
         } else {
             self.control_fill(r)
         };
-        self.frame.fill_round_rect(rect, 4.0, fill);
+        self.frame.fill_round_rect(rect, radius::CONTROL, fill);
         self.frame
-            .stroke_round_rect(inset(rect, 0.5), 4.0, 1.0, t.control_stroke);
+            .stroke_round_rect(inset(rect, 0.5), radius::CONTROL, 1.0, t.control_stroke);
         let current = options.get(selected).map_or("", String::as_str);
         self.text(
             current,
@@ -47,7 +47,7 @@ impl<'f, 'a> Ui<'f, 'a> {
             Rect::new(rect.right() - 32.0, rect.y, 20.0, rect.h),
             t.text2,
         );
-        self.focus_ring(r, rect, 4.0);
+        self.focus_ring(r, rect, radius::CONTROL);
         if r.clicked && !open {
             self.state.popup = Some(Popup {
                 id,

@@ -2,7 +2,7 @@
 
 use sonivitra_render::{Color, Rect};
 
-use super::{Id, Ui, inset};
+use super::{Id, Ui, inset, radius};
 
 impl<'f, 'a> Ui<'f, 'a> {
     pub fn button(&mut self, id: Id, rect: Rect, label: &str, accent: bool) -> bool {
@@ -11,16 +11,17 @@ impl<'f, 'a> Ui<'f, 'a> {
         if accent {
             let fill = if r.hovered { t.accent_hover } else { t.accent };
             let fill = if r.held { fill.with_alpha(0.8) } else { fill };
-            self.frame.fill_round_rect(rect, 4.0, fill);
+            self.frame.fill_round_rect(rect, radius::CONTROL, fill);
             self.text(label, &self.st.body_center, rect, t.on_accent);
         } else {
-            self.frame.fill_round_rect(rect, 4.0, self.control_fill(r));
             self.frame
-                .stroke_round_rect(inset(rect, 0.5), 4.0, 1.0, t.control_stroke);
+                .fill_round_rect(rect, radius::CONTROL, self.control_fill(r));
+            self.frame
+                .stroke_round_rect(inset(rect, 0.5), radius::CONTROL, 1.0, t.control_stroke);
             let color = if r.held { t.text2 } else { t.text };
             self.text(label, &self.st.body_center, rect, color);
         }
-        self.focus_ring(r, rect, 4.0);
+        self.focus_ring(r, rect, radius::CONTROL);
         r.clicked
     }
 
@@ -34,9 +35,9 @@ impl<'f, 'a> Ui<'f, 'a> {
         } else {
             Color::TRANSPARENT
         };
-        self.frame.fill_round_rect(rect, 4.0, fill);
+        self.frame.fill_round_rect(rect, radius::CONTROL, fill);
         self.text(glyph, &self.st.icon, rect, self.theme.text);
-        self.focus_ring(r, rect, 4.0);
+        self.focus_ring(r, rect, radius::CONTROL);
         r.clicked
     }
 
@@ -50,16 +51,16 @@ impl<'f, 'a> Ui<'f, 'a> {
         } else {
             self.control_fill(r)
         };
-        self.frame.fill_round_rect(rect, 4.0, fill);
+        self.frame.fill_round_rect(rect, radius::CONTROL, fill);
         self.frame
-            .stroke_round_rect(inset(rect, 0.5), 4.0, 1.0, t.card_stroke);
+            .stroke_round_rect(inset(rect, 0.5), radius::CONTROL, 1.0, t.control_stroke);
         let ink = if enabled {
             t.text
         } else {
             t.text2.with_alpha(0.5)
         };
         self.text(glyph, &self.st.icon, rect, ink);
-        self.focus_ring(r, rect, 4.0);
+        self.focus_ring(r, rect, radius::CONTROL);
         enabled && r.clicked
     }
 }

@@ -957,8 +957,6 @@ fn wallpaper_color(
     color
 }
 
-/// Deixa os widgets em execução iguais à configuração: cria os novos, remove
-/// os excluídos e aplica o resto sem recriar janelas.
 /// Aplica uma simulação de preferências (lista separada por vírgulas).
 fn preview_appearance(
     mut a: sonivitra_platform::appearance::Appearance,
@@ -992,6 +990,8 @@ fn preview_appearance(
     a
 }
 
+/// Deixa os widgets em execução iguais à configuração: cria os novos, remove
+/// os excluídos e aplica o resto sem recriar janelas.
 fn sync_widgets(
     widgets: &mut Vec<Instance>,
     config: &Config,

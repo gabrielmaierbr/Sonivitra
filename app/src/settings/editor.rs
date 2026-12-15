@@ -193,7 +193,6 @@ pub(super) fn page_editor(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: 
         snap_box.y + 16.0,
         !p.editor.no_snap,
         snap_label,
-        snap_label,
     ) {
         p.editor.no_snap = !v;
     }
@@ -786,7 +785,6 @@ fn properties(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
             s.get("progress_knob.title"),
             "",
             pr.knob,
-            s,
         ) {
             change(p, model, index, |d| d.progress.knob = v);
         }
@@ -798,7 +796,6 @@ fn properties(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
             s.get("progress_times.title"),
             s.get("progress_times.desc"),
             pr.times,
-            s,
         ) {
             change(p, model, index, |d| d.progress.times = v);
         }
@@ -857,7 +854,7 @@ fn properties(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     ) {
         change(p, model, index, |d| pick(d, part).size = SIZES[i]);
     }
-    if let Some(v) = toggle_setting(ui, p, "bold", icon::BOLD, s.get("text.bold"), "", t.bold, s) {
+    if let Some(v) = toggle_setting(ui, p, "bold", icon::BOLD, s.get("text.bold"), "", t.bold) {
         change(p, model, index, |d| pick(d, part).bold = v);
     }
     if part == PartId::Lyrics
@@ -869,7 +866,6 @@ fn properties(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
             s.get("lyrics_single.title"),
             s.get("lyrics_single.desc"),
             t.single,
-            s,
         )
     {
         change(p, model, index, |d| d.lyrics.single = v);

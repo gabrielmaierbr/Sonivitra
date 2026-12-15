@@ -2,7 +2,7 @@
 
 use sonivitra_render::{Color, Rect};
 
-use super::{Id, Ui};
+use super::{Id, Ui, radius};
 
 impl<'f, 'a> Ui<'f, 'a> {
     /// Item da navegação lateral. Recolhida, só o ícone.
@@ -25,7 +25,7 @@ impl<'f, 'a> Ui<'f, 'a> {
         } else {
             Color::TRANSPARENT
         };
-        self.frame.fill_round_rect(rect, 4.0, fill);
+        self.frame.fill_round_rect(rect, radius::CONTROL, fill);
         let pill = self.anim(id ^ 1, if selected { 1.0 } else { 0.0 }, 0.08);
         if pill > 0.0 {
             let h = 16.0 * pill;
@@ -46,7 +46,7 @@ impl<'f, 'a> Ui<'f, 'a> {
             let lr = Rect::new(rect.x + 48.0, rect.y, rect.w - 56.0, rect.h);
             self.text(label, &self.st.body, lr, ink);
         }
-        self.focus_ring(r, rect, 4.0);
+        self.focus_ring(r, rect, radius::CONTROL);
         r.clicked
     }
 }

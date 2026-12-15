@@ -43,10 +43,11 @@ pub(crate) fn color_setting(
     use sonivitra_storage::parse_hex;
     let auto = value.is_empty();
     let dot = 22.0;
-    let field_w = 96.0;
+    let gap = 5.0;
+    let field_w = 84.0;
     let reset = s.get("color.auto");
     let reset_w = ui.st.body.measure(reset, 500.0).0 + 32.0;
-    let control_w = SWATCHES.len() as f32 * (dot + 6.0) + 8.0 + field_w + 8.0 + reset_w;
+    let control_w = SWATCHES.len() as f32 * (dot + gap) + 8.0 + field_w + 8.0 + reset_w;
     let desc = if auto { s.get("color.auto.desc") } else { "" };
     let (_, c) = setting_card(ui, p, icon::COLOR, label, desc, control_w);
     let cy = c.y + c.h / 2.0;
@@ -64,13 +65,13 @@ pub(crate) fn color_setting(
                 .stroke_round_rect(ui::inset(r, -3.0), dot / 2.0 + 3.0, 2.0, ui.theme.accent);
         } else {
             ui.frame
-                .stroke_round_rect(r, dot / 2.0, 1.0, ui.theme.card_stroke);
+                .stroke_round_rect(r, dot / 2.0, 1.0, ui.theme.control_stroke);
         }
         ui.focus_ring(resp, r, dot / 2.0);
         if resp.clicked {
             chosen = Some(hex.to_string());
         }
-        x += dot + 6.0;
+        x += dot + gap;
     }
     x += 8.0;
     let field = Rect::new(x, cy - 16.0, field_w, 32.0);

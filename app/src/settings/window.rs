@@ -8,8 +8,8 @@ use std::cell::RefCell;
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{
-    DWMSBT_MAINWINDOW, DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_IMMERSIVE_DARK_MODE,
-    DwmExtendFrameIntoClientArea, DwmSetWindowAttribute,
+    DWMSBT_MAINWINDOW, DWMWA_CAPTION_COLOR, DWMWA_SYSTEMBACKDROP_TYPE,
+    DWMWA_USE_IMMERSIVE_DARK_MODE, DwmExtendFrameIntoClientArea, DwmSetWindowAttribute,
 };
 use windows::Win32::Graphics::Gdi::{
     BeginPaint, EndPaint, MONITOR_DEFAULTTOPRIMARY, MonitorFromPoint, PAINTSTRUCT,
@@ -195,6 +195,25 @@ impl Window {
             let _ = DwmSetWindowAttribute(
                 self.hwnd,
                 DWMWA_USE_IMMERSIVE_DARK_MODE,
+                &value as *const _ as *const _,
+                4,
+            );
+        }
+    }
+
+    /// Cor da barra de título (a do fundo da central); `None` = a do Windows.
+    pub fn set_caption(&self, color: Option<sonivitra_render::Color>) {
+        let value: u32 = match color {
+            Some(c) => {
+                let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u32;
+                byte(c.r) | (byte(c.g) << 8) | (byte(c.b) << 16)
+            }
+            None => 0xFFFF_FFFF,
+        };
+        unsafe {
+            let _ = DwmSetWindowAttribute(
+                self.hwnd,
+                DWMWA_CAPTION_COLOR,
                 &value as *const _ as *const _,
                 4,
             );

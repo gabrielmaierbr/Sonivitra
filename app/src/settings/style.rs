@@ -109,7 +109,6 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
             s.get("cover.spin"),
             s.get("cover.spin.desc"),
             d.cover.spin,
-            s,
         )
     {
         edit(model, index, |d| d.cover.spin = v);
@@ -126,7 +125,6 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
             s.get("cover.ring"),
             s.get("cover.ring.desc"),
             d.cover.ring,
-            s,
         )
     {
         edit(model, index, |d| d.cover.ring = v);
@@ -250,7 +248,6 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
                 s.get("peaks.title"),
                 s.get("peaks.desc"),
                 d.spectrum.peaks,
-                s,
             )
         {
             edit(model, index, |d| d.spectrum.peaks = v);
@@ -376,7 +373,6 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
             s.get("overflow.title"),
             s.get(desc),
             overflow,
-            s,
         )
     {
         edit(model, index, |d| {
@@ -402,7 +398,6 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
             s.get("blur.title"),
             "",
             blur,
-            s,
         )
     {
         edit(model, index, |d| {
@@ -508,7 +503,6 @@ fn picture_section(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize
         s.get("picture.show"),
         "",
         pic.visible,
-        s,
     ) {
         edit(model, index, |d| d.picture.visible = v);
         p.changed();

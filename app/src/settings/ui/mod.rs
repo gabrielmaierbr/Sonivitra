@@ -1,4 +1,6 @@
-//! Controles no estilo Fluent desenhados com Direct2D, em modo imediato.
+//! Controles da central (visual Aurora, base Fluent) desenhados com
+//! Direct2D, em modo imediato. Cores, raios, espaços e tipografia ficam em
+//! [`theme`].
 //!
 //! A cada quadro a página descreve os controles; cada um desenha a si mesmo e
 //! devolve o que o usuário fez. O que precisa durar entre quadros (foco,
@@ -6,8 +8,7 @@
 
 use std::collections::HashMap;
 
-use sonivitra_platform::appearance::Appearance;
-use sonivitra_render::{Align, Color, FontWeight, Frame, Graphics, Rect, TextStyle};
+use sonivitra_render::{Color, Frame, Rect, TextStyle};
 
 mod buttons;
 mod checkbox;
@@ -17,7 +18,11 @@ mod nav;
 mod popup;
 mod slider;
 mod text_box;
+mod theme;
 mod toggle;
+
+pub use theme::{Backdrop, Styles, Theme, radius, space};
+pub use toggle::TOGGLE_W;
 
 pub type Id = u64;
 
@@ -85,178 +90,6 @@ pub mod icon {
     pub const NEXT: &str = "\u{E893}";
     pub const PREVIOUS: &str = "\u{E892}";
     pub const ISLAND: &str = "\u{E7F4}";
-}
-
-/// Cores do tema claro ou escuro (valores de referência do Fluent 2).
-pub struct Theme {
-    pub dark: bool,
-    pub text: Color,
-    pub text2: Color,
-    pub card: Color,
-    pub card_stroke: Color,
-    pub control: Color,
-    pub control_hover: Color,
-    pub control_pressed: Color,
-    pub control_stroke: Color,
-    pub subtle_hover: Color,
-    pub subtle_pressed: Color,
-    /// Azul-violeta da marca: só na seleção ativa e nas ações principais.
-    pub accent: Color,
-    pub accent_hover: Color,
-    pub on_accent: Color,
-    pub popup: Color,
-    pub popup_stroke: Color,
-    pub divider: Color,
-    /// Camada da área de conteúdo, sobre o Mica.
-    pub layer: Color,
-    pub layer_stroke: Color,
-    /// Fundo sólido da janela (alto contraste); `None` deixa o Mica aparecer.
-    pub background: Option<Color>,
-    /// Item selecionado (navegação, opção sob o mouse na lista) e o texto
-    /// sobre ele; em alto contraste, as cores de realce do tema.
-    pub selection: Color,
-    pub on_selection: Color,
-}
-
-impl Theme {
-    pub fn new(appearance: &Appearance) -> Self {
-        let dark = appearance.dark;
-        let w = |a: f32| Color::rgba(255, 255, 255, a);
-        let b = |a: f32| Color::rgba(0, 0, 0, a);
-        if let Some(hc) = appearance.high_contrast {
-            // Só as cores do tema escolhido, opacas.
-            let c = |(r, g, b): (u8, u8, u8)| Color::rgba(r, g, b, 1.0);
-            let (window, text) = (c(hc.window), c(hc.text));
-            let (r, g, b) = hc.window;
-            return Self {
-                // Logotipo e barra de título pelo fundo do tema de contraste.
-                dark: (r as u32 + g as u32 + b as u32) < 384,
-                text,
-                text2: text,
-                card: window,
-                card_stroke: text,
-                control: c(hc.button),
-                control_hover: window,
-                control_pressed: window,
-                control_stroke: text,
-                subtle_hover: window,
-                subtle_pressed: window,
-                accent: c(hc.highlight),
-                accent_hover: c(hc.hot),
-                on_accent: c(hc.highlight_text),
-                popup: window,
-                popup_stroke: text,
-                divider: text,
-                layer: window,
-                layer_stroke: text,
-                background: Some(window),
-                selection: c(hc.highlight),
-                on_selection: c(hc.highlight_text),
-            };
-        }
-        if dark {
-            Self {
-                dark,
-                text: w(1.0),
-                text2: w(0.786),
-                card: w(0.0512),
-                card_stroke: b(0.1),
-                control: w(0.0605),
-                control_hover: w(0.0837),
-                control_pressed: w(0.0326),
-                control_stroke: w(0.0698),
-                subtle_hover: w(0.0605),
-                subtle_pressed: w(0.0419),
-                accent: Color::rgba(0xA4, 0x9F, 0xFF, 1.0),
-                accent_hover: Color::rgba(0x96, 0x90, 0xF2, 1.0),
-                on_accent: b(1.0),
-                popup: Color::rgba(0x2C, 0x2C, 0x2C, 1.0),
-                popup_stroke: b(0.2),
-                divider: w(0.0837),
-                layer: Color::rgba(58, 58, 58, 0.3),
-                layer_stroke: b(0.1),
-                background: None,
-                selection: w(0.0605),
-                on_selection: w(1.0),
-            }
-        } else {
-            Self {
-                dark,
-                text: b(0.896),
-                text2: b(0.606),
-                card: w(0.7),
-                card_stroke: b(0.0578),
-                control: w(0.7),
-                control_hover: Color::rgba(249, 249, 249, 0.5),
-                control_pressed: Color::rgba(249, 249, 249, 0.3),
-                control_stroke: b(0.0578),
-                subtle_hover: b(0.0373),
-                subtle_pressed: b(0.0241),
-                accent: Color::rgba(0x3D, 0x2F, 0xD6, 1.0),
-                accent_hover: Color::rgba(0x4B, 0x3E, 0xDD, 1.0),
-                on_accent: w(1.0),
-                popup: Color::rgba(0xF9, 0xF9, 0xF9, 1.0),
-                popup_stroke: b(0.0578),
-                divider: b(0.0803),
-                layer: w(0.5),
-                layer_stroke: b(0.0578),
-                background: None,
-                selection: b(0.0373),
-                on_selection: b(0.896),
-            }
-        }
-    }
-}
-
-/// Estilos de texto da interface (escala tipográfica do Windows).
-pub struct Styles {
-    pub title: TextStyle,
-    pub body: TextStyle,
-    pub body_strong: TextStyle,
-    pub body_center: TextStyle,
-    pub caption: TextStyle,
-    pub caption_center: TextStyle,
-    pub caption_wrap: TextStyle,
-    pub icon: TextStyle,
-    pub icon_small: TextStyle,
-    /// Tamanho do texto do Windows (1.0 a 2.25): as alturas crescem junto.
-    pub k: f32,
-}
-
-impl Styles {
-    pub fn new(g: &Graphics, k: f32) -> windows::core::Result<Self> {
-        // Windows 10: sem a Segoe UI Variable nem a Segoe Fluent Icons; as
-        // de lá (Segoe UI e Segoe MDL2 Assets) têm os mesmos ícones.
-        let variable = g.has_font("Segoe UI Variable Text");
-        let (display, text, small) = if variable {
-            (
-                "Segoe UI Variable Display",
-                "Segoe UI Variable Text",
-                "Segoe UI Variable Small",
-            )
-        } else {
-            ("Segoe UI", "Segoe UI", "Segoe UI")
-        };
-        let icons = if g.has_font("Segoe Fluent Icons") {
-            "Segoe Fluent Icons"
-        } else {
-            "Segoe MDL2 Assets"
-        };
-        use Align::*;
-        use FontWeight::*;
-        Ok(Self {
-            title: g.text_style_with(display, Semibold, 28.0 * k, Leading, false)?,
-            body: g.text_style_with(text, Regular, 14.0 * k, Leading, false)?,
-            body_strong: g.text_style_with(text, Semibold, 14.0 * k, Leading, false)?,
-            body_center: g.text_style_with(text, Regular, 14.0 * k, Center, false)?,
-            caption: g.text_style_with(small, Regular, 12.0 * k, Leading, false)?,
-            caption_center: g.text_style_with(small, Regular, 12.0 * k, Center, false)?,
-            caption_wrap: g.text_style_with(small, Regular, 12.0 * k, Leading, true)?,
-            icon: g.text_style_with(icons, Regular, 16.0, Center, false)?,
-            icon_small: g.text_style_with(icons, Regular, 12.0, Center, false)?,
-            k,
-        })
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -539,10 +372,30 @@ impl<'f, 'a> Ui<'f, 'a> {
         self.frame.text(text, style, rect, color);
     }
 
+    /// Cartão avulso.
     pub fn card(&self, rect: Rect) {
-        self.frame.fill_round_rect(rect, 6.0, self.theme.card);
         self.frame
-            .stroke_round_rect(inset(rect, 0.5), 6.0, 1.0, self.theme.card_stroke);
+            .fill_round_rect(rect, radius::CARD, self.theme.card);
+        self.frame
+            .stroke_round_rect(inset(rect, 0.5), radius::CARD, 1.0, self.theme.card_stroke);
+    }
+
+    /// Cartão que continua o de cima no mesmo bloco: os cantos entre os
+    /// dois ficam retos e uma linha fina os separa. O fundo dos cartões é
+    /// opaco, então cobrir a borda de baixo do anterior não deixa marca.
+    pub fn card_joined(&self, rect: Rect) {
+        let t = self.theme;
+        let r = radius::CARD;
+        self.frame
+            .fill_rect(Rect::new(rect.x, rect.y - r, rect.w, 2.0 * r), t.card);
+        self.frame.fill_round_rect(rect, r, t.card);
+        self.frame
+            .fill_rect(Rect::new(rect.x, rect.y, rect.w, 1.0), t.divider);
+        // Alto contraste: cada cartão com o contorno inteiro.
+        if t.card_stroke.a > 0.0 {
+            self.frame
+                .stroke_round_rect(inset(rect, 0.5), r, 1.0, t.card_stroke);
+        }
     }
 
     /// Fundo de um controle comum conforme o estado.

@@ -284,7 +284,6 @@ pub(crate) fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: 
             s.get("visible.title"),
             s.get("visible.desc"),
             !hidden,
-            s,
         )
     {
         model.config.widgets[index].hidden = !v;
@@ -304,7 +303,6 @@ pub(crate) fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: 
             s.get("on_top.title"),
             "",
             on_top,
-            s,
         )
     {
         model.config.widgets[index].placement.on_top = v;
@@ -320,7 +318,6 @@ pub(crate) fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: 
             s.get("accept_peek.title"),
             "",
             accept,
-            s,
         )
     {
         model.config.widgets[index].placement.peek = v;
@@ -350,7 +347,6 @@ pub(crate) fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: 
             s.get("locked.title"),
             s.get("locked.desc"),
             locked,
-            s,
         )
     {
         model.config.widgets[index].placement.locked = v;
@@ -366,7 +362,6 @@ pub(crate) fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: 
             s.get("clickthrough.title"),
             s.get("clickthrough.desc"),
             through,
-            s,
         )
     {
         model.config.widgets[index].placement.click_through = v;
@@ -389,7 +384,6 @@ pub(crate) fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: 
             s.get("widget_roman.title"),
             s.get("widget_roman.desc"),
             model.config.widgets[index].romanize,
-            s,
         )
     {
         model.config.widgets[index].romanize = v;

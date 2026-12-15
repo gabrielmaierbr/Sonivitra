@@ -8,7 +8,7 @@ use crate::settings::modules::card::setting_card;
 use crate::settings::modules::combo::combo_setting;
 use crate::settings::modules::heading::{page_title, section};
 use crate::settings::modules::toggle::toggle_setting;
-use crate::settings::ui::{Ui, icon, id};
+use crate::settings::ui::{TOGGLE_W, Ui, icon, id};
 use crate::settings::{Model, PackAction, PageCtx};
 
 pub(crate) fn page_lyrics(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
@@ -22,7 +22,6 @@ pub(crate) fn page_lyrics(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         s.get("lyrics.title"),
         s.get("lyrics.desc"),
         model.config.lyrics.enabled,
-        s,
     ) {
         model.config.lyrics.enabled = v;
         p.changed();
@@ -142,15 +141,7 @@ pub(crate) fn pack_setting(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, i: u
                 s.get("roman.pack.remove")
             };
             let bw = button_w(ui, label);
-            let on = s.get("common.on");
-            let off = s.get("common.off");
-            let tw = ui
-                .st
-                .body
-                .measure(on, 500.0)
-                .0
-                .max(ui.st.body.measure(off, 500.0).0)
-                + 52.0;
+            let tw = TOGGLE_W;
             let desc = s.fmt(&format!("roman.{key}.desc"), &[("size", size.as_str())]);
             let (_, c) = setting_card(ui, p, icon::GLOBE, title, &desc, bw + 16.0 + tw);
             let r = Rect::new(c.x, c.y + (c.h - 32.0) / 2.0, bw, 32.0);
@@ -174,8 +165,7 @@ pub(crate) fn pack_setting(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, i: u
                 c.right(),
                 c.y + c.h / 2.0,
                 *value,
-                on,
-                off,
+                "",
             ) {
                 *value = v;
                 p.changed();

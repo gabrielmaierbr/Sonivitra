@@ -16,15 +16,17 @@ pub use text::{Align, FontWeight, TextStyle};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Direct2D::Common::{
     D2D_RECT_F, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_FIGURE_BEGIN_FILLED,
-    D2D1_FIGURE_END_CLOSED, D2D1_PIXEL_FORMAT,
+    D2D1_FIGURE_END_CLOSED, D2D1_GRADIENT_STOP, D2D1_PIXEL_FORMAT,
 };
 use windows::Win32::Graphics::Direct2D::{
     D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1_BITMAP_OPTIONS_TARGET,
     D2D1_BITMAP_PROPERTIES1, D2D1_DEBUG_LEVEL_NONE, D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_ELLIPSE,
-    D2D1_FACTORY_OPTIONS, D2D1_FACTORY_TYPE_SINGLE_THREADED,
-    D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, D2D1_LAYER_OPTIONS1_NONE, D2D1_LAYER_PARAMETERS1,
-    D2D1_ROUNDED_RECT, D2D1CreateFactory, ID2D1Bitmap1, ID2D1Device, ID2D1DeviceContext,
-    ID2D1Factory1, ID2D1SolidColorBrush,
+    D2D1_EXTEND_MODE_CLAMP, D2D1_FACTORY_OPTIONS, D2D1_FACTORY_TYPE_SINGLE_THREADED,
+    D2D1_GAMMA_2_2, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, D2D1_LAYER_OPTIONS1_NONE,
+    D2D1_LAYER_PARAMETERS1, D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES,
+    D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES, D2D1_ROUNDED_RECT, D2D1CreateFactory, ID2D1Bitmap1,
+    ID2D1Device, ID2D1DeviceContext, ID2D1Factory1, ID2D1GradientStopCollection, ID2D1RenderTarget,
+    ID2D1SolidColorBrush,
 };
 use windows::Win32::Graphics::Direct3D::{
     D3D_DRIVER_TYPE, D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP,
@@ -842,6 +844,78 @@ impl Frame<'_> {
             self.brush.SetColor(&color.d2d());
             self.dc
                 .DrawRoundedRectangle(&rounded(rect, radius), self.brush, width, None);
+        }
+    }
+
+    /// Retângulo arredondado em degradê linear de `from` a `to`; `stops` são
+    /// pares (posição de 0 a 1, cor).
+    pub fn fill_linear(
+        &self,
+        rect: Rect,
+        radius: f32,
+        from: (f32, f32),
+        to: (f32, f32),
+        stops: &[(f32, Color)],
+    ) {
+        let Some(stops) = self.stops(stops) else {
+            return;
+        };
+        let props = D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES {
+            startPoint: Vector2 {
+                x: from.0,
+                y: from.1,
+            },
+            endPoint: Vector2 { x: to.0, y: to.1 },
+        };
+        unsafe {
+            if let Ok(brush) = self.dc.CreateLinearGradientBrush(&props, None, &stops) {
+                self.dc.FillRoundedRectangle(&rounded(rect, radius), &brush);
+            }
+        }
+    }
+
+    /// Retângulo preenchido com um brilho elíptico centrado em `center`, de
+    /// raios `radii`; `stops` vão do centro (0) à borda (1).
+    pub fn fill_radial(
+        &self,
+        rect: Rect,
+        center: (f32, f32),
+        radii: (f32, f32),
+        stops: &[(f32, Color)],
+    ) {
+        let Some(stops) = self.stops(stops) else {
+            return;
+        };
+        let props = D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES {
+            center: Vector2 {
+                x: center.0,
+                y: center.1,
+            },
+            gradientOriginOffset: Vector2 { x: 0.0, y: 0.0 },
+            radiusX: radii.0,
+            radiusY: radii.1,
+        };
+        unsafe {
+            if let Ok(brush) = self.dc.CreateRadialGradientBrush(&props, None, &stops) {
+                self.dc.FillRectangle(&rect.d2d(), &brush);
+            }
+        }
+    }
+
+    fn stops(&self, stops: &[(f32, Color)]) -> Option<ID2D1GradientStopCollection> {
+        let stops: Vec<D2D1_GRADIENT_STOP> = stops
+            .iter()
+            .map(|&(position, color)| D2D1_GRADIENT_STOP {
+                position,
+                color: color.d2d(),
+            })
+            .collect();
+        // A versão simples (do alvo de desenho), não a de espaço de cor.
+        let target: &ID2D1RenderTarget = self.dc;
+        unsafe {
+            target
+                .CreateGradientStopCollection(&stops, D2D1_GAMMA_2_2, D2D1_EXTEND_MODE_CLAMP)
+                .ok()
         }
     }
 

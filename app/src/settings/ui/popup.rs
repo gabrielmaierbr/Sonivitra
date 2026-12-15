@@ -2,7 +2,7 @@
 
 use sonivitra_render::{Color, Rect};
 
-use super::{Key, Ui, contains, inset};
+use super::{Key, Ui, contains, inset, radius};
 
 impl<'f, 'a> Ui<'f, 'a> {
     /// Desenha a lista aberta (por cima de tudo) e trata o teclado do foco.
@@ -155,7 +155,8 @@ impl<'f, 'a> Ui<'f, 'a> {
             );
             let ink = if i == p.hover { t.on_selection } else { t.text };
             if i == p.hover {
-                self.frame.fill_round_rect(row, 4.0, t.selection);
+                self.frame
+                    .fill_round_rect(row, radius::CONTROL, t.selection);
                 self.frame.fill_round_rect(
                     Rect::new(row.x, row.y + 10.0, 3.0, ROW - 20.0),
                     1.5,

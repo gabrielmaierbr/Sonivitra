@@ -2,7 +2,7 @@
 
 use sonivitra_render::Rect;
 
-use super::{HotkeyEdit, Id, Ui, inset};
+use super::{HotkeyEdit, Id, Ui, inset, radius};
 
 impl<'f, 'a> Ui<'f, 'a> {
     /// Campo que grava um atalho: clique e aperte a combinação. Esc cancela;
@@ -57,14 +57,15 @@ impl<'f, 'a> Ui<'f, 'a> {
             (false, l) => l,
         };
         let t = self.theme;
-        self.frame.fill_round_rect(rect, 4.0, self.control_fill(r));
+        self.frame
+            .fill_round_rect(rect, radius::CONTROL, self.control_fill(r));
         if listening {
             self.frame
-                .stroke_round_rect(inset(rect, 1.0), 4.0, 2.0, t.accent);
+                .stroke_round_rect(inset(rect, 1.0), radius::CONTROL, 2.0, t.accent);
             self.animating = true;
         } else {
             self.frame
-                .stroke_round_rect(inset(rect, 0.5), 4.0, 1.0, t.control_stroke);
+                .stroke_round_rect(inset(rect, 0.5), radius::CONTROL, 1.0, t.control_stroke);
         }
         if !listening && self.state.hotkey_hint == Some(id) {
             self.state.hotkey_hint = None;
@@ -82,7 +83,7 @@ impl<'f, 'a> Ui<'f, 'a> {
             (value.to_string(), t.text)
         };
         self.text(&text, &self.st.body_center, rect, color);
-        self.focus_ring(r, rect, 4.0);
+        self.focus_ring(r, rect, radius::CONTROL);
         out
     }
 }

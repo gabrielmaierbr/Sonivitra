@@ -47,16 +47,16 @@ impl<'f, 'a> Ui<'f, 'a> {
             2.0,
             t.accent,
         );
-        // Botão: anel claro com o centro na cor de destaque, como no Windows.
+        // Botão: miolo na cor de destaque com um anel da cor do cartão,
+        // que o separa do trilho.
         let cy = track.y + 2.0;
-        self.frame.fill_circle(x, cy, 10.0, t.control_pressed);
-        self.frame.fill_circle(x, cy, 9.0, t.card);
+        self.frame.fill_circle(x, cy, 10.0, t.card);
         let inner = if r.held {
-            5.0
-        } else if r.hovered {
-            7.0
-        } else {
             6.0
+        } else if r.hovered {
+            8.0
+        } else {
+            7.0
         };
         self.frame.fill_circle(x, cy, inner, t.accent);
         self.focus_ring(r, rect, 4.0);

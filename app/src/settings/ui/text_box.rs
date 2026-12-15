@@ -2,7 +2,7 @@
 
 use sonivitra_render::{Color, Rect};
 
-use super::{Edit, Id, Key, Ui, inset};
+use super::{Edit, Id, Key, Ui, inset, radius};
 
 impl<'f, 'a> Ui<'f, 'a> {
     /// Campo de texto de uma linha. Devolve o novo valor ao confirmar (Enter
@@ -133,9 +133,9 @@ impl<'f, 'a> Ui<'f, 'a> {
         } else {
             self.control_fill(r)
         };
-        self.frame.fill_round_rect(rect, 4.0, fill);
+        self.frame.fill_round_rect(rect, radius::CONTROL, fill);
         self.frame
-            .stroke_round_rect(inset(rect, 0.5), 4.0, 1.0, t.control_stroke);
+            .stroke_round_rect(inset(rect, 0.5), radius::CONTROL, 1.0, t.control_stroke);
         let (line_w, line_c) = if editing {
             (2.0, t.accent)
         } else {
@@ -161,7 +161,7 @@ impl<'f, 'a> Ui<'f, 'a> {
                 .fill_rect(Rect::new(x, rect.y + 8.0, 1.0, rect.h - 16.0), t.text);
         }
         self.frame.pop_clip();
-        self.focus_ring(r, rect, 4.0);
+        self.focus_ring(r, rect, radius::CONTROL);
         result
     }
 }

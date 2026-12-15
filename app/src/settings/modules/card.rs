@@ -3,17 +3,17 @@
 use sonivitra_render::Rect;
 
 use crate::settings::PageCtx;
-use crate::settings::ui::Ui;
+use crate::settings::ui::{Ui, space};
 
 /// Altura de um cartão de opção e largura do texto, conforme a descrição.
 pub(crate) fn card_height(ui: &Ui, w: f32, desc: &str, control_w: f32) -> (f32, f32) {
-    let text_w = (w - 56.0 - control_w - 32.0).max(120.0);
+    let text_w = (w - 56.0 - control_w - space::CONTROL_INSET - 16.0).max(120.0);
     let desc_h = if desc.is_empty() {
         0.0
     } else {
         ui.st.caption_wrap.measure(desc, text_w).1
     };
-    ((20.0 * ui.st.k + desc_h + 26.0).max(68.0), text_w)
+    ((20.0 * ui.st.k + desc_h + 24.0).max(space::ROW), text_w)
 }
 
 /// Ícone, título e descrição de um cartão, centralizados na altura de `rect`.
@@ -50,6 +50,8 @@ pub(crate) fn card_text(ui: &Ui, rect: Rect, glyph: &str, title: &str, desc: &st
 
 /// Cartão de uma opção: ícone, título e descrição à esquerda; devolve o
 /// retângulo do cartão e a área do controle à direita (largura `control_w`).
+/// Opções seguidas formam um bloco só, separadas por linhas finas; um
+/// título de seção ou qualquer outra coisa no meio começa outro bloco.
 pub(crate) fn setting_card(
     ui: &mut Ui,
     p: &mut PageCtx,
@@ -59,10 +61,22 @@ pub(crate) fn setting_card(
     control_w: f32,
 ) -> (Rect, Rect) {
     let (h, text_w) = card_height(ui, p.w, desc, control_w);
-    let card = Rect::new(p.x, p.y, p.w, h);
-    ui.card(card);
+    let joined = p.group_end == Some(p.y);
+    let top = if joined { p.y - space::CARD_GAP } else { p.y };
+    let card = Rect::new(p.x, top, p.w, h);
+    if joined {
+        ui.card_joined(card);
+    } else {
+        ui.card(card);
+    }
     card_text(ui, card, glyph, title, desc, text_w);
-    p.y += h + 4.0;
-    let control = Rect::new(card.right() - 16.0 - control_w, card.y, control_w, h);
+    p.y = card.bottom() + space::CARD_GAP;
+    p.group_end = Some(p.y);
+    let control = Rect::new(
+        card.right() - space::CONTROL_INSET - control_w,
+        card.y,
+        control_w,
+        h,
+    );
     (card, control)
 }

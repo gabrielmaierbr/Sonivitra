@@ -36,7 +36,6 @@ pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         s.get("island.on"),
         "",
         exists,
-        s,
     ) {
         if v {
             let mut w = WidgetConfig::new(0, s.get("island.title"), "");
@@ -67,7 +66,6 @@ pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         s.get("island.visible"),
         s.get("island.visible_desc"),
         !model.config.widgets[index].hidden,
-        s,
     ) {
         model.config.widgets[index].hidden = !v;
         p.changed();
@@ -150,7 +148,7 @@ pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
     let isl = model.config.widgets[index].island.clone();
     let mut next = isl.clone();
     let toggle = |ui: &mut Ui, p: &mut PageCtx, key: &str, glyph: &str, desc: &str, on: bool| {
-        toggle_setting(ui, p, key, glyph, s.get(key), desc, on, s)
+        toggle_setting(ui, p, key, glyph, s.get(key), desc, on)
     };
     if isl.bubble() {
         let docks = sonivitra_storage::BUBBLE_DOCKS;
@@ -190,7 +188,6 @@ pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
                 s.get("island.center"),
                 "",
                 isl.bubble_center,
-                s,
             ) {
                 next.bubble_center = v;
             }
@@ -506,7 +503,6 @@ pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         s.get("island.click_through"),
         s.get("island.click_through_desc"),
         isl.click_through,
-        s,
     ) {
         model.config.widgets[index].island.click_through = v;
         p.changed();
@@ -547,7 +543,6 @@ pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         s.get("island.fullscreen"),
         "",
         isl.hide_fullscreen,
-        s,
     ) {
         model.config.widgets[index].island.hide_fullscreen = v;
         p.changed();
