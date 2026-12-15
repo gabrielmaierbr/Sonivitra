@@ -625,3 +625,11 @@
 "portable.rect" = "{field} must be at least 8 × 8 and fit in {width} × {height}"
 "portable.size" = "SIZE goes from 24 to 800 on each side"
 "portable.fx_not_here" = "the {fx} effect does not apply to {kind}"
+
+"catalog.orbita" = "Orbit"
+"catalog.mare" = "Tide"
+"catalog.pulso" = "Pulse"
+"catalog.fluent11" = "Fluent 11"
+"catalog.metro" = "Metro"
+"catalog.material" = "Material You"
+"catalog.aqua" = "Aqua"

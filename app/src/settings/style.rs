@@ -584,8 +584,10 @@ pub(super) fn scale_design(d: &mut Design, k: f32) {
     d.sanitize();
 }
 
-/// Galeria: uma prévia por preset; o atual fica destacado.
+/// Galeria: uma prévia por desenho pronto (os do programa e os oficiais do
+/// catálogo); o atual fica destacado.
 fn gallery(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    use sonivitra_storage::portable::catalog;
     let s = model.strings;
     let cols = if p.w >= 640.0 { 4 } else { 2 };
     let gap = 8.0;
@@ -600,7 +602,10 @@ fn gallery(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     } else {
         sonivitra_widgets::palette::Palette::brand().light()
     };
-    for (i, name) in PRESETS.iter().enumerate() {
+    let builtins = PRESETS.len();
+    let total = builtins + catalog::widgets().len();
+    for i in 0..total {
+        let builtin = PRESETS.get(i).copied();
         let (col, row) = (i % cols, i / cols);
         let tile = Rect::new(
             p.x + col as f32 * (tile_w + gap),
@@ -608,13 +613,20 @@ fn gallery(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
             tile_w,
             tile_h,
         );
-        let key = format!("preset.{name}");
+        // Identificador gravado no desenho e chave do nome traduzido.
+        let (preset, key) = match builtin {
+            Some(name) => (name.to_string(), format!("preset.{name}")),
+            None => {
+                let k = catalog::widgets()[i - builtins].key;
+                (catalog::full_key(k), format!("catalog.{k}"))
+            }
+        };
         let r = ui.interact(id(&key), tile, true);
         ui.card(tile);
         if r.hovered {
             ui.frame.fill_round_rect(tile, 6.0, ui.theme.subtle_hover);
         }
-        let selected = current == *name;
+        let selected = current == preset;
         if selected {
             ui.frame
                 .stroke_round_rect(super::ui::inset(tile, 1.0), 6.0, 2.0, ui.theme.accent);
@@ -626,10 +638,20 @@ fn gallery(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
             preview_h - 14.0,
         );
         p.previews.set_lyrics_sample(s.get("preview.lyrics"));
+        let (view, tile_palette) = match builtin {
+            Some(_) => (&p.previews.presets[i], palette),
+            None => (
+                &p.previews.catalog_widgets[i - builtins],
+                super::preview::Previews::catalog_palette(
+                    &catalog::widgets()[i - builtins].file.appearance,
+                    ui.theme.dark,
+                ),
+            ),
+        };
         p.previews.draw(
             ui.frame,
-            &p.previews.presets[i],
-            &palette,
+            view,
+            &tile_palette,
             area,
             s.get("preview.title"),
             s.get("preview.artist"),
@@ -661,31 +683,57 @@ fn gallery(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
                 *p.confirm = Some(key.clone());
             } else {
                 let w = &mut model.config.widgets[index];
-                // A fonte é escolha do usuário, não do preset.
-                let font = w.design.font.clone();
-                let (style, size) = (w.design.buttons.style.clone(), w.design.buttons.size);
-                w.design = Design::preset(name).unwrap_or_default();
-                w.design.font = font;
-                // O estilo dos botões também: vale para qualquer preset.
-                w.design.buttons.style = style;
-                w.design.buttons.size = size;
-                // No Letras a capa é pequena: os botões vão para o canto.
-                if *name == "lyrics" && w.appearance.controls == "cover" {
-                    w.appearance.controls = "hover".into();
-                }
-                // Player, Letra e romanização e Fluent: os botões sobre a
-                // capa, aparecendo com o mouse em cima dela.
-                if matches!(*name, "player" | "roman" | "fluent") {
-                    w.appearance.controls = "cover".into();
+                match builtin {
+                    Some(name) => apply_builtin(w, name),
+                    None => apply_catalog(w, &catalog::widgets()[i - builtins]),
                 }
                 *p.confirm = None;
                 p.changed();
             }
         }
     }
-    let rows = PRESETS.len().div_ceil(cols);
+    let rows = total.div_ceil(cols);
     p.y += rows as f32 * (tile_h + gap) + 4.0;
     saved_styles(ui, p, model, index, cols, tile_w, preview_h);
+}
+
+/// Aplica um desenho pronto do programa: muda o desenho, mantendo a fonte e
+/// os botões escolhidos.
+fn apply_builtin(w: &mut sonivitra_storage::WidgetConfig, name: &str) {
+    // A fonte é escolha do usuário, não do preset.
+    let font = w.design.font.clone();
+    let (style, size) = (w.design.buttons.style.clone(), w.design.buttons.size);
+    w.design = Design::preset(name).unwrap_or_default();
+    w.design.font = font;
+    // O estilo dos botões também: vale para qualquer preset.
+    w.design.buttons.style = style;
+    w.design.buttons.size = size;
+    // No Letras a capa é pequena: os botões vão para o canto.
+    if name == "lyrics" && w.appearance.controls == "cover" {
+        w.appearance.controls = "hover".into();
+    }
+    // Player, Letra e romanização e Fluent: os botões sobre a
+    // capa, aparecendo com o mouse em cima dela.
+    if matches!(name, "player" | "roman" | "fluent") {
+        w.appearance.controls = "cover".into();
+    }
+}
+
+/// Aplica um estilo oficial do catálogo: desenho e cores dele (é um visual
+/// completo); a fonte do usuário fica se o estilo não escolhe uma.
+fn apply_catalog(
+    w: &mut sonivitra_storage::WidgetConfig,
+    entry: &sonivitra_storage::portable::catalog::Entry<
+        sonivitra_storage::portable::PortableWidget,
+    >,
+) {
+    let font = w.design.font.clone();
+    w.design = entry.file.design.clone();
+    if w.design.font.is_empty() {
+        w.design.font = font;
+    }
+    w.design.preset = sonivitra_storage::portable::catalog::full_key(entry.key);
+    w.appearance = entry.file.appearance.clone();
 }
 
 /// Nome do preset de um estilo salvo (marca o desenho aplicado).

@@ -636,7 +636,10 @@ impl Island {
         if !ISLAND_ANIMS.contains(&self.anim.as_str()) {
             self.anim = d.anim;
         }
-        if !self.style.is_empty() && !ISLAND_STYLES.contains(&self.style.as_str()) {
+        if !self.style.is_empty()
+            && !ISLAND_STYLES.contains(&self.style.as_str())
+            && !portable::catalog::is_key(&self.style)
+        {
             self.style.clear();
         }
         if !["hover", "click", "double_click", "always"].contains(&self.open.as_str()) {

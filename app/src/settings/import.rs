@@ -50,6 +50,22 @@ pub(crate) fn error_text(s: &Strings, e: &PortableError) -> String {
     }
 }
 
+/// A ilha de um estilo, mantendo o que o formato não leva (lugar da bolha,
+/// clique atravessando, deslocamento e tela cheia).
+pub(crate) fn merge_island(
+    keep: &sonivitra_storage::Island,
+    new: sonivitra_storage::Island,
+) -> sonivitra_storage::Island {
+    sonivitra_storage::Island {
+        bubble_center: keep.bubble_center,
+        bubble_pos: keep.bubble_pos,
+        click_through: keep.click_through,
+        shift: keep.shift,
+        hide_fullscreen: keep.hide_fullscreen,
+        ..new
+    }
+}
+
 /// Lê `path` para `current`; devolve o resultado ou a mensagem do erro.
 pub(crate) fn read(
     s: &Strings,
@@ -85,16 +101,7 @@ pub(crate) fn read(
             (Portable::Island(i), Target::Island) => {
                 config.design = i.design;
                 config.appearance = i.appearance;
-                // O que o arquivo não leva continua como está.
-                let keep = &current.island;
-                config.island = sonivitra_storage::Island {
-                    bubble_center: keep.bubble_center,
-                    bubble_pos: keep.bubble_pos,
-                    click_through: keep.click_through,
-                    shift: keep.shift,
-                    hide_fullscreen: keep.hide_fullscreen,
-                    ..i.island
-                };
+                config.island = merge_island(&current.island, i.island);
             }
         }
         name

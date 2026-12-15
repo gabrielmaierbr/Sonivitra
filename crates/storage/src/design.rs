@@ -1514,7 +1514,9 @@ impl Design {
             1.0
         };
         s.gap = finite(s.gap, 2.0).clamp(0.0, 16.0);
-        if !PRESETS.contains(&self.preset.as_str()) {
+        if !PRESETS.contains(&self.preset.as_str())
+            && !crate::portable::catalog::is_key(&self.preset)
+        {
             self.preset = "custom".into();
         }
     }

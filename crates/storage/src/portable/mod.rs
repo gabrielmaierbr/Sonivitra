@@ -10,6 +10,7 @@
 //! - Versão 2: o mesmo com efeitos (`FX_*`), ou um componente sozinho
 //!   (`KIND` = `buttons`, `progress`, `cover`, `motion` ou `lyrics`).
 
+pub mod catalog;
 mod check;
 mod convert;
 mod error;

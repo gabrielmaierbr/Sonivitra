@@ -2,6 +2,7 @@
 //! desenha o widget na área de trabalho.
 
 use sonivitra_render::{Frame, Graphics, Rect};
+use sonivitra_storage::portable::catalog;
 use sonivitra_storage::{Design, WidgetConfig, design::PRESETS};
 use sonivitra_widgets::palette::Palette;
 use sonivitra_widgets::widget::{
@@ -15,6 +16,10 @@ pub struct Previews {
     pub presets: Vec<MediaWidget>,
     /// Um por estilo pronto da ilha, na ordem de `ISLAND_STYLES`.
     pub island: Vec<MediaWidget>,
+    /// Um por widget oficial do catálogo, na ordem dele.
+    pub catalog_widgets: Vec<MediaWidget>,
+    /// Um por ilha oficial do catálogo, na ordem dele.
+    pub catalog_islands: Vec<MediaWidget>,
     /// O desenho do widget aberto na central.
     current: Option<MediaWidget>,
     /// Prévias dos estilos salvos, refeitas quando o desenho muda.
@@ -45,6 +50,20 @@ impl Previews {
                 Ok(view)
             })
             .collect::<windows::core::Result<Vec<_>>>()?;
+        let view = |design: &Design, appearance: &sonivitra_storage::Appearance| {
+            let mut v = MediaWidget::new(graphics, design)?;
+            v.bar_order = BarOrder::parse(&appearance.bar_order).unwrap_or_default();
+            v.controls = ControlsPlacement::parse(&appearance.controls).unwrap_or_default();
+            Ok(v)
+        };
+        let catalog_widgets = catalog::widgets()
+            .iter()
+            .map(|e| view(&e.file.design, &e.file.appearance))
+            .collect::<windows::core::Result<Vec<_>>>()?;
+        let catalog_islands = catalog::islands()
+            .iter()
+            .map(|e| view(&e.file.design, &e.file.appearance))
+            .collect::<windows::core::Result<Vec<_>>>()?;
         // Um espectro parado, com cara de música: graves mais fortes.
         let levels = (0..32)
             .map(|i| {
@@ -55,12 +74,30 @@ impl Previews {
         Ok(Self {
             presets,
             island,
+            catalog_widgets,
+            catalog_islands,
             current: None,
             saved: Vec::new(),
             levels,
             system_light: false,
             lyrics_sample: None,
         })
+    }
+
+    /// Cores de um estilo do catálogo: as dele, no claro ou no escuro
+    /// (`auto` segue o tema da central).
+    pub fn catalog_palette(appearance: &sonivitra_storage::Appearance, dark_ui: bool) -> Palette {
+        let light = match appearance.theme.as_str() {
+            "light" => true,
+            "dark" => false,
+            _ => !dark_ui,
+        };
+        let base = if light {
+            Palette::brand().light()
+        } else {
+            Palette::brand()
+        };
+        base.with_custom(&appearance.custom)
     }
 
     /// Desenha o widget como está configurado agora (mesma regra de [`Self::draw`]).
