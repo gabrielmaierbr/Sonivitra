@@ -48,6 +48,22 @@ pub struct Design {
     /// Família de fonte dos textos; vazio = a do Windows (Segoe UI Variable).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub font: String,
+    /// Tamanho dos textos (título, artista e letra) em relação ao desenho,
+    /// de [`TEXT_SCALE`]`.0` a `.1`; 1 = como desenhado. Escolha do usuário,
+    /// como a fonte: fica ao trocar de desenho.
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub text_scale: f32,
+}
+
+/// Limites de [`Design::text_scale`].
+pub const TEXT_SCALE: (f32, f32) = (0.6, 1.6);
+
+fn one() -> f32 {
+    1.0
+}
+
+fn is_one(v: &f32) -> bool {
+    *v == 1.0
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -447,6 +463,23 @@ fn text(rect: Rect, size: f32, align: &str, bold: bool) -> Text {
 }
 
 impl Design {
+    /// `t` (título, artista ou letra) no tamanho mostrado, com
+    /// [`Self::text_scale`].
+    pub fn shown_text(&self, t: &Text) -> Text {
+        Text {
+            size: t.size * self.text_scale,
+            ..t.clone()
+        }
+    }
+
+    /// Põe a escala nos tamanhos (para arquivos que não a guardam).
+    pub fn bake_text_scale(&mut self) {
+        for t in [&mut self.title, &mut self.artist, &mut self.lyrics] {
+            t.size *= self.text_scale;
+        }
+        self.text_scale = 1.0;
+    }
+
     /// Preset pelo nome; `None` se não existir.
     pub fn preset(name: &str) -> Option<Self> {
         match name {
@@ -485,6 +518,7 @@ impl Design {
             controls: Part::default(),
             lyrics: no_lyrics([360.0, 136.0]),
             font: String::new(),
+            text_scale: 1.0,
             progress: Progress {
                 visible: true,
                 rect: [136.0, 116.0, 212.0, MIN_PART],
@@ -532,6 +566,7 @@ impl Design {
             },
             lyrics: no_lyrics([300.0, 72.0]),
             font: String::new(),
+            text_scale: 1.0,
             progress: Progress::default(),
             picture: Picture::default(),
             extras: Extras::default(),
@@ -566,6 +601,7 @@ impl Design {
             },
             lyrics: no_lyrics([360.0, 128.0]),
             font: String::new(),
+            text_scale: 1.0,
             progress: Progress::default(),
             picture: Picture::default(),
             extras: Extras::default(),
@@ -609,6 +645,7 @@ impl Design {
             },
             lyrics: no_lyrics([260.0, 330.0]),
             font: String::new(),
+            text_scale: 1.0,
             progress: Progress::default(),
             picture: Picture::default(),
             extras: Extras::default(),
@@ -653,6 +690,7 @@ impl Design {
             },
             lyrics: no_lyrics([340.0, 120.0]),
             font: String::new(),
+            text_scale: 1.0,
             progress: Progress::default(),
             picture: Picture::default(),
             extras: Extras::default(),
@@ -694,6 +732,7 @@ impl Design {
             },
             lyrics: text([12.0, 80.0, 336.0, 124.0], 17.0, "left", true),
             font: String::new(),
+            text_scale: 1.0,
             progress: Progress {
                 visible: true,
                 rect: [12.0, 222.0, 336.0, MIN_PART],
@@ -745,6 +784,7 @@ impl Design {
             },
             lyrics: no_lyrics([360.0, 140.0]),
             font: String::new(),
+            text_scale: 1.0,
             progress: Progress::default(),
             picture: Picture::default(),
             extras: Extras::default(),
@@ -787,6 +827,7 @@ impl Design {
             },
             lyrics: no_lyrics([240.0, 316.0]),
             font: String::new(),
+            text_scale: 1.0,
             progress: Progress {
                 visible: true,
                 rect: [24.0, 296.0, 192.0, MIN_PART],
@@ -837,6 +878,7 @@ impl Design {
                 ..text([104.0, 54.0, 304.0, 26.0], 16.0, "left", true)
             },
             font: String::new(),
+            text_scale: 1.0,
             progress: Progress {
                 visible: true,
                 rect: [104.0, 88.0, 304.0, MIN_PART],
@@ -887,6 +929,7 @@ impl Design {
             },
             lyrics: no_lyrics(size),
             font: String::new(),
+            text_scale: 1.0,
             progress: Progress {
                 visible: true,
                 rect: [186.0, 98.0, 320.0, 38.0],
@@ -1076,6 +1119,7 @@ impl Design {
             buttons: Buttons::default(),
             lyrics: no_lyrics(size),
             font: String::new(),
+            text_scale: 1.0,
             progress: Progress::below(size),
             picture: Picture::default(),
             extras: Extras::default(),
@@ -1256,6 +1300,7 @@ impl Design {
                 }
             },
             font: String::new(),
+            text_scale: 1.0,
             progress: Progress::default(),
             picture: Picture::default(),
             extras: Extras::default(),
@@ -1514,6 +1559,14 @@ impl Design {
             1.0
         };
         s.gap = finite(s.gap, 2.0).clamp(0.0, 16.0);
+        self.text_scale = if self.text_scale.is_finite() {
+            (self.text_scale * 20.0)
+                .round()
+                .clamp(TEXT_SCALE.0 * 20.0, TEXT_SCALE.1 * 20.0)
+                / 20.0
+        } else {
+            1.0
+        };
         if !PRESETS.contains(&self.preset.as_str())
             && !crate::portable::catalog::is_key(&self.preset)
         {

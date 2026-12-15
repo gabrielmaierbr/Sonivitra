@@ -60,7 +60,7 @@ impl MediaWidget {
         };
         let at = self.lyrics_at.get();
         let mode = at.romanization;
-        let gap = (self.design.lyrics.size * 0.45).max(4.0);
+        let gap = (self.design.lyrics.size * self.design.text_scale * 0.45).max(4.0);
         let heights = self.line_heights(lyrics, area.w, mode);
         let block = |i: usize| heights[i] + gap;
 
@@ -322,7 +322,7 @@ impl MediaWidget {
         mode: Romanization,
     ) -> std::cell::Ref<'_, Vec<f32>> {
         let key = lyrics as *const _ as usize;
-        let size = self.design.lyrics.size;
+        let size = self.design.lyrics.size * self.design.text_scale;
         let stale = {
             let c = self.heights.borrow();
             c.0 != key

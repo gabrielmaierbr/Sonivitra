@@ -180,10 +180,12 @@ pub(crate) fn island_styles(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
             // o resto que o formato não leva continuam.
             let w = &mut model.config.widgets[index];
             let font = w.design.font.clone();
+            let text_scale = w.design.text_scale;
             w.design = e.file.design.clone();
             if w.design.font.is_empty() {
                 w.design.font = font;
             }
+            w.design.text_scale = text_scale;
             w.appearance = e.file.appearance.clone();
             w.island = crate::settings::import::merge_island(&w.island, e.file.island.clone());
             w.island.style = name.clone();
@@ -194,6 +196,7 @@ pub(crate) fn island_styles(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
             if let Some(mut design) = w.island.apply_style(name) {
                 // Fonte e botões são escolha do usuário, não do estilo.
                 design.font = w.design.font.clone();
+                design.text_scale = w.design.text_scale;
                 design.buttons.style = w.design.buttons.style.clone();
                 design.buttons.size = w.design.buttons.size;
                 design.sanitize();

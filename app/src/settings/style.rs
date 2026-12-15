@@ -189,6 +189,25 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
         edit(model, index, |d| d.font = font);
         p.changed();
     }
+    // Tamanho dos textos: 60% a 160%, de 5 em 5. É escolha do usuário (como
+    // a fonte): não tira o desenho da lista.
+    let (lo, hi) = sonivitra_storage::design::TEXT_SCALE;
+    let ts = model.config.widgets[index].design.text_scale;
+    let label = format!("{:.0}%", ts * 100.0);
+    if let Some(v) = slider_setting(
+        ui,
+        p,
+        "text_scale",
+        icon::FONT,
+        s.get("text_scale.title"),
+        &label,
+        (ts - lo) / (hi - lo),
+        0.05 / (hi - lo),
+    ) {
+        let v = ((lo + v * (hi - lo)) * 20.0).round() / 20.0;
+        model.config.widgets[index].design.text_scale = v;
+        p.changed();
+    }
 
     // Espectro.
     section(ui, p, s.get("section.spectrum"));
@@ -700,11 +719,13 @@ fn gallery(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
 /// Aplica um desenho pronto do programa: muda o desenho, mantendo a fonte e
 /// os botões escolhidos.
 fn apply_builtin(w: &mut sonivitra_storage::WidgetConfig, name: &str) {
-    // A fonte é escolha do usuário, não do preset.
+    // A fonte e o tamanho dos textos são escolha do usuário, não do preset.
     let font = w.design.font.clone();
+    let text_scale = w.design.text_scale;
     let (style, size) = (w.design.buttons.style.clone(), w.design.buttons.size);
     w.design = Design::preset(name).unwrap_or_default();
     w.design.font = font;
+    w.design.text_scale = text_scale;
     // O estilo dos botões também: vale para qualquer preset.
     w.design.buttons.style = style;
     w.design.buttons.size = size;
@@ -728,10 +749,12 @@ fn apply_catalog(
     >,
 ) {
     let font = w.design.font.clone();
+    let text_scale = w.design.text_scale;
     w.design = entry.file.design.clone();
     if w.design.font.is_empty() {
         w.design.font = font;
     }
+    w.design.text_scale = text_scale;
     w.design.preset = sonivitra_storage::portable::catalog::full_key(entry.key);
     w.appearance = entry.file.appearance.clone();
 }

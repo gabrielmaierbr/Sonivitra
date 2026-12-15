@@ -129,15 +129,25 @@ pub(crate) const VOLUME_SECONDS: f32 = 1.4;
 impl MediaWidget {
     pub fn new(graphics: &Graphics, design: &Design) -> windows::core::Result<Self> {
         Ok(Self {
-            title: text_style(graphics, &design.title, true, &design.font)?,
-            artist: text_style(graphics, &design.artist, false, &design.font)?,
+            title: text_style(
+                graphics,
+                &design.shown_text(&design.title),
+                true,
+                &design.font,
+            )?,
+            artist: text_style(
+                graphics,
+                &design.shown_text(&design.artist),
+                false,
+                &design.font,
+            )?,
             lyrics: lyrics_style(
                 graphics,
-                &design.lyrics,
+                &design.shown_text(&design.lyrics),
                 &design.font,
                 design.preset != "taskbar",
             )?,
-            roman: roman_style(graphics, &design.lyrics, &design.font)?,
+            roman: roman_style(graphics, &design.shown_text(&design.lyrics), &design.font)?,
             cover_angle: Default::default(),
             heights: Default::default(),
             credit_links: Default::default(),
@@ -206,21 +216,31 @@ impl MediaWidget {
         graphics: &Graphics,
         design: &Design,
     ) -> windows::core::Result<()> {
-        let font = design.font != self.design.font;
+        let font = design.font != self.design.font || design.text_scale != self.design.text_scale;
         if font || design.title != self.design.title {
-            self.title = text_style(graphics, &design.title, true, &design.font)?;
+            self.title = text_style(
+                graphics,
+                &design.shown_text(&design.title),
+                true,
+                &design.font,
+            )?;
         }
         if font || design.artist != self.design.artist {
-            self.artist = text_style(graphics, &design.artist, false, &design.font)?;
+            self.artist = text_style(
+                graphics,
+                &design.shown_text(&design.artist),
+                false,
+                &design.font,
+            )?;
         }
         if font || design.lyrics != self.design.lyrics {
             self.lyrics = lyrics_style(
                 graphics,
-                &design.lyrics,
+                &design.shown_text(&design.lyrics),
                 &design.font,
                 design.preset != "taskbar",
             )?;
-            self.roman = roman_style(graphics, &design.lyrics, &design.font)?;
+            self.roman = roman_style(graphics, &design.shown_text(&design.lyrics), &design.font)?;
             *self.heights.borrow_mut() = Default::default();
         }
         if self.picture.as_ref().map(|p| p.0.as_str()) != Some(design.picture.file.as_str()) {

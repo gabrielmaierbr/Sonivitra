@@ -105,7 +105,7 @@ impl Instance {
                 if !scroll && self.wheel_volume && source.present {
                     outcome = MouseOutcome::Volume(notches);
                 } else if scroll {
-                    let step = self.view.design().lyrics.size * 2.6;
+                    let step = self.view.design().lyrics.size * self.view.design().text_scale * 2.6;
                     self.lyrics_scroll -= notches * step;
                     self.lyrics_scrolled_at = Instant::now();
                     self.next_frame = Instant::now();

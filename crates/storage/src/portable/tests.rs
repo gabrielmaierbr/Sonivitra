@@ -340,3 +340,17 @@ fn diff<T: std::fmt::Debug>(a: &T, b: &T) -> String {
         .map(|(i, (x, y))| format!("{i}: {} != {}\n", x.trim(), y.trim()))
         .collect()
 }
+
+/// O formato não guarda a escala dos textos: ela vai nos tamanhos.
+#[test]
+fn escala_do_texto_vai_nos_tamanhos() {
+    let mut design = Design::preset("fluent").unwrap();
+    design.text_scale = 1.5;
+    let text = write("x", &design, &crate::Appearance::default(), None, &[]).unwrap();
+    let Portable::Widget(w) = parse(&text).unwrap() else {
+        unreachable!()
+    };
+    assert_eq!(w.design.text_scale, 1.0);
+    assert_eq!(w.design.title.size, design.title.size * 1.5);
+    assert_eq!(w.design.lyrics.size, design.lyrics.size * 1.5);
+}

@@ -95,6 +95,10 @@ pub fn write(
     effects: &[Fx],
 ) -> Result<String, PortableError> {
     let version = if effects.is_empty() { 1 } else { 2 };
+    // O formato não guarda a escala dos textos: vai nos tamanhos.
+    let mut design = design.clone();
+    design.bake_text_scale();
+    let design = &design;
     let mut root = Table::new();
     let to_value = |v: Result<Value, toml::ser::Error>| v.unwrap_or(Value::Table(Table::new()));
     root.insert("design".into(), to_value(Value::try_from(design)));
