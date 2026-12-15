@@ -469,6 +469,9 @@ pub struct Island {
     pub shift: bool,
     /// Some com um jogo ou vídeo em tela cheia.
     pub hide_fullscreen: bool,
+    /// Some enquanto a janela em primeiro plano no monitor dela está
+    /// maximizada.
+    pub hide_maximized: bool,
 }
 
 /// Formatos da ilha recolhida.
@@ -557,6 +560,7 @@ impl Default for Island {
             roundness: 1.0,
             shift: false,
             hide_fullscreen: true,
+            hide_maximized: false,
         }
     }
 }
@@ -594,6 +598,23 @@ impl Island {
     /// Bolha solta: o usuário arrasta e escolhe o lugar.
     pub fn bubble_free(&self) -> bool {
         self.bubble() && self.bubble_dock == "free"
+    }
+
+    /// Tamanho da ilha recolhida em DIP, antes da escala: a bolha, ou a
+    /// linha (ou o notch) com a largura escolhida.
+    pub fn collapsed_size(&self) -> (f32, f32) {
+        if self.bubble() {
+            return (self.bubble_size, self.bubble_size);
+        }
+        let (w, h) = match (self.notch(), self.tall()) {
+            (true, true) if self.line_text => (250.0, 30.0),
+            (false, true) if self.line_text => (240.0, 30.0),
+            (true, true) => (220.0, 30.0),
+            (true, false) => (170.0, 10.0),
+            (false, true) => (210.0, 30.0),
+            (false, false) => (150.0, 7.0),
+        };
+        (w * self.width, h)
     }
 
     /// Linha ou notch mais alto, com capa, espectro ou texto dentro.

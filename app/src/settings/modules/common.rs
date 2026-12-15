@@ -164,25 +164,44 @@ pub(crate) fn controls_combo(
     .map(|i| CONTROLS[i])
 }
 
-/// Estilo e tamanho dos botões de reprodução; devolve os botões mudados.
+/// Estilo e tamanho dos botões de reprodução; devolve os botões e o efeito
+/// deles quando algo mudou. A lista traz os estilos de sempre e, depois, os
+/// efeitos dos componentes (estes ficam em `effects`, com as cores deles).
 pub(crate) fn buttons_settings(
     ui: &mut Ui,
     p: &mut PageCtx,
     model: &Model,
     index: usize,
-) -> Option<sonivitra_storage::design::Buttons> {
+) -> Option<(
+    sonivitra_storage::design::Buttons,
+    Option<sonivitra_storage::effects::Effect>,
+)> {
     use sonivitra_storage::design::{BUTTON_SIZE, BUTTON_STYLES};
+    use sonivitra_storage::effects::{BUTTONS, Effect};
     let s = model.strings;
-    let current = &model.config.widgets[index].design.buttons;
+    let design = &model.config.widgets[index].design;
+    let current = &design.buttons;
     let mut b = current.clone();
+    let mut fx = design.effects.buttons.clone();
     let options: Vec<String> = BUTTON_STYLES
         .iter()
         .map(|k| s.get(&format!("buttons.style.{k}")).to_string())
+        .chain(
+            BUTTONS
+                .iter()
+                .map(|(k, _, _)| s.get(&format!("fx_buttons.{k}")).to_string()),
+        )
         .collect();
-    let sel = BUTTON_STYLES
-        .iter()
-        .position(|k| *k == b.style)
-        .unwrap_or(0);
+    let sel = fx
+        .as_ref()
+        .and_then(|e| BUTTONS.iter().position(|(k, _, _)| *k == e.style))
+        .map(|i| BUTTON_STYLES.len() + i)
+        .unwrap_or_else(|| {
+            BUTTON_STYLES
+                .iter()
+                .position(|k| *k == b.style)
+                .unwrap_or(0)
+        });
     if let Some(i) = combo_setting(
         ui,
         p,
@@ -193,7 +212,13 @@ pub(crate) fn buttons_settings(
         &options,
         sel,
     ) {
-        b.style = BUTTON_STYLES[i].into();
+        match BUTTON_STYLES.get(i) {
+            Some(k) => {
+                b.style = (*k).into();
+                fx = None;
+            }
+            None => fx = Effect::buttons(BUTTONS[i - BUTTON_STYLES.len()].0),
+        }
     }
     if let Some(v) = number_setting(
         ui,
@@ -208,5 +233,5 @@ pub(crate) fn buttons_settings(
     ) {
         b.size = v;
     }
-    (b != *current).then_some(b)
+    (b != *current || fx != design.effects.buttons).then_some((b, fx))
 }

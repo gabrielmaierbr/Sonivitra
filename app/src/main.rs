@@ -689,10 +689,16 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 let covered = occupied == Some(w.monitor());
                 w.set_covered(covered);
             }
-            // A ilha tem a opção dela: some ou fica (nunca pausa).
+            // A ilha tem as opções dela: some ou fica (nunca pausa), com a
+            // tela cheia e com uma janela maximizada.
+            let maximized = if islands {
+                sonivitra_platform::fullscreen::maximized_monitor()
+            } else {
+                None
+            };
             for w in widgets.iter_mut().filter(|w| w.is_island()) {
-                let covered = occupied == Some(w.monitor());
-                w.set_island_covered(covered);
+                let m = Some(w.monitor());
+                w.set_island_covered(occupied == m, maximized == m);
             }
             let mut changed = 0;
             for w in widgets.iter_mut().filter(|w| !w.is_island()) {

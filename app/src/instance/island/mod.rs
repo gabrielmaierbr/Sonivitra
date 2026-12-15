@@ -114,10 +114,12 @@ impl Instance {
         }
     }
 
-    /// Tela cheia no monitor da ilha (ela some, se a opção pede).
-    pub fn set_island_covered(&mut self, covered: bool) {
+    /// Tela cheia ou janela maximizada no monitor da ilha (ela some, se a
+    /// opção pede).
+    pub fn set_island_covered(&mut self, fullscreen: bool, maximized: bool) {
         if let Some(st) = &mut self.island {
-            let covered = covered && st.cfg.hide_fullscreen;
+            let covered =
+                (fullscreen && st.cfg.hide_fullscreen) || (maximized && st.cfg.hide_maximized);
             if covered != st.covered {
                 st.covered = covered;
                 self.drawn_settled = false;

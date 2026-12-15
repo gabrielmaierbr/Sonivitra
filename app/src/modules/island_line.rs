@@ -2,7 +2,7 @@
 //! central.
 
 use sonivitra_render::Color;
-use sonivitra_widgets::palette::Palette;
+use sonivitra_widgets::palette::{Palette, Rgb};
 
 /// O espectro da linha recolhida como a ilha pede (`accent` = cor de
 /// destaque do Windows).
@@ -23,4 +23,38 @@ pub fn line_spectrum(
             _ => None,
         },
     }
+}
+
+/// Cores da linha recolhida: a "cor da ilha" (da faixa `track`, de destaque
+/// do Windows, do papel de parede ou preta) e as cores próprias da linha.
+pub fn line_palette(
+    cfg: &sonivitra_storage::Island,
+    track: Option<Palette>,
+    accent: Rgb,
+    wallpaper: Option<Rgb>,
+) -> Palette {
+    let mut palette = match cfg.color.as_str() {
+        "accent" => Palette::from_color(accent),
+        "wallpaper" => wallpaper.and_then(Palette::from_color),
+        _ => track,
+    }
+    .unwrap_or_else(Palette::brand);
+    palette = match (cfg.color.as_str(), wallpaper) {
+        ("accent", _) => palette.with_island_fill(accent),
+        ("wallpaper", Some(w)) => palette.with_island_fill(w),
+        ("black", _) => palette.with_island_black(true),
+        _ => palette,
+    };
+    palette.background = palette.background.with_alpha(1.0);
+    let pick = |v: &str| sonivitra_storage::parse_hex(v).map(|(r, g, b)| Color::rgba(r, g, b, 1.0));
+    if let Some(c) = pick(&cfg.text_color) {
+        palette.text = c;
+        palette.secondary = c.with_alpha(0.7);
+        palette.lyrics = c;
+        palette.lyrics_dim = c.with_alpha(0.6);
+    }
+    if let Some(c) = pick(&cfg.highlight_color) {
+        palette.highlight = Some(c);
+    }
+    palette
 }

@@ -47,8 +47,8 @@ pub(crate) fn preview_hero(p: &mut PageCtx, config: &WidgetConfig) {
     }
 }
 
-/// Desenha a prévia de `config` em `r`. A ilha pende da borda de cima (que
-/// faz o papel da borda da tela); um widget fica no meio.
+/// Desenha a prévia de `config` em `r`. A ilha recolhida fica no lugar dela
+/// (a prévia faz o papel da tela); um widget fica no meio.
 pub(crate) fn paint_hero(
     ui: &mut Ui,
     previews: &mut Previews,
@@ -59,13 +59,25 @@ pub(crate) fn paint_hero(
 ) {
     let s = model.strings;
     paint_scenery(ui, r, radius::CARD);
-    let area = if config.placement.on_island() {
-        Rect::new(r.x + 24.0, r.y + 10.0, r.w - 48.0, r.h * 0.62)
-    } else {
-        let m = (r.h * 0.09).max(8.0);
-        Rect::new(r.x + 24.0, r.y + m, r.w - 48.0, r.h - 2.0 * m)
-    };
     previews.set_lyrics_sample(s.get("preview.lyrics"));
+    // A ilha aparece como fica na tela, recolhida (o widget aberto tem a
+    // página dele); a prévia faz o papel do monitor.
+    if config.placement.on_island() {
+        let c = ui.theme.accent;
+        let rgb = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+        let _ = previews.draw_island(
+            graphics,
+            ui.frame,
+            config,
+            r,
+            (rgb(c.r), rgb(c.g), rgb(c.b)),
+            s.get("preview.title"),
+            s.get("preview.artist"),
+        );
+        return;
+    }
+    let m = (r.h * 0.09).max(8.0);
+    let area = Rect::new(r.x + 24.0, r.y + m, r.w - 48.0, r.h - 2.0 * m);
     let _ = previews.draw_current(
         graphics,
         ui.frame,

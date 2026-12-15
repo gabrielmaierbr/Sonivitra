@@ -51,7 +51,7 @@ pub(crate) fn error_text(s: &Strings, e: &PortableError) -> String {
 }
 
 /// A ilha de um estilo, mantendo o que o formato não leva (lugar da bolha,
-/// clique atravessando, deslocamento e tela cheia).
+/// clique atravessando, deslocamento, tela cheia e janela maximizada).
 pub(crate) fn merge_island(
     keep: &sonivitra_storage::Island,
     new: sonivitra_storage::Island,
@@ -62,6 +62,7 @@ pub(crate) fn merge_island(
         click_through: keep.click_through,
         shift: keep.shift,
         hide_fullscreen: keep.hide_fullscreen,
+        hide_maximized: keep.hide_maximized,
         ..new
     }
 }

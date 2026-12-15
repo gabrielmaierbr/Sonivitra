@@ -2,7 +2,8 @@
 //! inteiro, seja tela cheia exclusiva ou janela sem bordas do tamanho da tela.
 //!
 //! Basta olhar a janela em primeiro plano: quem ocupa a tela inteira é ela.
-//! Janelas maximizadas não contam (deixam a barra de tarefas visível).
+//! Janelas maximizadas não contam (deixam a barra de tarefas visível); a
+//! ilha pode sumir com elas à parte ([`maximized_monitor`]).
 
 use windows::Win32::Foundation::{CloseHandle, HWND, RECT};
 use windows::Win32::Graphics::Gdi::{HMONITOR, MONITOR_DEFAULTTONULL, MonitorFromWindow};
@@ -11,7 +12,7 @@ use windows::Win32::System::Threading::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GetClassNameW, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId, IsIconic,
-    IsWindowVisible,
+    IsWindowVisible, IsZoomed,
 };
 
 use crate::monitor;
@@ -69,6 +70,32 @@ pub fn occupied_monitor() -> Option<HMONITOR> {
             return None;
         }
         covers(r, monitor::info(handle)?.bounds).then_some(handle)
+    }
+}
+
+/// Monitor da janela maximizada em primeiro plano, se houver. As janelas
+/// do próprio programa (a central) não contam: ela continua à vista enquanto
+/// é configurada.
+pub fn maximized_monitor() -> Option<HMONITOR> {
+    unsafe {
+        let hwnd = GetForegroundWindow();
+        if hwnd.is_invalid()
+            || !IsWindowVisible(hwnd).as_bool()
+            || IsIconic(hwnd).as_bool()
+            || !IsZoomed(hwnd).as_bool()
+        {
+            return None;
+        }
+        if SHELL_CLASSES.contains(&class_name(hwnd).as_str()) {
+            return None;
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        if pid == std::process::id() {
+            return None;
+        }
+        let handle = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL);
+        (!handle.is_invalid()).then_some(handle)
     }
 }
 

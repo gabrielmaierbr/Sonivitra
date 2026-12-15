@@ -1,5 +1,6 @@
 //! Seção "Estilo" da página de um widget: galeria de presets com prévias,
-//! ajustes guiados (capa, espectro, fundo, tamanho) e compartilhar presets.
+//! ajustes guiados (capa, espectro, fundo, tamanho) e o cartão de
+//! compartilhar presets.
 
 use sonivitra_render::Rect;
 use sonivitra_storage::design::{Design, MAX_SIZE, MIN_SIZE, PRESETS};
@@ -34,59 +35,6 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
         let wid = model.config.widgets[index].id;
         p.editor.back = Some(Page::Widget(wid));
         *p.target = Some(Page::Editor(wid));
-    }
-
-    // Compartilhar.
-    let wid = model.config.widgets[index].id;
-    let waiting = import::pending_for(p, wid).map(|x| import::pending_notice(s, x));
-    let desc = waiting
-        .clone()
-        .or_else(|| p.notice.clone())
-        .unwrap_or_else(|| s.get("share.desc").to_string());
-    let (_, c) = setting_card(ui, p, icon::SHARE, s.get("share.title"), &desc, 248.0);
-    let y = c.y + (c.h - 32.0) / 2.0;
-    if waiting.is_some() {
-        import::pending_buttons(ui, p, model, index, y, c.x);
-    } else if ui.button(
-        id("share.export"),
-        Rect::new(c.x, y, 120.0, 32.0),
-        s.get("share.export"),
-        false,
-    ) {
-        let w = &model.config.widgets[index];
-        if let Some(path) = super::files::save_style(
-            p.hwnd,
-            s.get("share.export"),
-            s.get("share.kind"),
-            &import::file_name(&w.name),
-            None,
-        ) {
-            *p.notice = Some(import::export(s, &path, w, import::Target::Widget));
-        }
-    }
-    if waiting.is_none()
-        && ui.button(
-            id("share.import"),
-            Rect::new(c.x + 128.0, y, 120.0, 32.0),
-            s.get("share.import"),
-            false,
-        )
-        && let Some(path) = super::files::open_style(
-            p.hwnd,
-            s.get("share.import"),
-            s.get("share.kind"),
-            "*.sonivitra-preset",
-            None,
-        )
-    {
-        let current = &model.config.widgets[index];
-        match import::read(s, &path, current, import::Target::Widget) {
-            Ok(pending) => {
-                *p.notice = None;
-                *p.pending = Some(pending);
-            }
-            Err(e) => *p.notice = Some(s.fmt("share.error", &[("error", &e)])),
-        }
     }
 
     // Capa.
@@ -723,12 +671,14 @@ fn apply_builtin(w: &mut sonivitra_storage::WidgetConfig, name: &str) {
     let font = w.design.font.clone();
     let text_scale = w.design.text_scale;
     let (style, size) = (w.design.buttons.style.clone(), w.design.buttons.size);
+    let buttons_fx = w.design.effects.buttons.clone();
     w.design = Design::preset(name).unwrap_or_default();
     w.design.font = font;
     w.design.text_scale = text_scale;
     // O estilo dos botões também: vale para qualquer preset.
     w.design.buttons.style = style;
     w.design.buttons.size = size;
+    w.design.effects.buttons = buttons_fx;
     // No Letras a capa é pequena: os botões vão para o canto.
     if name == "lyrics" && w.appearance.controls == "cover" {
         w.appearance.controls = "hover".into();
@@ -927,6 +877,64 @@ fn saved_styles(
             model.config.widgets[index].design.preset = saved_key(&name);
             *p.notice = Some(s.fmt("styles.saved", &[("name", &name)]));
             p.changed();
+        }
+    }
+}
+
+/// Compartilhar o estilo do widget: exportar para um arquivo ou importar um
+/// (que aparece na prévia antes de valer). Fica por último na página, como
+/// na ilha; o widget da ilha não tem, porque a ilha exporta tudo junto.
+pub(super) fn share_card(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    let s = model.strings;
+    let wid = model.config.widgets[index].id;
+    let waiting = import::pending_for(p, wid).map(|x| import::pending_notice(s, x));
+    let desc = waiting
+        .clone()
+        .or_else(|| p.notice.clone())
+        .unwrap_or_else(|| s.get("share.desc").to_string());
+    let (_, c) = setting_card(ui, p, icon::SHARE, s.get("share.title"), &desc, 248.0);
+    let y = c.y + (c.h - 32.0) / 2.0;
+    if waiting.is_some() {
+        import::pending_buttons(ui, p, model, index, y, c.x);
+    } else if ui.button(
+        id("share.export"),
+        Rect::new(c.x, y, 120.0, 32.0),
+        s.get("share.export"),
+        false,
+    ) {
+        let w = &model.config.widgets[index];
+        if let Some(path) = super::files::save_style(
+            p.hwnd,
+            s.get("share.export"),
+            s.get("share.kind"),
+            &import::file_name(&w.name),
+            None,
+        ) {
+            *p.notice = Some(import::export(s, &path, w, import::Target::Widget));
+        }
+    }
+    if waiting.is_none()
+        && ui.button(
+            id("share.import"),
+            Rect::new(c.x + 128.0, y, 120.0, 32.0),
+            s.get("share.import"),
+            false,
+        )
+        && let Some(path) = super::files::open_style(
+            p.hwnd,
+            s.get("share.import"),
+            s.get("share.kind"),
+            "*.sonivitra-preset",
+            None,
+        )
+    {
+        let current = &model.config.widgets[index];
+        match import::read(s, &path, current, import::Target::Widget) {
+            Ok(pending) => {
+                *p.notice = None;
+                *p.pending = Some(pending);
+            }
+            Err(e) => *p.notice = Some(s.fmt("share.error", &[("error", &e)])),
         }
     }
 }

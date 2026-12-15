@@ -661,3 +661,19 @@
 "fx_progress.metro_progress" = "Metro"
 "fx_progress.material_progress" = "Material You"
 "fx_progress.aqua_progress" = "Aqua"
+
+"island.maximized" = "Sumir com janela maximizada"
+"island.maximized_desc" = "Quando a janela em uso no monitor da ilha está maximizada"
+
+"section.share" = "Compartilhar"
+
+"fx_buttons.satellite" = "Satélites"
+"fx_buttons.keys" = "Teclas"
+"fx_buttons.wing" = "Asas"
+"fx_buttons.ribbon" = "Fita"
+"fx_buttons.facet" = "Cristal"
+"fx_buttons.frost" = "Vidro fosco"
+"fx_buttons.fluent11_buttons" = "Fluent 11"
+"fx_buttons.metro_buttons" = "Metro"
+"fx_buttons.material_buttons" = "Material You"
+"fx_buttons.aqua_buttons" = "Aqua"

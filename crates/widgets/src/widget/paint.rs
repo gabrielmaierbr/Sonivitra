@@ -285,6 +285,13 @@ impl MediaWidget {
                 let a = controls.reveal * opacity;
                 frame.fill_round_rect(cover, cover_radius, Color::rgba(0, 0, 0, 0.5 * a));
             }
+            let fx = self
+                .design
+                .effects
+                .buttons
+                .as_ref()
+                .and_then(buttons::fx::ButtonsFx::from_effect);
+            let secs = self.lyrics_at.get().position_ms as f32 / 1000.0;
             for b in Button::ALL {
                 if let Some(circle) = self.button_circle(b) {
                     buttons::paint(
@@ -295,6 +302,7 @@ impl MediaWidget {
                         controls,
                         opacity,
                         ButtonStyle::of(&self.design.buttons.style),
+                        fx.as_ref().map(|f| (f, secs)),
                     );
                 }
             }

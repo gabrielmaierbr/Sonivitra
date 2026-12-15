@@ -573,6 +573,18 @@ pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         model.config.widgets[index].island.hide_fullscreen = v;
         p.changed();
     }
+    if let Some(v) = toggle_setting(
+        ui,
+        p,
+        "island.maximized",
+        icon::CHROME_MAXIMIZE,
+        s.get("island.maximized"),
+        s.get("island.maximized_desc"),
+        isl.hide_maximized,
+    ) {
+        model.config.widgets[index].island.hide_maximized = v;
+        p.changed();
+    }
 
     section(ui, p, s.get("island.opened"));
     // Música, cores e o desenho do widget aberto: a página de sempre.

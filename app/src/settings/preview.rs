@@ -137,6 +137,128 @@ impl Previews {
         Ok(result)
     }
 
+    /// Desenha a ilha recolhida de `config` como ela fica na tela: `area`
+    /// faz o papel do monitor (a borda de cima é a de cima da tela), a ilha
+    /// fica no lugar escolhido, ampliada para se ver bem. `accent` é a cor de
+    /// destaque do Windows.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_island(
+        &mut self,
+        graphics: &Graphics,
+        frame: &Frame<'_>,
+        config: &WidgetConfig,
+        area: Rect,
+        accent: sonivitra_widgets::palette::Rgb,
+        title: &str,
+        artist: &str,
+    ) -> windows::core::Result<()> {
+        use sonivitra_widgets::island;
+        let view = match self.current.take() {
+            Some(mut v) => {
+                v.set_design(graphics, &config.design)?;
+                v
+            }
+            None => MediaWidget::new(graphics, &config.design)?,
+        };
+        let isl = &config.island;
+        let palette = crate::modules::island_line::line_palette(isl, None, accent, None);
+        let (lw, lh) = isl.collapsed_size();
+        // Ampliada, mas sem passar de uma boa parte da prévia.
+        // A bolha já é grande: cresce menos.
+        let most = if isl.bubble() { 1.3 } else { 2.0 };
+        let k = (area.w * 0.72 / lw).min(area.h * 0.5 / lh).clamp(0.6, most);
+        let (w, h) = (lw * k, lh * k);
+        let notch = isl.notch();
+        let pos = isl.position.as_str();
+        let side = if notch { 28.0 } else { 16.0 };
+        let gap = if notch { 0.0 } else { 6.0 * k };
+        let x = if isl.bubble_free() || !(pos.ends_with("left") || pos.ends_with("right")) {
+            area.x + (area.w - w) / 2.0
+        } else if pos.ends_with("left") {
+            area.x + side
+        } else {
+            area.right() - w - side
+        };
+        let y = if isl.bubble_free() {
+            area.y + (area.h - h) / 2.0
+        } else if pos.starts_with("top") {
+            area.y + gap
+        } else if pos.starts_with("bottom") {
+            area.bottom() - h - gap
+        } else {
+            area.y + (area.h - h) / 2.0
+        };
+        // Desenha no tamanho de verdade, ampliado pela transformação.
+        let rect = Rect::new(0.0, 0.0, lw, lh);
+        let bottom = isl.at_bottom();
+        let edge = if bottom { lh } else { 0.0 };
+        let radius = if isl.bubble() {
+            lw / 2.0
+        } else if notch {
+            (lh * 0.45).min(14.0) * isl.roundness
+        } else {
+            lw.min(lh) / 2.0 * isl.roundness
+        };
+        let line = palette.background.with_alpha(isl.collapsed_opacity);
+        let now = NowPlaying {
+            title: title.into(),
+            artist: artist.into(),
+            lyrics: self.lyrics_sample.as_ref().map(|(_, l)| l.clone()),
+            ..Default::default()
+        };
+        view.lyrics_at.set(sonivitra_widgets::widget::LyricsFrame {
+            position_ms: 1500,
+            duration_ms: 4000,
+            still: true,
+            ..Default::default()
+        });
+        frame.push_clip(area);
+        frame.set_transform(k, x, y);
+        if notch {
+            island::paint_notch(frame, rect, radius, edge, bottom, line);
+        } else if !isl.bubble() {
+            frame.fill_round_rect(rect, radius, line);
+        }
+        let look = crate::modules::island_line::line_spectrum(
+            isl,
+            &palette,
+            sonivitra_render::Color::rgba(accent.0, accent.1, accent.2, 1.0),
+        );
+        let c = island::Collapsed {
+            rect,
+            bubble: isl.bubble(),
+            cover: isl.cover,
+            spectrum: isl.spectrum,
+            look,
+            ring: isl.bubble_ring,
+            angle: 0.0,
+        };
+        let fill = if isl.bubble() && !notch {
+            line
+        } else {
+            line.with_alpha(0.0)
+        };
+        island::paint_collapsed(frame, &palette, &now, &self.levels, &c, fill, 1.0);
+        if isl.tall() && isl.line_text {
+            view.paint_strip_text(
+                frame,
+                &palette,
+                &now,
+                island::live_text_rect(rect, isl.cover, isl.spectrum.then_some(&look)),
+                1.0,
+                island::StripText {
+                    center: isl.line_center,
+                    playing: true,
+                    words: sonivitra_widgets::widget::WordSync::Off,
+                },
+            );
+        }
+        frame.reset_transform();
+        frame.pop_clip();
+        self.current = Some(view);
+        Ok(())
+    }
+
     /// Desenha a prévia do estilo salvo `i` (cria ou atualiza o desenho
     /// guardado para ele).
     #[allow(clippy::too_many_arguments)]

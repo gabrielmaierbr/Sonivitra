@@ -7,6 +7,7 @@ use crate::palette::Palette;
 
 pub mod capsule;
 pub mod fluent;
+pub mod fx;
 pub mod glass;
 pub mod icons;
 pub mod minimal;
@@ -106,7 +107,9 @@ impl ButtonStyle {
     }
 }
 
-/// Desenha o botão `b` no círculo `(cx, cy, r)` com o estilo escolhido.
+/// Desenha o botão `b` no círculo `(cx, cy, r)` com o estilo escolhido ou,
+/// com `fx`, com o efeito do desenho (e os segundos da faixa, que animam).
+#[allow(clippy::too_many_arguments)]
 pub fn paint(
     frame: &Frame<'_>,
     palette: &Palette,
@@ -115,6 +118,7 @@ pub fn paint(
     view: &ControlsView,
     opacity: f32,
     style: ButtonStyle,
+    fx: Option<(&fx::ButtonsFx, f32)>,
 ) {
     let i = b.index();
     let enabled = view.enabled[i];
@@ -132,13 +136,14 @@ pub fn paint(
         alpha,
     };
     // Fundo de cada estilo; devolve a cor do ícone e o tamanho dele.
-    let (icon_color, s) = match style {
-        ButtonStyle::Fluent => fluent::paint(frame, palette, &face),
-        ButtonStyle::Glass => glass::paint(frame, palette, &face),
-        ButtonStyle::Outline => outline::paint(frame, palette, &face),
-        ButtonStyle::Minimal => minimal::paint(frame, palette, &face),
-        ButtonStyle::Capsule => capsule::paint(frame, palette, &face),
-        ButtonStyle::Terminal => {
+    let (icon_color, s) = match (fx, style) {
+        (Some((fx, secs)), _) => fx::paint(frame, fx, b, &face, view.playing, secs),
+        (None, ButtonStyle::Fluent) => fluent::paint(frame, palette, &face),
+        (None, ButtonStyle::Glass) => glass::paint(frame, palette, &face),
+        (None, ButtonStyle::Outline) => outline::paint(frame, palette, &face),
+        (None, ButtonStyle::Minimal) => minimal::paint(frame, palette, &face),
+        (None, ButtonStyle::Capsule) => capsule::paint(frame, palette, &face),
+        (None, ButtonStyle::Terminal) => {
             terminal::paint(frame, palette, b, (cx, cy, r), view, hover, press, alpha);
             return;
         }

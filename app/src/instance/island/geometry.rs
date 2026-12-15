@@ -85,23 +85,12 @@ impl IslandState {
             let (wt, wb) = (d(w.top - b.top), d(w.bottom - b.top));
             let (wl, wr) = (d(w.left - b.left), d(w.right - b.left));
             let notch = c.notch();
-            let (lw, lh) = if c.bubble() {
-                (c.bubble_size, c.bubble_size)
-            } else {
-                match (notch, c.tall()) {
-                    (true, true) if c.line_text => (250.0, 30.0),
-                    (false, true) if c.line_text => (240.0, 30.0),
-                    (true, true) => (220.0, 30.0),
-                    (true, false) => (170.0, 10.0),
-                    (false, true) => (210.0, 30.0),
-                    (false, false) => (150.0, 7.0),
-                }
-            };
             // Largura escolhida (a bolha é redonda: não estica).
+            let (lw, lh) = c.collapsed_size();
             let lw = if c.bubble() {
                 lw
             } else {
-                (lw * c.width).min(mw - 2.0 * ISLAND_MARGIN)
+                lw.min(mw - 2.0 * ISLAND_MARGIN)
             };
             // Telas OLED: a linha anda um pouco de tempos em tempos.
             let shift = if c.shift {

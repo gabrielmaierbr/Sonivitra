@@ -764,8 +764,11 @@ fn properties(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
             model.config.widgets[index].appearance.controls = c.into();
             p.changed();
         }
-        if let Some(b) = buttons_settings(ui, p, model, index) {
-            change(p, model, index, |d| d.buttons = b);
+        if let Some((b, fx)) = buttons_settings(ui, p, model, index) {
+            change(p, model, index, |d| {
+                d.buttons = b;
+                d.effects.buttons = fx;
+            });
         }
         return;
     }

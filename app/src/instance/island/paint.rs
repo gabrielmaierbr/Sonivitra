@@ -24,34 +24,12 @@ impl Instance {
         let Some(st) = &self.island else {
             return self.palette;
         };
-        let cfg = &st.cfg;
-        let accent = self.appearance.accent;
-        let wallpaper = self.appearance.wallpaper;
-        let mut palette = match cfg.color.as_str() {
-            "accent" => Palette::from_color(accent),
-            "wallpaper" => wallpaper.and_then(Palette::from_color),
-            _ => source.now.palette,
-        }
-        .unwrap_or_else(Palette::brand);
-        palette = match (cfg.color.as_str(), wallpaper) {
-            ("accent", _) => palette.with_island_fill(accent),
-            ("wallpaper", Some(w)) => palette.with_island_fill(w),
-            ("black", _) => palette.with_island_black(true),
-            _ => palette,
-        };
-        palette.background = palette.background.with_alpha(1.0);
-        let pick =
-            |v: &str| sonivitra_storage::parse_hex(v).map(|(r, g, b)| Color::rgba(r, g, b, 1.0));
-        if let Some(c) = pick(&cfg.text_color) {
-            palette.text = c;
-            palette.secondary = c.with_alpha(0.7);
-            palette.lyrics = c;
-            palette.lyrics_dim = c.with_alpha(0.6);
-        }
-        if let Some(c) = pick(&cfg.highlight_color) {
-            palette.highlight = Some(c);
-        }
-        palette
+        crate::modules::island_line::line_palette(
+            &st.cfg,
+            source.now.palette,
+            self.appearance.accent,
+            self.appearance.wallpaper,
+        )
     }
 
     /// Quadro da ilha: abre e fecha com a mola e desenha a passagem.

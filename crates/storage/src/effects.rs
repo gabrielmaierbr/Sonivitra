@@ -58,6 +58,20 @@ pub const PROGRESS: [(&str, &str, &str); 10] = [
     ("aqua_progress", "#FFD1CA", "#F38397"),
 ];
 
+/// Efeitos de botões com as cores de cada um.
+pub const BUTTONS: [(&str, &str, &str); 10] = [
+    ("satellite", "#BBA2FF", "#76DFFF"),
+    ("keys", "#FFAE68", "#FF805E"),
+    ("wing", "#80F4D3", "#6DB1FF"),
+    ("ribbon", "#FF89BA", "#C6A7FF"),
+    ("facet", "#96E3FF", "#7781FF"),
+    ("frost", "#D2EBFF", "#B9A4FF"),
+    ("fluent11_buttons", "#70CCFF", "#5776DB"),
+    ("metro_buttons", "#46B5FF", "#0078D4"),
+    ("material_buttons", "#D0BCFF", "#9971E2"),
+    ("aqua_buttons", "#FFD1CA", "#F38397"),
+];
+
 fn is_hex(c: &str) -> bool {
     c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit())
 }
@@ -71,6 +85,11 @@ impl Effect {
     /// O efeito de progresso `style` com as cores dele.
     pub fn progress(style: &str) -> Option<Self> {
         Self::from_list(&PROGRESS, style)
+    }
+
+    /// O efeito de botões `style` com as cores dele.
+    pub fn buttons(style: &str) -> Option<Self> {
+        Self::from_list(&BUTTONS, style)
     }
 
     fn from_list(list: &[(&str, &str, &str)], style: &str) -> Option<Self> {
@@ -160,6 +179,11 @@ mod tests {
         for (k, _, _) in PROGRESS {
             let e = Effect::progress(k).unwrap();
             assert_eq!(e.clone().sanitize(FxKind::Progress), Some(e));
+        }
+        assert_eq!(FxKind::Buttons.styles().len(), BUTTONS.len());
+        for (k, _, _) in BUTTONS {
+            let e = Effect::buttons(k).unwrap();
+            assert_eq!(e.clone().sanitize(FxKind::Buttons), Some(e));
         }
     }
 }

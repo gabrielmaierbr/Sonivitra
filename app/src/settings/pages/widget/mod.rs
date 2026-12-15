@@ -196,7 +196,8 @@ pub(crate) fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: 
     }
 
     // Na barra o desenho segue a altura da barra: sem galeria nem editor.
-    if island || !section_place(ui, p, model, index) {
+    let styled = island || !section_place(ui, p, model, index);
+    if styled {
         style::section_style(ui, p, model, index);
     }
 
@@ -266,9 +267,11 @@ pub(crate) fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: 
     }
     if !on_bar
         && model.config.widgets[index].appearance.controls != "none"
-        && let Some(b) = buttons_settings(ui, p, model, index)
+        && let Some((b, fx)) = buttons_settings(ui, p, model, index)
     {
-        model.config.widgets[index].design.buttons = b;
+        let d = &mut model.config.widgets[index].design;
+        d.buttons = b;
+        d.effects.buttons = fx;
         p.changed();
     }
     // Na tela, mouse e música.
@@ -399,11 +402,17 @@ pub(crate) fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: 
         lyrics_options(ui, p, model, index);
     }
 
-    // Remover fica à parte, longe das opções. O widget da ilha é parte
-    // dela: some junto com a ilha, não daqui.
+    // O widget da ilha é parte dela: compartilhar e remover ficam na
+    // página da ilha.
     if island {
         return;
     }
+    // Compartilhar por último, como na ilha (o da barra não tem estilo).
+    if styled {
+        section(ui, p, s.get("section.share"));
+        style::share_card(ui, p, model, index);
+    }
+    // Remover fica à parte, longe das opções.
     p.y += 16.0;
     let confirming = *p.confirm_remove == Some(wid);
     let label = if confirming {
