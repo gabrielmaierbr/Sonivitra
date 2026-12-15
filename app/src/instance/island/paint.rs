@@ -8,34 +8,11 @@ use sonivitra_render::{Color, Graphics};
 use sonivitra_widgets::palette::Palette;
 use sonivitra_widgets::widget::LyricsFrame;
 
+use crate::instance::{
+    Instance, PALETTE_TAU, controls::animate, island::ISLAND_FADE, island::ROMAN_GROW,
+};
+use crate::modules::island_line::line_spectrum;
 use crate::source::Source;
-
-use crate::instance::Instance;
-use crate::instance::PALETTE_TAU;
-use crate::instance::controls::animate;
-use crate::instance::island::ISLAND_FADE;
-use crate::instance::island::ROMAN_GROW;
-
-/// O espectro da linha recolhida como a ilha pede (`accent` = cor de
-/// destaque do Windows).
-pub fn line_spectrum(
-    c: &sonivitra_storage::Island,
-    palette: &Palette,
-    accent: Color,
-) -> sonivitra_widgets::island::LineSpectrum {
-    sonivitra_widgets::island::LineSpectrum {
-        bars: c.spectrum_bars as usize,
-        style: sonivitra_storage::ISLAND_SPECTRUM_STYLES
-            .into_iter()
-            .find(|s| *s == c.spectrum_style)
-            .unwrap_or("pill"),
-        color: match c.spectrum_color.as_str() {
-            "text" => Some(palette.text),
-            "accent" => Some(accent),
-            _ => None,
-        },
-    }
-}
 
 impl Instance {
     /// Cores da linha recolhida da ilha: a "cor da ilha" e as cores próprias

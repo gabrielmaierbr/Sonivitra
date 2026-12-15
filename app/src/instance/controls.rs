@@ -6,11 +6,8 @@ use sonivitra_media::PlaybackState;
 use sonivitra_storage::WidgetConfig;
 use sonivitra_widgets::widget::{Button, ControlsPlacement, ControlsView};
 
+use crate::instance::{CONTROLS_TAU, Instance, MORPH_TAU};
 use crate::source::Source;
-
-use crate::instance::CONTROLS_TAU;
-use crate::instance::Instance;
-use crate::instance::MORPH_TAU;
 
 /// Na barra os botões são um item da lista, sempre à vista.
 pub(crate) fn controls_for(config: &WidgetConfig) -> ControlsPlacement {

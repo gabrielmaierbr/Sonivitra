@@ -18,12 +18,10 @@ use sonivitra_widgets::widget::{
 };
 
 use crate::host::{Changes, Host, Placement};
+use crate::instance::{
+    controls::controls_for, island::ISLAND_MARGIN, island::IslandState, taskbar::taskbar_request,
+};
 use crate::select::Mode;
-
-use crate::instance::controls::controls_for;
-use crate::instance::island::ISLAND_MARGIN;
-use crate::instance::island::IslandState;
-use crate::instance::taskbar::taskbar_request;
 
 pub(crate) mod controls;
 pub(crate) mod desktop;
@@ -32,9 +30,6 @@ pub(crate) mod island;
 pub(crate) mod mouse;
 pub(crate) mod palette;
 pub(crate) mod taskbar;
-
-pub(crate) use island::paint::line_spectrum;
-pub(crate) use mouse::open_url;
 
 /// Margem em volta do widget quando os efeitos podem passar das bordas.
 pub(crate) const OVERFLOW: f32 = 56.0;

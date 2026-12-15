@@ -4,8 +4,7 @@ use std::time::{Duration, Instant};
 
 use sonivitra_storage::WidgetConfig;
 
-use crate::instance::Instance;
-use crate::instance::island::geometry::IslandGeom;
+use crate::instance::{Instance, island::geometry::IslandGeom};
 
 pub(crate) mod geometry;
 pub(crate) mod paint;

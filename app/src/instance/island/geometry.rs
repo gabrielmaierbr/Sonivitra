@@ -1,8 +1,6 @@
 //! Geometria da ilha: a janela em pixels e onde cada parte fica.
 
-use crate::instance::island::ISLAND_MARGIN;
-use crate::instance::island::IslandState;
-use crate::instance::island::ROMAN_GROW;
+use crate::instance::{island::ISLAND_MARGIN, island::IslandState, island::ROMAN_GROW};
 
 /// Lugar da ilha: a janela em pixels e as partes em DIP da janela.
 #[derive(Debug, Clone, Copy, PartialEq)]

@@ -23,6 +23,7 @@ mod host;
 mod hotkeys;
 mod i18n;
 mod instance;
+mod modules;
 mod packs;
 mod select;
 mod settings;

@@ -2784,7 +2784,7 @@ fn island_thumb(
     } else if !isl.bubble() {
         ui.frame.fill_round_rect(rect, h / 2.0, fill);
     }
-    let look = crate::instance::line_spectrum(isl, palette, ui.theme.accent);
+    let look = crate::modules::island_line::line_spectrum(isl, palette, ui.theme.accent);
     let c = island::Collapsed {
         rect,
         bubble: isl.bubble(),
@@ -3278,7 +3278,7 @@ fn lyrics_credits(ui: &mut Ui, p: &mut PageCtx, s: &Strings) {
     let mut x = c.x;
     for ((name, url), w) in SITES.iter().zip(widths) {
         if ui.button(id(name), Rect::new(x, y, w, 32.0), name, false) {
-            crate::instance::open_url(url);
+            crate::modules::links::open_url(url);
         }
         x += w + 8.0;
     }
@@ -3606,7 +3606,7 @@ fn update_cards(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, general: bool) 
                 ("update.install", _) => p.outcome.update = Some(UpdateAction::Install),
                 ("update.check", _) => p.outcome.update = Some(UpdateAction::Check),
                 ("update.page" | "update.notes", Status::Available(r)) => {
-                    crate::instance::open_url(&r.page)
+                    crate::modules::links::open_url(&r.page)
                 }
                 ("update.skip", Status::Available(r)) => {
                     model.config.updates.skip = r.version.clone();

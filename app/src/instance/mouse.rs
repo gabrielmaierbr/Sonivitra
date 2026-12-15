@@ -6,37 +6,13 @@ use sonivitra_media::Control;
 use sonivitra_widgets::widget::{Button, MediaWidget};
 
 use crate::host::{Cursor, Mouse};
+use crate::instance::{Instance, MouseOutcome, controls::enabled, controls::playing};
+use crate::modules::links::open_url;
 use crate::source::Source;
-
-use crate::instance::Instance;
-use crate::instance::MouseOutcome;
-use crate::instance::controls::enabled;
-use crate::instance::controls::playing;
 
 /// O ponto (DIP do desenho) está sobre a barra de progresso?
 pub(crate) fn view_bar(view: &MediaWidget, x: f32, y: f32) -> bool {
     view.progress_at(x, y, false).is_some()
-}
-
-/// Abre um link no navegador padrão (só os do crédito das letras, que vêm
-/// do provedor e são conferidos aqui).
-pub(crate) fn open_url(url: &str) {
-    use windows::Win32::UI::Shell::ShellExecuteW;
-    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-    use windows::core::{HSTRING, w};
-    if !url.starts_with("https://") {
-        return;
-    }
-    unsafe {
-        ShellExecuteW(
-            None,
-            w!("open"),
-            &HSTRING::from(url),
-            None,
-            None,
-            SW_SHOWNORMAL,
-        );
-    }
 }
 
 impl Instance {

@@ -4,7 +4,7 @@
 # com o fundo da área de trabalho atrás: a diferença sai como "varia", para
 # conferir a olho pelo <nome>-diff.png.
 param([string]$Before, [string]$After, [string]$Heat,
-      [string[]]$Varies = @("presets-3", "presets-4", "lyrics-glow-0", "island-bubble-closed-0"),
+      [string[]]$Varies = @("presets-1", "presets-3", "presets-4", "lyrics-glow-0", "island-bubble-closed-0"),
       # Abaixo disso é ruído de borda (suavização), não mudança.
       [double]$Noise = 0.05)
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms

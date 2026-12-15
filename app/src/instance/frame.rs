@@ -6,13 +6,8 @@ use sonivitra_media::PlaybackState;
 use sonivitra_render::{Color, Graphics};
 use sonivitra_widgets::widget::LyricsFrame;
 
+use crate::instance::{FADE, Instance, LYRICS_RETURN, PALETTE_TAU, controls::animate};
 use crate::source::Source;
-
-use crate::instance::FADE;
-use crate::instance::Instance;
-use crate::instance::LYRICS_RETURN;
-use crate::instance::PALETTE_TAU;
-use crate::instance::controls::animate;
 
 impl Instance {
     /// Avança a animação e desenha se for a hora deste widget.

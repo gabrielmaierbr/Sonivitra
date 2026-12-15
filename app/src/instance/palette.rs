@@ -2,9 +2,8 @@
 
 use sonivitra_widgets::palette::Palette;
 
-use crate::source::Source;
-
 use crate::instance::Instance;
+use crate::source::Source;
 
 impl Instance {
     /// Cores que o widget deve ter agora (na ilha: o widget aberto).
