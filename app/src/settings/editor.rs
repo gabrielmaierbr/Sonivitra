@@ -304,8 +304,16 @@ fn canvas(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     // Canto do widget inteiro: muda o tamanho.
     let (wx, wy) = (widget_rect.right(), widget_rect.bottom());
     let wh = Rect::new(wx - 6.0, wy - 6.0, 12.0, 12.0);
-    ui.frame.fill_round_rect(wh, 6.0, t.text);
-    ui.frame.stroke_round_rect(wh, 6.0, 1.5, t.card);
+    // Sempre branco (a ajuda fala do "ponto branco"), com contorno escuro
+    // para aparecer também no tema claro.
+    ui.frame
+        .fill_round_rect(wh, 6.0, sonivitra_render::Color::rgba(255, 255, 255, 1.0));
+    ui.frame.stroke_round_rect(
+        wh,
+        6.0,
+        1.5,
+        sonivitra_render::Color::rgba(0x16, 0x14, 0x31, 0.85),
+    );
 
     // Centro do widget: linha forte, numa cor que chama atenção, quando o
     // elemento selecionado (ou o arrastado) está centralizado nesse eixo.
