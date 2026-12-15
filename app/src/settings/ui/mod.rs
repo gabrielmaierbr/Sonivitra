@@ -194,6 +194,8 @@ pub struct UiState {
     listening: Option<Id>,
     /// A última tecla apertada no campo não vale sozinha (falta Ctrl, Alt…).
     hotkey_hint: Option<Id>,
+    /// Compartimentos abertos (os outros ficam recolhidos).
+    expanded: std::collections::HashSet<Id>,
 }
 
 impl UiState {
@@ -370,6 +372,20 @@ impl<'f, 'a> Ui<'f, 'a> {
 
     pub fn text(&self, text: &str, style: &TextStyle, rect: Rect, color: Color) {
         self.frame.text(text, style, rect, color);
+    }
+
+    /// O compartimento `id` está aberto?
+    pub fn is_open(&self, id: Id) -> bool {
+        self.state.expanded.contains(&id)
+    }
+
+    /// Abre ou recolhe o compartimento `id`.
+    pub fn set_open(&mut self, id: Id, open: bool) {
+        if open {
+            self.state.expanded.insert(id);
+        } else {
+            self.state.expanded.remove(&id);
+        }
     }
 
     /// Cartão avulso.

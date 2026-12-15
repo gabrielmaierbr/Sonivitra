@@ -1,9 +1,10 @@
-//! Escolha de cor: amostras rápidas, código `#RRGGBB` e "Automática".
+//! Escolha de cor: compartimento recolhido com o resumo e, aberto, as
+//! amostras rápidas, o código `#RRGGBB` e "Automática" de cada cor.
 
 use sonivitra_render::Rect;
 
 use crate::i18n::Strings;
-use crate::settings::modules::card::setting_card;
+use crate::settings::modules::card::{block_card, setting_card};
 use crate::settings::ui::{Ui, icon, id};
 use crate::settings::{Model, PageCtx, ui};
 
@@ -12,26 +13,101 @@ pub(crate) const SWATCHES: [&str; 8] = [
     "#FFFFFF", "#1C1C22", "#7B61FF", "#FF5C8A", "#FFB547", "#4CD07D", "#3FA9F5", "#B0B0B8",
 ];
 
-/// Cor própria de cada elemento: amostras rápidas, campo `#RRGGBB` e voltar
-/// à automática.
+/// Cor própria de cada elemento, num compartimento recolhido: amostras
+/// rápidas, campo `#RRGGBB` e voltar à automática.
 pub(crate) fn element_colors(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     use sonivitra_storage::ElementColors;
     let s = model.strings;
-    for key in ElementColors::KEYS {
-        let value = model.config.widgets[index]
-            .appearance
-            .custom
-            .get(key)
-            .to_string();
-        if let Some(v) = color_setting(ui, p, s, key, s.get(&format!("color.{key}")), &value) {
+    let values: Vec<String> = ElementColors::KEYS
+        .iter()
+        .map(|key| {
+            model.config.widgets[index]
+                .appearance
+                .custom
+                .get(key)
+                .to_string()
+        })
+        .collect();
+    if !color_group(
+        ui,
+        p,
+        s,
+        "colors.elements",
+        s.get("colors.custom_title"),
+        &values,
+    ) {
+        return;
+    }
+    for (key, value) in ElementColors::KEYS.iter().zip(&values) {
+        if let Some(v) = color_setting(ui, p, s, key, s.get(&format!("color.{key}")), value) {
             model.config.widgets[index].appearance.custom.set(key, v);
             p.changed();
         }
     }
 }
 
-/// Uma cor escolhida: amostras, o código (`#RRGGBB`) e "Automática" (vazio).
-/// Devolve a nova, se mudou.
+/// Cabeçalho de um compartimento de cores: o resumo das escolhidas e uma
+/// seta. Clicar abre ou recolhe; devolve se está aberto.
+pub(crate) fn color_group(
+    ui: &mut Ui,
+    p: &mut PageCtx,
+    s: &Strings,
+    key: &str,
+    title: &str,
+    values: &[String],
+) -> bool {
+    let custom: Vec<sonivitra_render::Color> = values
+        .iter()
+        .filter_map(|v| sonivitra_storage::parse_hex(v))
+        .map(|(r, g, b)| sonivitra_render::Color::rgba(r, g, b, 1.0))
+        .collect();
+    let summary = if custom.is_empty() {
+        s.get("colors.all_auto").to_string()
+    } else if custom.len() == 1 {
+        s.get("colors.custom_one").to_string()
+    } else {
+        s.fmt("colors.custom", &[("n", &custom.len().to_string())])
+    };
+    let dot = 14.0;
+    let dots_w = custom.len() as f32 * (dot - 4.0) + 4.0;
+    let (card, c) = setting_card(ui, p, icon::COLOR, title, &summary, dots_w + 32.0);
+    let gid = id(key);
+    let r = ui.interact(gid, card, true);
+    let open = ui.is_open(gid) != r.clicked;
+    if r.clicked {
+        ui.set_open(gid, open);
+    }
+    if r.hovered {
+        ui.frame
+            .fill_round_rect(card, ui::radius::CARD, ui.theme.subtle_hover);
+    }
+    // As cores em uso, sobrepostas como fichas.
+    let cy = c.y + c.h / 2.0;
+    let mut x = c.x;
+    for color in &custom {
+        ui.frame
+            .fill_circle(x + dot / 2.0, cy, dot / 2.0 + 1.5, ui.theme.card);
+        ui.frame.fill_circle(x + dot / 2.0, cy, dot / 2.0, *color);
+        x += dot - 4.0;
+    }
+    let arrow = if open {
+        icon::CHEVRON_UP
+    } else {
+        icon::CHEVRON_DOWN
+    };
+    ui.text(
+        arrow,
+        &ui.st.icon_small,
+        Rect::new(c.right() - 20.0, c.y, 20.0, c.h),
+        ui.theme.text2,
+    );
+    ui.focus_ring(r, card, ui::radius::CARD);
+    open
+}
+
+/// Uma cor escolhida, numa linha do compartimento: o nome em cima e, embaixo,
+/// as amostras, o código (`#RRGGBB`) e "Automática" (vazio). Devolve a nova,
+/// se mudou.
 pub(crate) fn color_setting(
     ui: &mut Ui,
     p: &mut PageCtx,
@@ -43,15 +119,21 @@ pub(crate) fn color_setting(
     use sonivitra_storage::parse_hex;
     let auto = value.is_empty();
     let dot = 22.0;
-    let gap = 5.0;
-    let field_w = 84.0;
+    let gap = 6.0;
+    let field_w = 96.0;
     let reset = s.get("color.auto");
     let reset_w = ui.st.body.measure(reset, 500.0).0 + 32.0;
-    let control_w = SWATCHES.len() as f32 * (dot + gap) + 8.0 + field_w + 8.0 + reset_w;
-    let desc = if auto { s.get("color.auto.desc") } else { "" };
-    let (_, c) = setting_card(ui, p, icon::COLOR, label, desc, control_w);
-    let cy = c.y + c.h / 2.0;
-    let mut x = c.x;
+    let line = 20.0 * ui.st.k;
+    let card = block_card(ui, p, 14.0 + line + 8.0 + 32.0 + 14.0);
+    let text_x = card.x + 56.0;
+    ui.text(
+        label,
+        &ui.st.body,
+        Rect::new(text_x, card.y + 14.0, card.w - 72.0, line),
+        ui.theme.text,
+    );
+    let cy = card.y + 14.0 + line + 8.0 + 16.0;
+    let mut x = text_x;
     let mut chosen: Option<String> = None;
     for hex in SWATCHES {
         let r = Rect::new(x, cy - dot / 2.0, dot, dot);

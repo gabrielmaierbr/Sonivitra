@@ -4,7 +4,7 @@ use sonivitra_render::Rect;
 use sonivitra_storage::{Source as SourceConfig, WidgetConfig};
 
 use crate::settings::modules::card::setting_card;
-use crate::settings::modules::color::color_setting;
+use crate::settings::modules::color::{color_group, color_setting};
 use crate::settings::modules::combo::combo_setting;
 use crate::settings::modules::common::{
     animation_speed_setting, fps_setting, peek_seconds_setting,
@@ -377,30 +377,40 @@ pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         model.config.widgets[index].island.collapsed_opacity = v;
         p.changed();
     }
-    // Cores da linha recolhida (o widget aberto tem as dele, na página dele).
+    // Cores da linha recolhida (o widget aberto tem as dele, na página dele),
+    // num compartimento recolhido.
     let isl = &model.config.widgets[index].island;
     let (text_color, highlight_color) = (isl.text_color.clone(), isl.highlight_color.clone());
-    if let Some(v) = color_setting(
+    if color_group(
         ui,
         p,
         s,
-        "island.text_color",
-        s.get("island.text_color"),
-        &text_color,
+        "colors.island_line",
+        s.get("island.colors"),
+        &[text_color.clone(), highlight_color.clone()],
     ) {
-        model.config.widgets[index].island.text_color = v;
-        p.changed();
-    }
-    if let Some(v) = color_setting(
-        ui,
-        p,
-        s,
-        "island.highlight_color",
-        s.get("island.highlight_color"),
-        &highlight_color,
-    ) {
-        model.config.widgets[index].island.highlight_color = v;
-        p.changed();
+        if let Some(v) = color_setting(
+            ui,
+            p,
+            s,
+            "island.text_color",
+            s.get("island.text_color"),
+            &text_color,
+        ) {
+            model.config.widgets[index].island.text_color = v;
+            p.changed();
+        }
+        if let Some(v) = color_setting(
+            ui,
+            p,
+            s,
+            "island.highlight_color",
+            s.get("island.highlight_color"),
+            &highlight_color,
+        ) {
+            model.config.widgets[index].island.highlight_color = v;
+            p.changed();
+        }
     }
     let round = model.config.widgets[index].island.roundness;
     if let Some(v) = number_setting(

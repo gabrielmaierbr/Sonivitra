@@ -102,6 +102,11 @@ pub struct Settings {
     surface: Surface,
     styles: Styles,
     theme: Theme,
+    /// Preferências do Windows; o tema escolhido em Geral muda só o claro
+    /// ou escuro.
+    system: Appearance,
+    /// Tema do aplicativo aplicado agora (ver `Config::theme`).
+    theme_choice: String,
     state: UiState,
     input: Input,
     page: Page,
@@ -139,6 +144,8 @@ impl Settings {
             surface,
             styles: Styles::new(graphics, appearance.text_scale)?,
             theme,
+            system: *appearance,
+            theme_choice: "system".into(),
             state: UiState::default(),
             input: Input::default(),
             page: Page::Widgets,
@@ -176,16 +183,31 @@ impl Settings {
         graphics: &Graphics,
         appearance: &Appearance,
     ) -> windows::core::Result<()> {
-        self.theme = Theme::new(appearance);
-        self.window.set_dark(self.theme.dark);
-        self.window.set_caption(self.theme.caption());
-        self.load_logo(graphics);
+        self.system = *appearance;
+        self.apply_theme(graphics);
         if appearance.text_scale != self.styles.k {
             self.styles = Styles::new(graphics, appearance.text_scale)?;
         }
         self.state.still = appearance.reduce_motion;
         self.invalidate();
         Ok(())
+    }
+
+    /// Refaz as cores pelo Windows e pelo tema escolhido em Geral.
+    fn apply_theme(&mut self, graphics: &Graphics) {
+        let mut a = self.system;
+        if a.high_contrast.is_none() {
+            match self.theme_choice.as_str() {
+                "light" => a.dark = false,
+                "dark" => a.dark = true,
+                _ => {}
+            }
+        }
+        self.theme = Theme::new(&a);
+        self.window.set_dark(self.theme.dark);
+        self.window.set_caption(self.theme.caption());
+        self.load_logo(graphics);
+        self.invalidate();
     }
 
     /// Traz a janela para a frente.
@@ -354,6 +376,10 @@ impl Settings {
         if outcome.closed || !self.needs_frame {
             self.last = Instant::now();
             return Ok(outcome);
+        }
+        if model.config.theme != self.theme_choice {
+            self.theme_choice = model.config.theme.clone();
+            self.apply_theme(graphics);
         }
         let now = Instant::now();
         let dt = (now - self.last).as_secs_f32().min(0.1);

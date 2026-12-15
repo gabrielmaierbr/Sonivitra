@@ -578,3 +578,16 @@
 "island.line_words.title" = "Resaltado en la línea recogida"
 "island.line_words.desc" = "Cómo se ilumina la línea cantada con la isla cerrada"
 "words.same" = "Igual que la isla abierta"
+
+"app_theme.title" = "Tema de la aplicación"
+"app_theme.desc" = "Cada widget tiene su propio tema, en la página del widget"
+"app_theme.system" = "Seguir a Windows"
+"app_theme.light" = "Claro"
+"app_theme.dark" = "Oscuro"
+"colors.all_auto" = "Todos automáticos, según la portada o el tema"
+"colors.custom" = "{n} elegidos por ti; los demás, automáticos"
+"island.colors" = "Colores de la línea recogida"
+
+"colors.custom_one" = "1 elegido por ti; los demás, automáticos"
+
+"colors.custom_title" = "Colores personalizados"

@@ -61,6 +61,20 @@ pub(crate) fn setting_card(
     control_w: f32,
 ) -> (Rect, Rect) {
     let (h, text_w) = card_height(ui, p.w, desc, control_w);
+    let card = block_card(ui, p, h);
+    card_text(ui, card, glyph, title, desc, text_w);
+    let control = Rect::new(
+        card.right() - space::CONTROL_INSET - control_w,
+        card.y,
+        control_w,
+        h,
+    );
+    (card, control)
+}
+
+/// Fundo de uma linha de opção com altura `h`: emenda no bloco de cima se
+/// a linha anterior terminou ali, e avança a página.
+pub(crate) fn block_card(ui: &mut Ui, p: &mut PageCtx, h: f32) -> Rect {
     let joined = p.group_end == Some(p.y);
     let top = if joined { p.y - space::CARD_GAP } else { p.y };
     let card = Rect::new(p.x, top, p.w, h);
@@ -69,14 +83,7 @@ pub(crate) fn setting_card(
     } else {
         ui.card(card);
     }
-    card_text(ui, card, glyph, title, desc, text_w);
     p.y = card.bottom() + space::CARD_GAP;
     p.group_end = Some(p.y);
-    let control = Rect::new(
-        card.right() - space::CONTROL_INSET - control_w,
-        card.y,
-        control_w,
-        h,
-    );
-    (card, control)
+    card
 }

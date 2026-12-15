@@ -1,4 +1,5 @@
-//! Página Geral: idioma, início com o Windows, animações e atualizações.
+//! Página Geral: idioma, tema, início com o Windows, animações e
+//! atualizações.
 
 use crate::i18n::Lang;
 use crate::settings::modules::combo::combo_setting;
@@ -39,6 +40,29 @@ pub(crate) fn page_general(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         };
         p.changed();
         p.outcome.language = true;
+    }
+
+    let themes = sonivitra_storage::APP_THEMES;
+    let options: Vec<String> = themes
+        .iter()
+        .map(|t| s.get(&format!("app_theme.{t}")).to_string())
+        .collect();
+    let sel = themes
+        .iter()
+        .position(|t| *t == model.config.theme)
+        .unwrap_or(0);
+    if let Some(i) = combo_setting(
+        ui,
+        p,
+        "app_theme",
+        icon::THEME,
+        s.get("app_theme.title"),
+        s.get("app_theme.desc"),
+        &options,
+        sel,
+    ) {
+        model.config.theme = themes[i].into();
+        p.changed();
     }
 
     let modes = ["monitor", "all", "off"];

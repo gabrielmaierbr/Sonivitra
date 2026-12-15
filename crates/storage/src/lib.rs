@@ -27,6 +27,10 @@ pub struct Config {
     /// Idioma da interface (`en`, `es`, `pt-BR`); ausente = o do Windows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
+    /// Tema do aplicativo: um de [`APP_THEMES`]. `system` segue o Windows;
+    /// o alto contraste do Windows vale sempre.
+    #[serde(default = "default_theme", skip_serializing_if = "is_system_theme")]
+    pub theme: String,
     /// Com um jogo ou vídeo em tela cheia, os widgets param de desenhar e de
     /// analisar o áudio (o player continua tocando): `monitor` (só os do
     /// monitor ocupado), `all` (todos) ou `off` (nunca).
@@ -80,6 +84,7 @@ impl Default for Config {
         Self {
             version: VERSION,
             language: None,
+            theme: default_theme(),
             fullscreen_pause: default_fullscreen(),
             snap: true,
             wheel_volume: true,
@@ -326,6 +331,17 @@ impl Config {
             1.0
         }
     }
+}
+
+/// Temas do aplicativo, na ordem das opções.
+pub const APP_THEMES: [&str; 3] = ["system", "light", "dark"];
+
+fn default_theme() -> String {
+    "system".into()
+}
+
+fn is_system_theme(theme: &String) -> bool {
+    theme == "system"
 }
 
 fn default_fullscreen() -> String {
@@ -1254,6 +1270,9 @@ impl Config {
     fn finish(mut self) -> Result<Self, Error> {
         let config = &mut self;
         config.migrate();
+        if !APP_THEMES.contains(&config.theme.as_str()) {
+            config.theme = default_theme();
+        }
         // Uma ilha só (widgets, quantos quiser).
         let (mut widgets, mut islands) = (0, 0);
         config.widgets.retain(|w| {
@@ -1337,6 +1356,24 @@ mod tests {
         // Gravado e lido de novo, cada um continua com as suas.
         let again = Config::parse(&toml::to_string_pretty(&c).unwrap()).unwrap();
         assert_eq!(again.widgets, c.widgets);
+    }
+
+    #[test]
+    fn tema_do_aplicativo() {
+        let c = Config::parse("version = 1\ntheme = \"dark\"\n").unwrap();
+        assert_eq!(c.theme, "dark");
+        assert!(
+            toml::to_string_pretty(&c)
+                .unwrap()
+                .contains("theme = \"dark\"")
+        );
+        assert_eq!(
+            Config::parse("version = 1\ntheme = \"x\"\n").unwrap().theme,
+            "system"
+        );
+        let plain = Config::parse("version = 1\n").unwrap();
+        assert_eq!(plain.theme, "system");
+        assert!(!toml::to_string_pretty(&plain).unwrap().contains("theme"));
     }
 
     #[test]

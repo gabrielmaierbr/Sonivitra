@@ -578,3 +578,16 @@
 "island.line_words.title" = "Highlight on the collapsed line"
 "island.line_words.desc" = "How the sung line lights up while the island is closed"
 "words.same" = "Same as the open island"
+
+"app_theme.title" = "App theme"
+"app_theme.desc" = "Each widget has its own theme, on the widget's page"
+"app_theme.system" = "Follow Windows"
+"app_theme.light" = "Light"
+"app_theme.dark" = "Dark"
+"colors.all_auto" = "All automatic, from the cover or the theme"
+"colors.custom" = "{n} chosen by you; the rest automatic"
+"island.colors" = "Collapsed line colors"
+
+"colors.custom_one" = "1 chosen by you; the rest automatic"
+
+"colors.custom_title" = "Custom colors"
