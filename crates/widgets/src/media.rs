@@ -6,6 +6,13 @@ use sonivitra_storage::design::{self, Design};
 
 use crate::modules::blurred_text::blurred_text;
 pub use crate::modules::buttons::{Button, ButtonStyle, ControlsView};
+use crate::modules::lyrics::gaps;
+pub use crate::modules::lyrics::options::{Gaps, Romanization, WordSync};
+use crate::modules::lyrics::sung::{self, SungColors, SungLook};
+pub use crate::modules::lyrics::text::LyricsFrame;
+use crate::modules::lyrics::text::{
+    LYRICS_ANCHOR, LYRICS_DIM, LYRICS_SCROLL_MS, NOTE_SECONDS, shown_text, sung_rects,
+};
 use crate::modules::marquee::marquee_text;
 use crate::modules::picture::load_picture;
 use crate::modules::shapes::{outline, point_in, rect};
@@ -43,140 +50,6 @@ pub struct NowPlaying {
     /// ("Letra do Unison", "enviada por fulano").
     pub lyrics_credit: Option<(String, String)>,
 }
-
-/// Letra num quadro: posição na faixa e se pode animar.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct LyricsFrame {
-    pub position_ms: i64,
-    /// Duração da faixa (0 = desconhecida: a barra de progresso fica vazia).
-    pub duration_ms: i64,
-    /// Sem efeitos de animação: a troca de linha é imediata.
-    pub still: bool,
-    pub romanization: Romanization,
-    pub words: WordSync,
-    /// Rolagem feita com a roda do mouse, em DIP (0 = a automática).
-    pub scroll: f32,
-    pub gaps: Gaps,
-    /// Desfoque das linhas que não estão sendo cantadas, de 0 (nenhum) a 1.
-    pub blur: f32,
-}
-
-/// O que fazer nos trechos sem canto.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Gaps {
-    /// A letra dá lugar a um símbolo musical.
-    #[default]
-    Note,
-    /// A letra some até a próxima linha.
-    Hide,
-    /// A letra dá lugar a três pontos pulsando.
-    Dots,
-    /// A letra dá lugar a uma barra que enche até a próxima linha.
-    Countdown,
-    /// A letra fica mais apagada.
-    Dim,
-    /// A letra fica como está.
-    Off,
-}
-
-impl Gaps {
-    pub fn parse(s: &str) -> Self {
-        match s {
-            "hide" => Self::Hide,
-            "dots" => Self::Dots,
-            "countdown" => Self::Countdown,
-            "dim" => Self::Dim,
-            "off" => Self::Off,
-            _ => Self::Note,
-        }
-    }
-}
-
-/// Destaque palavra por palavra na linha cantada.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum WordSync {
-    /// Só a linha inteira em destaque.
-    Off,
-    /// Sílaba a sílaba, quando a letra traz os tempos (nada é estimado):
-    /// o destaque varre a palavra.
-    #[default]
-    On,
-    /// A palavra inteira acende aos poucos, em vez de ser varrida.
-    Fade,
-    /// O trecho cantado brilha na cor das barras.
-    Glow,
-    /// Um realce suave atrás da palavra cantada, deslizando de uma
-    /// palavra para a outra (as letras não saem do lugar).
-    Marker,
-    /// Uma linha embaixo da palavra cantada, deslizando como o realce.
-    Underline,
-}
-
-impl WordSync {
-    /// Valores guardados na configuração, na ordem das opções.
-    pub const KEYS: [&str; 6] = ["off", "on", "fade", "glow", "marker", "underline"];
-
-    pub fn parse(s: &str) -> Self {
-        match s {
-            "off" => Self::Off,
-            "fade" => Self::Fade,
-            "glow" => Self::Glow,
-            // "lift" (subindo) saiu: o realce faz o papel sem mexer na letra.
-            "marker" | "lift" => Self::Marker,
-            "underline" => Self::Underline,
-            _ => Self::On,
-        }
-    }
-
-    /// A palavra atual acende inteira (não é varrida).
-    fn whole(self) -> bool {
-        matches!(
-            self,
-            Self::Fade | Self::Glow | Self::Marker | Self::Underline
-        )
-    }
-}
-
-/// Como mostrar letras que têm romanização.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Romanization {
-    #[default]
-    Off,
-    /// Original e, embaixo, a romanização menor.
-    Both,
-    /// Só a romanização.
-    Only,
-}
-
-impl Romanization {
-    pub fn parse(s: &str) -> Self {
-        match s {
-            "both" => Self::Both,
-            "only" => Self::Only,
-            _ => Self::Off,
-        }
-    }
-}
-
-/// Texto principal e, abaixo dele, a romanização (conforme o modo).
-fn shown_text(line: &sonivitra_lyrics::Line, mode: Romanization) -> (&str, Option<&str>) {
-    // Linha vazia (pausa instrumental) vira uma nota.
-    let text = if line.text.is_empty() {
-        "♪"
-    } else {
-        line.text.as_str()
-    };
-    match (mode, line.roman.as_deref()) {
-        (Romanization::Both, Some(r)) => (text, Some(r)),
-        (Romanization::Only, Some(r)) => (r, None),
-        _ => (text, None),
-    }
-}
-
-/// Duração da rolagem para a próxima linha.
-const LYRICS_SCROLL_MS: f32 = 350.0;
-/// Opacidade das linhas fora de foco.
-const LYRICS_DIM: f32 = 0.38;
 
 /// Onde ficam os botões de reprodução.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -461,7 +334,7 @@ impl MediaWidget {
                             },
                             glow: f(palette.highlight.unwrap_or(palette.bar_high)),
                         };
-                        self.paint_sung(
+                        sung::paint(
                             frame,
                             style,
                             &text,
@@ -811,7 +684,7 @@ impl MediaWidget {
                 // canto (pela palavra cantada ou, sem ela, pelo tempo da
                 // linha), parada um pouco no começo e no fim.
                 let box_w = if overflow > 0.5 { full + 2.0 } else { r.w };
-                let rects = sung.map(|s| self.sung_rects(style, text, box_w, s, at.still));
+                let rects = sung.map(|s| sung_rects(style, text, box_w, s, at.still));
                 let offset = if overflow > 0.5 {
                     let lead = match &rects {
                         Some(rs) => rs.last().map_or(0.0, |q| q.right()) - r.w * 0.5,
@@ -849,7 +722,7 @@ impl MediaWidget {
                                 .unwrap_or(palette.bar_high)
                                 .with_alpha(color.a),
                         };
-                        self.paint_sung(
+                        sung::paint(
                             frame,
                             style,
                             text,
@@ -879,8 +752,10 @@ impl MediaWidget {
                     .filter(|&(k, _)| k > 0.0);
                 let alpha = fade(Color::rgba(255, 255, 255, 1.0)).a;
                 match (at.gaps, gap) {
-                    (Gaps::Note | Gaps::Dots, Some((k, _))) => self.paint_gap_note(
+                    (Gaps::Note | Gaps::Dots, Some((k, _))) => gaps::paint_note(
                         frame,
+                        &self.lyrics,
+                        &self.design.lyrics,
                         palette,
                         r,
                         pos,
@@ -888,9 +763,15 @@ impl MediaWidget {
                         at.still,
                         at.gaps == Gaps::Note,
                     ),
-                    (Gaps::Countdown, Some((k, frac))) => {
-                        self.paint_gap_countdown(frame, palette, r, frac.unwrap_or(0.0), alpha * k)
-                    }
+                    (Gaps::Countdown, Some((k, frac))) => gaps::paint_countdown(
+                        frame,
+                        &self.lyrics,
+                        &self.design.lyrics,
+                        palette,
+                        r,
+                        frac.unwrap_or(0.0),
+                        alpha * k,
+                    ),
                     _ if !beside && !now.artist.is_empty() => {
                         frame.text(&now.artist, &self.artist, r, fade(palette.secondary));
                     }
@@ -1077,7 +958,7 @@ impl MediaWidget {
                             },
                             glow: fade(palette.highlight.unwrap_or(palette.bar_high), alpha),
                         };
-                        self.paint_sung(
+                        sung::paint(
                             frame,
                             &self.lyrics,
                             main,
@@ -1108,8 +989,10 @@ impl MediaWidget {
         if gap_k > 0.0 {
             let alpha = gap_k * opacity;
             match at.gaps {
-                Gaps::Note | Gaps::Dots => self.paint_gap_note(
+                Gaps::Note | Gaps::Dots => gaps::paint_note(
                     frame,
+                    &self.lyrics,
+                    &self.design.lyrics,
                     palette,
                     area,
                     pos,
@@ -1119,7 +1002,15 @@ impl MediaWidget {
                 ),
                 Gaps::Countdown => {
                     let frac = lyrics.gap_progress(pos).unwrap_or(0.0);
-                    self.paint_gap_countdown(frame, palette, area, frac, alpha);
+                    gaps::paint_countdown(
+                        frame,
+                        &self.lyrics,
+                        &self.design.lyrics,
+                        palette,
+                        area,
+                        frac,
+                        alpha,
+                    );
                 }
                 _ => {}
             }
@@ -1181,60 +1072,6 @@ impl MediaWidget {
         }
     }
 
-    /// Símbolo dos intervalos: ♪ e três pontos que pulsam, onde ficaria a
-    /// linha cantada, com o alinhamento da letra.
-    #[allow(clippy::too_many_arguments)]
-    fn paint_gap_note(
-        &self,
-        frame: &Frame<'_>,
-        palette: &Palette,
-        area: Rect,
-        pos: i64,
-        alpha: f32,
-        still: bool,
-        with_note: bool,
-    ) {
-        let size = self.design.lyrics.size;
-        let note = "\u{266A}";
-        let (mut nw, nh) = self.lyrics.measure(note, 1_000.0);
-        if !with_note {
-            nw = -6.0;
-        }
-        let r = size * 0.13;
-        let step = r * 3.2;
-        let total = nw + 6.0 + 3.0 * step;
-        let x0 = match self.design.lyrics.align.as_str() {
-            "center" => area.x + (area.w - total) / 2.0,
-            "right" => area.right() - total,
-            _ => area.x,
-        };
-        let y = gap_top(area, nh);
-        let color = palette.lyrics;
-        if with_note {
-            frame.text(
-                note,
-                &self.lyrics,
-                Rect::new(x0, y, nw + 2.0, nh + 2.0),
-                color.with_alpha(color.a * alpha),
-            );
-        }
-        let cy = y + nh * 0.58;
-        let t = pos as f32 / 1000.0;
-        for j in 0..3 {
-            let pulse = if still {
-                0.8
-            } else {
-                0.35 + 0.65 * (0.5 + 0.5 * (t * std::f32::consts::TAU / 1.4 - j as f32 * 0.9).sin())
-            };
-            frame.fill_circle(
-                x0 + nw + 6.0 + r + j as f32 * step,
-                cy,
-                r,
-                color.with_alpha(color.a * alpha * pulse),
-            );
-        }
-    }
-
     /// Barra de progresso com bolinha na ponta e/ou o tempo tocado e a
     /// duração embaixo (a barra fica no alto do espaço).
     #[allow(clippy::too_many_arguments)]
@@ -1287,26 +1124,6 @@ impl MediaWidget {
         }
     }
 
-    /// Barra que enche até a próxima linha cantada.
-    fn paint_gap_countdown(
-        &self,
-        frame: &Frame<'_>,
-        palette: &Palette,
-        area: Rect,
-        frac: f32,
-        alpha: f32,
-    ) {
-        let (_, nh) = self.lyrics.measure("\u{266A}", 1_000.0);
-        let w = (area.w * 0.45).clamp(40.0, 180.0).min(area.w);
-        let x = match self.design.lyrics.align.as_str() {
-            "center" => area.x + (area.w - w) / 2.0,
-            "right" => area.right() - w,
-            _ => area.x,
-        };
-        let y = gap_top(area, nh) + nh * 0.58 - 2.0;
-        progress::plain::paint(frame, palette, Rect::new(x, y, w, 4.0), frac, alpha);
-    }
-
     /// O botão "voltar à linha cantada" está sob o ponto (DIP)?
     pub fn lyrics_return_at(&self, x: f32, y: f32) -> bool {
         self.lyrics_return.get().is_some_and(|r| {
@@ -1323,41 +1140,6 @@ impl MediaWidget {
                 x >= r.x - 2.0 && x <= r.right() + 2.0 && y >= r.y - 3.0 && y <= r.bottom() + 3.0
             })
             .map(|(_, u)| u.clone())
-    }
-
-    /// Retângulos do trecho já cantado: as palavras anteriores inteiras e a
-    /// atual até a fração cantada (inteira, sem animações).
-    fn sung_rects(
-        &self,
-        style: &TextStyle,
-        text: &str,
-        width: f32,
-        s: sonivitra_lyrics::Sung,
-        still: bool,
-    ) -> Vec<Rect> {
-        let u16_at = |b: usize| text[..b.min(text.len())].encode_utf16().count() as u32;
-        let done = u16_at(s.done);
-        let mut rects = style.range_rects(text, width, 0, done);
-        let (a, b) = (u16_at(s.word.0), u16_at(s.word.1));
-        let frac = if still {
-            if s.frac > 0.0 { 1.0 } else { 0.0 }
-        } else {
-            s.frac
-        };
-        if frac > 0.0 && b > a {
-            let word = style.range_rects(text, width, a, b - a);
-            let total: f32 = word.iter().map(|r| r.w).sum();
-            let mut left = total * frac;
-            for r in word {
-                if left <= 0.0 {
-                    break;
-                }
-                let w = r.w.min(left);
-                left -= w;
-                rects.push(Rect::new(r.x, r.y, w, r.h));
-            }
-        }
-        rects
     }
 
     /// Alturas das linhas (com a romanização, se for o caso), medidas uma vez
@@ -1772,199 +1554,6 @@ impl MediaWidget {
     pub fn to_content(&self, x: f32, y: f32) -> (f32, f32) {
         let (k, cx, cy) = self.content_fit();
         (cx + (x - cx) / k, cy + (y - cy) / k)
-    }
-}
-
-/// Altura (fração da área) onde fica a linha cantada.
-const LYRICS_ANCHOR: f32 = 0.3;
-
-/// Cores do destaque por sílaba (já com a transparência do quadro).
-#[derive(Clone, Copy)]
-struct SungColors {
-    /// O que falta cantar.
-    dim: Color,
-    /// O trecho cantado.
-    lit: Color,
-    /// O halo do brilho.
-    glow: Color,
-}
-
-/// Como desenhar o destaque por sílaba.
-#[derive(Clone, Copy)]
-struct SungLook {
-    effect: WordSync,
-    /// Sem animações (efeitos do Windows desligados).
-    still: bool,
-    /// Faixa de uma linha só (barra, ilha): vale só a posição na horizontal
-    /// dos trechos (a medida centra na vertical numa caixa alta).
-    one_line: bool,
-}
-
-impl MediaWidget {
-    /// Destaque por sílaba de `text`, desenhado em `tr` (quebrando em
-    /// `wrap`), com o efeito escolhido: varredura, palavra acendendo,
-    /// brilho ou subindo.
-    #[allow(clippy::too_many_arguments)]
-    fn paint_sung(
-        &self,
-        frame: &Frame<'_>,
-        style: &TextStyle,
-        text: &str,
-        tr: Rect,
-        wrap: f32,
-        s: sonivitra_lyrics::Sung,
-        look: SungLook,
-        c: SungColors,
-    ) {
-        let SungLook {
-            effect,
-            still,
-            one_line,
-        } = look;
-        let row = |r: Rect| {
-            if one_line {
-                (tr.y, tr.h)
-            } else {
-                (tr.y + r.y, r.h)
-            }
-        };
-        let whole = effect.whole();
-        // Brilho: o texto apagado só no que falta cantar (por baixo do
-        // cantado ele apareceria dobrado).
-        if effect == WordSync::Glow && !still {
-            let u16_at = |b: usize| text[..b.min(text.len())].encode_utf16().count() as u32;
-            let from = if s.frac > 0.0 {
-                u16_at(s.word.1)
-            } else {
-                u16_at(s.done)
-            };
-            let total = text.encode_utf16().count() as u32;
-            for r in style.range_rects(text, wrap, from, total.saturating_sub(from)) {
-                let (y, h) = row(r);
-                frame.push_clip(Rect::new(tr.x + r.x, y - 2.0, r.w + 4.0, h + 4.0));
-                frame.text(text, style, tr, c.dim);
-                frame.pop_clip();
-            }
-        } else {
-            frame.text(text, style, tr, c.dim);
-        }
-        let rects = self.sung_rects(style, text, wrap, s, still || whole);
-        // Só as palavras já cantadas: a atual vem por cima, aos poucos.
-        let done = if whole {
-            self.sung_rects(
-                style,
-                text,
-                wrap,
-                sonivitra_lyrics::Sung { frac: 0.0, ..s },
-                true,
-            )
-            .len()
-        } else {
-            rects.len()
-        };
-        let ease = |t: f32| {
-            let t = t.clamp(0.0, 1.0);
-            t * t * (3.0 - 2.0 * t)
-        };
-        // Realce e sublinhado: desliza da palavra anterior para a atual logo
-        // no começo dela (ou fica na última cantada, entre as palavras).
-        if matches!(effect, WordSync::Marker | WordSync::Underline) {
-            let current = rects.get(done).copied();
-            let previous = done.checked_sub(1).and_then(|i| rects.get(i)).copied();
-            let at = match (current, previous) {
-                (Some(cur), Some(prev)) if !still && (prev.y - cur.y).abs() < 1.0 => {
-                    let k = ease(s.frac * 4.0);
-                    Some(Rect::new(
-                        prev.x + (cur.x - prev.x) * k,
-                        cur.y,
-                        prev.w + (cur.w - prev.w) * k,
-                        cur.h,
-                    ))
-                }
-                (Some(cur), _) => Some(cur),
-                (None, prev) => prev,
-            };
-            if let Some(r) = at {
-                let (y, h) = row(r);
-                if effect == WordSync::Marker {
-                    frame.fill_round_rect(
-                        Rect::new(tr.x + r.x - 4.0, y - 1.0, r.w + 8.0, h + 2.0),
-                        (h * 0.3).min(8.0),
-                        c.lit.with_alpha(c.lit.a * 0.2),
-                    );
-                } else {
-                    let line_h = (h * 0.08).clamp(2.0, 3.0);
-                    frame.fill_round_rect(
-                        Rect::new(tr.x + r.x, y + h - line_h * 0.5, r.w, line_h),
-                        line_h / 2.0,
-                        c.lit.with_alpha(c.lit.a * 0.9),
-                    );
-                }
-            }
-        }
-        for (k, r) in rects.iter().enumerate() {
-            let (y, h) = row(*r);
-            let clip = Rect::new(tr.x + r.x, y - 1.0, r.w, h + 2.0);
-            let a = match k {
-                _ if k < done => 1.0,
-                // Realce e sublinhado: a palavra acende junto com o realce.
-                _ if matches!(effect, WordSync::Marker | WordSync::Underline) => ease(s.frac * 4.0),
-                _ => s.frac.clamp(0.0, 1.0),
-            };
-            if effect == WordSync::Glow && !still {
-                // A palavra atual troca da apagada para a acesa.
-                if k >= done {
-                    frame.push_clip(Rect::new(tr.x + r.x, y - 1.0, r.w, h + 2.0));
-                    frame.text(text, style, tr, c.dim.with_alpha(c.dim.a * (1.0 - a)));
-                    frame.pop_clip();
-                }
-                frame.push_clip(Rect::new(
-                    clip.x - 4.0,
-                    clip.y - 4.0,
-                    clip.w + 8.0,
-                    clip.h + 8.0,
-                ));
-                blurred_text(
-                    frame,
-                    text,
-                    style,
-                    tr,
-                    c.glow.with_alpha(c.glow.a * 0.45 * a),
-                    2.0,
-                );
-                frame.pop_clip();
-            }
-            frame.push_clip(clip);
-            frame.text(text, style, tr, c.lit.with_alpha(c.lit.a * a));
-            frame.pop_clip();
-        }
-        // Borda suave na frente do destaque, em vez de um corte.
-        if let Some(r) = rects.last().filter(|_| !still && !whole && s.frac < 1.0) {
-            let (y, h) = row(*r);
-            for (k, a) in [0.55, 0.3, 0.12].into_iter().enumerate() {
-                frame.push_clip(Rect::new(
-                    tr.x + r.right() + k as f32 * 2.5,
-                    y - 1.0,
-                    2.5,
-                    h + 2.0,
-                ));
-                frame.text(text, style, tr, c.lit.with_alpha(c.lit.a * a));
-                frame.pop_clip();
-            }
-        }
-    }
-}
-
-/// Por quanto tempo o aviso da letra (não encontrada…) fica sem o mouse.
-const NOTE_SECONDS: f32 = 5.0;
-
-/// Altura do símbolo de intervalo: num espaço baixo (a barra), centrado; num
-/// alto, perto do lugar da linha cantada.
-fn gap_top(area: Rect, line_h: f32) -> f32 {
-    if area.h < line_h * 2.0 {
-        area.y + (area.h - line_h) / 2.0
-    } else {
-        area.y + area.h * 0.3
     }
 }
 

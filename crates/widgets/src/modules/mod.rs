@@ -3,6 +3,7 @@
 pub mod blurred_text;
 pub mod buttons;
 pub mod easing;
+pub mod lyrics;
 pub mod marquee;
 pub mod picture;
 pub mod progress;
