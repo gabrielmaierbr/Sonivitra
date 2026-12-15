@@ -227,7 +227,7 @@ impl MediaWidget {
                         r,
                         &self.roman,
                         Rect::new(area.x, y + mh + 1.0, area.w, h - mh),
-                        fade(palette.lyrics_dim, alpha),
+                        fade(palette.roman.unwrap_or(palette.lyrics_dim), alpha),
                     );
                 }
             }

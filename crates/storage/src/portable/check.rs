@@ -69,6 +69,10 @@ pub(super) const STEPS: &[(&str, f32)] = &[
     ("ISLAND_OPEN_DELAY", 0.1),
 ];
 
+/// Campos que vieram depois dos primeiros arquivos: podem faltar (ficam no
+/// padrão).
+const OPTIONAL: [&str; 1] = ["COLOR_ROMAN"];
+
 pub(super) fn is_hex_color(c: &str) -> bool {
     c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit())
 }
@@ -114,7 +118,9 @@ pub(super) fn check(f: &Fields) -> Result<(), PortableError> {
                     },
                 ));
             }
-            (true, false) => return Err(PortableError::new(None, ErrorKind::Missing(key.into()))),
+            (true, false) if !OPTIONAL.contains(&key) => {
+                return Err(PortableError::new(None, ErrorKind::Missing(key.into())));
+            }
             _ => {}
         }
     }

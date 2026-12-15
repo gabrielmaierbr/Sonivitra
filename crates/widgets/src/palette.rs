@@ -31,6 +31,9 @@ pub struct Palette {
     /// Cor escolhida para o destaque por sílaba (o trecho cantado ou, no
     /// brilho, o halo); `None` = automática.
     pub highlight: Option<Color>,
+    /// Cor escolhida para a linha romanizada; `None` = a de cada lugar (a
+    /// letra apagada ou a secundária).
+    pub roman: Option<Color>,
 }
 
 const BACKGROUND_ALPHA: f32 = 0.86;
@@ -53,6 +56,7 @@ impl Palette {
             lyrics: Color::WHITE,
             lyrics_dim: Color::rgba(0xFF, 0xFF, 0xFF, 0.68),
             highlight: None,
+            roman: None,
         }
     }
 
@@ -73,6 +77,7 @@ impl Palette {
             lyrics: c(text),
             lyrics_dim: c(text),
             highlight: None,
+            roman: None,
         }
     }
 
@@ -110,6 +115,7 @@ impl Palette {
             lyrics: Color::WHITE,
             lyrics_dim: Color::rgba(0xFF, 0xFF, 0xFF, 0.7),
             highlight: None,
+            roman: None,
         })
     }
 
@@ -199,6 +205,7 @@ impl Palette {
             lyrics: ink,
             lyrics_dim: ink.with_alpha(0.62),
             highlight: None,
+            roman: None,
         }
     }
 
@@ -226,6 +233,9 @@ impl Palette {
         }
         if let Some(c) = pick(&c.highlight) {
             self.highlight = Some(c);
+        }
+        if let Some(c) = pick(&c.roman) {
+            self.roman = Some(c);
         }
         if let Some(c) = pick(&c.title) {
             self.text = c;
@@ -272,6 +282,7 @@ impl Palette {
             lyrics: m(self.lyrics, to.lyrics),
             lyrics_dim: m(self.lyrics_dim, to.lyrics_dim),
             highlight: to.highlight,
+            roman: to.roman,
         }
     }
 

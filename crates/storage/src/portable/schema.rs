@@ -46,6 +46,7 @@ pub const FIELDS: &[(&str, &str, Ty)] = &[
     ("COLOR_ARTIST", "appearance.custom.artist", Ty::Str),
     ("COLOR_LYRICS", "appearance.custom.lyrics", Ty::Str),
     ("COLOR_HIGHLIGHT", "appearance.custom.highlight", Ty::Str),
+    ("COLOR_ROMAN", "appearance.custom.roman", Ty::Str),
     ("COLOR_SPECTRUM", "appearance.custom.spectrum", Ty::Str),
     ("COLOR_BUTTONS", "appearance.custom.buttons", Ty::Str),
     ("BG_OPACITY", "design.background.opacity", Ty::F32),

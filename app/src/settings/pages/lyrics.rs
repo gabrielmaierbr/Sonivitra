@@ -62,7 +62,7 @@ pub(crate) fn page_lyrics(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
             p,
             icon::LYRICS,
             s.get("lyrics.per_widget.title"),
-            s.get("lyrics.per_widget.desc"),
+            "",
             0.0,
         );
         romanization_section(ui, p, model);

@@ -100,7 +100,10 @@ fn modelos_ja_dentro_dos_limites() {
 fn portable_part(d: &crate::design::Design) -> crate::design::Design {
     let mut d = d.clone();
     d.picture = crate::design::Picture::corner(d.size);
-    d.extras = crate::design::Extras::corner(d.size);
+    d.extras = crate::design::Extras::default();
+    d.shuffle = crate::design::Extras::default();
+    d.repeat = crate::design::Extras::default();
+    d.sanitize_extras();
     d
 }
 

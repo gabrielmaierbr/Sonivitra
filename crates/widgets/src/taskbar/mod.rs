@@ -99,7 +99,7 @@ impl MediaWidget {
                         0.0
                     };
                     let box_w = if overflow > 0.5 { rw + 2.0 } else { rr.w };
-                    let dim = palette.lyrics_dim;
+                    let dim = palette.roman.unwrap_or(palette.lyrics_dim);
                     frame.push_clip(rr);
                     frame.text(
                         rt,

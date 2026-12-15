@@ -121,7 +121,10 @@ pub(super) fn convert(f: &Fields) -> Result<Portable, PortableError> {
     let mut design: Design = section(&root, "design");
     // Imagem e extras não vão no arquivo: ocultos, no canto do tamanho dele.
     design.picture = Picture::corner(design.size);
-    design.extras = Extras::corner(design.size);
+    design.extras = Extras::default();
+    design.shuffle = Extras::default();
+    design.repeat = Extras::default();
+    design.sanitize_extras();
     let mut appearance: Appearance = section(&root, "appearance");
     design.sanitize();
     appearance.sanitize();

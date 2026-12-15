@@ -1091,18 +1091,22 @@ pub struct ElementColors {
     pub lyrics: String,
     /// Destaque por sílaba: o trecho cantado (ou o halo do brilho).
     pub highlight: String,
+    /// A linha romanizada (embaixo da original).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub roman: String,
     pub spectrum: String,
     pub buttons: String,
 }
 
 impl ElementColors {
-    pub const KEYS: [&str; 8] = [
+    pub const KEYS: [&str; 9] = [
         "background",
         "text",
         "title",
         "artist",
         "lyrics",
         "highlight",
+        "roman",
         "spectrum",
         "buttons",
     ];
@@ -1115,6 +1119,7 @@ impl ElementColors {
             "artist" => &self.artist,
             "lyrics" => &self.lyrics,
             "highlight" => &self.highlight,
+            "roman" => &self.roman,
             "spectrum" => &self.spectrum,
             "buttons" => &self.buttons,
             _ => "",
@@ -1129,6 +1134,7 @@ impl ElementColors {
             "artist" => &mut self.artist,
             "lyrics" => &mut self.lyrics,
             "highlight" => &mut self.highlight,
+            "roman" => &mut self.roman,
             "spectrum" => &mut self.spectrum,
             "buttons" => &mut self.buttons,
             _ => return,
@@ -1436,6 +1442,20 @@ mod tests {
         assert!(!top.contains_key("animation_speed"));
         let again = Config::parse(&saved).unwrap();
         assert_eq!(again.widgets, c.widgets);
+    }
+
+    #[test]
+    fn aleatorio_e_repetir_saem_do_elemento_antigo() {
+        let text = "version = 1\n[[widget]]\nid = 1\n\
+                    [widget.design.extras]\nvisible = true\nrect = [100.0, 10.0, 80.0, 30.0]\n";
+        let c = Config::parse(text).unwrap();
+        let d = &c.widgets[0].design;
+        assert!(d.shuffle.visible && d.repeat.visible);
+        assert_eq!(d.shuffle.rect, [100.0, 10.0, 40.0, 30.0]);
+        assert_eq!(d.repeat.rect, [140.0, 10.0, 40.0, 30.0]);
+        // Gravado, o antigo some e cada um fica com o seu lugar.
+        let again = Config::parse(&toml::to_string_pretty(&c).unwrap()).unwrap();
+        assert_eq!(again.widgets[0].design.repeat, d.repeat);
     }
 
     #[test]

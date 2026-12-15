@@ -104,7 +104,8 @@ fn part_name(part: PartId) -> &'static str {
         PartId::Lyrics => "part.lyrics",
         PartId::Progress => "part.progress",
         PartId::Picture => "part.picture",
-        PartId::Extras => "part.extras",
+        PartId::Shuffle => "part.shuffle",
+        PartId::Repeat => "part.repeat",
     }
 }
 
@@ -215,13 +216,7 @@ pub(super) fn page_editor(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: 
 
     canvas(ui, p, model, index);
 
-    ui.text(
-        s.get("editor.hint"),
-        &ui.st.caption_wrap,
-        Rect::new(p.x, p.y, p.w, 36.0 * ui.st.k),
-        ui.theme.text2,
-    );
-    p.y += 36.0 * ui.st.k + 8.0;
+    p.y += 8.0;
 
     keyboard(ui, p, model, index);
     elements(ui, p, model, index);
@@ -450,11 +445,12 @@ fn hit(
     if near(widget_corner) {
         return Some((Target::Widget, Mode::Corner(2)));
     }
-    const TOP_FIRST: [PartId; 11] = [
+    const TOP_FIRST: [PartId; 12] = [
         PartId::Previous,
         PartId::Play,
         PartId::Next,
-        PartId::Extras,
+        PartId::Shuffle,
+        PartId::Repeat,
         PartId::Picture,
         PartId::Progress,
         PartId::Lyrics,
@@ -703,7 +699,8 @@ fn glyph(part: PartId) -> &'static str {
         PartId::Lyrics => icon::LYRICS,
         PartId::Progress => icon::PROGRESS,
         PartId::Picture => icon::PICTURE,
-        PartId::Extras => icon::SYNC,
+        PartId::Shuffle => icon::SHUFFLE,
+        PartId::Repeat => icon::REPEAT,
     }
 }
 

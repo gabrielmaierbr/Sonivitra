@@ -140,7 +140,6 @@
 "editor.open" = "Abrir"
 "editor.done" = "Concluir"
 "editor.snap" = "Encaixe"
-"editor.hint" = "Clique num elemento para selecioná-lo, arraste para mover e use os cantos para redimensionar. O ponto branco muda o tamanho do widget inteiro. As setas movem 1 px (Shift: 8); Ctrl+Z desfaz."
 "editor.elements" = "Elementos"
 "editor.position_of" = "Posição e tamanho: {part}"
 "editor.widget_size" = "Tamanho do widget"
@@ -209,7 +208,6 @@
 "part.lyrics" = "Letra"
 "part.progress" = "Barra de progresso"
 "part.picture" = "Imagem"
-"part.extras" = "Aleatório e repetir"
 "preset.lyrics" = "Letras"
 "preset.neon" = "Neon"
 "preset.card" = "Cartão"
@@ -573,7 +571,6 @@
 "words.underline" = "Sublinhado"
 
 "lyrics.per_widget.title" = "Efeito e trechos sem canto"
-"lyrics.per_widget.desc" = "Cada widget tem os seus: escolha na página do widget. A linha recolhida da ilha tem um destaque próprio, na aba Ilha dinâmica."
 "island.line_words.title" = "Destaque na linha recolhida"
 "island.line_words.desc" = "Como a linha cantada acende com a ilha fechada"
 "words.same" = "Igual à ilha aberta"
@@ -707,3 +704,8 @@
 "island.anim.capsule" = "Cápsula que incha"
 
 "section.general_options" = "Preferências"
+
+"color.roman" = "Romanização"
+
+"part.shuffle" = "Aleatório"
+"part.repeat" = "Repetir"

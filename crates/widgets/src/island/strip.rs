@@ -185,7 +185,12 @@ impl MediaWidget {
                 }
                 if let Some(roman) = roman.filter(|_| two) {
                     let rr = Rect::new(r.x, r.bottom(), r.w, small_h);
-                    draw(&roman, &self.strip_small, rr, palette.secondary);
+                    draw(
+                        &roman,
+                        &self.strip_small,
+                        rr,
+                        palette.roman.unwrap_or(palette.secondary),
+                    );
                 }
             }
             None => {

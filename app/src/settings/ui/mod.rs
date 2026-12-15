@@ -76,6 +76,8 @@ pub mod icon {
     pub const UPDATE: &str = "\u{E895}";
     pub const POWER: &str = "\u{E7E8}";
     pub const SYNC: &str = "\u{E895}";
+    pub const SHUFFLE: &str = "\u{E8B1}";
+    pub const REPEAT: &str = "\u{E8EE}";
     pub const SAVE: &str = "\u{E74E}";
     pub const UNDO: &str = "\u{E7A7}";
     pub const REDO: &str = "\u{E7A6}";

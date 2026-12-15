@@ -40,8 +40,14 @@ pub struct Design {
     pub progress: Progress,
     /// Imagem ou GIF escolhido pelo usuário.
     pub picture: Picture,
-    /// Botões de aleatório e repetir, à parte dos de reprodução.
+    /// Aleatório e repetir num elemento só, como eram antes de cada um ser
+    /// o seu: só lido, para os arquivos antigos (vira `shuffle` e `repeat`).
+    #[serde(skip_serializing)]
     pub extras: Extras,
+    /// Botão de aleatório, à parte dos de reprodução.
+    pub shuffle: Extras,
+    /// Botão de repetir.
+    pub repeat: Extras,
     /// Efeitos (espectro, anel e brilho da capa) podem passar das bordas.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub overflow: bool,
@@ -243,7 +249,8 @@ impl Picture {
     }
 }
 
-/// Botões de aleatório (à esquerda) e repetir (à direita) num elemento só.
+/// Um botão à parte dos de reprodução (aleatório ou repetir); também o
+/// elemento antigo que juntava os dois.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct Extras {
@@ -342,11 +349,12 @@ pub enum PartId {
     Lyrics,
     Progress,
     Picture,
-    Extras,
+    Shuffle,
+    Repeat,
 }
 
 impl PartId {
-    pub const ALL: [PartId; 11] = [
+    pub const ALL: [PartId; 12] = [
         Self::Cover,
         Self::Title,
         Self::Artist,
@@ -357,7 +365,8 @@ impl PartId {
         Self::Lyrics,
         Self::Progress,
         Self::Picture,
-        Self::Extras,
+        Self::Shuffle,
+        Self::Repeat,
     ];
 }
 
@@ -533,6 +542,8 @@ impl Design {
             },
             picture: Picture::default(),
             extras: Extras::default(),
+            shuffle: Extras::default(),
+            repeat: Extras::default(),
             overflow: false,
             buttons: Buttons::default(),
         }
@@ -575,6 +586,8 @@ impl Design {
             progress: Progress::default(),
             picture: Picture::default(),
             extras: Extras::default(),
+            shuffle: Extras::default(),
+            repeat: Extras::default(),
             overflow: false,
             buttons: Buttons::default(),
         }
@@ -611,6 +624,8 @@ impl Design {
             progress: Progress::default(),
             picture: Picture::default(),
             extras: Extras::default(),
+            shuffle: Extras::default(),
+            repeat: Extras::default(),
             overflow: false,
             buttons: Buttons::default(),
         }
@@ -656,6 +671,8 @@ impl Design {
             progress: Progress::default(),
             picture: Picture::default(),
             extras: Extras::default(),
+            shuffle: Extras::default(),
+            repeat: Extras::default(),
             overflow: false,
             buttons: Buttons::default(),
         }
@@ -702,6 +719,8 @@ impl Design {
             progress: Progress::default(),
             picture: Picture::default(),
             extras: Extras::default(),
+            shuffle: Extras::default(),
+            repeat: Extras::default(),
             overflow: false,
             buttons: Buttons::default(),
         }
@@ -752,6 +771,8 @@ impl Design {
             },
             picture: Picture::default(),
             extras: Extras::default(),
+            shuffle: Extras::default(),
+            repeat: Extras::default(),
             overflow: false,
             buttons: Buttons::default(),
         }
@@ -798,6 +819,8 @@ impl Design {
             progress: Progress::default(),
             picture: Picture::default(),
             extras: Extras::default(),
+            shuffle: Extras::default(),
+            repeat: Extras::default(),
             overflow: false,
             buttons: Buttons::default(),
         }
@@ -849,6 +872,8 @@ impl Design {
             },
             picture: Picture::default(),
             extras: Extras::default(),
+            shuffle: Extras::default(),
+            repeat: Extras::default(),
             overflow: false,
             buttons: Buttons::default(),
         }
@@ -901,6 +926,8 @@ impl Design {
             },
             picture: Picture::default(),
             extras: Extras::default(),
+            shuffle: Extras::default(),
+            repeat: Extras::default(),
             overflow: false,
             buttons: Buttons::default(),
         }
@@ -953,6 +980,8 @@ impl Design {
             },
             picture: Picture::default(),
             extras: Extras::default(),
+            shuffle: Extras::default(),
+            repeat: Extras::default(),
             overflow: false,
             buttons: Buttons::default(),
         }
@@ -1137,6 +1166,8 @@ impl Design {
             progress: Progress::below(size),
             picture: Picture::default(),
             extras: Extras::default(),
+            shuffle: Extras::default(),
+            repeat: Extras::default(),
             overflow: false,
         }
     }
@@ -1319,6 +1350,8 @@ impl Design {
             progress: Progress::default(),
             picture: Picture::default(),
             extras: Extras::default(),
+            shuffle: Extras::default(),
+            repeat: Extras::default(),
             overflow: false,
             buttons: Buttons::default(),
         };
@@ -1336,11 +1369,50 @@ impl Design {
         if self.picture.rect[2].is_nan() || self.picture.rect[2] <= 0.0 {
             self.picture = Picture::corner(self.size);
         }
-        if self.extras.rect[2].is_nan() || self.extras.rect[2] <= 0.0 {
-            self.extras = Extras::corner(self.size);
-        }
+        self.place_extras();
         self.place_buttons();
         self
+    }
+
+    /// Aleatório e repetir no lugar padrão (ocultos, no canto), para quem
+    /// monta um desenho sem eles.
+    pub fn sanitize_extras(&mut self) {
+        self.place_extras();
+    }
+
+    /// Aleatório e repetir ainda sem lugar: cada um numa metade do elemento
+    /// antigo que os juntava (se o desenho tem um) ou do canto do widget.
+    fn place_extras(&mut self) {
+        let empty = |r: &Rect| r[2].is_nan() || r[2] <= 0.0;
+        // O elemento antigo (só em arquivos de antes) manda: o lugar que o
+        // padrão deu ao ler fica para trás.
+        let legacy = !empty(&self.extras.rect);
+        if legacy {
+            self.shuffle.rect = [0.0; 4];
+            self.repeat.rect = [0.0; 4];
+        }
+        if !empty(&self.shuffle.rect) && !empty(&self.repeat.rect) {
+            return;
+        }
+        let old = if !legacy {
+            Extras::corner(self.size)
+        } else {
+            self.extras.clone()
+        };
+        let [x, y, w, h] = old.rect;
+        let half = w / 2.0;
+        let part = |x: f32| Extras {
+            visible: old.visible,
+            rect: [x, y, half, h],
+            locked: old.locked,
+        };
+        if empty(&self.shuffle.rect) {
+            self.shuffle = part(x);
+        }
+        if empty(&self.repeat.rect) {
+            self.repeat = part(x + half);
+        }
+        self.extras = Extras::default();
     }
 
     /// Botões ainda sem lugar ganham um terço da área dos botões; a área
@@ -1387,7 +1459,8 @@ impl Design {
             PartId::Lyrics => self.lyrics.rect,
             PartId::Progress => self.progress.rect,
             PartId::Picture => self.picture.rect,
-            PartId::Extras => self.extras.rect,
+            PartId::Shuffle => self.shuffle.rect,
+            PartId::Repeat => self.repeat.rect,
         }
     }
 
@@ -1403,7 +1476,8 @@ impl Design {
             PartId::Lyrics => &mut self.lyrics.rect,
             PartId::Progress => &mut self.progress.rect,
             PartId::Picture => &mut self.picture.rect,
-            PartId::Extras => &mut self.extras.rect,
+            PartId::Shuffle => &mut self.shuffle.rect,
+            PartId::Repeat => &mut self.repeat.rect,
         }
     }
 
@@ -1419,7 +1493,8 @@ impl Design {
             PartId::Lyrics => self.lyrics.visible,
             PartId::Progress => self.progress.visible,
             PartId::Picture => self.picture.visible,
-            PartId::Extras => self.extras.visible,
+            PartId::Shuffle => self.shuffle.visible,
+            PartId::Repeat => self.repeat.visible,
         }
     }
 
@@ -1435,7 +1510,8 @@ impl Design {
             PartId::Lyrics => self.lyrics.visible = on,
             PartId::Progress => self.progress.visible = on,
             PartId::Picture => self.picture.visible = on,
-            PartId::Extras => self.extras.visible = on,
+            PartId::Shuffle => self.shuffle.visible = on,
+            PartId::Repeat => self.repeat.visible = on,
         }
     }
 
@@ -1451,7 +1527,8 @@ impl Design {
             PartId::Lyrics => self.lyrics.locked,
             PartId::Progress => self.progress.locked,
             PartId::Picture => self.picture.locked,
-            PartId::Extras => self.extras.locked,
+            PartId::Shuffle => self.shuffle.locked,
+            PartId::Repeat => self.repeat.locked,
         }
     }
 
@@ -1467,13 +1544,15 @@ impl Design {
             PartId::Lyrics => self.lyrics.locked = on,
             PartId::Progress => self.progress.locked = on,
             PartId::Picture => self.picture.locked = on,
-            PartId::Extras => self.extras.locked = on,
+            PartId::Shuffle => self.shuffle.locked = on,
+            PartId::Repeat => self.repeat.locked = on,
         }
     }
 
     /// Corrige valores fora do lugar (arquivo editado à mão, preset importado):
     /// tamanhos nos limites, elementos dentro do widget, nomes conhecidos.
     pub fn sanitize(&mut self) {
+        self.place_extras();
         if !PROGRESS_STYLES.contains(&self.progress.style.as_str()) || self.progress.style == "line"
         {
             self.progress.style.clear();

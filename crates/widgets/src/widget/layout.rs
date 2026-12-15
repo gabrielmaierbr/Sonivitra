@@ -22,16 +22,18 @@ impl MediaWidget {
     /// Centro e raio de cada botão, em DIP; `None` sem botões.
     pub(crate) fn button_circle(&self, b: Button) -> Option<(f32, f32, f32)> {
         if matches!(b, Button::Shuffle | Button::Repeat) {
-            // Elemento à parte: aleatório na metade esquerda, repetir na direita.
-            let e = &self.design.extras;
+            // Cada um é um elemento à parte, com o seu lugar.
+            let e = if b == Button::Shuffle {
+                &self.design.shuffle
+            } else {
+                &self.design.repeat
+            };
             if !e.visible || self.controls == ControlsPlacement::None {
                 return None;
             }
             let a = rect(e.rect);
-            let half = a.w / 2.0;
-            let r = (a.h / 2.0).min(half / 2.0) * 0.8;
-            let k = if b == Button::Shuffle { 0.5 } else { 1.5 };
-            return Some((a.x + half * k, a.y + a.h / 2.0, r));
+            let r = (a.w.min(a.h) / 2.0) * 0.8;
+            return Some((a.x + a.w / 2.0, a.y + a.h / 2.0, r));
         }
         let i = b.slot();
         let play = b == Button::PlayPause;

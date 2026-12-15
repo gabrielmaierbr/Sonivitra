@@ -182,18 +182,33 @@ pub fn romanize(line: &str) -> Option<String> {
 }
 
 fn romanize_as(line: &str, song: Song) -> Option<String> {
-    let out = match script(line, song, &settings())? {
+    let script = script(line, song, &settings())?;
+    let convert = |part: &str| match script {
         Script::Korean => match table(&KO, KOREAN_DIR) {
-            Some(t) => korean(line, &t),
-            None => line.to_string(),
+            Some(t) => korean(part, &t),
+            None => part.to_string(),
         },
-        Script::Japanese => japanese(line),
-        Script::Chinese => chinese(line),
+        Script::Japanese => japanese(part),
+        Script::Chinese => chinese(part),
         Script::Cyrillic => match table(&CY, CYRILLIC_DIR) {
-            Some(t) => cyrillic(line, song.slavic, &t),
-            None => line.to_string(),
+            Some(t) => cyrillic(part, song.slavic, &t),
+            None => part.to_string(),
         },
     };
+    // O que já está no nosso alfabeto (um verso em inglês no meio de uma
+    // letra em japonês) passa como está: o separador de palavras do japonês
+    // e do chinês o quebraria letra por letra.
+    let out = runs(line)
+        .into_iter()
+        .map(|(plain, part)| {
+            if plain {
+                part.to_string()
+            } else {
+                convert(part)
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
     let out = out.split_whitespace().collect::<Vec<_>>().join(" ");
     (!out.is_empty() && out != line).then_some(out)
 }
@@ -230,6 +245,43 @@ fn segmenter(cell: &Mutex<Option<Arc<Segmenter>>>, pack: &str) -> Option<Arc<Seg
 const POS: usize = 0;
 const POS2: usize = 1;
 const PRON: usize = 9;
+
+/// Precisa de romanização (escrita que não é a latina).
+fn foreign(c: char) -> bool {
+    is_kana(c)
+        || is_han(c)
+        || is_hangul(c)
+        || is_cyrillic(c)
+        || !(c.is_ascii() || c.is_alphabetic())
+}
+
+/// A linha em trechos seguidos do nosso alfabeto (`true`) e dos outros
+/// (`false`). Espaços e sinais ficam com o trecho em que estão.
+fn runs(line: &str) -> Vec<(bool, &str)> {
+    let mut out: Vec<(bool, &str)> = Vec::new();
+    let mut start = 0;
+    let mut kind: Option<bool> = None;
+    for (i, c) in line.char_indices() {
+        // Espaço e pontuação não mudam o trecho.
+        if c.is_whitespace() || (c.is_ascii_punctuation()) {
+            continue;
+        }
+        let plain = !foreign(c);
+        match kind {
+            Some(k) if k != plain => {
+                out.push((k, &line[start..i]));
+                start = i;
+                kind = Some(plain);
+            }
+            None => kind = Some(plain),
+            _ => {}
+        }
+    }
+    if start < line.len() {
+        out.push((kind.unwrap_or(true), &line[start..]));
+    }
+    out
+}
 
 fn japanese(line: &str) -> String {
     let Some(seg) = segmenter(&JA, JAPANESE_DIR) else {
@@ -891,6 +943,21 @@ mod tests {
         assert_eq!(romanize("야속한").as_deref(), Some("yasokan"));
         assert_eq!(romanize("좋다").as_deref(), Some("jota"));
         assert_eq!(romanize("많고").as_deref(), Some("manko"));
+    }
+
+    #[test]
+    fn trecho_em_alfabeto_latino_fica_inteiro() {
+        if on() {
+            let r = romanize("You can fly away 世界は君の 輝きを待ってる").unwrap();
+            assert_eq!(r, "You can fly away sekai wa kimi no kagayaki o matteru");
+        }
+        let r = romanize("You can fly away きみの").unwrap();
+        assert!(r.starts_with("You can fly away "), "{r}");
+        assert!(r.ends_with("kimino") || r.ends_with("kimi no"), "{r}");
+        assert_eq!(
+            runs("You can 世界 ok"),
+            vec![(true, "You can "), (false, "世界 "), (true, "ok")]
+        );
     }
 
     #[test]

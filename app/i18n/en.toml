@@ -140,7 +140,6 @@
 "editor.open" = "Open"
 "editor.done" = "Done"
 "editor.snap" = "Snap"
-"editor.hint" = "Click an element to select it, drag to move it and use its corners to resize. The white dot resizes the whole widget. Arrow keys move 1 px (Shift: 8); Ctrl+Z undoes."
 "editor.elements" = "Elements"
 "editor.position_of" = "Position and size: {part}"
 "editor.widget_size" = "Widget size"
@@ -209,7 +208,6 @@
 "part.lyrics" = "Lyrics"
 "part.progress" = "Progress bar"
 "part.picture" = "Image"
-"part.extras" = "Shuffle and repeat"
 "preset.lyrics" = "Lyrics"
 "preset.neon" = "Neon"
 "preset.card" = "Card"
@@ -573,7 +571,6 @@
 "words.underline" = "Underline"
 
 "lyrics.per_widget.title" = "Effect and parts without singing"
-"lyrics.per_widget.desc" = "Each widget has its own: choose them on the widget's page. The collapsed island line has its own highlight, in the Dynamic island tab."
 "island.line_words.title" = "Highlight on the collapsed line"
 "island.line_words.desc" = "How the sung line lights up while the island is closed"
 "words.same" = "Same as the open island"
@@ -707,3 +704,8 @@
 "island.anim.capsule" = "Swelling capsule"
 
 "section.general_options" = "Preferences"
+
+"color.roman" = "Romanization"
+
+"part.shuffle" = "Shuffle"
+"part.repeat" = "Repeat"

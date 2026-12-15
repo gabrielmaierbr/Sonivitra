@@ -395,15 +395,14 @@ impl MediaWidget {
             let c = palette.secondary.with_alpha(palette.secondary.a * opacity);
             let y = bar.bottom() + 4.0;
             let th = (area.bottom() - y).max(12.0);
-            frame.text(
-                &clock(pos_ms),
-                style,
-                Rect::new(area.x, y, area.w / 2.0, th),
-                c,
-            );
+            // Cada um numa caixa do tamanho dele, presa à ponta da barra: o
+            // estilo do artista pode ser centralizado e não deve mexer aqui.
+            let now = clock(pos_ms);
+            let nw = style.measure(&now, area.w).0 + 2.0;
+            frame.text(&now, style, Rect::new(bar.x, y, nw, th), c);
             let end = clock(duration_ms);
             let ew = style.measure(&end, area.w).0 + 2.0;
-            frame.text(&end, style, Rect::new(area.right() - ew, y, ew, th), c);
+            frame.text(&end, style, Rect::new(bar.right() - ew, y, ew, th), c);
         }
     }
 
