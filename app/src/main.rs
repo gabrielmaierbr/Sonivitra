@@ -164,7 +164,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     let mut strings = Strings::new(Lang::resolve(config.language.as_deref()));
     // `--demo`: todos os widgets seguem uma faixa fictícia.
-    let demo = args.iter().any(|a| a == "--demo");
+    let demo = args.iter().any(|a| a == "--demo" || a == "--demo-at");
     if demo {
         let (lyrics, duration) = demo::lyrics(strings.get("demo.lyrics"));
         let bytes = demo::cover();
@@ -185,6 +185,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         // `--demo-paused`: a faixa fictícia começa pausada.
         if args.iter().any(|a| a == "--demo-paused") {
             source.state = sonivitra_media::PlaybackState::Paused;
+        }
+        // `--demo-at MS`: tocando, mas parada no tempo nesse ponto (quadros
+        // sempre iguais, para comparar capturas da tela).
+        if let Some(ms) = value("--demo-at").and_then(|v| v.parse::<i64>().ok()) {
+            source.seek_to(ms);
+            source.frozen = true;
         }
         sources.insert(demo::KEY.to_string(), source);
         println!("modo de demonstração");

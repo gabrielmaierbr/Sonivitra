@@ -1,0 +1,28 @@
+# Verificação visual
+
+Fotografa o Sonivitra em cenários fixos e compara duas versões, para mudanças
+de código que não devem mudar nada na tela (reorganização, limpeza).
+
+1. Gerar os cenários (presets, efeitos de letra, ilha, barra e central):
+
+   ```powershell
+   cargo run --release -p sonivitra-storage --example visual_configs -- <cenarios>
+   ```
+
+2. Fotografar com cada versão do programa. A demonstração fica parada no
+   tempo (`--demo-at`), cada janela é fotografada sobre um fundo liso e a
+   central é percorrida por mensagens (o mouse não se mexe):
+
+   ```powershell
+   .\capture.ps1 -Exe ..\..\target\release\Sonivitra.exe -Configs <cenarios> -Out <antes> -Settings
+   ```
+
+3. Comparar. Cada imagem com diferença gera `<nome>-diff.png` com as mudanças
+   em vermelho. Imagens com algo que anda pelo relógio (capa girando, brilho)
+   aparecem como "varia" e devem ser conferidas a olho:
+
+   ```powershell
+   .\compare.ps1 -Before <antes> -After <depois> -Heat <diferencas>
+   ```
+
+As janelas abrem por cima das outras por alguns segundos durante a captura.

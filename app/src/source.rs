@@ -60,6 +60,9 @@ pub struct Source {
     pub lyrics_retry: Option<Instant>,
     /// Fonte de demonstração: espectro gerado, faixa repetindo sem fim.
     demo: Option<crate::demo::Spectrum>,
+    /// Demonstração parada no tempo: tocando, mas sempre no mesmo ponto
+    /// (capturas da tela comparáveis entre versões).
+    pub frozen: bool,
     demo_volume: f32,
 }
 
@@ -88,6 +91,7 @@ impl Source {
             lyrics_query: None,
             lyrics_retry: None,
             demo: None,
+            frozen: false,
             demo_volume: 0.7,
         }
     }
@@ -130,7 +134,7 @@ impl Source {
     pub fn position_ms(&self) -> i64 {
         let (pos, at) = self.position;
         let mut p = pos;
-        if self.state == PlaybackState::Playing {
+        if self.state == PlaybackState::Playing && !self.frozen {
             p += at.elapsed().as_millis() as i64;
         }
         if self.duration_ms > 0 {
@@ -176,7 +180,12 @@ impl Source {
     /// Avança a animação do espectro (uma vez por volta do laço principal).
     pub fn tick(&mut self, dt: f32) {
         if let Some(d) = &self.demo {
-            d.fill(&mut self.levels, &mut self.peaks, dt);
+            d.fill(
+                &mut self.levels,
+                &mut self.peaks,
+                dt,
+                self.frozen.then_some(1.3),
+            );
             self.idle = false;
             if self.position_ms() >= self.duration_ms {
                 self.set_position(0);

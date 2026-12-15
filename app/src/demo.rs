@@ -104,8 +104,10 @@ impl Spectrum {
         }
     }
 
-    pub fn fill(&self, levels: &mut [f32], peaks: &mut [f32], dt: f32) {
-        let t = self.start.elapsed().as_secs_f32();
+    /// Preenche as barras; com `at`, num instante fixo (demonstração
+    /// parada no tempo).
+    pub fn fill(&self, levels: &mut [f32], peaks: &mut [f32], dt: f32, at: Option<f32>) {
+        let t = at.unwrap_or_else(|| self.start.elapsed().as_secs_f32());
         let n = levels.len().max(1) as f32;
         // Batida a 120 por minuto.
         let beat = (-(t % 0.5) * 7.0).exp();
@@ -149,7 +151,7 @@ mod tests {
     fn espectro_entre_zero_e_um() {
         let s = Spectrum::new();
         let (mut l, mut p) = (vec![0.0; 128], vec![0.0; 128]);
-        s.fill(&mut l, &mut p, 0.016);
+        s.fill(&mut l, &mut p, 0.016, None);
         assert!(l.iter().all(|v| (0.0..=1.0).contains(v)));
         assert!(p.iter().zip(&l).all(|(p, l)| p >= l));
     }
