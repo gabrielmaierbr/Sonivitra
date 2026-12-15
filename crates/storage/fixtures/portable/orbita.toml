@@ -1,0 +1,258 @@
+version = 1
+id = 1
+name = "Órbita"
+hidden = false
+fps = 60
+hide_idle = 0.0
+romanize = true
+peek_seconds = 4.0
+
+[source]
+mode = "general"
+
+[placement]
+anchor = "right"
+offset = [
+    48.0,
+    0.0,
+]
+locked = false
+click_through = false
+surface = "island"
+taskbar_width = 360.0
+taskbar_min = 160.0
+taskbar_align = "end"
+taskbar_items = [
+    "cover",
+    "text",
+    "spectrum",
+    "controls",
+]
+taskbar_lyrics = false
+taskbar_fonts = [
+    0.0,
+    0.0,
+    0.0,
+]
+taskbar_lyrics_place = "beside"
+taskbar_lyrics_align = "center"
+taskbar_lyrics_words = false
+taskbar_marquee = false
+taskbar_info_width = 0.0
+taskbar_round_cover = false
+taskbar_spin_cover = false
+taskbar_cover_ring = false
+taskbar_cover_size = 0.0
+on_top = false
+peek = true
+
+[appearance]
+bar_order = "low-high"
+controls = "inline"
+colors = "brand"
+theme = "dark"
+
+[appearance.custom]
+background = "#171329"
+text = "#FCF9FF"
+title = ""
+artist = "#C3B7D8"
+lyrics = ""
+highlight = ""
+spectrum = "#C59AFF"
+buttons = "#E4CDFF"
+
+[design]
+preset = "custom"
+size = [
+    232.0,
+    318.0,
+]
+
+[design.background]
+opacity = 0.97
+radius = 34.0
+blur = false
+shape = "rounded"
+
+[design.cover]
+visible = true
+rect = [
+    47.0,
+    36.0,
+    138.0,
+    138.0,
+]
+shape = "circle"
+radius = 8.0
+glow = false
+spin = true
+ring = true
+locked = false
+
+[design.title]
+visible = true
+rect = [
+    15.0,
+    198.0,
+    202.0,
+    28.0,
+]
+size = 21.0
+align = "center"
+bold = true
+locked = false
+
+[design.artist]
+visible = true
+rect = [
+    15.0,
+    225.0,
+    202.0,
+    19.0,
+]
+size = 13.0
+align = "center"
+bold = false
+locked = false
+
+[design.spectrum]
+visible = false
+rect = [
+    28.0,
+    135.0,
+    176.0,
+    42.0,
+]
+style = "bars"
+bands = 32
+gap = 2.0
+peaks = false
+sensitivity = 1.15
+locked = false
+
+[design.controls]
+rect = [
+    49.0,
+    266.0,
+    134.0,
+    38.0,
+]
+locked = false
+
+[design.buttons]
+style = "fluent"
+size = 100.0
+
+[design.buttons.previous]
+visible = true
+rect = [
+    49.0,
+    268.0,
+    34.0,
+    34.0,
+]
+locked = false
+
+[design.buttons.play]
+visible = true
+rect = [
+    97.0,
+    266.0,
+    38.0,
+    38.0,
+]
+locked = false
+
+[design.buttons.next]
+visible = true
+rect = [
+    149.0,
+    268.0,
+    34.0,
+    34.0,
+]
+locked = false
+
+[design.lyrics]
+visible = false
+rect = [
+    0.0,
+    68.0,
+    232.0,
+    56.0,
+]
+size = 15.0
+align = "left"
+bold = true
+locked = false
+
+[design.progress]
+visible = true
+rect = [
+    28.0,
+    252.0,
+    176.0,
+    8.0,
+]
+locked = false
+style = "gradient"
+
+[design.picture]
+visible = false
+rect = [
+    127.2,
+    12.0,
+    92.8,
+    92.8,
+]
+file = ""
+fit = "contain"
+radius = 0.0
+locked = false
+
+[design.extras]
+visible = false
+rect = [
+    132.0,
+    12.0,
+    88.0,
+    36.0,
+]
+locked = false
+
+[island]
+mode = "bubble"
+anim = "spring"
+bubble_size = 76.0
+bubble_center = false
+bubble_pos = [
+    24.0,
+    24.0,
+]
+bubble_ring = true
+bubble_dock = "island"
+bubble_open = "center"
+position = "top"
+idle = "shrink"
+idle_seconds = 8.0
+click_through = false
+open = "hover"
+open_delay = 0.2
+close_delay = 0.5
+track_seconds = 3.0
+cover = true
+spectrum = true
+spectrum_bars = 5
+spectrum_style = "pill"
+spectrum_color = "text"
+roundness = 1.0
+line_text = true
+line_center = true
+spin = true
+color = "cover"
+scale = 1.0
+width = 1.0
+collapsed_opacity = 1.0
+shift = false
+hide_fullscreen = true

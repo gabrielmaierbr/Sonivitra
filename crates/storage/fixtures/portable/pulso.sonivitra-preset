@@ -1,0 +1,179 @@
+format = "sonivitra-preset"
+version = 1
+name = "Pulso"
+
+[design]
+preset = "custom"
+size = [
+    392.0,
+    154.0,
+]
+font = "Consolas"
+
+[design.background]
+opacity = 0.97
+radius = 16.0
+blur = false
+shape = "rounded"
+
+[design.cover]
+visible = true
+rect = [
+    18.0,
+    15.0,
+    48.0,
+    48.0,
+]
+shape = "rounded"
+radius = 6.0
+glow = false
+spin = false
+ring = false
+locked = false
+
+[design.title]
+visible = true
+rect = [
+    79.0,
+    16.0,
+    168.0,
+    23.0,
+]
+size = 18.0
+align = "left"
+bold = true
+locked = false
+
+[design.artist]
+visible = true
+rect = [
+    79.0,
+    40.0,
+    168.0,
+    19.0,
+]
+size = 12.0
+align = "left"
+bold = false
+locked = false
+
+[design.spectrum]
+visible = true
+rect = [
+    19.0,
+    73.0,
+    354.0,
+    49.0,
+]
+style = "blocks"
+bands = 47
+gap = 2.0
+peaks = false
+sensitivity = 1.08
+locked = false
+
+[design.controls]
+rect = [
+    252.0,
+    20.0,
+    122.0,
+    38.0,
+]
+locked = false
+
+[design.buttons]
+style = "terminal"
+size = 100.0
+
+[design.buttons.previous]
+visible = true
+rect = [
+    252.0,
+    21.0,
+    36.0,
+    36.0,
+]
+locked = false
+
+[design.buttons.play]
+visible = true
+rect = [
+    294.0,
+    20.0,
+    38.0,
+    38.0,
+]
+locked = false
+
+[design.buttons.next]
+visible = true
+rect = [
+    338.0,
+    21.0,
+    36.0,
+    36.0,
+]
+locked = false
+
+[design.lyrics]
+visible = false
+rect = [
+    12.0,
+    68.0,
+    336.0,
+    56.0,
+]
+size = 15.0
+align = "left"
+bold = true
+locked = false
+
+[design.progress]
+visible = true
+rect = [
+    19.0,
+    130.0,
+    354.0,
+    8.0,
+]
+locked = false
+style = "segments"
+
+[design.picture]
+visible = false
+rect = [
+    318.4,
+    12.0,
+    61.600002,
+    61.600002,
+]
+file = ""
+fit = "contain"
+radius = 0.0
+locked = false
+
+[design.extras]
+visible = false
+rect = [
+    292.0,
+    12.0,
+    88.0,
+    36.0,
+]
+locked = false
+
+[appearance]
+bar_order = "low-high"
+controls = "inline"
+colors = "brand"
+theme = "dark"
+
+[appearance.custom]
+background = "#0D1918"
+text = "#E4FFEB"
+title = ""
+artist = "#9FBEAD"
+lyrics = ""
+highlight = ""
+spectrum = "#9CFB71"
+buttons = "#C3FF90"

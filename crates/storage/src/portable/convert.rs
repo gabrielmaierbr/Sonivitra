@@ -1,0 +1,148 @@
+//! Converte as constantes conferidas para a configuração do programa.
+//!
+//! Cada campo tem um caminho (ex.: `design.cover.rect`); os valores viram
+//! uma tabela com esses caminhos e passam pela mesma leitura e correção dos
+//! arquivos de configuração. O que o arquivo não traz fica no padrão.
+
+use toml::{Table, Value};
+
+use super::error::PortableError;
+use super::schema::FIELDS;
+use super::{Fields, Fx, FxKind, Lit, Portable, PortableIsland, PortableWidget};
+use crate::design::{Design, Extras, Picture};
+use crate::{Appearance, Island};
+
+fn value(lit: &Lit) -> Value {
+    match lit {
+        Lit::Bool(b) => Value::Boolean(*b),
+        Lit::U32(n) => Value::Integer(i64::from(*n)),
+        // Pelo texto, para 0.2 continuar 0.2 (e não 0.20000000298…).
+        Lit::F32(n) => Value::Float(n.to_string().parse().unwrap_or(f64::from(*n))),
+        Lit::Str(s) => Value::String(s.clone()),
+        Lit::Array(a) => Value::Array(
+            a.iter()
+                .map(|n| Value::Float(n.to_string().parse().unwrap_or(f64::from(*n))))
+                .collect(),
+        ),
+    }
+}
+
+fn put(table: &mut Table, path: &str, v: Value) {
+    match path.split_once('.') {
+        Some((head, tail)) => {
+            let child = table
+                .entry(head)
+                .or_insert_with(|| Value::Table(Table::new()));
+            if let Value::Table(t) = child {
+                put(t, tail, v);
+            }
+        }
+        None => {
+            table.insert(path.into(), v);
+        }
+    }
+}
+
+/// Lê uma seção da tabela como `T` (campos ausentes ficam no padrão).
+fn section<T: serde::de::DeserializeOwned + Default>(root: &Table, name: &str) -> T {
+    root.get(name)
+        .cloned()
+        .and_then(|v| v.try_into().ok())
+        .unwrap_or_default()
+}
+
+/// Área dos controles: a união das caixas dos botões visíveis.
+fn controls_rect(f: &Fields) -> [f32; 4] {
+    let (mut x, mut y, mut r, mut b) = (f32::MAX, f32::MAX, 0f32, 0f32);
+    for button in ["PREVIOUS", "PLAY", "NEXT"] {
+        if f.flag(&format!("{button}_VISIBLE")) {
+            let [l, t, w, h] = f.array(&format!("{button}_RECT"));
+            x = x.min(l);
+            y = y.min(t);
+            r = r.max(l + w);
+            b = b.max(t + h);
+        }
+    }
+    if r > 0.0 {
+        [x, y, r - x, b - y]
+    } else {
+        [0.0, 0.0, 8.0, 8.0]
+    }
+}
+
+fn effects(f: &Fields) -> Vec<Fx> {
+    FxKind::ALL
+        .into_iter()
+        .filter(|k| f.has(k.fields()[0]))
+        .map(|kind| {
+            let [style, a, b, period] = kind.fields();
+            Fx {
+                kind,
+                style: f.text(style).into(),
+                colors: [f.text(a).into(), f.text(b).into()],
+                period: f.num(period),
+            }
+        })
+        .collect()
+}
+
+pub(super) fn convert(f: &Fields) -> Result<Portable, PortableError> {
+    let name = f.text("NAME").trim().to_string();
+    if let Some(kind) = FxKind::parse(f.text("KIND")) {
+        let fx = effects(f).into_iter().find(|e| e.kind == kind);
+        // A verificação já garantiu o efeito da própria categoria.
+        return Ok(match fx {
+            Some(fx) => Portable::Component { name, fx },
+            None => unreachable!("componente conferido sem o efeito"),
+        });
+    }
+    let mut root = Table::new();
+    for &(key, path, _) in FIELDS {
+        if path.is_empty() {
+            continue;
+        }
+        if let Some(lit) = f.get(key) {
+            put(&mut root, path, value(lit));
+        }
+    }
+    put(
+        &mut root,
+        "design.controls.rect",
+        Value::Array(
+            controls_rect(f)
+                .iter()
+                .map(|n| Value::Float(f64::from(*n)))
+                .collect(),
+        ),
+    );
+    // Desenho próprio: não é um dos estilos prontos do programa.
+    put(&mut root, "design.preset", Value::String("custom".into()));
+
+    let mut design: Design = section(&root, "design");
+    // Imagem e extras não vão no arquivo: ocultos, no canto do tamanho dele.
+    design.picture = Picture::corner(design.size);
+    design.extras = Extras::corner(design.size);
+    let mut appearance: Appearance = section(&root, "appearance");
+    design.sanitize();
+    appearance.sanitize();
+    let effects = effects(f);
+    if f.text("KIND") == "island" {
+        let mut island: Island = section(&root, "island");
+        island.style.clear();
+        island.sanitize();
+        Ok(Portable::Island(Box::new(PortableIsland {
+            name,
+            design,
+            appearance,
+            island,
+            effects,
+        })))
+    } else {
+        Ok(Portable::Widget(Box::new(PortableWidget {
+            name,
+            design,
+            appearance,
+            effects,
+        })))
+    }
+}

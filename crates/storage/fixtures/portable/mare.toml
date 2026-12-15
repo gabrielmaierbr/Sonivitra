@@ -1,0 +1,261 @@
+version = 1
+id = 1
+name = "Maré"
+hidden = false
+fps = 60
+hide_idle = 0.0
+romanize = true
+peek_seconds = 4.0
+
+[source]
+mode = "general"
+
+[placement]
+anchor = "right"
+offset = [
+    48.0,
+    0.0,
+]
+locked = false
+click_through = false
+surface = "island"
+taskbar_width = 360.0
+taskbar_min = 160.0
+taskbar_align = "end"
+taskbar_items = [
+    "cover",
+    "text",
+    "spectrum",
+    "controls",
+]
+taskbar_lyrics = false
+taskbar_fonts = [
+    0.0,
+    0.0,
+    0.0,
+]
+taskbar_lyrics_place = "beside"
+taskbar_lyrics_align = "center"
+taskbar_lyrics_words = false
+taskbar_marquee = false
+taskbar_info_width = 0.0
+taskbar_round_cover = false
+taskbar_spin_cover = false
+taskbar_cover_ring = false
+taskbar_cover_size = 0.0
+on_top = false
+peek = true
+
+[appearance]
+bar_order = "low-high"
+controls = "inline"
+colors = "brand"
+theme = "light"
+
+[appearance.custom]
+background = "#FFF6E9"
+text = "#372723"
+title = ""
+artist = "#79574C"
+lyrics = "#49352C"
+highlight = "#BF3D21"
+spectrum = "#DE512A"
+buttons = "#8F341D"
+
+[design]
+preset = "custom"
+size = [
+    422.0,
+    116.0,
+]
+
+[design.background]
+opacity = 1.0
+radius = 23.0
+blur = false
+shape = "rounded"
+
+[design.cover]
+visible = true
+rect = [
+    12.0,
+    12.0,
+    92.0,
+    92.0,
+]
+shape = "rounded"
+radius = 15.0
+glow = false
+spin = false
+ring = false
+locked = false
+
+[design.title]
+visible = true
+rect = [
+    120.0,
+    10.0,
+    166.0,
+    24.0,
+]
+size = 17.0
+align = "left"
+bold = true
+locked = false
+
+[design.artist]
+visible = true
+rect = [
+    120.0,
+    33.0,
+    166.0,
+    17.0,
+]
+size = 12.5
+align = "left"
+bold = false
+locked = false
+
+[design.spectrum]
+visible = false
+rect = [
+    119.0,
+    49.0,
+    280.0,
+    36.0,
+]
+style = "bars"
+bands = 32
+gap = 2.0
+peaks = false
+sensitivity = 1.0
+locked = false
+
+[design.controls]
+rect = [
+    292.0,
+    13.0,
+    112.0,
+    34.0,
+]
+locked = false
+
+[design.buttons]
+style = "minimal"
+size = 100.0
+
+[design.buttons.previous]
+visible = true
+rect = [
+    292.0,
+    14.0,
+    32.0,
+    32.0,
+]
+locked = false
+
+[design.buttons.play]
+visible = true
+rect = [
+    331.0,
+    13.0,
+    34.0,
+    34.0,
+]
+locked = false
+
+[design.buttons.next]
+visible = true
+rect = [
+    372.0,
+    14.0,
+    32.0,
+    32.0,
+]
+locked = false
+
+[design.lyrics]
+visible = true
+rect = [
+    120.0,
+    53.0,
+    284.0,
+    30.0,
+]
+size = 19.0
+align = "left"
+bold = true
+locked = false
+single = true
+
+[design.progress]
+visible = true
+rect = [
+    121.0,
+    88.0,
+    281.0,
+    12.0,
+]
+locked = false
+style = "wavy"
+
+[design.picture]
+visible = false
+rect = [
+    363.6,
+    12.0,
+    46.4,
+    46.4,
+]
+file = ""
+fit = "contain"
+radius = 0.0
+locked = false
+
+[design.extras]
+visible = false
+rect = [
+    322.0,
+    12.0,
+    88.0,
+    36.0,
+]
+locked = false
+
+[island]
+mode = "line"
+anim = "unfold"
+bubble_size = 64.0
+bubble_center = false
+bubble_pos = [
+    24.0,
+    24.0,
+]
+bubble_ring = false
+bubble_dock = "free"
+bubble_open = "center"
+position = "top"
+idle = "shrink"
+idle_seconds = 8.0
+click_through = false
+open = "hover"
+open_delay = 0.2
+close_delay = 0.5
+track_seconds = 3.0
+cover = true
+spectrum = true
+spectrum_bars = 6
+spectrum_style = "dots"
+spectrum_color = "text"
+roundness = 1.0
+line_text = true
+line_center = true
+spin = false
+color = "black"
+scale = 1.0
+width = 1.28
+text_color = "#FFE2C7"
+highlight_color = "#FF9970"
+collapsed_opacity = 1.0
+shift = false
+hide_fullscreen = true

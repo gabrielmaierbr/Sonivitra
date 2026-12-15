@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 
 pub mod design;
 pub mod layout;
+pub mod portable;
 pub use design::{Design, PartId, PresetFile};
 
 /// Versão atual do formato do arquivo.

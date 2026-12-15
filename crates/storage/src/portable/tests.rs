@@ -1,0 +1,261 @@
+use super::*;
+use crate::WidgetConfig;
+use crate::design::PresetFile;
+
+/// Os modelos do repositório (os mesmos do Studio), como texto.
+macro_rules! models {
+    ($dir:literal: $($name:literal),+ $(,)?) => {
+        &[$(($name, include_str!(concat!("../../presets/", $dir, "/", $name, ".rs")))),+]
+    };
+}
+
+const WIDGETS: &[(&str, &str)] = models!("widgets":
+    "orbita", "mare", "pulso", "fluent-11", "metro", "material-you", "aqua");
+const ISLANDS: &[(&str, &str)] = models!("islands":
+    "orbita", "mare", "pulso", "fluent-11", "metro", "material-you", "aqua");
+
+fn components() -> Vec<(FxKind, String, String)> {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/presets/components");
+    let mut out = Vec::new();
+    for kind in FxKind::ALL {
+        let dir = std::path::Path::new(root).join(kind.name());
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            let stem = path.file_stem().unwrap().to_string_lossy().into_owned();
+            out.push((kind, stem, std::fs::read_to_string(&path).unwrap()));
+        }
+    }
+    out
+}
+
+fn fixture(name: &str) -> String {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/fixtures/portable/");
+    std::fs::read_to_string(format!("{path}{name}")).unwrap()
+}
+
+fn error(text: &str) -> PortableError {
+    parse(text).expect_err("devia recusar")
+}
+
+#[test]
+fn le_todos_os_modelos() {
+    for (name, text) in WIDGETS {
+        let Portable::Widget(w) = parse(text).unwrap() else {
+            panic!("{name}: devia ser widget")
+        };
+        assert!(w.effects.is_empty() || text.contains("SONIVITRA: u32 = 2"));
+        assert_eq!(w.design.preset, "custom", "{name}");
+    }
+    for (name, text) in ISLANDS {
+        assert!(
+            matches!(parse(text).unwrap(), Portable::Island(_)),
+            "{name}: devia ser ilha"
+        );
+    }
+    let comps = components();
+    assert_eq!(comps.len(), 50);
+    for (kind, stem, text) in comps {
+        match parse(&text).unwrap() {
+            Portable::Component { fx, .. } => {
+                assert_eq!(fx.kind, kind, "{stem}");
+                assert_eq!(fx.style, stem);
+            }
+            other => panic!("{stem}: {other:?}"),
+        }
+    }
+    for name in ["aurora.rs", "nectar.rs"] {
+        let Portable::Island(i) = parse(&fixture(name)).unwrap() else {
+            panic!("{name}: devia ser ilha")
+        };
+        assert!(!i.effects.is_empty(), "{name} tem efeitos (versão 2)");
+    }
+}
+
+/// Os valores dos modelos já cabem nos limites do programa: corrigir de
+/// novo não muda nada.
+#[test]
+fn modelos_ja_dentro_dos_limites() {
+    for (name, text) in WIDGETS.iter().chain(ISLANDS) {
+        let (design, appearance) = match parse(text).unwrap() {
+            Portable::Widget(w) => (w.design, w.appearance),
+            Portable::Island(i) => {
+                let mut again = i.island.clone();
+                again.sanitize();
+                assert_eq!(again, i.island, "{name}: ilha");
+                (i.design, i.appearance)
+            }
+            Portable::Component { .. } => unreachable!(),
+        };
+        let mut d = design.clone();
+        d.sanitize();
+        assert_eq!(d, design, "{name}: desenho");
+        let mut a = appearance.clone();
+        a.sanitize();
+        assert_eq!(a, appearance, "{name}: aparência");
+    }
+}
+
+/// O desenho só com o que o formato portátil leva: imagem e extras (que
+/// ele não transporta) no canto, ocultos.
+fn portable_part(d: &crate::design::Design) -> crate::design::Design {
+    let mut d = d.clone();
+    d.picture = crate::design::Picture::corner(d.size);
+    d.extras = crate::design::Extras::corner(d.size);
+    d
+}
+
+/// O mesmo estilo nos formatos anteriores (exportados pelo Studio) chega à
+/// mesma configuração.
+#[test]
+fn igual_aos_formatos_anteriores() {
+    for name in ["orbita", "mare", "pulso"] {
+        let text = WIDGETS.iter().find(|(n, _)| *n == name).unwrap().1;
+        let Portable::Widget(w) = parse(text).unwrap() else {
+            unreachable!()
+        };
+        let old = PresetFile::parse(&fixture(&format!("{name}.sonivitra-preset"))).unwrap();
+        assert_eq!(w.name, old.name, "{name}");
+        assert_eq!(w.design, portable_part(&old.design), "{name}: desenho");
+        assert_eq!(w.appearance, old.appearance, "{name}: aparência");
+
+        let text = ISLANDS.iter().find(|(n, _)| *n == name).unwrap().1;
+        let Portable::Island(i) = parse(text).unwrap() else {
+            unreachable!()
+        };
+        let mut old: WidgetConfig = toml::from_str(&fixture(&format!("{name}.toml"))).unwrap();
+        old.sanitize();
+        assert_eq!(
+            i.design,
+            portable_part(&old.design),
+            "{name}: desenho da ilha"
+        );
+        assert_eq!(i.appearance, old.appearance, "{name}: aparência da ilha");
+        assert_eq!(i.island, old.island, "{name}: ilha recolhida");
+    }
+}
+
+#[test]
+fn recusa_codigo_e_campos_de_fora() {
+    let src = WIDGETS[0].1.trim_end();
+    let lines = src.lines().count();
+    for extra in [
+        "fn main() {}",
+        "use std::fs;",
+        "#[path=\"outro.rs\"]",
+        "include!(\"teste.rs\");",
+        "/// documentação vira atributo",
+        "pub const TOKEN: &str = \"Y\";",
+    ] {
+        let e = error(&format!("{src}\n{extra}"));
+        assert_eq!(e.line, Some(lines + 1), "{extra}");
+    }
+    assert_eq!(
+        error(&format!("{src}\npub const NAME: &str = \"X\";")).kind,
+        ErrorKind::Repeated("NAME".into())
+    );
+    assert!(matches!(
+        error(&format!("{src}\npub const ISLAND_SPIN: bool = true;")).kind,
+        ErrorKind::Incompatible { .. }
+    ));
+    assert!(matches!(
+        error(&src.replace("\"Órbita\"", "env!(\"EXEMPLO\")")).kind,
+        ErrorKind::BadLiteral { .. }
+    ));
+    assert_eq!(error(&" ".repeat(LIMIT + 1)).kind, ErrorKind::TooLarge);
+}
+
+#[test]
+fn recusa_valores_fora_do_contrato() {
+    let src = ISLANDS[0].1;
+    for (a, b) in [
+        ("[232.0, 318.0]", "[12.0, 318.0]"),
+        ("SONIVITRA: u32 = 1;", "SONIVITRA: u32 = 2;"),
+        ("SONIVITRA: u32 = 1;", "SONIVITRA: u32 = 9;"),
+        ("[f32; 4] = [", "[f32; 3] = ["),
+        (
+            "ISLAND_ANIM: &str = \"spring\"",
+            "ISLAND_ANIM: &str = \"nova\"",
+        ),
+        ("BG_OPACITY: f32 = ", "BG_OPACITY: f32 = -"),
+        (
+            "ISLAND_OPEN_DELAY: f32 = 0.2;",
+            "ISLAND_OPEN_DELAY: f32 = 0.25;",
+        ),
+    ] {
+        let changed = src.replacen(a, b, 1);
+        assert_ne!(changed, src, "{a} não está no modelo");
+        assert!(parse(&changed).is_err(), "{a} -> {b}");
+    }
+    assert_eq!(
+        error(&src.replacen("SONIVITRA: u32 = 1;", "SONIVITRA: u32 = 9;", 1)).kind,
+        ErrorKind::NewerVersion(9)
+    );
+    // Um campo faltando diz qual.
+    let without: String = src
+        .lines()
+        .filter(|l| !l.contains("COVER_GLOW"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert_eq!(
+        error(&without).kind,
+        ErrorKind::Missing("COVER_GLOW".into())
+    );
+}
+
+#[test]
+fn efeitos_so_onde_cabem() {
+    let comps = components();
+    let motion = &comps
+        .iter()
+        .find(|(k, _, _)| *k == FxKind::Motion)
+        .unwrap()
+        .2;
+    // Movimento é só da ilha: num widget, recusa.
+    let fx_lines: String = motion
+        .lines()
+        .filter(|l| l.contains("FX_MOTION"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let widget = WIDGETS[0]
+        .1
+        .replacen("SONIVITRA: u32 = 1;", "SONIVITRA: u32 = 2;", 1);
+    assert!(matches!(
+        error(&format!("{widget}\n{fx_lines}")).kind,
+        ErrorKind::FxNotHere { .. }
+    ));
+    let island = ISLANDS[0]
+        .1
+        .replacen("SONIVITRA: u32 = 1;", "SONIVITRA: u32 = 2;", 1);
+    let Portable::Island(i) = parse(&format!("{island}\n{fx_lines}")).unwrap() else {
+        unreachable!()
+    };
+    assert_eq!(i.effects.len(), 1);
+    // Com efeito, a versão precisa ser 2.
+    assert_eq!(
+        error(&format!("{}\n{fx_lines}", ISLANDS[0].1)).kind,
+        ErrorKind::Version { expected: 2 }
+    );
+    // Componente com efeito de outra categoria.
+    let buttons = &comps
+        .iter()
+        .find(|(k, _, _)| *k == FxKind::Buttons)
+        .unwrap()
+        .2;
+    assert!(parse(&format!("{buttons}\n{fx_lines}")).is_err());
+    // Estilo, cor e período do efeito.
+    for (a, b) in [("satellite", "outro"), ("#BBA2FF", "falso"), ("4.0", "0.0")] {
+        let changed = comps
+            .iter()
+            .find(|(_, s, _)| s == "satellite")
+            .unwrap()
+            .2
+            .replacen(a, b, 1);
+        assert!(parse(&changed).is_err(), "{a} -> {b}");
+    }
+}
+
+#[test]
+fn aceita_bom_e_crlf() {
+    let s = WIDGETS[0].1.replace("\r\n", "\n").replace('\n', "\r\n");
+    assert_eq!(parse(&format!("\u{feff}{s}")).unwrap().name(), "Órbita");
+}
