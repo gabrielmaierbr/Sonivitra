@@ -6,7 +6,7 @@ use super::schema::FIELDS;
 use super::{Fields, FxKind, VERSION};
 
 /// Valores aceitos de cada campo de texto com lista fechada.
-const OPTIONS: &[(&str, &[&str])] = &[
+pub(super) const OPTIONS: &[(&str, &[&str])] = &[
     ("UI_THEME", &crate::THEMES),
     ("UI_CONTROLS", &["cover", "inline", "none", "hover"]),
     ("UI_COLORS", &["brand", "cover", "accent", "wallpaper"]),
@@ -37,7 +37,7 @@ const OPTIONS: &[(&str, &[&str])] = &[
 ];
 
 /// Faixa de cada número.
-const RANGES: &[(&str, f32, f32)] = &[
+pub(super) const RANGES: &[(&str, f32, f32)] = &[
     ("TITLE_SIZE", 8.0, 72.0),
     ("ARTIST_SIZE", 8.0, 72.0),
     ("LYRICS_SIZE", 8.0, 72.0),
@@ -61,7 +61,7 @@ const RANGES: &[(&str, f32, f32)] = &[
 ];
 
 /// Números que andam em passos (como os controles da central).
-const STEPS: &[(&str, f32)] = &[
+pub(super) const STEPS: &[(&str, f32)] = &[
     ("ISLAND_BUBBLE_SIZE", 1.0),
     ("ISLAND_TRACK_SECONDS", 1.0),
     ("ISLAND_IDLE_SECONDS", 1.0),
@@ -69,7 +69,7 @@ const STEPS: &[(&str, f32)] = &[
     ("ISLAND_OPEN_DELAY", 0.1),
 ];
 
-fn is_hex_color(c: &str) -> bool {
+pub(super) fn is_hex_color(c: &str) -> bool {
     c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit())
 }
 

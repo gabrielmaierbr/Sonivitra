@@ -1,0 +1,222 @@
+//! Escreve um widget ou uma ilha no formato `.rs`, com todos os campos na
+//! ordem do esquema e comentários por seção (como os modelos).
+//!
+//! Valores que o formato não representa (caixa fora do desenho, número
+//! fora da faixa, valor fora da lista) são ajustados para o mais próximo
+//! aceito. O texto pronto é lido de volta antes de sair: o que se exporta
+//! sempre se importa.
+
+use toml::{Table, Value};
+
+use super::Fx;
+use super::check::{OPTIONS, RANGES, STEPS, is_hex_color};
+use super::error::PortableError;
+use super::schema::{FIELDS, Ty};
+use crate::design::Design;
+use crate::{Appearance, Island};
+
+/// Comentário antes do primeiro campo de cada seção.
+const SECTIONS: &[(&str, &str)] = &[
+    ("UI_THEME", "Tema e controles"),
+    (
+        "COLOR_BACKGROUND",
+        "Cores em #RRGGBB. Uma string vazia usa a paleta.",
+    ),
+    ("BG_OPACITY", "Fundo"),
+    ("COVER_VISIBLE", "Capa"),
+    ("TITLE_VISIBLE", "Título"),
+    ("ARTIST_VISIBLE", "Artista"),
+    ("LYRICS_VISIBLE", "Letra"),
+    ("SPECTRUM_VISIBLE", "Espectro"),
+    ("PROGRESS_VISIBLE", "Progresso"),
+    ("BUTTONS_STYLE", "Botões"),
+    ("ISLAND_MODE", "Ilha recolhida"),
+    ("ISLAND_COVER", "Linha e notch"),
+    ("ISLAND_BUBBLE_SIZE", "Bolha"),
+    ("ISLAND_OPEN", "Abertura e repouso em segundos"),
+];
+
+/// Valor no caminho `a.b.c` da tabela.
+fn at<'a>(root: &'a Table, path: &str) -> Option<&'a Value> {
+    let mut parts = path.split('.');
+    let mut v = root.get(parts.next()?)?;
+    for p in parts {
+        v = v.as_table()?.get(p)?;
+    }
+    Some(v)
+}
+
+fn as_f32(v: Option<&Value>) -> f32 {
+    match v {
+        Some(Value::Float(f)) => *f as f32,
+        Some(Value::Integer(i)) => *i as f32,
+        _ => 0.0,
+    }
+}
+
+/// Decimal sem sinal, sempre com ponto (`3` vira `3.0`).
+fn decimal(v: f32) -> String {
+    let v = if v.is_finite() && v > 0.0 { v } else { 0.0 };
+    let s = format!("{v}");
+    if s.contains('.') { s } else { format!("{s}.0") }
+}
+
+/// Texto aceito numa string do formato (sem aspas, barras nem controles).
+fn clean(s: &str, max: usize) -> String {
+    s.chars()
+        .filter(|c| !c.is_control() && *c != '"' && *c != '\\')
+        .take(max)
+        .collect()
+}
+
+/// Ajusta o número do campo `key` à faixa e ao passo do formato.
+fn fit_number(key: &str, mut n: f32) -> f32 {
+    if let Some(&(_, min, max)) = RANGES.iter().find(|(k, _, _)| *k == key) {
+        n = n.clamp(min, max);
+    }
+    if let Some(&(_, step)) = STEPS.iter().find(|(k, _)| *k == key) {
+        n = (n / step).round() * step;
+        // 0.30000001 → 0.3: o passo tem no máximo uma casa.
+        n = (n * 10.0).round() / 10.0;
+    }
+    n
+}
+
+/// Escreve o arquivo. `island` só para a ilha (os campos `ISLAND_*`); com
+/// efeitos, o arquivo é da versão 2.
+///
+/// O recuo do fundo (`background.inset`) não existe no formato: um desenho
+/// com recuo volta com o fundo inteiro.
+pub fn write(
+    name: &str,
+    design: &Design,
+    appearance: &Appearance,
+    island: Option<&Island>,
+    effects: &[Fx],
+) -> Result<String, PortableError> {
+    let version = if effects.is_empty() { 1 } else { 2 };
+    let mut root = Table::new();
+    let to_value = |v: Result<Value, toml::ser::Error>| v.unwrap_or(Value::Table(Table::new()));
+    root.insert("design".into(), to_value(Value::try_from(design)));
+    root.insert("appearance".into(), to_value(Value::try_from(appearance)));
+    if let Some(i) = island {
+        root.insert("island".into(), to_value(Value::try_from(i)));
+    }
+    let size = design.size.map(|n| {
+        if n.is_finite() {
+            n.clamp(24.0, 800.0)
+        } else {
+            24.0
+        }
+    });
+    let name = clean(name.trim(), 40);
+    let name = if name.trim().is_empty() {
+        "Sonivitra".to_string()
+    } else {
+        name
+    };
+
+    let mut out = String::from(
+        "// Sonivitra\n// Retângulos em DIP [x, y, largura, altura]. Uma constante por linha.\n",
+    );
+    for &(key, path, ty) in FIELDS {
+        if key.starts_with("FX_") || (key.starts_with("ISLAND_") && island.is_none()) {
+            continue;
+        }
+        if let Some((_, title)) = SECTIONS.iter().find(|(k, _)| *k == key) {
+            out.push_str(&format!("\n// {title}\n"));
+        }
+        let value = at(&root, path);
+        let literal = match key {
+            "SONIVITRA" => version.to_string(),
+            "KIND" => format!("\"{}\"", if island.is_some() { "island" } else { "widget" }),
+            "NAME" => format!("\"{name}\""),
+            "SIZE" => format!("[{}, {}]", decimal(size[0]), decimal(size[1])),
+            _ => match ty {
+                Ty::Bool => value.and_then(Value::as_bool).unwrap_or(false).to_string(),
+                Ty::U32 => (fit_number(key, as_f32(value)).round() as u32).to_string(),
+                Ty::F32 => decimal(fit_number(key, as_f32(value))),
+                Ty::Str => {
+                    let mut s = clean(value.and_then(Value::as_str).unwrap_or(""), 256);
+                    // O programa guarda o progresso em linha como vazio.
+                    if key == "PROGRESS_STYLE" && s.is_empty() {
+                        s = "line".into();
+                    }
+                    if let Some((_, options)) = OPTIONS.iter().find(|(k, _)| *k == key)
+                        && !options.contains(&s.as_str())
+                    {
+                        s = options[0].to_string();
+                    }
+                    let color = key.starts_with("COLOR_") || key.ends_with("_COLOR");
+                    if color && !options_has(key) && !s.is_empty() && !is_hex_color(&s) {
+                        s.clear();
+                    }
+                    format!("\"{s}\"")
+                }
+                Ty::Pair => {
+                    let a = value.and_then(Value::as_array);
+                    let n = |i: usize| decimal(as_f32(a.and_then(|a| a.get(i))));
+                    format!("[{}, {}]", n(0), n(1))
+                }
+                Ty::Rect => {
+                    let a = value.and_then(Value::as_array);
+                    let n = |i: usize| {
+                        let v = as_f32(a.and_then(|a| a.get(i)));
+                        if v.is_finite() { v } else { 0.0 }
+                    };
+                    // Ao menos 8 × 8, dentro do desenho.
+                    let w = n(2).clamp(8.0, size[0]);
+                    let h = n(3).clamp(8.0, size[1]);
+                    let x = n(0).clamp(0.0, size[0] - w);
+                    let y = n(1).clamp(0.0, size[1] - h);
+                    format!(
+                        "[{}, {}, {}, {}]",
+                        decimal(x),
+                        decimal(y),
+                        decimal(w),
+                        decimal(h)
+                    )
+                }
+            },
+        };
+        out.push_str(&format!("pub const {key}: {} = {literal};\n", ty.rust()));
+    }
+    if !effects.is_empty() {
+        out.push_str("\n// Efeitos: estilo, cores A e B e período em segundos\n");
+    }
+    for fx in effects {
+        let [style, a, b, period] = fx.kind.fields();
+        let color = |c: &str| {
+            if is_hex_color(c) {
+                c.to_string()
+            } else {
+                "#FFFFFF".into()
+            }
+        };
+        out.push_str(&format!(
+            "pub const {style}: &str = \"{}\";\n",
+            clean(&fx.style, 64)
+        ));
+        out.push_str(&format!(
+            "pub const {a}: &str = \"{}\";\n",
+            color(&fx.colors[0])
+        ));
+        out.push_str(&format!(
+            "pub const {b}: &str = \"{}\";\n",
+            color(&fx.colors[1])
+        ));
+        out.push_str(&format!(
+            "pub const {period}: f32 = {};\n",
+            decimal(fx.period.clamp(1.0, 30.0))
+        ));
+    }
+    // O que sai daqui tem de entrar de volta.
+    super::parse(&out)?;
+    Ok(out)
+}
+
+/// Campos `*_COLOR` que são uma escolha da lista (ex.: `ISLAND_COLOR`), não
+/// uma cor `#RRGGBB`.
+fn options_has(key: &str) -> bool {
+    OPTIONS.iter().any(|(k, _)| *k == key)
+}

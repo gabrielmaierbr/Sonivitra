@@ -259,3 +259,84 @@ fn aceita_bom_e_crlf() {
     let s = WIDGETS[0].1.replace("\r\n", "\n").replace('\n', "\r\n");
     assert_eq!(parse(&format!("\u{feff}{s}")).unwrap().name(), "Órbita");
 }
+
+/// Ler, escrever e ler de novo dá o mesmo resultado.
+#[test]
+fn escrever_e_ler_de_volta() {
+    for (name, text) in WIDGETS.iter().chain(ISLANDS) {
+        let first = parse(text).unwrap();
+        let again = match &first {
+            Portable::Widget(w) => write(&w.name, &w.design, &w.appearance, None, &w.effects),
+            Portable::Island(i) => write(
+                &i.name,
+                &i.design,
+                &i.appearance,
+                Some(&i.island),
+                &i.effects,
+            ),
+            Portable::Component { .. } => unreachable!(),
+        }
+        .unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(diff(&parse(&again).unwrap(), &first), "", "{name}");
+    }
+}
+
+/// Os desenhos prontos do programa também saem válidos e voltam iguais.
+#[test]
+fn desenhos_do_programa_exportam() {
+    for preset in crate::design::PRESETS {
+        let mut design = Design::preset(preset).unwrap();
+        design.sanitize();
+        let appearance = crate::Appearance::default();
+        let island = crate::Island::default();
+        for isl in [None, Some(&island)] {
+            let text = write(preset, &design, &appearance, isl, &[])
+                .unwrap_or_else(|e| panic!("{preset}: {e}"));
+            let (d, a) = match parse(&text).unwrap() {
+                Portable::Widget(w) => (w.design, w.appearance),
+                Portable::Island(i) => {
+                    let mut expect = island.clone();
+                    expect.style.clear();
+                    assert_eq!(i.island, expect, "{preset}: ilha");
+                    (i.design, i.appearance)
+                }
+                Portable::Component { .. } => unreachable!(),
+            };
+            let mut expect = portable_part(&design);
+            expect.preset = "custom".into();
+            expect.controls = d.controls.clone();
+            // O recuo do fundo não existe no formato.
+            expect.background.inset = [0.0; 4];
+            assert_eq!(diff(&d, &expect), "", "{preset}: desenho");
+            assert_eq!(a, appearance, "{preset}: aparência");
+        }
+    }
+}
+
+#[test]
+fn escrever_ajusta_o_que_nao_cabe() {
+    let mut design = Design::preset("player").unwrap();
+    design.cover.rect = [-5.0, 2.0, 9000.0, 3.0];
+    let mut appearance = crate::Appearance::default();
+    appearance.custom.text = "vermelho".into();
+    let text = write("Nome \"com\" aspas\\", &design, &appearance, None, &[]).unwrap();
+    assert!(text.contains("pub const NAME: &str = \"Nome com aspas\";"));
+    assert!(text.contains("pub const COLOR_TEXT: &str = \"\";"));
+    let Portable::Widget(w) = parse(&text).unwrap() else {
+        unreachable!()
+    };
+    let [x, y, cw, ch] = w.design.cover.rect;
+    assert!(x >= 0.0 && y >= 0.0 && cw >= 8.0 && ch >= 8.0);
+    assert!(x + cw <= w.design.size[0] && y + ch <= w.design.size[1]);
+}
+
+/// Linhas diferentes no `Debug` dos dois valores (vazio se iguais).
+fn diff<T: std::fmt::Debug>(a: &T, b: &T) -> String {
+    let (a, b) = (format!("{a:#?}"), format!("{b:#?}"));
+    a.lines()
+        .zip(b.lines())
+        .enumerate()
+        .filter(|(_, (x, y))| x != y)
+        .map(|(i, (x, y))| format!("{i}: {} != {}\n", x.trim(), y.trim()))
+        .collect()
+}

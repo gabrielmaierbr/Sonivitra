@@ -16,11 +16,13 @@ mod error;
 pub mod schema;
 #[cfg(test)]
 mod tests;
+mod write;
 
 use std::collections::BTreeMap;
 
 pub use error::{ErrorKind, PortableError};
 use schema::Ty;
+pub use write::write;
 
 use crate::design::Design;
 use crate::{Appearance, Island};

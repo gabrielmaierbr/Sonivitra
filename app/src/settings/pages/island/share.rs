@@ -29,18 +29,15 @@ pub(crate) fn island_share(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, inde
         Rect::new(c.x, y, 120.0, 32.0),
         s.get("share.export"),
         false,
-    ) && let Some(path) = files::save_toml(
+    ) && let Some(path) = files::save_style(
         p.hwnd,
         s.get("share.export"),
         s.get("island.share_kind"),
-        s.get("island.title"),
-        &folder,
+        &import::file_name(s.get("island.title")),
+        Some(&folder),
     ) {
         let w = &model.config.widgets[index];
-        *p.notice = Some(match sonivitra_storage::layout::export_island(w, &path) {
-            Ok(()) => s.fmt("share.exported", &[("file", &path.display().to_string())]),
-            Err(e) => s.fmt("share.error", &[("error", &e.to_string())]),
-        });
+        *p.notice = Some(import::export(s, &path, w, import::Target::Island));
     }
     if ui.button(
         id("island.import"),

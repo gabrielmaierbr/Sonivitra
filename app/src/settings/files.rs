@@ -12,11 +12,6 @@ use windows::Win32::UI::Shell::{
 };
 use windows::core::{HSTRING, Interface, PCWSTR, w};
 
-fn prepare(dialog: &IFileDialog, title: &str, kind: &str) -> windows::core::Result<()> {
-    prepare_with(dialog, title, kind, w!("*.sonivitra-preset"))?;
-    unsafe { dialog.SetDefaultExtension(w!("sonivitra-preset")) }
-}
-
 fn prepare_with(
     dialog: &IFileDialog,
     title: &str,
@@ -46,13 +41,24 @@ fn run(dialog: &IFileDialog, owner: HWND) -> Option<PathBuf> {
     }
 }
 
-/// "Salvar como", sugerindo `file_name`.
-pub fn save(owner: HWND, title: &str, kind: &str, file_name: &str) -> Option<PathBuf> {
+/// "Salvar como" um estilo `.rs`, sugerindo `file_name` (e começando em
+/// `folder`, se dada).
+pub fn save_style(
+    owner: HWND,
+    title: &str,
+    kind: &str,
+    file_name: &str,
+    folder: Option<&std::path::Path>,
+) -> Option<PathBuf> {
     unsafe {
         let dialog: IFileSaveDialog =
             CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER).ok()?;
         let base: IFileDialog = dialog.cast().ok()?;
-        prepare(&base, title, kind).ok()?;
+        prepare_with(&base, title, kind, w!("*.rs")).ok()?;
+        base.SetDefaultExtension(w!("rs")).ok()?;
+        if let Some(folder) = folder {
+            start_in(&base, folder);
+        }
         let _ = base.SetFileName(&HSTRING::from(file_name));
         run(&base, owner)
     }
@@ -110,25 +116,5 @@ fn start_in(dialog: &IFileDialog, folder: &std::path::Path) {
         ) {
             let _ = dialog.SetFolder(&item);
         }
-    }
-}
-
-/// "Salvar como" um `.toml`, começando em `folder`.
-pub fn save_toml(
-    owner: HWND,
-    title: &str,
-    kind: &str,
-    file_name: &str,
-    folder: &std::path::Path,
-) -> Option<PathBuf> {
-    unsafe {
-        let dialog: IFileSaveDialog =
-            CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER).ok()?;
-        let base: IFileDialog = dialog.cast().ok()?;
-        prepare_with(&base, title, kind, w!("*.toml")).ok()?;
-        base.SetDefaultExtension(w!("toml")).ok()?;
-        start_in(&base, folder);
-        let _ = base.SetFileName(&HSTRING::from(file_name));
-        run(&base, owner)
     }
 }

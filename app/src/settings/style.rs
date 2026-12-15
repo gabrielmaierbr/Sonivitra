@@ -53,7 +53,16 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
         s.get("share.export"),
         false,
     ) {
-        *p.notice = export(p, model, index);
+        let w = &model.config.widgets[index];
+        if let Some(path) = super::files::save_style(
+            p.hwnd,
+            s.get("share.export"),
+            s.get("share.kind"),
+            &import::file_name(&w.name),
+            None,
+        ) {
+            *p.notice = Some(import::export(s, &path, w, import::Target::Widget));
+        }
     }
     if waiting.is_none()
         && ui.button(
@@ -677,38 +686,6 @@ fn gallery(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let rows = PRESETS.len().div_ceil(cols);
     p.y += rows as f32 * (tile_h + gap) + 4.0;
     saved_styles(ui, p, model, index, cols, tile_w, preview_h);
-}
-
-/// Exporta o desenho e as cores do widget; devolve o aviso a mostrar.
-fn export(p: &mut PageCtx, model: &Model, index: usize) -> Option<String> {
-    let s = model.strings;
-    let w = &model.config.widgets[index];
-    let file_name: String = w
-        .name
-        .chars()
-        .map(|c| {
-            if c.is_alphanumeric() || c == ' ' || c == '-' {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    let path = super::files::save(
-        p.hwnd,
-        s.get("share.export"),
-        s.get("share.kind"),
-        &file_name,
-    )?;
-    let file = sonivitra_storage::PresetFile::new(&w.name, &w.design, &w.appearance);
-    let result = file
-        .to_toml()
-        .map_err(|e| e.to_string())
-        .and_then(|text| std::fs::write(&path, text).map_err(|e| e.to_string()));
-    Some(match result {
-        Ok(()) => s.fmt("share.exported", &[("file", &path.display().to_string())]),
-        Err(e) => s.fmt("share.error", &[("error", &e)]),
-    })
 }
 
 /// Nome do preset de um estilo salvo (marca o desenho aplicado).

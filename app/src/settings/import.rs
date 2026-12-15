@@ -131,6 +131,37 @@ pub(crate) fn read(
     })
 }
 
+/// Nome de arquivo a partir do nome do widget.
+pub(crate) fn file_name(name: &str) -> String {
+    name.chars()
+        .map(|c| {
+            if c.is_alphanumeric() || c == ' ' || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect()
+}
+
+/// Exporta o widget `index` (com a ilha, se `target` for a ilha) para
+/// `path`; devolve o aviso a mostrar.
+pub(crate) fn export(s: &Strings, path: &Path, config: &WidgetConfig, target: Target) -> String {
+    let island = (target == Target::Island).then_some(&config.island);
+    let text = portable::write(
+        &config.name,
+        &config.design,
+        &config.appearance,
+        island,
+        &[],
+    )
+    .map_err(|e| error_text(s, &e));
+    match text.and_then(|t| std::fs::write(path, t).map_err(|e| e.to_string())) {
+        Ok(()) => s.fmt("share.exported", &[("file", &path.display().to_string())]),
+        Err(e) => s.fmt("share.error", &[("error", &e)]),
+    }
+}
+
 /// Estilo esperando para o widget `wid`, se houver.
 pub(crate) fn pending_for<'a>(p: &'a PageCtx, wid: u32) -> Option<&'a Pending> {
     p.pending.as_ref().filter(|x| x.wid == wid)
@@ -233,5 +264,23 @@ mod tests {
             "{msg}"
         );
         assert!(!msg.contains('{'), "{msg}");
+    }
+
+    #[test]
+    fn exportar_e_importar_de_volta() {
+        let s = Strings::new(Lang::PtBr);
+        let mut current = WidgetConfig::new(3, "Ilha \"x\"", "");
+        current.island.mode = "notch".into();
+        current.island.open_delay = 0.3;
+        current.appearance.custom.text = "#123456".into();
+        for target in [Target::Widget, Target::Island] {
+            let path = file("saida.rs", "");
+            let notice = export(&s, &path, &current, target);
+            assert!(notice.contains("saida.rs"), "{notice}");
+            let back = read(&s, &path, &current, target).unwrap();
+            assert_eq!(back.config.appearance, current.appearance);
+            assert_eq!(back.config.island.mode, current.island.mode);
+            assert_eq!(back.config.island.open_delay, 0.3);
+        }
     }
 }
