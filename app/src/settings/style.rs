@@ -40,21 +40,30 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
     // Capa.
     section(ui, p, s.get("section.cover"));
     let d = &model.config.widgets[index].design;
-    let shapes = ["rounded", "square", "circle", "hidden"];
-    let sel = if d.cover.visible {
-        shapes.iter().position(|v| *v == d.cover.shape).unwrap_or(0)
+    // Formatos de sempre, os efeitos dos componentes (máscaras, guardadas
+    // em `effects` com as cores delas) e, por último, esconder.
+    let shapes = ["rounded", "square", "circle"];
+    let effects = sonivitra_storage::effects::COVER;
+    let hidden = shapes.len() + effects.len();
+    let fx = d
+        .effects
+        .cover
+        .as_ref()
+        .and_then(|e| effects.iter().position(|(k, _, _)| *k == e.style));
+    let sel = if !d.cover.visible {
+        hidden
+    } else if let Some(i) = fx {
+        shapes.len() + i
     } else {
-        3
+        shapes.iter().position(|v| *v == d.cover.shape).unwrap_or(0)
     };
-    let options = labels(
-        s,
-        &[
-            "cover.rounded",
-            "cover.square",
-            "cover.circle",
-            "cover.hidden",
-        ],
+    let mut options = labels(s, &["cover.rounded", "cover.square", "cover.circle"]);
+    options.extend(
+        effects
+            .iter()
+            .map(|(k, _, _)| s.get(&format!("fx_cover.{k}")).to_string()),
     );
+    options.push(s.get("cover.hidden").to_string());
     if let Some(i) = combo_setting(
         ui,
         p,
@@ -66,9 +75,13 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
         sel,
     ) {
         edit(model, index, |d| {
-            d.cover.visible = i != 3;
-            if i != 3 {
+            d.cover.visible = i != hidden;
+            if i < shapes.len() {
                 d.cover.shape = shapes[i].into();
+                d.effects.cover = None;
+            } else if i < hidden {
+                d.effects.cover =
+                    sonivitra_storage::effects::Effect::cover(effects[i - shapes.len()].0);
             }
         });
         p.changed();

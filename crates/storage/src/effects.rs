@@ -72,6 +72,20 @@ pub const BUTTONS: [(&str, &str, &str); 10] = [
     ("aqua_buttons", "#FFD1CA", "#F38397"),
 ];
 
+/// Efeitos de capa com as cores de cada um.
+pub const COVER: [(&str, &str, &str); 10] = [
+    ("arch", "#FFB065", "#FF7284"),
+    ("rosette", "#FC99C8", "#B17BFF"),
+    ("gem", "#56E8D1", "#545CE2"),
+    ("drop", "#7FDAFF", "#A08DFF"),
+    ("ticket", "#FFB884", "#EB689C"),
+    ("vinyl", "#EDABFF", "#798CFF"),
+    ("fluent11_cover", "#70CCFF", "#5776DB"),
+    ("metro_cover", "#46B5FF", "#0078D4"),
+    ("material_cover", "#D0BCFF", "#9971E2"),
+    ("aqua_cover", "#FFD1CA", "#F38397"),
+];
+
 fn is_hex(c: &str) -> bool {
     c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit())
 }
@@ -90,6 +104,11 @@ impl Effect {
     /// O efeito de botões `style` com as cores dele.
     pub fn buttons(style: &str) -> Option<Self> {
         Self::from_list(&BUTTONS, style)
+    }
+
+    /// O efeito de capa `style` com as cores dele.
+    pub fn cover(style: &str) -> Option<Self> {
+        Self::from_list(&COVER, style)
     }
 
     fn from_list(list: &[(&str, &str, &str)], style: &str) -> Option<Self> {
@@ -184,6 +203,11 @@ mod tests {
         for (k, _, _) in BUTTONS {
             let e = Effect::buttons(k).unwrap();
             assert_eq!(e.clone().sanitize(FxKind::Buttons), Some(e));
+        }
+        assert_eq!(FxKind::Cover.styles().len(), COVER.len());
+        for (k, _, _) in COVER {
+            let e = Effect::cover(k).unwrap();
+            assert_eq!(e.clone().sanitize(FxKind::Cover), Some(e));
         }
     }
 }

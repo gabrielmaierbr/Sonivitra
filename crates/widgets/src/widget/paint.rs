@@ -131,12 +131,28 @@ impl MediaWidget {
                 let gain = d.spectrum.sensitivity;
                 spectrum::ring::paint(frame, palette, cover, ring_len, levels, gain, opacity);
             }
+            let fx = d
+                .effects
+                .cover
+                .as_ref()
+                .and_then(crate::modules::cover::fx::CoverFx::from_effect);
             let draw = || match &now.cover {
                 Some(image) => frame.image(image, cover, cover_radius, opacity),
                 None => frame.fill_round_rect(cover, cover_radius, fade(palette.placeholder)),
             };
             let angle = self.cover_angle.get();
-            if d.cover.spin && angle != 0.0 {
+            if let Some(fx) = &fx {
+                // O efeito recorta a capa no formato dele (o vinil gira sozinho).
+                let secs = self.lyrics_at.get().position_ms as f32 / 1000.0;
+                crate::modules::cover::fx::paint(
+                    frame,
+                    fx,
+                    cover,
+                    now.cover.as_ref(),
+                    opacity,
+                    secs,
+                );
+            } else if d.cover.spin && angle != 0.0 {
                 let (cx, cy) = (cover.x + cover.w / 2.0, cover.y + cover.h / 2.0);
                 frame.rotated(angle, cx, cy, draw);
             } else {
