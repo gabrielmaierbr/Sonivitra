@@ -346,7 +346,6 @@
 
 "nav.hotkeys" = "Atalhos"
 "hotkeys.title" = "Atalhos"
-"hotkeys.intro" = "Teclas que funcionam em qualquer lugar, mesmo com outro programa ou um jogo em primeiro plano, sem tirar o foco dele. Clique num campo e aperte a combinação; Backspace apaga."
 "hotkeys.music" = "Música"
 "hotkeys.widgets" = "Widgets"
 "hotkeys.none" = "Nenhum"
@@ -595,7 +594,6 @@
 "subtitle.widgets" = "Escolha um widget para editar o visual e a fonte de mídia."
 "subtitle.island" = "Defina como a ilha aparece sobre a área de trabalho."
 "subtitle.lyrics" = "Ajuste a exibição da letra enquanto a música toca."
-"subtitle.hotkeys" = "Controle a reprodução e os widgets em qualquer aplicativo."
 "subtitle.general" = "Ajuste o comportamento do Sonivitra no Windows."
 "island.edit_design" = "Editar desenho"
 

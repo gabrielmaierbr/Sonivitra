@@ -22,6 +22,7 @@ use sonivitra_render::{Color, Graphics, Image, Rect, Surface};
 use sonivitra_storage::Config;
 
 use crate::i18n::{Lang, Strings};
+use modules::hero;
 use pages::{
     about::page_about, general::page_general, hotkeys::page_hotkeys, island::page_island,
     lyrics::page_lyrics, widget::page_widget, widgets::page_widgets,
@@ -43,16 +44,6 @@ pub struct Model<'a> {
     /// Dados de romanização de cada língua (japonês, chinês, coreano,
     /// cirílico).
     pub packs: &'a [crate::packs::State; 4],
-    /// Música tocando agora (rodapé da navegação).
-    pub now: Option<NowTrack>,
-}
-
-/// Música tocando agora, como a central mostra.
-pub struct NowTrack {
-    pub title: String,
-    pub artist: String,
-    pub cover: Option<Image>,
-    pub playing: bool,
 }
 
 /// Pedido da central sobre um dicionário de romanização (índice em
@@ -107,6 +98,12 @@ const NAV_AUTO: f32 = 860.0;
 /// Coluna de conteúdo: largura máxima e margens.
 const CONTENT_MAX: f32 = 1000.0;
 const PAD: f32 = 40.0;
+/// Coluna da prévia ao lado das opções: largura, espaço até as opções e a
+/// largura útil mínima para usá-la.
+const SIDE_W: f32 = 380.0;
+const SIDE_W_MAX: f32 = 640.0;
+const SIDE_GAP: f32 = 24.0;
+const SIDE_MIN: f32 = 1160.0;
 
 pub struct Settings {
     window: Window,
@@ -139,6 +136,11 @@ pub struct Settings {
     last: Instant,
     /// Botões da janela: sob o mouse e apertado.
     caption: window::CaptionState,
+    /// A prévia da página fica presa no alto ao rolar.
+    hero_pinned: bool,
+    /// Altura que a prévia presa cobre no alto da vista (do quadro
+    /// anterior): as opções embaixo dela não recebem o mouse.
+    hero_band: f32,
 }
 
 impl Settings {
@@ -175,6 +177,8 @@ impl Settings {
             needs_frame: true,
             last: Instant::now(),
             caption: window::CaptionState::default(),
+            hero_pinned: true,
+            hero_band: 0.0,
         };
         settings.state.still = appearance.reduce_motion;
         settings.load_logo(graphics);
@@ -458,8 +462,33 @@ impl Settings {
         );
 
         let view = ui::inset(panel, 1.0);
-        let col_w = (view.w - 2.0 * PAD).clamp(200.0, CONTENT_MAX);
+        // Páginas com prévia grande: numa janela larga ela vai numa coluna
+        // fixa à direita; senão, no alto da página.
+        let has_hero = match self.page {
+            Page::Widget(_) => true,
+            Page::Island => model.config.island().is_some(),
+            _ => false,
+        };
+        let hero_side = has_hero && view.w - 2.0 * PAD >= SIDE_MIN;
+        // A coluna da prévia cresce com a janela (as opções param em
+        // `CONTENT_MAX`).
+        let side_w = (view.w - 2.0 * PAD - SIDE_GAP - CONTENT_MAX).clamp(SIDE_W, SIDE_W_MAX);
+        let col_w = if hero_side {
+            (view.w - 2.0 * PAD - side_w - SIDE_GAP).min(CONTENT_MAX)
+        } else {
+            (view.w - 2.0 * PAD).clamp(200.0, CONTENT_MAX)
+        };
         let col_x = view.x + PAD;
+        if !has_hero || hero_side || !self.hero_pinned {
+            self.hero_band = 0.0;
+        }
+        // As opções que passam por baixo da prévia presa não recebem o mouse.
+        let page_view = Rect::new(
+            view.x,
+            view.y + self.hero_band,
+            view.w,
+            (view.h - self.hero_band).max(0.0),
+        );
 
         // Rolagem: roda do mouse e foco do teclado fora da vista.
         let max_scroll = (self.content_height - view.h).max(0.0);
@@ -474,8 +503,8 @@ impl Settings {
         let px = self.window.dpi() / 96.0;
         let scroll = (self.scroll * px).round() / px;
 
-        ui.frame.push_clip(view);
-        ui.set_clip(Some(view));
+        ui.frame.push_clip(page_view);
+        ui.set_clip(Some(page_view));
         self.previews.system_light = !ui.theme.dark;
         let mut page = PageCtx {
             x: col_x,
@@ -491,6 +520,8 @@ impl Settings {
             graphics,
             hwnd: self.window.hwnd,
             group_end: None,
+            hero: None,
+            hero_side,
         };
         match self.page {
             Page::Widgets => page_widgets(&mut ui, &mut page, model),
@@ -503,9 +534,64 @@ impl Settings {
             Page::About => page_about(&mut ui, &mut page, model, self.logo.as_ref()),
         }
         let bottom = page.y + scroll;
+        let hero = page.hero.take();
         ui.set_clip(None);
         ui.frame.pop_clip();
         self.content_height = bottom - view.y + 32.0;
+
+        // Prévia grande: ao lado, no lugar dela na página ou presa no alto.
+        if let Some(hero) = hero {
+            ui.frame.push_clip(view);
+            ui.set_clip(Some(view));
+            let top_gap = 8.0;
+            let rect = if hero_side {
+                let side_x = col_x + col_w + SIDE_GAP;
+                Rect::new(side_x, view.y + 24.0, side_w, side_w * 0.8)
+            } else if self.hero_pinned && hero.top < view.y + top_gap {
+                // Presa: encolhe conforme a página sobe, até a faixa mínima;
+                // um fundo da cor do painel esconde as opções embaixo.
+                let top = view.y + top_gap;
+                let h = (hero.top + hero.h - top).max(hero::COMPACT_H);
+                let band = top + h + 10.0 - view.y;
+                // Cantos de cima arredondados como os do painel.
+                let cover = Rect::new(view.x, view.y, view.w, band);
+                ui.frame.push_clip(cover);
+                ui.frame.fill_round_rect(
+                    Rect::new(view.x, view.y, view.w, band + 2.0 * radius::PANEL),
+                    radius::PANEL - 1.0,
+                    self.theme.panel,
+                );
+                ui.frame.pop_clip();
+                let shade = self.theme.panel_stroke;
+                ui.frame.fill_linear(
+                    Rect::new(view.x, view.y + band, view.w, 10.0),
+                    0.0,
+                    (0.0, view.y + band),
+                    (0.0, view.y + band + 10.0),
+                    &[(0.0, shade.with_alpha(0.9)), (1.0, shade.with_alpha(0.0))],
+                );
+                self.hero_band = band;
+                Rect::new(col_x, top, col_w, h)
+            } else {
+                self.hero_band = 0.0;
+                Rect::new(col_x, hero.top, col_w, hero.h)
+            };
+            hero::paint_hero(
+                &mut ui,
+                &mut self.previews,
+                graphics,
+                model,
+                &hero.config,
+                rect,
+            );
+            if !hero_side && hero::pin_button(&mut ui, rect, self.hero_pinned) {
+                self.hero_pinned = !self.hero_pinned;
+            }
+            ui.set_clip(None);
+            ui.frame.pop_clip();
+        } else {
+            self.hero_band = 0.0;
+        }
 
         // Voltar à lista (fora de um campo de texto, onde essas teclas editam).
         if !ui.editing() && (ui.key(Key::Back) || ui.key(Key::Escape)) {
@@ -522,8 +608,8 @@ impl Settings {
         // Controle focado pelo teclado fora da vista: rolar até ele.
         if let Some(r) = self.state.focus_rect.filter(|_| self.state.scroll_to_focus) {
             self.state.scroll_to_focus = false;
-            if r.y < view.y {
-                self.scroll_target -= view.y - r.y + 16.0;
+            if r.y < page_view.y {
+                self.scroll_target -= page_view.y - r.y + 16.0;
             } else if r.bottom() > view.bottom() {
                 self.scroll_target += r.bottom() - view.bottom() + 16.0;
             }
@@ -560,6 +646,11 @@ struct PageCtx<'a> {
     /// Onde terminou o último cartão de opção: o próximo, se começar ali,
     /// entra no mesmo bloco.
     group_end: Option<f32>,
+    /// Prévia grande pedida pela página (a central desenha depois).
+    hero: Option<modules::hero::Hero>,
+    /// A prévia vai numa coluna ao lado (janela larga): a página não
+    /// reserva lugar para ela.
+    hero_side: bool,
 }
 
 impl PageCtx<'_> {

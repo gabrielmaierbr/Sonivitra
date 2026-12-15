@@ -41,7 +41,7 @@ pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
     }
     if let Some(w) = model.config.island() {
         let w = w.clone();
-        preview_hero(ui, p, model, &w);
+        preview_hero(p, &w);
     }
     let exists = island_id.is_some();
     if let Some(v) = toggle_setting(

@@ -1,28 +1,70 @@
-//! Prévia grande do topo da página: o widget (ou a ilha) como está
-//! configurado, sobre a paisagem.
+//! Prévia grande da página: o widget (ou a ilha) como está configurado,
+//! sobre a paisagem.
+//!
+//! A página só reserva o lugar ([`preview_hero`]); a central desenha a
+//! prévia depois do conteúdo ([`paint_hero`]), para ela poder ficar presa
+//! no alto enquanto as opções rolam por baixo, ou numa coluna ao lado
+//! quando a janela é larga.
 
-use sonivitra_render::Rect;
+use sonivitra_render::{Color, Graphics, Rect};
 use sonivitra_storage::WidgetConfig;
 
 use crate::settings::modules::scenery::paint_scenery;
-use crate::settings::ui::{Ui, radius};
+use crate::settings::preview::Previews;
+use crate::settings::ui::{Ui, icon, id, radius};
 use crate::settings::{Model, PageCtx};
 
-/// Desenha `config` sobre a paisagem. A ilha pende da borda de cima (que faz
-/// o papel da borda da tela); um widget fica no meio.
-pub(crate) fn preview_hero(ui: &mut Ui, p: &mut PageCtx, model: &Model, config: &WidgetConfig) {
+/// Altura mínima da prévia presa no alto.
+pub(crate) const COMPACT_H: f32 = 120.0;
+
+/// Prévia pedida pela página.
+pub(crate) struct Hero {
+    pub config: WidgetConfig,
+    /// Onde ela ficaria na página (já com a rolagem) e a altura cheia.
+    pub top: f32,
+    pub h: f32,
+}
+
+/// Altura cheia da prévia numa coluna de largura `w`.
+pub(crate) fn hero_height(w: f32) -> f32 {
+    (w * 0.34).clamp(180.0, 260.0)
+}
+
+/// Reserva o lugar da prévia de `config`. Com a prévia numa coluna ao lado,
+/// a página não reserva nada.
+pub(crate) fn preview_hero(p: &mut PageCtx, config: &WidgetConfig) {
+    let h = hero_height(p.w);
+    p.hero = Some(Hero {
+        config: config.clone(),
+        top: p.y,
+        h,
+    });
+    if !p.hero_side {
+        p.y += h + 16.0;
+    }
+}
+
+/// Desenha a prévia de `config` em `r`. A ilha pende da borda de cima (que
+/// faz o papel da borda da tela); um widget fica no meio.
+pub(crate) fn paint_hero(
+    ui: &mut Ui,
+    previews: &mut Previews,
+    graphics: &Graphics,
+    model: &Model,
+    config: &WidgetConfig,
+    r: Rect,
+) {
     let s = model.strings;
-    let h = (p.w * 0.34).clamp(180.0, 260.0);
-    let r = Rect::new(p.x, p.y, p.w, h);
     paint_scenery(ui, r, radius::CARD);
     let area = if config.placement.on_island() {
         Rect::new(r.x + 24.0, r.y + 10.0, r.w - 48.0, r.h * 0.62)
     } else {
-        Rect::new(r.x + 24.0, r.y + 20.0, r.w - 48.0, r.h - 40.0)
+        let m = (r.h * 0.09).max(8.0);
+        Rect::new(r.x + 24.0, r.y + m, r.w - 48.0, r.h - 2.0 * m)
     };
-    p.previews.set_lyrics_sample(s.get("preview.lyrics"));
-    let _ = p.previews.draw_current(
-        p.graphics,
+    previews.set_lyrics_sample(s.get("preview.lyrics"));
+    let _ = previews.draw_current(
+        graphics,
         ui.frame,
         config,
         area,
@@ -30,5 +72,29 @@ pub(crate) fn preview_hero(ui: &mut Ui, p: &mut PageCtx, model: &Model, config: 
         s.get("preview.artist"),
         0.8,
     );
-    p.y += h + 16.0;
+}
+
+/// Botão do alfinete no canto da prévia: prende ou solta a prévia no alto.
+/// Fica sobre a paisagem, então tem fundo escuro próprio nos dois temas.
+pub(crate) fn pin_button(ui: &mut Ui, hero: Rect, pinned: bool) -> bool {
+    let r = Rect::new(hero.right() - 40.0, hero.y + 8.0, 32.0, 32.0);
+    let resp = ui.interact(id("hero.pin"), r, true);
+    let alpha = if resp.held {
+        0.65
+    } else if resp.hovered {
+        0.55
+    } else {
+        0.38
+    };
+    ui.frame
+        .fill_circle(r.x + 16.0, r.y + 16.0, 16.0, Color::rgba(0, 0, 0, alpha));
+    let glyph = if pinned { icon::PIN } else { icon::UNPIN };
+    ui.text(
+        glyph,
+        &ui.st.icon_small,
+        r,
+        Color::rgba(255, 255, 255, 0.95),
+    );
+    ui.focus_ring(resp, r, 16.0);
+    resp.clicked
 }

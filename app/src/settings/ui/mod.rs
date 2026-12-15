@@ -86,6 +86,7 @@ pub mod icon {
     pub const LYRICS: &str = "\u{E8FD}";
     pub const KEYBOARD: &str = "\u{E765}";
     pub const PIN: &str = "\u{E718}";
+    pub const UNPIN: &str = "\u{E77A}";
     pub const NEXT: &str = "\u{E893}";
     pub const PREVIOUS: &str = "\u{E892}";
     pub const ISLAND: &str = "\u{E7F4}";

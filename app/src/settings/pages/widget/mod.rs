@@ -40,7 +40,7 @@ pub(crate) fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: 
         *p.target = Some(parent_page(model.config, wid));
     }
     let config = model.config.widgets[index].clone();
-    preview_hero(ui, p, model, &config);
+    preview_hero(p, &config);
 
     // Nome.
     let (_, c) = setting_card(

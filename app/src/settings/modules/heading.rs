@@ -3,7 +3,7 @@
 use sonivitra_render::Rect;
 
 use crate::settings::PageCtx;
-use crate::settings::ui::{Ui, icon, id, radius, space};
+use crate::settings::ui::{Ui, icon, id, space};
 
 /// Título com subtítulo e, se houver, um botão de ação à direita; devolve
 /// `true` ao clicar no botão.
@@ -15,7 +15,11 @@ pub(crate) fn page_header(
     action: Option<&str>,
 ) -> bool {
     let title_h = 40.0 * ui.st.k;
-    let sub_h = 20.0 * ui.st.k;
+    let sub_h = if subtitle.is_empty() {
+        0.0
+    } else {
+        20.0 * ui.st.k
+    };
     let action_w = action.map_or(0.0, |a| ui.st.body.measure(a, 500.0).0 + 40.0);
     let text_w = p.w - if action_w > 0.0 { action_w + 16.0 } else { 0.0 };
     ui.text(
@@ -31,8 +35,9 @@ pub(crate) fn page_header(
         ui.theme.text2,
     );
     let mut clicked = false;
+    let gap = if sub_h > 0.0 { 2.0 } else { 0.0 };
     if let Some(label) = action {
-        let block = title_h + 2.0 + sub_h;
+        let block = title_h + gap + sub_h;
         let r = Rect::new(
             p.x + p.w - action_w,
             p.y + (block - 32.0) / 2.0,
@@ -41,35 +46,8 @@ pub(crate) fn page_header(
         );
         clicked = ui.button(id(&format!("header.{label}")), r, label, true);
     }
-    p.y += title_h + 2.0 + sub_h + 24.0;
+    p.y += title_h + gap + sub_h + 24.0;
     clicked
-}
-
-/// Aviso em destaque: ícone de informação e o texto, num cartão tingido
-/// pelo destaque.
-pub(crate) fn info_banner(ui: &mut Ui, p: &mut PageCtx, text: &str) {
-    let text_w = p.w - 56.0 - 20.0;
-    let h = ui.st.caption_wrap.measure(text, text_w).1.max(20.0) + 28.0;
-    let r = Rect::new(p.x, p.y, p.w, h);
-    let tint = ui.theme.accent;
-    ui.frame
-        .fill_round_rect(r, radius::CARD, tint.with_alpha(0.12));
-    ui.frame
-        .stroke_round_rect(r, radius::CARD, 1.0, tint.with_alpha(0.35));
-    ui.text(
-        icon::INFO,
-        &ui.st.icon,
-        Rect::new(r.x + 16.0, r.y, 24.0, h),
-        tint,
-    );
-    ui.text(
-        text,
-        &ui.st.caption_wrap,
-        Rect::new(r.x + 56.0, r.y + 14.0, text_w, h - 28.0),
-        ui.theme.text,
-    );
-    p.y += h + 8.0;
-    p.group_end = None;
 }
 
 /// Marca de opção (círculo; cheio no meio quando escolhida), centrada em

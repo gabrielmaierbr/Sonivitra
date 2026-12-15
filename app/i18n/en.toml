@@ -346,7 +346,6 @@
 
 "nav.hotkeys" = "Shortcuts"
 "hotkeys.title" = "Shortcuts"
-"hotkeys.intro" = "Keys that work anywhere, even with another app or a game in front, without taking focus from it. Click a field and press the combination; Backspace clears it."
 "hotkeys.music" = "Music"
 "hotkeys.widgets" = "Widgets"
 "hotkeys.none" = "None"
@@ -595,7 +594,6 @@
 "subtitle.widgets" = "Pick a widget to edit its look and media source."
 "subtitle.island" = "Set how the island appears over the desktop."
 "subtitle.lyrics" = "Adjust how lyrics show while the song plays."
-"subtitle.hotkeys" = "Control playback and widgets from any app."
 "subtitle.general" = "Adjust how Sonivitra behaves on Windows."
 "island.edit_design" = "Edit design"
 

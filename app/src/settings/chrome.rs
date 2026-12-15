@@ -1,11 +1,11 @@
-//! Moldura da central: fundo, navegação lateral (logo, páginas, música
-//! tocando e Sobre) e os botões da janela.
+//! Moldura da central: fundo, navegação lateral (logo, páginas e Sobre)
+//! e os botões da janela.
 
 use sonivitra_render::{Color, Image, Rect};
 
 use super::ui::{Backdrop, Ui, icon, id, radius};
 use super::window::{CAPTION_H, CaptionButton, CaptionState};
-use super::{Model, NowTrack, Page};
+use super::{Model, Page};
 
 /// Fundo da janela: base com um brilho violeta em cima à esquerda e outro,
 /// mais fraco, embaixo à esquerda.
@@ -137,7 +137,7 @@ pub(super) fn paint_nav(
         }
     }
 
-    // Rodapé: Sobre embaixo; a música tocando logo acima, se couber.
+    // Rodapé: Sobre embaixo.
     let about = Rect::new(EDGE, h - EDGE - ITEM_H, w - 2.0 * EDGE, ITEM_H);
     if ui.nav_item(
         id("nav.about"),
@@ -148,67 +148,7 @@ pub(super) fn paint_nav(
     ) {
         result.target = Some(Page::About);
     }
-    let line_y = about.y - 8.0;
-    let card = Rect::new(EDGE, line_y - 8.0 - 60.0, w - 2.0 * EDGE, 60.0);
-    let items_end = top + items.len() as f32 * ITEM_STEP;
-    if let Some(now) = &model.now
-        && card.y > items_end + 8.0
-    {
-        ui.frame.fill_rect(
-            Rect::new(EDGE + 4.0, line_y, w - 2.0 * EDGE - 8.0, 1.0),
-            ui.theme.divider,
-        );
-        paint_now(ui, now, card, open);
-    }
     result
-}
-
-/// A música tocando: capa, título, artista e barrinhas de som.
-fn paint_now(ui: &Ui, now: &NowTrack, r: Rect, open: bool) {
-    let t = ui.theme;
-    let side = 44.0;
-    let art = Rect::new(
-        r.x + if open { 6.0 } else { (r.w - side) / 2.0 },
-        r.y + 8.0,
-        side,
-        side,
-    );
-    match &now.cover {
-        Some(cover) => ui.frame.image(cover, art, 6.0, 1.0),
-        None => {
-            ui.frame.fill_round_rect(art, 6.0, t.control);
-            ui.text(icon::MUSIC, &ui.st.icon, art, t.text2);
-        }
-    }
-    if !open {
-        return;
-    }
-    let bars_w = 22.0;
-    let text_x = art.right() + 12.0;
-    let text_w = (r.right() - bars_w - 12.0 - text_x).max(0.0);
-    let line = 20.0 * ui.st.k;
-    let title_y = art.y + (side - line - 16.0 * ui.st.k) / 2.0;
-    ui.text(
-        &now.title,
-        &ui.st.body_strong,
-        Rect::new(text_x, title_y, text_w, line),
-        t.text,
-    );
-    ui.text(
-        &now.artist,
-        &ui.st.caption,
-        Rect::new(text_x, title_y + line, text_w, 16.0 * ui.st.k),
-        t.text2,
-    );
-    // Barrinhas fixas: acesas tocando, apagadas em pausa.
-    let color = if now.playing { t.accent } else { t.text2 };
-    let cy = art.y + side / 2.0;
-    let heights = [6.0, 12.0, 16.0, 10.0, 14.0];
-    for (i, bh) in heights.iter().enumerate() {
-        let x = r.right() - bars_w - 6.0 + i as f32 * 4.5;
-        ui.frame
-            .fill_round_rect(Rect::new(x, cy - bh / 2.0, 2.0, *bh), 1.0, color);
-    }
 }
 
 /// Botões da janela (minimizar, maximizar ou restaurar, fechar) no canto de
