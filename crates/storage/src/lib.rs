@@ -472,6 +472,9 @@ pub struct Island {
     /// Some enquanto a janela em primeiro plano no monitor dela está
     /// maximizada.
     pub hide_maximized: bool,
+    /// Movimento dos componentes (efeito com cores), no lugar de `anim`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub motion: Option<crate::effects::Effect>,
 }
 
 /// Formatos da ilha recolhida.
@@ -561,6 +564,7 @@ impl Default for Island {
             shift: false,
             hide_fullscreen: true,
             hide_maximized: false,
+            motion: None,
         }
     }
 }
@@ -637,6 +641,7 @@ impl Island {
         };
         self.mode = mode.into();
         self.anim = anim.into();
+        self.motion = None;
         // Letra e romanização: capa girando e a linha cantada no meio (a
         // linha cresce para a romanização quando há), sem espectro.
         let roman = name == "roman";
@@ -661,6 +666,10 @@ impl Island {
         if !ISLAND_ANIMS.contains(&self.anim.as_str()) {
             self.anim = d.anim;
         }
+        self.motion = self
+            .motion
+            .take()
+            .and_then(|m| m.sanitize(crate::portable::FxKind::Motion));
         if !self.style.is_empty()
             && !ISLAND_STYLES.contains(&self.style.as_str())
             && !portable::catalog::is_key(&self.style)

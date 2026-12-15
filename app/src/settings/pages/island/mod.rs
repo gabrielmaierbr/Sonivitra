@@ -443,11 +443,46 @@ pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         model.config.widgets[index].island.roundness = v;
         p.changed();
     }
+    // Animações de sempre e, depois, os movimentos dos componentes (com as
+    // cores deles, no lugar da animação).
     let anims = sonivitra_storage::ISLAND_ANIMS;
-    let anim = model.config.widgets[index].island.anim.clone();
-    if let Some(i) = combo(ui, p, "anim", icon::SYNC, &anims, &anim) {
+    let motions = sonivitra_storage::effects::MOTION;
+    let isl = &model.config.widgets[index].island;
+    let options: Vec<String> = anims
+        .iter()
+        .map(|v| s.get(&format!("island.anim.{v}")).to_string())
+        .chain(
+            motions
+                .iter()
+                .map(|(k, _, _)| s.get(&format!("fx_motion.{k}")).to_string()),
+        )
+        .collect();
+    let sel = isl
+        .motion
+        .as_ref()
+        .and_then(|m| motions.iter().position(|(k, _, _)| *k == m.style))
+        .map(|i| anims.len() + i)
+        .unwrap_or_else(|| anims.iter().position(|v| *v == isl.anim).unwrap_or(0));
+    if let Some(i) = combo_setting(
+        ui,
+        p,
+        "island.anim",
+        icon::SYNC,
+        s.get("island.anim.title"),
+        s.get("island.anim.desc"),
+        &options,
+        sel,
+    ) {
         let isl = &mut model.config.widgets[index].island;
-        isl.anim = anims[i].into();
+        match anims.get(i) {
+            Some(v) => {
+                isl.anim = (*v).into();
+                isl.motion = None;
+            }
+            None => {
+                isl.motion = sonivitra_storage::effects::Effect::motion(motions[i - anims.len()].0)
+            }
+        }
         isl.style.clear();
         p.changed();
     }

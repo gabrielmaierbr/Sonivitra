@@ -108,6 +108,15 @@ pub fn write(
             })
         })
         .collect();
+    // O movimento guardado na ilha.
+    if let Some(m) = island.and_then(|i| i.motion.as_ref()) {
+        all.push(Fx {
+            kind: super::FxKind::Motion,
+            style: m.style.clone(),
+            colors: [m.a.clone(), m.b.clone()],
+            period: m.period,
+        });
+    }
     for fx in effects {
         all.retain(|e| e.kind != fx.kind);
         all.push(fx.clone());

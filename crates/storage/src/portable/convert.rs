@@ -140,6 +140,17 @@ pub(super) fn convert(f: &Fields) -> Result<Portable, PortableError> {
     if f.text("KIND") == "island" {
         let mut island: Island = section(&root, "island");
         island.style.clear();
+        // O movimento mora na ilha (não no desenho).
+        island.motion =
+            effects
+                .iter()
+                .find(|e| e.kind == FxKind::Motion)
+                .map(|fx| crate::effects::Effect {
+                    style: fx.style.clone(),
+                    a: fx.colors[0].clone(),
+                    b: fx.colors[1].clone(),
+                    period: fx.period,
+                });
         island.sanitize();
         Ok(Portable::Island(Box::new(PortableIsland {
             name,

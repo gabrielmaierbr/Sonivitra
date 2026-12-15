@@ -230,6 +230,13 @@ fn efeitos_so_onde_cabem() {
         unreachable!()
     };
     assert_eq!(i.effects.len(), 1);
+    // O movimento fica guardado na ilha e volta ao exportar.
+    let motion = i.island.motion.clone().expect("movimento na ilha");
+    let text = write(&i.name, &i.design, &i.appearance, Some(&i.island), &[]).unwrap();
+    let Portable::Island(back) = parse(&text).unwrap() else {
+        unreachable!()
+    };
+    assert_eq!(back.island.motion, Some(motion));
     // Com efeito, a versão precisa ser 2.
     assert_eq!(
         error(&format!("{}\n{fx_lines}", ISLANDS[0].1)).kind,

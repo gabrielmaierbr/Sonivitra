@@ -86,6 +86,21 @@ pub const COVER: [(&str, &str, &str); 10] = [
     ("aqua_cover", "#FFD1CA", "#F38397"),
 ];
 
+/// Movimentos da ilha com as cores de cada um (guardados na ilha, não no
+/// desenho).
+pub const MOTION: [(&str, &str, &str); 10] = [
+    ("fusion", "#B4A2FF", "#6BC8FF"),
+    ("horizon", "#64ECDE", "#8C9FFF"),
+    ("shutter", "#FFC375", "#FF7A83"),
+    ("eclipse", "#FF96D4", "#9B81FF"),
+    ("fold", "#B1F178", "#3DDAD9"),
+    ("damped", "#94D9FF", "#907EFF"),
+    ("fluent11_motion", "#70CCFF", "#5776DB"),
+    ("metro_motion", "#46B5FF", "#0078D4"),
+    ("material_motion", "#D0BCFF", "#9971E2"),
+    ("aqua_motion", "#FFD1CA", "#F38397"),
+];
+
 fn is_hex(c: &str) -> bool {
     c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit())
 }
@@ -111,6 +126,11 @@ impl Effect {
         Self::from_list(&COVER, style)
     }
 
+    /// O movimento da ilha `style` com as cores dele.
+    pub fn motion(style: &str) -> Option<Self> {
+        Self::from_list(&MOTION, style)
+    }
+
     fn from_list(list: &[(&str, &str, &str)], style: &str) -> Option<Self> {
         let (style, a, b) = list.iter().find(|(k, _, _)| *k == style)?;
         Some(Self {
@@ -123,7 +143,7 @@ impl Effect {
 
     /// Válido para a categoria `kind`: estilo conhecido e cores certas (o
     /// período volta para os limites).
-    fn sanitize(mut self, kind: FxKind) -> Option<Self> {
+    pub(crate) fn sanitize(mut self, kind: FxKind) -> Option<Self> {
         if !kind.styles().contains(&self.style.as_str()) || !is_hex(&self.a) || !is_hex(&self.b) {
             return None;
         }
@@ -208,6 +228,11 @@ mod tests {
         for (k, _, _) in COVER {
             let e = Effect::cover(k).unwrap();
             assert_eq!(e.clone().sanitize(FxKind::Cover), Some(e));
+        }
+        assert_eq!(FxKind::Motion.styles().len(), MOTION.len());
+        for (k, _, _) in MOTION {
+            let e = Effect::motion(k).unwrap();
+            assert_eq!(e.clone().sanitize(FxKind::Motion), Some(e));
         }
     }
 }

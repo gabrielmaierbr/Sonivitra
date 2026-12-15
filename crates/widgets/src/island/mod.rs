@@ -9,6 +9,7 @@ use crate::modules::spectrum::{regroup, ring};
 use crate::palette::Palette;
 use crate::widget::NowPlaying;
 
+pub mod motion;
 pub mod strip;
 
 pub use strip::StripText;

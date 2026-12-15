@@ -271,7 +271,15 @@ impl Instance {
             (from, from_radius, 1.0, 1.0)
         };
         let line = base.with_alpha(base.a * line_fill);
-        let a = island::open_frame(&cfg.anim, t, from, g.card, from_radius, card_radius);
+        // Um movimento dos componentes vale no lugar da animação escolhida.
+        let motion = cfg
+            .motion
+            .as_ref()
+            .and_then(island::motion::Motion::from_effect);
+        let a = match &motion {
+            Some(m) => m.frame(t, from, g.card, from_radius, card_radius),
+            None => island::open_frame(&cfg.anim, t, from, g.card, from_radius, card_radius),
+        };
         let frame = self.surface.begin(graphics, Color::TRANSPARENT);
         frame.reset_transform();
         // O notch fica preso à borda de cima: nada aparece acima dela.
@@ -319,6 +327,21 @@ impl Instance {
             1.0
         };
         shape(a.rect, a.radius, fill.with_alpha(fill.a * grow * a.fill));
+        let motion_paint = island::motion::Paint {
+            frame: &frame,
+            t,
+            from,
+            card: g.card,
+            card_radius,
+            open: &a,
+            fill,
+            opacity: self.opacity,
+        };
+        if let Some(m) = &motion
+            && t > 0.0
+        {
+            m.paint(&motion_paint);
+        }
         let (ar, ag, ab) = self.appearance.accent;
         let look = line_spectrum(&cfg, &self.line_palette, Color::rgba(ar, ag, ab, 1.0));
         let c = island::Collapsed {
@@ -381,6 +404,11 @@ impl Instance {
             if clipped {
                 frame.pop_shape_clip();
             }
+        }
+        if let Some(m) = &motion
+            && t > 0.0
+        {
+            m.paint_over(&motion_paint);
         }
         if notch {
             frame.pop_clip();
