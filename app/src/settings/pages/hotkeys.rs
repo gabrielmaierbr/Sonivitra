@@ -3,14 +3,20 @@
 use sonivitra_render::Rect;
 
 use crate::settings::modules::card::setting_card;
-use crate::settings::modules::heading::{page_title, section};
+use crate::settings::modules::heading::{page_header, section};
 use crate::settings::ui::{Ui, icon, id};
 use crate::settings::{Model, PageCtx, ui};
 
 /// Aba Atalhos: teclas globais, todas vazias até o usuário escolher.
 pub(crate) fn page_hotkeys(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
     let s = model.strings;
-    page_title(ui, p, s.get("hotkeys.title"));
+    page_header(
+        ui,
+        p,
+        s.get("hotkeys.title"),
+        s.get("subtitle.hotkeys"),
+        None,
+    );
     let intro = s.get("hotkeys.intro");
     let h = ui.st.caption_wrap.measure(intro, p.w).1;
     ui.text(

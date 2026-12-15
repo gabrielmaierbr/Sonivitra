@@ -6,14 +6,20 @@ use sonivitra_render::Rect;
 use crate::i18n::Strings;
 use crate::settings::modules::card::setting_card;
 use crate::settings::modules::combo::combo_setting;
-use crate::settings::modules::heading::{page_title, section};
+use crate::settings::modules::heading::{page_header, section};
 use crate::settings::modules::toggle::toggle_setting;
 use crate::settings::ui::{TOGGLE_W, Ui, icon, id};
 use crate::settings::{Model, PackAction, PageCtx};
 
 pub(crate) fn page_lyrics(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
     let s = model.strings;
-    page_title(ui, p, s.get("section.lyrics"));
+    page_header(
+        ui,
+        p,
+        s.get("section.lyrics"),
+        s.get("subtitle.lyrics"),
+        None,
+    );
     if let Some(v) = toggle_setting(
         ui,
         p,

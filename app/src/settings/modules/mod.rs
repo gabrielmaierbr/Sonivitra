@@ -9,6 +9,7 @@ pub(crate) mod heading;
 pub(crate) mod lyrics_options;
 pub(crate) mod number;
 pub(crate) mod position;
+pub(crate) mod scenery;
 pub(crate) mod slider;
 pub(crate) mod source;
 pub(crate) mod toggle;

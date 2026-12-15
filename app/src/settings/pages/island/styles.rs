@@ -2,7 +2,7 @@
 
 use sonivitra_render::Rect;
 
-use crate::settings::modules::heading::section;
+use crate::settings::modules::heading::{radio_mark, section};
 use crate::settings::ui::{Ui, id};
 use crate::settings::{Model, PageCtx, ui};
 
@@ -82,7 +82,7 @@ pub(crate) fn island_styles(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
     // Em cima, como ela fica recolhida; embaixo, aberta.
     let band = 40.0;
     let preview_h = (tile_w * 0.42).clamp(70.0, 130.0) + band;
-    let label_h = 30.0;
+    let label_h = 34.0;
     let tile_h = preview_h + label_h;
     let current = model.config.widgets[index].island.style.clone();
     let palette = sonivitra_widgets::palette::Palette::brand().with_island_black(true);
@@ -135,10 +135,13 @@ pub(crate) fn island_styles(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
             s.get("preview.artist"),
             1.0,
         );
+        // Embaixo: a marca de opção e o nome.
+        let ly = tile.bottom() - label_h - 4.0;
+        radio_mark(ui, tile.x + 22.0, ly + label_h / 2.0, current == *name);
         ui.text(
             s.get(&key),
-            &ui.st.body_center,
-            Rect::new(tile.x + 4.0, tile.bottom() - label_h, tile.w - 8.0, 22.0),
+            &ui.st.body,
+            Rect::new(tile.x + 40.0, ly, tile.w - 48.0, label_h),
             ui.theme.text,
         );
         ui.focus_ring(r, tile, 6.0);

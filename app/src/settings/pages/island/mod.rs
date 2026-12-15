@@ -9,9 +9,10 @@ use crate::settings::modules::combo::combo_setting;
 use crate::settings::modules::common::{
     animation_speed_setting, fps_setting, peek_seconds_setting,
 };
-use crate::settings::modules::heading::{page_title, section};
+use crate::settings::modules::heading::{page_header, section};
 use crate::settings::modules::number::number_setting;
 use crate::settings::modules::position::position_picker;
+use crate::settings::modules::scenery::paint_scenery;
 use crate::settings::modules::source::source_summary;
 use crate::settings::modules::toggle::toggle_setting;
 use crate::settings::pages::island::share::island_share;
@@ -26,8 +27,21 @@ pub(crate) mod styles;
 pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
     use sonivitra_storage::{BUBBLE_SIZE, ISLAND_DELAY, ISLAND_TRACK};
     let s = model.strings;
-    page_title(ui, p, s.get("island.title"));
-    let exists = model.config.island().is_some();
+    let island_id = model.config.island().map(|w| w.id);
+    let edit = page_header(
+        ui,
+        p,
+        s.get("island.title"),
+        s.get("subtitle.island"),
+        island_id.map(|_| s.get("island.edit_design")),
+    );
+    if let (true, Some(wid)) = (edit, island_id) {
+        *p.target = Some(Page::Editor(wid));
+    }
+    if let Some(w) = model.config.island() {
+        island_hero(ui, p, model, w.clone());
+    }
+    let exists = island_id.is_some();
     if let Some(v) = toggle_setting(
         ui,
         p,
@@ -579,6 +593,26 @@ pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         *p.target = Some(Page::Widget(wid));
     }
     island_share(ui, p, model, index);
+}
+
+/// A ilha aberta, como está configurada, sobre a paisagem; a borda de cima
+/// do quadro faz o papel da borda da tela.
+fn island_hero(ui: &mut Ui, p: &mut PageCtx, model: &Model, config: WidgetConfig) {
+    let s = model.strings;
+    let h = (p.w * 0.34).clamp(180.0, 260.0);
+    let r = Rect::new(p.x, p.y, p.w, h);
+    paint_scenery(ui, r, crate::settings::ui::radius::CARD);
+    p.previews.set_lyrics_sample(s.get("preview.lyrics"));
+    let _ = p.previews.draw_current(
+        p.graphics,
+        ui.frame,
+        &config,
+        Rect::new(r.x + 24.0, r.y + 10.0, r.w - 48.0, r.h * 0.62),
+        s.get("preview.title"),
+        s.get("preview.artist"),
+        0.8,
+    );
+    p.y += h + 16.0;
 }
 
 /// Lado de um par (largura, altura) pelo índice.

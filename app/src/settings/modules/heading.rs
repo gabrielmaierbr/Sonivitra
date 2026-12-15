@@ -15,6 +15,59 @@ pub(crate) fn page_title(ui: &mut Ui, p: &mut PageCtx, title: &str) {
     p.y += 24.0 + 40.0 * ui.st.k;
 }
 
+/// Título com subtítulo e, se houver, um botão de ação à direita; devolve
+/// `true` ao clicar no botão.
+pub(crate) fn page_header(
+    ui: &mut Ui,
+    p: &mut PageCtx,
+    title: &str,
+    subtitle: &str,
+    action: Option<&str>,
+) -> bool {
+    let title_h = 40.0 * ui.st.k;
+    let sub_h = 20.0 * ui.st.k;
+    let action_w = action.map_or(0.0, |a| ui.st.body.measure(a, 500.0).0 + 40.0);
+    let text_w = p.w - if action_w > 0.0 { action_w + 16.0 } else { 0.0 };
+    ui.text(
+        title,
+        &ui.st.title,
+        Rect::new(p.x, p.y, text_w, title_h),
+        ui.theme.text,
+    );
+    ui.text(
+        subtitle,
+        &ui.st.body,
+        Rect::new(p.x, p.y + title_h + 2.0, text_w, sub_h),
+        ui.theme.text2,
+    );
+    let mut clicked = false;
+    if let Some(label) = action {
+        let block = title_h + 2.0 + sub_h;
+        let r = Rect::new(
+            p.x + p.w - action_w,
+            p.y + (block - 32.0) / 2.0,
+            action_w,
+            32.0,
+        );
+        clicked = ui.button(id(&format!("header.{label}")), r, label, true);
+    }
+    p.y += title_h + 2.0 + sub_h + 24.0;
+    clicked
+}
+
+/// Marca de opção (círculo; cheio no meio quando escolhida), centrada em
+/// `(cx, cy)`.
+pub(crate) fn radio_mark(ui: &Ui, cx: f32, cy: f32, selected: bool) {
+    let t = ui.theme;
+    if selected {
+        ui.frame.fill_circle(cx, cy, 9.0, t.accent);
+        ui.frame.fill_circle(cx, cy, 4.0, t.on_accent);
+    } else {
+        ui.frame.fill_circle(cx, cy, 9.0, t.control_stroke);
+        ui.frame.fill_circle(cx, cy, 8.0, t.control);
+    }
+}
+
 pub(crate) fn section(ui: &mut Ui, p: &mut PageCtx, title: &str) {
     p.y += space::SECTION;
     ui.text(

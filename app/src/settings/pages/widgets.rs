@@ -4,7 +4,7 @@ use sonivitra_platform::monitor::Anchor;
 use sonivitra_render::Rect;
 use sonivitra_storage::WidgetConfig;
 
-use crate::settings::modules::heading::page_title;
+use crate::settings::modules::heading::page_header;
 use crate::settings::modules::source::source_summary;
 use crate::settings::modules::updates::update_cards;
 use crate::settings::ui::{Response, Ui, icon, id};
@@ -12,7 +12,13 @@ use crate::settings::{Model, Page, PageCtx};
 
 pub(crate) fn page_widgets(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
     let s = model.strings;
-    page_title(ui, p, s.get("widgets.title"));
+    let add = page_header(
+        ui,
+        p,
+        s.get("widgets.title"),
+        s.get("subtitle.widgets"),
+        Some(s.get("widgets.add")),
+    );
     // Atualizações: a pergunta da primeira vez e a versão nova oferecida.
     update_cards(ui, p, model, false);
 
@@ -22,17 +28,14 @@ pub(crate) fn page_widgets(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
     } else {
         s.fmt("widgets.count", &[("n", &used.to_string())])
     };
-    let add_label = s.get("widgets.add");
-    let add_w = ui.st.body.measure(add_label, 500.0).0 + 40.0;
     ui.text(
         &slots,
         &ui.st.body,
-        Rect::new(p.x, p.y, p.w - add_w - 16.0, 32.0),
+        Rect::new(p.x, p.y, p.w, 24.0),
         ui.theme.text2,
     );
     {
-        let r = Rect::new(p.x + p.w - add_w, p.y, add_w, 32.0);
-        if ui.button(id("widgets.add"), r, add_label, true) {
+        if add {
             let n = model.config.widgets.iter().map(|w| w.id).max().unwrap_or(0) + 1;
             let app = model
                 .apps
@@ -77,7 +80,7 @@ pub(crate) fn page_widgets(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
                 *p.target = Some(Page::Widget(new_id));
             }
         }
-        p.y += 48.0;
+        p.y += 36.0;
     }
 
     // Ações da linha, feitas depois do laço (ele só lê os widgets).

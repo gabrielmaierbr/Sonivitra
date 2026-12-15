@@ -6,14 +6,14 @@ use sonivitra_storage::design::{Design, MAX_SIZE, MIN_SIZE, PRESETS};
 
 use super::modules::card::setting_card;
 use super::modules::combo::combo_setting;
-use super::modules::heading::section;
+use super::modules::heading::{radio_mark, section};
 use super::modules::slider::slider_setting;
 use super::modules::toggle::toggle_setting;
 use super::ui::{Ui, icon, id};
 use super::{Model, Page, PageCtx};
 
 /// Altura da faixa de nome embaixo de cada prévia da galeria.
-const LABEL_H: f32 = 30.0;
+const LABEL_H: f32 = 34.0;
 
 pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let s = model.strings;
@@ -612,15 +612,12 @@ fn gallery(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
         } else {
             ui.theme.text
         };
+        let ly = tile.bottom() - LABEL_H - 4.0;
+        radio_mark(ui, tile.x + 22.0, ly + LABEL_H / 2.0, selected);
         ui.text(
             &label,
-            &ui.st.body_center,
-            Rect::new(
-                tile.x + 4.0,
-                tile.bottom() - LABEL_H - 2.0,
-                tile.w - 8.0,
-                LABEL_H,
-            ),
+            &ui.st.body,
+            Rect::new(tile.x + 40.0, ly, tile.w - 48.0, LABEL_H),
             color,
         );
         ui.focus_ring(r, tile, 6.0);

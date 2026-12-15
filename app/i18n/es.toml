@@ -591,3 +591,10 @@
 "colors.custom_one" = "1 elegido por ti; los demás, automáticos"
 
 "colors.custom_title" = "Colores personalizados"
+
+"subtitle.widgets" = "Elige un widget para editar su aspecto y su fuente de medios."
+"subtitle.island" = "Define cómo aparece la isla sobre el escritorio."
+"subtitle.lyrics" = "Ajusta cómo se muestra la letra mientras suena la canción."
+"subtitle.hotkeys" = "Controla la reproducción y los widgets desde cualquier aplicación."
+"subtitle.general" = "Ajusta el comportamiento de Sonivitra en Windows."
+"island.edit_design" = "Editar diseño"
