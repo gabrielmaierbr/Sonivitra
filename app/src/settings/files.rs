@@ -75,13 +75,24 @@ pub fn open_image(owner: HWND, title: &str, kind: &str) -> Option<PathBuf> {
     }
 }
 
-/// "Abrir" um preset.
-pub fn open(owner: HWND, title: &str, kind: &str) -> Option<PathBuf> {
+/// "Abrir" um estilo: `.rs` e o formato anterior (`legacy`, ex.:
+/// `*.sonivitra-preset`), começando em `folder` se dada.
+pub fn open_style(
+    owner: HWND,
+    title: &str,
+    kind: &str,
+    legacy: &str,
+    folder: Option<&std::path::Path>,
+) -> Option<PathBuf> {
+    let spec = HSTRING::from(format!("*.rs;{legacy}"));
     unsafe {
         let dialog: IFileOpenDialog =
             CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
         let base: IFileDialog = dialog.cast().ok()?;
-        prepare(&base, title, kind).ok()?;
+        prepare_with(&base, title, kind, PCWSTR(spec.as_ptr())).ok()?;
+        if let Some(folder) = folder {
+            start_in(&base, folder);
+        }
         run(&base, owner)
     }
 }
@@ -118,23 +129,6 @@ pub fn save_toml(
         base.SetDefaultExtension(w!("toml")).ok()?;
         start_in(&base, folder);
         let _ = base.SetFileName(&HSTRING::from(file_name));
-        run(&base, owner)
-    }
-}
-
-/// "Abrir" um `.toml`, começando em `folder`.
-pub fn open_toml(
-    owner: HWND,
-    title: &str,
-    kind: &str,
-    folder: &std::path::Path,
-) -> Option<PathBuf> {
-    unsafe {
-        let dialog: IFileOpenDialog =
-            CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
-        let base: IFileDialog = dialog.cast().ok()?;
-        prepare_with(&base, title, kind, w!("*.toml")).ok()?;
-        start_in(&base, folder);
         run(&base, owner)
     }
 }

@@ -34,6 +34,9 @@ pub(crate) fn hero_height(w: f32) -> f32 {
 /// a página não reserva nada.
 pub(crate) fn preview_hero(p: &mut PageCtx, config: &WidgetConfig) {
     let h = hero_height(p.w);
+    // Um estilo importado aparece na prévia antes de ser aplicado.
+    let config = crate::settings::import::pending_for(p, config.id)
+        .map_or(config, |pending| &pending.config);
     p.hero = Some(Hero {
         config: config.clone(),
         top: p.y,

@@ -10,7 +10,7 @@ use super::modules::heading::{radio_mark, section};
 use super::modules::slider::slider_setting;
 use super::modules::toggle::toggle_setting;
 use super::ui::{Ui, icon, id};
-use super::{Model, Page, PageCtx};
+use super::{Model, Page, PageCtx, import};
 
 /// Altura da faixa de nome embaixo de cada prévia da galeria.
 const LABEL_H: f32 = 34.0;
@@ -37,13 +37,17 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
     }
 
     // Compartilhar.
-    let desc = p
-        .notice
+    let wid = model.config.widgets[index].id;
+    let waiting = import::pending_for(p, wid).map(|x| import::pending_notice(s, x));
+    let desc = waiting
         .clone()
+        .or_else(|| p.notice.clone())
         .unwrap_or_else(|| s.get("share.desc").to_string());
     let (_, c) = setting_card(ui, p, icon::SHARE, s.get("share.title"), &desc, 248.0);
     let y = c.y + (c.h - 32.0) / 2.0;
-    if ui.button(
+    if waiting.is_some() {
+        import::pending_buttons(ui, p, model, index, y, c.x);
+    } else if ui.button(
         id("share.export"),
         Rect::new(c.x, y, 120.0, 32.0),
         s.get("share.export"),
@@ -51,16 +55,28 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
     ) {
         *p.notice = export(p, model, index);
     }
-    if ui.button(
-        id("share.import"),
-        Rect::new(c.x + 128.0, y, 120.0, 32.0),
-        s.get("share.import"),
-        false,
-    ) {
-        let (notice, changed) = import(p, model, index);
-        *p.notice = notice;
-        if changed {
-            p.changed();
+    if waiting.is_none()
+        && ui.button(
+            id("share.import"),
+            Rect::new(c.x + 128.0, y, 120.0, 32.0),
+            s.get("share.import"),
+            false,
+        )
+        && let Some(path) = super::files::open_style(
+            p.hwnd,
+            s.get("share.import"),
+            s.get("share.kind"),
+            "*.sonivitra-preset",
+            None,
+        )
+    {
+        let current = &model.config.widgets[index];
+        match import::read(s, &path, current, import::Target::Widget) {
+            Ok(pending) => {
+                *p.notice = None;
+                *p.pending = Some(pending);
+            }
+            Err(e) => *p.notice = Some(s.fmt("share.error", &[("error", &e)])),
         }
     }
 
@@ -693,40 +709,6 @@ fn export(p: &mut PageCtx, model: &Model, index: usize) -> Option<String> {
         Ok(()) => s.fmt("share.exported", &[("file", &path.display().to_string())]),
         Err(e) => s.fmt("share.error", &[("error", &e)]),
     })
-}
-
-/// Importa um preset para o widget; devolve o aviso e se algo mudou.
-fn import(p: &mut PageCtx, model: &mut Model, index: usize) -> (Option<String>, bool) {
-    let s = model.strings;
-    let Some(path) = super::files::open(p.hwnd, s.get("share.import"), s.get("share.kind")) else {
-        return (None, false);
-    };
-    // Arquivos de preset são pequenos; algo enorme não é um preset.
-    let text = match std::fs::metadata(&path) {
-        Ok(m) if m.len() > 256 * 1024 => Err(s.get("share.too_big").to_string()),
-        _ => std::fs::read_to_string(&path).map_err(|e| e.to_string()),
-    };
-    // O detalhe do erro de leitura não ajuda quem importa: basta dizer que
-    // o arquivo não é um preset válido.
-    let parsed = text.and_then(|t| {
-        sonivitra_storage::PresetFile::parse(&t).map_err(|e| match e {
-            sonivitra_storage::Error::NewerVersion(_) => s.get("share.newer").to_string(),
-            _ => s.get("share.invalid").to_string(),
-        })
-    });
-    match parsed {
-        Ok(preset) => {
-            let w = &mut model.config.widgets[index];
-            w.design = preset.design;
-            w.design.preset = "custom".into();
-            w.appearance = preset.appearance;
-            (
-                Some(s.fmt("share.imported", &[("name", &preset.name)])),
-                true,
-            )
-        }
-        Err(e) => (Some(s.fmt("share.error", &[("error", &e)])), false),
-    }
 }
 
 /// Nome do preset de um estilo salvo (marca o desenho aplicado).

@@ -7,6 +7,7 @@
 mod chrome;
 mod editor;
 mod files;
+mod import;
 mod modules;
 mod pages;
 mod preview;
@@ -130,6 +131,8 @@ pub struct Settings {
     confirm: Option<String>,
     /// Aviso da última importação/exportação.
     notice: Option<String>,
+    /// Estilo importado esperando o usuário aplicar (aparece na prévia).
+    pending: Option<import::Pending>,
     previews: preview::Previews,
     editor: editor::EditorState,
     needs_frame: bool,
@@ -172,6 +175,7 @@ impl Settings {
             confirm_remove: None,
             confirm: None,
             notice: None,
+            pending: None,
             previews: preview::Previews::new(graphics)?,
             editor: editor::EditorState::default(),
             needs_frame: true,
@@ -264,6 +268,7 @@ impl Settings {
             self.confirm_remove = None;
             self.confirm = None;
             self.notice = None;
+            self.pending = None;
             self.state.close_popup();
         }
         self.needs_frame = true;
@@ -515,6 +520,7 @@ impl Settings {
             target: &mut target,
             confirm: &mut self.confirm,
             notice: &mut self.notice,
+            pending: &mut self.pending,
             previews: &mut self.previews,
             editor: &mut self.editor,
             graphics,
@@ -638,6 +644,7 @@ struct PageCtx<'a> {
     target: &'a mut Option<Page>,
     confirm: &'a mut Option<String>,
     notice: &'a mut Option<String>,
+    pending: &'a mut Option<import::Pending>,
     previews: &'a mut preview::Previews,
     editor: &'a mut editor::EditorState,
     graphics: &'a Graphics,

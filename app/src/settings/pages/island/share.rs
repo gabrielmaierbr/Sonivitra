@@ -4,19 +4,26 @@ use sonivitra_render::Rect;
 
 use crate::settings::modules::card::setting_card;
 use crate::settings::ui::{Ui, icon, id};
-use crate::settings::{Model, PageCtx, files};
+use crate::settings::{Model, PageCtx, files, import};
 
 /// Exportar a ilha para um arquivo e importar uma salva (sugere a pasta
-/// `dynamic_island` dos dados).
+/// `dynamic_island` dos dados). O que se importa aparece na prévia antes
+/// de valer.
 pub(crate) fn island_share(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let s = model.strings;
     let folder = sonivitra_storage::layout::island_dir(model.config_path);
-    let desc = p
-        .notice
+    let wid = model.config.widgets[index].id;
+    let waiting = import::pending_for(p, wid).map(|x| import::pending_notice(s, x));
+    let desc = waiting
         .clone()
+        .or_else(|| p.notice.clone())
         .unwrap_or_else(|| s.get("island.share_desc").to_string());
     let (_, c) = setting_card(ui, p, icon::SHARE, s.get("island.share"), &desc, 248.0);
     let y = c.y + (c.h - 32.0) / 2.0;
+    if waiting.is_some() {
+        import::pending_buttons(ui, p, model, index, y, c.x);
+        return;
+    }
     if ui.button(
         id("island.export"),
         Rect::new(c.x, y, 120.0, 32.0),
@@ -40,34 +47,22 @@ pub(crate) fn island_share(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, inde
         Rect::new(c.x + 128.0, y, 120.0, 32.0),
         s.get("share.import"),
         false,
-    ) && let Some(path) = files::open_toml(
+    ) && let Some(path) = files::open_style(
         p.hwnd,
         s.get("share.import"),
         s.get("island.share_kind"),
-        &folder,
+        "*.toml",
+        Some(&folder),
     ) {
-        let big = std::fs::metadata(&path).is_ok_and(|m| m.len() > 256 * 1024);
-        let read = if big {
-            Err(s.get("share.too_big").to_string())
-        } else {
-            sonivitra_storage::layout::import_island(&path).map_err(|e| match e {
-                sonivitra_storage::Error::NewerVersion(_) => s.get("share.newer").to_string(),
-                _ => s.get("island.share_invalid").to_string(),
-            })
-        };
-        *p.notice = Some(match read {
-            Ok(mut w) => {
-                // Continua sendo a mesma ilha (mesmo id), com o resto do arquivo.
-                w.id = model.config.widgets[index].id;
-                let name = path
-                    .file_stem()
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_default();
-                model.config.widgets[index] = w;
-                p.changed();
-                s.fmt("island.imported", &[("name", &name)])
+        let current = &model.config.widgets[index];
+        match import::read(s, &path, current, import::Target::Island) {
+            Ok(pending) => {
+                *p.notice = None;
+                *p.pending = Some(pending);
             }
-            Err(e) => e,
-        });
+            // Os avisos antigos da ilha já são frases inteiras.
+            Err(e) if path.extension().is_some_and(|x| x == "toml") => *p.notice = Some(e),
+            Err(e) => *p.notice = Some(s.fmt("share.error", &[("error", &e)])),
+        }
     }
 }
