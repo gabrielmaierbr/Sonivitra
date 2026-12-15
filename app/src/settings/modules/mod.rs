@@ -1,0 +1,12 @@
+//! Peças da central usadas por mais de uma página: cartões de opção, títulos
+//! e as opções repetidas.
+
+pub(crate) mod card;
+pub(crate) mod color;
+pub(crate) mod combo;
+pub(crate) mod common;
+pub(crate) mod heading;
+pub(crate) mod number;
+pub(crate) mod position;
+pub(crate) mod slider;
+pub(crate) mod toggle;

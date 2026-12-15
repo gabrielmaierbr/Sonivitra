@@ -1,0 +1,212 @@
+//! Opções que aparecem em mais de uma página: velocidade das animações,
+//! sumir sem música, quadros por segundo, tempo do atalho "mostrar" e os
+//! botões de reprodução.
+
+use sonivitra_render::Rect;
+
+use crate::settings::modules::card::setting_card;
+use crate::settings::modules::combo::combo_setting;
+use crate::settings::modules::number::number_setting;
+use crate::settings::ui::{Ui, icon, id};
+use crate::settings::{Model, PageCtx};
+
+/// Velocidade das animações (a mesma em Geral e na aba da ilha).
+pub(crate) fn animation_speed_setting(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
+    let s = model.strings;
+    let v = model.config.animation_speed();
+    if let Some(v) = number_setting(
+        ui,
+        p,
+        "animation_speed",
+        icon::SYNC,
+        s.get("animation_speed"),
+        &format!("{v:.2}×"),
+        v,
+        sonivitra_storage::ANIMATION_SPEED,
+        0.25,
+    ) {
+        model.config.animation_speed = v;
+        p.changed();
+    }
+}
+
+/// Some depois de tantos segundos sem música (widgets; a ilha tem o dela).
+pub(crate) fn hide_idle_setting(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    let s = model.strings;
+    // Segundos com uma casa decimal; 0 = nunca. Fora dos limites, fica no
+    // mais próximo. Vírgula ou ponto, como o usuário digitar.
+    let idle = model.config.widgets[index].hide_idle;
+    let (min, max) = sonivitra_storage::IDLE_LIMITS;
+    let sep = s.get("decimal_sep");
+    let show = |v: f32| {
+        if v.fract() == 0.0 {
+            format!("{v:.0}")
+        } else {
+            format!("{v:.1}").replace('.', sep)
+        }
+    };
+    let desc = s.fmt("idle.desc", &[("min", &show(min)), ("max", &show(max))]);
+    let field_w = 96.0;
+    let unit = s.get("idle.unit");
+    let unit_w = ui.st.body.measure(unit, 200.0).0;
+    let (_, c) = setting_card(
+        ui,
+        p,
+        icon::HIDE,
+        s.get("idle.title"),
+        &desc,
+        field_w + 8.0 + unit_w,
+    );
+    let cy = c.y + c.h / 2.0;
+    let field = Rect::new(c.x, cy - 16.0, field_w, 32.0);
+    if let Some(t) = ui.text_box(id("hide_idle"), field, &show(idle), 5) {
+        let typed: String = t
+            .trim()
+            .replace(',', ".")
+            .chars()
+            .filter(|c| c.is_ascii_digit() || *c == '.')
+            .collect();
+        let n = match typed.parse::<f32>() {
+            Ok(v) => sonivitra_storage::idle_seconds(v),
+            Err(_) => idle,
+        };
+        if n != idle {
+            model.config.widgets[index].hide_idle = n;
+            p.changed();
+        }
+    }
+    ui.text(
+        unit,
+        &ui.st.body,
+        Rect::new(field.right() + 8.0, cy - 12.0, unit_w + 2.0, 24.0),
+        ui.theme.text2,
+    );
+}
+
+/// Quadros por segundo do widget `index` (na ilha: o desenho e a animação
+/// de abrir e fechar).
+pub(crate) fn fps_setting(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    let s = model.strings;
+    const FPS: [u32; 8] = [30, 60, 120, 144, 165, 180, 240, 0];
+    let wc = &model.config.widgets[index];
+    let options: Vec<String> = FPS
+        .iter()
+        .map(|&f| match f {
+            0 => s.get("fps.display").to_string(),
+            n => s.fmt("fps.value", &[("n", &n.to_string())]),
+        })
+        .collect();
+    let sel = FPS.iter().position(|&f| f == wc.fps).unwrap_or(1);
+    if let Some(i) = combo_setting(
+        ui,
+        p,
+        "fps",
+        icon::STOPWATCH,
+        s.get("fps.title"),
+        s.get("fps.desc"),
+        &options,
+        sel,
+    ) {
+        model.config.widgets[index].fps = FPS[i];
+        p.changed();
+    }
+}
+
+/// Tempo à vista com o atalho "mostrar", do widget `index`.
+pub(crate) fn peek_seconds_setting(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    let s = model.strings;
+    let (lo, hi) = sonivitra_storage::PEEK_LIMITS;
+    let secs = model.config.widgets[index].peek_seconds.clamp(lo, hi);
+    let label = s.fmt("hotkeys.seconds", &[("n", &format!("{secs:.0}"))]);
+    if let Some(v) = number_setting(
+        ui,
+        p,
+        "peek_seconds",
+        icon::STOPWATCH,
+        s.get("peek_seconds"),
+        &label,
+        secs,
+        (lo, hi),
+        1.0,
+    ) {
+        model.config.widgets[index].peek_seconds = v;
+        p.changed();
+    }
+}
+
+/// Onde ficam os botões de reprodução (na página do widget e no editor).
+pub(crate) fn controls_combo(
+    ui: &mut Ui,
+    p: &mut PageCtx,
+    model: &Model,
+    index: usize,
+) -> Option<&'static str> {
+    let s = model.strings;
+    const CONTROLS: [&str; 4] = ["cover", "hover", "inline", "none"];
+    let options: Vec<String> = CONTROLS
+        .iter()
+        .map(|c| s.get(&format!("controls.{c}")).to_string())
+        .collect();
+    let sel = CONTROLS
+        .iter()
+        .position(|c| *c == model.config.widgets[index].appearance.controls)
+        .unwrap_or(0);
+    combo_setting(
+        ui,
+        p,
+        "controls",
+        icon::PLAY,
+        s.get("controls.title"),
+        s.get("controls.desc"),
+        &options,
+        sel,
+    )
+    .map(|i| CONTROLS[i])
+}
+
+/// Estilo e tamanho dos botões de reprodução; devolve os botões mudados.
+pub(crate) fn buttons_settings(
+    ui: &mut Ui,
+    p: &mut PageCtx,
+    model: &Model,
+    index: usize,
+) -> Option<sonivitra_storage::design::Buttons> {
+    use sonivitra_storage::design::{BUTTON_SIZE, BUTTON_STYLES};
+    let s = model.strings;
+    let current = &model.config.widgets[index].design.buttons;
+    let mut b = current.clone();
+    let options: Vec<String> = BUTTON_STYLES
+        .iter()
+        .map(|k| s.get(&format!("buttons.style.{k}")).to_string())
+        .collect();
+    let sel = BUTTON_STYLES
+        .iter()
+        .position(|k| *k == b.style)
+        .unwrap_or(0);
+    if let Some(i) = combo_setting(
+        ui,
+        p,
+        "buttons.style",
+        icon::COLOR,
+        s.get("buttons.style.title"),
+        s.get("buttons.style.desc"),
+        &options,
+        sel,
+    ) {
+        b.style = BUTTON_STYLES[i].into();
+    }
+    if let Some(v) = number_setting(
+        ui,
+        p,
+        "buttons.size",
+        icon::RESIZE,
+        s.get("buttons.size"),
+        &format!("{:.0}%", b.size),
+        b.size,
+        BUTTON_SIZE,
+        5.0,
+    ) {
+        b.size = v;
+    }
+    (b != *current).then_some(b)
+}

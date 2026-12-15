@@ -1,0 +1,52 @@
+//! Item da navegação lateral.
+
+use sonivitra_render::{Color, Rect};
+
+use super::{Id, Ui};
+
+impl<'f, 'a> Ui<'f, 'a> {
+    /// Item da navegação lateral. Recolhida, só o ícone.
+    pub fn nav_item(
+        &mut self,
+        id: Id,
+        rect: Rect,
+        glyph: &str,
+        label: &str,
+        selected: bool,
+    ) -> bool {
+        let r = self.interact(id, rect, true);
+        let t = self.theme;
+        let fill = if selected {
+            t.selection
+        } else if r.held {
+            t.subtle_pressed
+        } else if r.hovered {
+            t.subtle_hover
+        } else {
+            Color::TRANSPARENT
+        };
+        self.frame.fill_round_rect(rect, 4.0, fill);
+        let pill = self.anim(id ^ 1, if selected { 1.0 } else { 0.0 }, 0.08);
+        if pill > 0.0 {
+            let h = 16.0 * pill;
+            self.frame.fill_round_rect(
+                Rect::new(rect.x, rect.y + (rect.h - h) / 2.0, 3.0, h),
+                1.5,
+                t.accent,
+            );
+        }
+        let ink = if selected { t.on_selection } else { t.text };
+        self.text(
+            glyph,
+            &self.st.icon,
+            Rect::new(rect.x + 4.0, rect.y, 40.0, rect.h),
+            ink,
+        );
+        if rect.w > 60.0 {
+            let lr = Rect::new(rect.x + 48.0, rect.y, rect.w - 56.0, rect.h);
+            self.text(label, &self.st.body, lr, ink);
+        }
+        self.focus_ring(r, rect, 4.0);
+        r.clicked
+    }
+}
