@@ -216,6 +216,8 @@ mod tests {
     use super::*;
     use crate::i18n::Lang;
 
+    /// Arquivo de teste numa pasta do processo; cada teste usa nomes
+    /// próprios (eles rodam ao mesmo tempo).
     fn file(name: &str, text: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("sonivitra-import-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -256,16 +258,16 @@ mod tests {
         let current = WidgetConfig::new(1, "x", "");
         let e = |name: &str, text: &str, t| read(&s, &file(name, text), &current, t).err().unwrap();
         assert_eq!(
-            e("c.rs", COMPONENT, Target::Widget),
+            e("erro-c.rs", COMPONENT, Target::Widget),
             s.get("import.component")
         );
         assert_eq!(
-            e("w.rs", WIDGET, Target::Island),
+            e("erro-w.rs", WIDGET, Target::Island),
             s.get("import.not_island")
         );
         let bad = WIDGET.replacen("BG_OPACITY: f32 = 1.0", "BG_OPACITY: f32 = 2.0", 1);
         assert_ne!(bad, WIDGET);
-        let msg = e("b.rs", &bad, Target::Widget);
+        let msg = e("erro-b.rs", &bad, Target::Widget);
         assert!(
             msg.starts_with("linha ") && msg.contains("BG_OPACITY"),
             "{msg}"
