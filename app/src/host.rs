@@ -469,7 +469,7 @@ impl Host {
 
     /// Só a parte dentro do formato recebe cliques; o resto passa para o que
     /// estiver atrás. `shape` é o formato do fundo (ver
-    /// [`sonivitra_widgets::media::outline`]) num desenho de `size` DIP.
+    /// [`sonivitra_widgets::modules::shapes::outline`]) num desenho de `size` DIP.
     /// `margin` é a margem em volta, nas mesmas unidades de `size`.
     pub fn set_shape(&mut self, shape: &str, size: (f32, f32), radius: f32, margin: f32) {
         use windows::Win32::Graphics::Gdi::{CreatePolygonRgn, SetWindowRgn, WINDING};
@@ -482,10 +482,13 @@ impl Host {
         if margin > 0.0 {
             // Região cortaria os efeitos: os cliques seguem o cursor.
             if self.region.as_ref() != Some(&key) {
-                let poly = sonivitra_widgets::media::outline(shape, size.0, size.1, radius)
-                    .unwrap_or_else(|| {
-                        sonivitra_widgets::media::rounded_outline(size.0, size.1, radius)
-                    });
+                let poly =
+                    sonivitra_widgets::modules::shapes::outline(shape, size.0, size.1, radius)
+                        .unwrap_or_else(|| {
+                            sonivitra_widgets::modules::shapes::rounded_outline(
+                                size.0, size.1, radius,
+                            )
+                        });
                 let (sx, sy) = (
                     cw as f32 / (size.0 + 2.0 * margin),
                     ch as f32 / (size.1 + 2.0 * margin),
@@ -511,10 +514,11 @@ impl Host {
         }
         // Com margem, até o retângulo de sempre precisa de região: fora do
         // widget os cliques passam.
-        let points =
-            sonivitra_widgets::media::outline(shape, size.0, size.1, radius).or_else(|| {
-                (margin > 0.0)
-                    .then(|| sonivitra_widgets::media::rounded_outline(size.0, size.1, radius))
+        let points = sonivitra_widgets::modules::shapes::outline(shape, size.0, size.1, radius)
+            .or_else(|| {
+                (margin > 0.0).then(|| {
+                    sonivitra_widgets::modules::shapes::rounded_outline(size.0, size.1, radius)
+                })
             });
         unsafe {
             match points {

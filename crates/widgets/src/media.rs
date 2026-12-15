@@ -4,6 +4,12 @@
 use sonivitra_render::{Align, Color, FontWeight, Frame, Graphics, Image, Rect, TextStyle};
 use sonivitra_storage::design::{self, Design};
 
+use crate::modules::blurred_text::blurred_text;
+use crate::modules::easing::smoothstep;
+use crate::modules::marquee::marquee_text;
+use crate::modules::picture::load_picture;
+use crate::modules::shapes::{outline, point_in, rect, rounded_outline};
+use crate::modules::text_style::{lyrics_style, roman_style, text_style};
 use crate::palette::{Palette, mix};
 
 /// Como o texto da ilha recolhida aparece.
@@ -332,79 +338,6 @@ pub struct MediaWidget {
 
 /// Quanto tempo a barra do volume fica à vista.
 const VOLUME_SECONDS: f32 = 1.4;
-
-fn rect([x, y, w, h]: [f32; 4]) -> Rect {
-    Rect::new(x, y, w, h)
-}
-
-/// Família escolhida no desenho ou, sem escolha, a do Windows.
-fn family(font: &str, display: bool) -> &str {
-    match font {
-        "" if display => "Segoe UI Variable Display",
-        "" => "Segoe UI Variable Text",
-        f => f,
-    }
-}
-
-fn text_style(
-    graphics: &Graphics,
-    t: &design::Text,
-    display: bool,
-    font: &str,
-) -> windows::core::Result<TextStyle> {
-    let family = family(font, display);
-    let weight = if t.bold {
-        FontWeight::Semibold
-    } else {
-        FontWeight::Regular
-    };
-    let align = match t.align.as_str() {
-        "center" => Align::Center,
-        "right" => Align::Trailing,
-        _ => Align::Leading,
-    };
-    graphics.text_style_with(family, weight, t.size, align, false)
-}
-
-fn roman_style(
-    graphics: &Graphics,
-    t: &design::Text,
-    font: &str,
-) -> windows::core::Result<TextStyle> {
-    let align = match t.align.as_str() {
-        "center" => Align::Center,
-        "right" => Align::Trailing,
-        _ => Align::Leading,
-    };
-    graphics.text_style_with(
-        family(font, false),
-        FontWeight::Regular,
-        (t.size * 0.72).max(8.0),
-        align,
-        true,
-    )
-}
-
-fn lyrics_style(
-    graphics: &Graphics,
-    t: &design::Text,
-    font: &str,
-    wrap: bool,
-) -> windows::core::Result<TextStyle> {
-    let weight = if t.bold {
-        FontWeight::Semibold
-    } else {
-        FontWeight::Regular
-    };
-    let align = match t.align.as_str() {
-        "center" => Align::Center,
-        "right" => Align::Trailing,
-        _ => Align::Leading,
-    };
-    // Com quebra de linha: versos longos ocupam duas linhas em vez de cortar.
-    // Na barra de tarefas cabe uma linha só, com reticências.
-    graphics.text_style_with(family(font, true), weight, t.size, align, wrap)
-}
 
 impl MediaWidget {
     pub fn new(graphics: &Graphics, design: &Design) -> windows::core::Result<Self> {
@@ -1934,105 +1867,6 @@ impl MediaWidget {
     }
 }
 
-/// O ponto está dentro do polígono (regra par-ímpar)?
-fn point_in(poly: &[(f32, f32)], (x, y): (f32, f32)) -> bool {
-    let mut inside = false;
-    let mut j = poly.len() - 1;
-    for i in 0..poly.len() {
-        let (xi, yi) = poly[i];
-        let (xj, yj) = poly[j];
-        if (yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi {
-            inside = !inside;
-        }
-        j = i;
-    }
-    inside
-}
-
-/// Lê a imagem `file` da pasta de imagens; `None` sem arquivo ou ilegível.
-fn load_picture(graphics: &Graphics, file: &str) -> Option<(String, sonivitra_render::Animation)> {
-    if file.is_empty() {
-        return None;
-    }
-    let path = sonivitra_storage::pictures_dir().join(file);
-    let bytes = std::fs::read(&path).ok()?;
-    match graphics.animation(&bytes) {
-        Ok(a) => Some((file.to_string(), a)),
-        Err(e) => {
-            eprintln!("imagem ilegível ({file}): {e}");
-            None
-        }
-    }
-}
-
-/// Contorno do widget `w × h` num formato além do retângulo arredondado
-/// (`None` para ele). Usado no desenho e na área que recebe cliques.
-pub fn outline(shape: &str, w: f32, h: f32, radius: f32) -> Option<Vec<(f32, f32)>> {
-    use std::f32::consts::TAU;
-    let m = w.min(h);
-    let ring = |n: usize, f: &dyn Fn(f32) -> (f32, f32)| -> Vec<(f32, f32)> {
-        (0..n).map(|i| f(i as f32 * TAU / n as f32)).collect()
-    };
-    let (cx, cy, a, b) = (w / 2.0, h / 2.0, w / 2.0, h / 2.0);
-    Some(match shape {
-        "pill" => corners(w, h, [m / 2.0; 4]),
-        "leaf" => {
-            let big = m * 0.45;
-            let small = radius.clamp(0.0, m * 0.2);
-            corners(w, h, [big, small, big, small])
-        }
-        "squircle" => ring(128, &|t| {
-            // Superelipse de expoente 4: lados retos e cantos bem suaves.
-            let (c, s) = (t.cos(), t.sin());
-            (
-                cx + a * c.signum() * c.abs().sqrt(),
-                cy + b * s.signum() * s.abs().sqrt(),
-            )
-        }),
-        "hexagon" => {
-            let k = (h * 0.29).min(w * 0.25);
-            vec![
-                (k, 0.0),
-                (w - k, 0.0),
-                (w, h / 2.0),
-                (w - k, h),
-                (k, h),
-                (0.0, h / 2.0),
-            ]
-        }
-        _ => return None,
-    })
-}
-
-/// Contorno do retângulo arredondado de sempre.
-pub fn rounded_outline(w: f32, h: f32, radius: f32) -> Vec<(f32, f32)> {
-    corners(w, h, [radius; 4])
-}
-
-/// Retângulo `w × h` com raio próprio em cada canto (superior esquerdo,
-/// superior direito, inferior direito, inferior esquerdo).
-fn corners(w: f32, h: f32, r: [f32; 4]) -> Vec<(f32, f32)> {
-    use std::f32::consts::FRAC_PI_2;
-    let lim = w.min(h) / 2.0;
-    let r = r.map(|v| v.clamp(0.0, lim));
-    // Centro de cada arco e o ângulo onde ele começa (sentido horário).
-    let arcs = [
-        (r[0], r[0], 2.0 * FRAC_PI_2, r[0]),
-        (w - r[1], r[1], 3.0 * FRAC_PI_2, r[1]),
-        (w - r[2], h - r[2], 0.0, r[2]),
-        (r[3], h - r[3], FRAC_PI_2, r[3]),
-    ];
-    let mut points = Vec::new();
-    for (cx, cy, start, radius) in arcs {
-        let n = if radius > 0.0 { 16 } else { 1 };
-        for i in 0..n {
-            let t = start + FRAC_PI_2 * i as f32 / (n - 1).max(1) as f32;
-            points.push((cx + radius * t.cos(), cy + radius * t.sin()));
-        }
-    }
-    points
-}
-
 /// Altura (fração da área) onde fica a linha cantada.
 const LYRICS_ANCHOR: f32 = 0.3;
 
@@ -2414,22 +2248,6 @@ pub(crate) fn paint_cover_ring(
     }
 }
 
-/// Texto com um desfoque simples: cópias deslocadas em círculo, mais fracas.
-/// Sem camadas nem efeitos, então funciona dentro de recortes e prévias.
-fn blurred_text(frame: &Frame<'_>, text: &str, style: &TextStyle, r: Rect, c: Color, radius: f32) {
-    if radius < 0.3 {
-        frame.text(text, style, r, c);
-        return;
-    }
-    const N: usize = 8;
-    let each = c.with_alpha(c.a * 0.24);
-    for k in 0..N {
-        let a = k as f32 * std::f32::consts::TAU / N as f32;
-        let (dx, dy) = (a.cos() * radius, a.sin() * radius);
-        frame.text(text, style, Rect::new(r.x + dx, r.y + dy, r.w, r.h), each);
-    }
-}
-
 /// Reagrupa as bandas da análise em `n` barras (o máximo de cada grupo; com
 /// mais barras que bandas, repete as vizinhas).
 pub(crate) fn regroup(levels: &[f32], n: usize) -> Vec<f32> {
@@ -2722,11 +2540,6 @@ fn paint_play_pause(frame: &Frame<'_>, cx: f32, cy: f32, s: f32, t: f32, color: 
     }
 }
 
-fn smoothstep(t: f32) -> f32 {
-    let t = t.clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
-}
-
 /// Posição da barra `i` (banda 0 = a mais grave) conforme a ordem.
 fn slot(i: usize, n: usize, order: BarOrder) -> usize {
     match order {
@@ -2993,41 +2806,6 @@ fn paint_curve(
     for pair in top.windows(2) {
         frame.line(pair[0], pair[1], 2.0, palette.bar_high.with_alpha(opacity));
     }
-}
-
-/// Texto numa linha que, sem caber, vai e volta devagar para mostrar o resto:
-/// parado 2 s no começo, anda até o fim, parado 2 s e volta. `t` é o tempo
-/// desde que o texto apareceu, em segundos.
-fn marquee_text(frame: &Frame<'_>, text: &str, style: &TextStyle, r: Rect, color: Color, t: f32) {
-    const PAUSE: f32 = 2.0;
-    const SPEED: f32 = 30.0;
-    let full = style.measure(text, 100_000.0).0;
-    let overflow = full - r.w;
-    if overflow <= 0.5 {
-        frame.text(text, style, r, color);
-        return;
-    }
-    let travel = overflow / SPEED;
-    let period = 2.0 * (PAUSE + travel);
-    let p = t % period;
-    let k = if p < PAUSE {
-        0.0
-    } else if p < PAUSE + travel {
-        (p - PAUSE) / travel
-    } else if p < 2.0 * PAUSE + travel {
-        1.0
-    } else {
-        1.0 - (p - 2.0 * PAUSE - travel) / travel
-    };
-    let k = k * k * (3.0 - 2.0 * k);
-    frame.push_clip(r);
-    frame.text(
-        text,
-        style,
-        Rect::new(r.x - overflow * k, r.y, full + 2.0, r.h),
-        color,
-    );
-    frame.pop_clip();
 }
 
 /// Altura do símbolo de intervalo: num espaço baixo (a barra), centrado; num

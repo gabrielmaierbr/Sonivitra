@@ -3,7 +3,8 @@
 
 use sonivitra_render::{Color, Frame, Rect};
 
-use crate::media::{NowPlaying, paint_cover_ring, regroup, rounded_outline};
+use crate::media::{NowPlaying, paint_cover_ring, regroup};
+use crate::modules::shapes::rounded_outline;
 use crate::palette::Palette;
 
 /// Como a ilha recolhida aparece.

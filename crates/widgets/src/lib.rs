@@ -5,4 +5,5 @@
 
 pub mod island;
 pub mod media;
+pub mod modules;
 pub mod palette;
