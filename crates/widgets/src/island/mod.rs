@@ -3,6 +3,7 @@
 
 use sonivitra_render::{Color, Frame, Rect};
 
+use crate::modules::easing::smoothstep;
 use crate::modules::shapes::rounded_outline;
 use crate::modules::spectrum::{regroup, ring};
 use crate::palette::Palette;
@@ -362,25 +363,28 @@ pub fn open_frame(
             )
         }
         "stretch" => {
-            // Primeiro alarga (como a ilha esticando para os lados) e depois
-            // desce até a altura do widget.
-            let tw = (tt / 0.4).min(1.06);
-            let th = ((tt - 0.22) / 0.78).clamp(0.0, 1.08);
-            let l = |a: f32, b: f32, k: f32| a + (b - a) * k;
-            let rect = Rect::new(
-                l(from.x, card.x, tw),
-                l(from.y, card.y, th),
-                l(from.w, card.w, tw).max(1.0),
-                l(from.h, card.h, th).max(1.0),
-            );
+            // Uma cápsula estreita desce da ilha até a altura do widget e só
+            // então abre para os lados (com um pouco de sobra).
+            let (cx, top) = (from.x + from.w / 2.0, from.y);
+            let narrow = from.h.max(card.w * 0.22).min(card.w);
+            // Antes, a ilha se recolhe na cápsula.
+            let pinch = smoothstep(ramp(0.0, 0.2));
+            let narrow = from.w + (narrow - from.w) * pinch;
+            let down = smoothstep(ramp(0.12, 0.5));
+            let open = ramp(0.4, 1.0);
+            let open = 1.0 - (1.0 - open).powi(3) + 0.06 * (std::f32::consts::PI * open).sin();
+            let w = narrow + (card.w - narrow) * open;
+            let h = from.h + (card.h - from.h) * down;
+            let x = cx + (card.x + card.w / 2.0 - cx) * open - w / 2.0;
+            let y = top + (card.y - top) * down;
             riding(
                 OpenFrame {
                     morph: true,
-                    rect,
-                    radius: from_radius + (card_radius - from_radius) * th.min(1.0),
+                    rect: Rect::new(x, y, w.max(1.0), h.max(1.0)),
+                    radius: (w.min(h) / 2.0) + (card_radius - w.min(h) / 2.0) * ramp(0.6, 1.0),
                     fill: 1.0,
-                    content: ramp(0.3, 0.75),
-                    collapsed: 1.0 - ramp(0.0, 0.25),
+                    content: ramp(0.55, 0.9),
+                    collapsed: 1.0 - ramp(0.0, 0.15),
                     collapsed_fill: 0.0,
                     ..still
                 },
@@ -388,19 +392,30 @@ pub fn open_frame(
             )
         }
         "bloom" => {
-            // Uma gota que incha: continua redonda como a ilha até o fim e
-            // só então assenta nos cantos do widget.
-            let rect = lerp_rect(from, card, tt);
-            let round = rect.w.min(rect.h) / 2.0;
-            let settle = ramp(0.7, 1.0);
+            // Uma gota: um círculo sai do centro da ilha, incha até a altura
+            // do widget descendo para o lugar dele e só então se alarga.
+            let (ic, cc) = (
+                (from.x + from.w / 2.0, from.y + from.h / 2.0),
+                (card.x + card.w / 2.0, card.y + card.h / 2.0),
+            );
+            let grow = smoothstep(ramp(0.12, 0.6));
+            let side = from.h + (card.h - from.h) * grow;
+            let widen = ramp(0.5, 1.0);
+            let widen = 1.0 - (1.0 - widen).powi(3);
+            // Antes, a ilha se recolhe no círculo.
+            let pinch = smoothstep(ramp(0.0, 0.2));
+            let side0 = from.w + (side - from.w) * pinch;
+            let w = side0 + (card.w - side0) * widen;
+            let (x, y) = (ic.0 + (cc.0 - ic.0) * grow, ic.1 + (cc.1 - ic.1) * grow);
+            let round = w.min(side) / 2.0;
             riding(
                 OpenFrame {
                     morph: true,
-                    rect,
-                    radius: round + (card_radius - round) * settle,
+                    rect: Rect::new(x - w / 2.0, y - side / 2.0, w.max(1.0), side.max(1.0)),
+                    radius: round + (card_radius - round) * ramp(0.75, 1.0),
                     fill: 1.0,
-                    content: ramp(0.25, 0.7),
-                    collapsed: 1.0 - ramp(0.0, 0.3),
+                    content: ramp(0.6, 0.95),
+                    collapsed: 1.0 - ramp(0.0, 0.2),
                     collapsed_fill: 0.0,
                     ..still
                 },

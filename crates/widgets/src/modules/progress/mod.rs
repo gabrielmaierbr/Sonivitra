@@ -5,6 +5,7 @@ use sonivitra_render::{Color, Frame, Rect};
 use crate::palette::Palette;
 
 pub mod dots;
+pub mod fx;
 pub mod gradient;
 pub mod plain;
 pub mod segments;
@@ -28,7 +29,9 @@ pub struct Track {
 }
 
 /// Barra de progresso com o desenho escolhido (`style`, um de
-/// `PROGRESS_STYLES`). `pos_ms` anda a onda do estilo ondulado.
+/// `PROGRESS_STYLES`) ou, se houver, com o efeito do desenho (`fx`, com o
+/// mouse sobre o widget de 0 a 1). `pos_ms` anda a onda e as partículas.
+#[allow(clippy::too_many_arguments)]
 pub fn paint(
     frame: &Frame<'_>,
     palette: &Palette,
@@ -37,6 +40,7 @@ pub fn paint(
     opacity: f32,
     style: &str,
     pos_ms: i64,
+    fx: Option<(fx::ProgressFx, f32)>,
 ) {
     let frac = frac.clamp(0.0, 1.0);
     let rest = palette.secondary;
@@ -52,6 +56,10 @@ pub fn paint(
         opacity,
         pos_ms,
     };
+    if let Some((fx, hover)) = fx {
+        fx::paint(frame, &track, fx, hover);
+        return;
+    }
     match style {
         "wavy" => wavy::paint(frame, palette, &track),
         "thick" => thick::paint(frame, palette, &track),

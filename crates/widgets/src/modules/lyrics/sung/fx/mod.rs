@@ -21,7 +21,6 @@ use sonivitra_storage::effects::Effect;
 
 use super::super::text::sung_rects;
 use super::{Rows, SungColors};
-use crate::modules::easing::smoothstep;
 
 /// Estilos de efeito de letra.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -93,8 +92,10 @@ pub(crate) struct Ctx<'a, 'f> {
     /// A palavra atual inteira e o trecho dela já cantado.
     pub word: Vec<Rect>,
     pub sweep: Vec<Rect>,
-    /// A palavra anterior (para deslizar dela para a atual).
+    /// A palavra anterior inteira.
     pub prev: Option<Rect>,
+    /// O destaque que desliza de palavra em palavra (no texto).
+    pub slid: Option<Rect>,
     /// Quanto da palavra atual já foi cantado (0 a 1).
     pub frac: f32,
     pub still: bool,
@@ -161,22 +162,9 @@ impl Ctx<'_, '_> {
         Some((x, r))
     }
 
-    /// Retângulo que desliza da palavra anterior para a atual logo no
-    /// começo dela (na mesma linha do texto).
+    /// Onde está o destaque que desliza de palavra em palavra (na tela).
     pub fn slide(&self) -> Option<Rect> {
-        let cur = self.word_rect()?;
-        match self.prev.map(|r| self.abs(r)) {
-            Some(prev) if !self.still && (prev.y - cur.y).abs() < 1.0 => {
-                let k = smoothstep(self.frac * 4.0);
-                Some(Rect::new(
-                    prev.x + (cur.x - prev.x) * k,
-                    cur.y,
-                    prev.w + (cur.w - prev.w) * k,
-                    cur.h,
-                ))
-            }
-            _ => Some(cur),
-        }
+        self.slid.map(|r| self.abs(r))
     }
 
     /// Escala do efeito: 1 para uma letra de uns 30 DIP de altura.
@@ -184,20 +172,6 @@ impl Ctx<'_, '_> {
         self.word_rect()
             .map_or(1.0, |r| (r.h / 30.0).clamp(0.35, 2.0))
     }
-}
-
-/// Bytes da palavra antes de `start` em `text` (sem os espaços).
-fn previous_word(text: &str, start: usize) -> Option<(usize, usize)> {
-    let head = text.get(..start)?.trim_end();
-    if head.is_empty() {
-        return None;
-    }
-    let from = head
-        .char_indices()
-        .rev()
-        .find(|(_, c)| c.is_whitespace())
-        .map_or(0, |(i, c)| i + c.len_utf8());
-    Some((from, head.len()))
 }
 
 /// Desenha a linha cantada `text` em `tr` com o efeito `fx`.
@@ -229,7 +203,10 @@ pub fn paint(
         .get(done.len()..)
         .map(<[Rect]>::to_vec)
         .unwrap_or_default();
-    let prev = previous_word(text, s.word.0).and_then(|(a, b)| range(a, b).last().copied());
+    let whole = super::slide::word_at(text, s.word.0);
+    let prev = super::slide::word_before(text, whole.0)
+        .and_then(|w| super::slide::rect_of(style, text, wrap, w));
+    let slid = super::slide::slide(style, text, wrap, s, still);
     let fade = c.lit.a;
     let ctx = Ctx {
         frame,
@@ -243,6 +220,7 @@ pub fn paint(
         word,
         sweep,
         prev,
+        slid,
         frac: if still {
             if s.frac > 0.0 { 1.0 } else { 0.0 }
         } else {
@@ -273,13 +251,5 @@ mod tests {
         for key in sonivitra_storage::portable::FxKind::Lyrics.styles() {
             assert!(Style::parse(key).is_some(), "{key}");
         }
-    }
-
-    #[test]
-    fn palavra_anterior() {
-        let t = "A noite dança";
-        assert_eq!(previous_word(t, 8), Some((2, 7)));
-        assert_eq!(previous_word(t, 2), Some((0, 1)));
-        assert_eq!(previous_word(t, 0), None);
     }
 }

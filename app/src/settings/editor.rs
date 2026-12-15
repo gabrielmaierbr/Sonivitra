@@ -772,17 +772,29 @@ fn properties(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     if p.editor.selected == Some(PartId::Progress) {
         section(ui, p, s.get("part.progress"));
         let pr = model.config.widgets[index].design.progress.clone();
+        // Os desenhos de sempre e, depois, os efeitos dos componentes (estes
+        // ficam em `effects`, com as cores deles).
         let styles = sonivitra_storage::design::PROGRESS_STYLES;
+        let effects = sonivitra_storage::effects::PROGRESS;
         let options: Vec<String> = styles
             .iter()
             .map(|v| s.get(&format!("progress_style.{v}")).to_string())
+            .chain(
+                effects
+                    .iter()
+                    .map(|(k, _, _)| s.get(&format!("fx_progress.{k}")).to_string()),
+            )
             .collect();
         let current = if pr.style.is_empty() {
             "line"
         } else {
             pr.style.as_str()
         };
-        let sel = styles.iter().position(|v| *v == current).unwrap_or(0);
+        let fx = model.config.widgets[index].design.effects.progress.as_ref();
+        let sel = fx
+            .and_then(|e| effects.iter().position(|(k, _, _)| *k == e.style))
+            .map(|i| styles.len() + i)
+            .unwrap_or_else(|| styles.iter().position(|v| *v == current).unwrap_or(0));
         if let Some(i) = combo_setting(
             ui,
             p,
@@ -793,12 +805,20 @@ fn properties(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
             &options,
             sel,
         ) {
-            let v = if i == 0 {
-                String::new()
-            } else {
-                styles[i].to_string()
-            };
-            change(p, model, index, move |d| d.progress.style = v.clone());
+            match styles.get(i) {
+                Some(v) => {
+                    let v = if i == 0 { String::new() } else { v.to_string() };
+                    change(p, model, index, move |d| {
+                        d.progress.style = v;
+                        d.effects.progress = None;
+                    });
+                }
+                None => {
+                    let e =
+                        sonivitra_storage::effects::Effect::progress(effects[i - styles.len()].0);
+                    change(p, model, index, move |d| d.effects.progress = e);
+                }
+            }
         }
         if let Some(v) = toggle_setting(
             ui,

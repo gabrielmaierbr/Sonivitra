@@ -163,6 +163,24 @@ pub(crate) fn color_setting(
         chosen = Some(format!("#{r:02X}{g:02X}{b:02X}"));
     }
     x += field_w + 8.0;
+    // A cor do campo, para ver o que o código quer dizer. Automática: só a
+    // borda, cortada por um traço.
+    let sample = Rect::new(x, cy - 16.0, 32.0, 32.0);
+    match parse_hex(value) {
+        Some((r, g, b)) => {
+            let c = sonivitra_render::Color::rgba(r, g, b, 1.0);
+            ui.frame.fill_round_rect(sample, 6.0, c);
+        }
+        None => ui.frame.line(
+            (sample.x + 8.0, sample.bottom() - 8.0),
+            (sample.right() - 8.0, sample.y + 8.0),
+            1.5,
+            ui.theme.control_stroke,
+        ),
+    }
+    ui.frame
+        .stroke_round_rect(sample, 6.0, 1.0, ui.theme.control_stroke);
+    x += sample.w + 8.0;
     if ui.button(
         id(&format!("auto.{key}")),
         Rect::new(x, cy - 16.0, reset_w, 32.0),

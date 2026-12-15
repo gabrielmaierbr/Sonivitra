@@ -12,6 +12,7 @@ pub mod edge;
 pub mod fx;
 pub mod glow;
 pub mod marker;
+pub mod slide;
 pub mod underline;
 
 /// Cores do destaque por sílaba (já com a transparência do quadro).
@@ -103,7 +104,7 @@ pub fn paint(
         rects.len()
     };
     let marked = matches!(effect, WordSync::Marker | WordSync::Underline);
-    if marked && let Some(r) = slide(&rects, done, s.frac, still) {
+    if marked && let Some(r) = slide::slide(style, text, wrap, s, still) {
         let (y, h) = rows.of(r);
         if effect == WordSync::Marker {
             marker::paint(frame, tr.x + r.x, y, r.w, h, c.lit);
@@ -129,25 +130,5 @@ pub fn paint(
     }
     if let Some(r) = rects.last().filter(|_| !still && !whole && s.frac < 1.0) {
         edge::paint(frame, style, text, *r, rows, c.lit);
-    }
-}
-
-/// Realce e sublinhado: desliza da palavra anterior para a atual logo no
-/// começo dela (ou fica na última cantada, entre as palavras).
-fn slide(rects: &[Rect], done: usize, frac: f32, still: bool) -> Option<Rect> {
-    let current = rects.get(done).copied();
-    let previous = done.checked_sub(1).and_then(|i| rects.get(i)).copied();
-    match (current, previous) {
-        (Some(cur), Some(prev)) if !still && (prev.y - cur.y).abs() < 1.0 => {
-            let k = smoothstep(frac * 4.0);
-            Some(Rect::new(
-                prev.x + (cur.x - prev.x) * k,
-                cur.y,
-                prev.w + (cur.w - prev.w) * k,
-                cur.h,
-            ))
-        }
-        (Some(cur), _) => Some(cur),
-        (None, prev) => prev,
     }
 }

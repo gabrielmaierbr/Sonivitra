@@ -254,7 +254,8 @@ impl MediaWidget {
                 0.0
             };
             let area = rect(d.progress.rect);
-            if d.progress.times || d.progress.knob {
+            let fx = self.progress_fx(controls.pointer);
+            if d.progress.times || (d.progress.knob && fx.is_none()) {
                 self.paint_progress_full(
                     frame,
                     palette,
@@ -263,6 +264,7 @@ impl MediaWidget {
                     at.position_ms,
                     at.duration_ms,
                     opacity,
+                    fx,
                 );
             } else {
                 progress::paint(
@@ -273,6 +275,7 @@ impl MediaWidget {
                     opacity,
                     &d.progress.style,
                     at.position_ms,
+                    fx,
                 );
             }
         }
@@ -337,9 +340,12 @@ impl MediaWidget {
         pos_ms: i64,
         duration_ms: i64,
         opacity: f32,
+        fx: Option<(progress::fx::ProgressFx, f32)>,
     ) {
         let p = &self.design.progress;
-        let knob_r = if p.knob {
+        // Com efeito, a cabeça dele marca a posição: sem o botão.
+        let knob = p.knob && fx.is_none();
+        let knob_r = if knob {
             6.0_f32.min(area.h / 2.0 + 2.0)
         } else {
             0.0
@@ -350,8 +356,8 @@ impl MediaWidget {
         } else {
             area
         };
-        progress::paint(frame, palette, bar, frac, opacity, &p.style, pos_ms);
-        if p.knob {
+        progress::paint(frame, palette, bar, frac, opacity, &p.style, pos_ms, fx);
+        if knob {
             let cy = bar.y + bar.h / 2.0;
             let cx = bar.x + bar.w * frac;
             frame.fill_circle(cx, cy, knob_r, palette.button.with_alpha(opacity));
@@ -375,5 +381,15 @@ impl MediaWidget {
             let ew = style.measure(&end, area.w).0 + 2.0;
             frame.text(&end, style, Rect::new(area.right() - ew, y, ew, th), c);
         }
+    }
+
+    /// O efeito de progresso do desenho, com o mouse sobre o widget.
+    fn progress_fx(&self, pointer: f32) -> Option<(progress::fx::ProgressFx, f32)> {
+        self.design
+            .effects
+            .progress
+            .as_ref()
+            .and_then(progress::fx::ProgressFx::from_effect)
+            .map(|fx| (fx, pointer))
     }
 }

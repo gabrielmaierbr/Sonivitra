@@ -44,6 +44,20 @@ pub const LYRICS: [(&str, &str, &str); 10] = [
     ("aqua_lyrics", "#FFD1CA", "#F38397"),
 ];
 
+/// Efeitos de progresso com as cores de cada um.
+pub const PROGRESS: [(&str, &str, &str); 10] = [
+    ("comet", "#60E4FF", "#9782FF"),
+    ("terrain", "#FFB369", "#FF7077"),
+    ("stars", "#D9B1FF", "#8881FF"),
+    ("braid", "#5CEDBE", "#50C8FA"),
+    ("runway", "#FFE293", "#FF7A70"),
+    ("softwave", "#FF94D1", "#A688FF"),
+    ("fluent11_progress", "#70CCFF", "#5776DB"),
+    ("metro_progress", "#46B5FF", "#0078D4"),
+    ("material_progress", "#D0BCFF", "#9971E2"),
+    ("aqua_progress", "#FFD1CA", "#F38397"),
+];
+
 fn is_hex(c: &str) -> bool {
     c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit())
 }
@@ -51,7 +65,16 @@ fn is_hex(c: &str) -> bool {
 impl Effect {
     /// O efeito de letra `style` com as cores dele.
     pub fn lyrics(style: &str) -> Option<Self> {
-        let (style, a, b) = LYRICS.iter().find(|(k, _, _)| *k == style)?;
+        Self::from_list(&LYRICS, style)
+    }
+
+    /// O efeito de progresso `style` com as cores dele.
+    pub fn progress(style: &str) -> Option<Self> {
+        Self::from_list(&PROGRESS, style)
+    }
+
+    fn from_list(list: &[(&str, &str, &str)], style: &str) -> Option<Self> {
+        let (style, a, b) = list.iter().find(|(k, _, _)| *k == style)?;
         Some(Self {
             style: (*style).into(),
             a: (*a).into(),
@@ -133,5 +156,10 @@ mod tests {
         };
         fx.sanitize();
         assert!(fx.is_empty());
+        assert_eq!(FxKind::Progress.styles().len(), PROGRESS.len());
+        for (k, _, _) in PROGRESS {
+            let e = Effect::progress(k).unwrap();
+            assert_eq!(e.clone().sanitize(FxKind::Progress), Some(e));
+        }
     }
 }
