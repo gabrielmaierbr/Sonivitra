@@ -9,4 +9,6 @@ pub(crate) mod heading;
 pub(crate) mod number;
 pub(crate) mod position;
 pub(crate) mod slider;
+pub(crate) mod source;
 pub(crate) mod toggle;
+pub(crate) mod updates;

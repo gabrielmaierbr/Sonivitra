@@ -1,0 +1,413 @@
+//! Onde o widget fica: área de trabalho ou barra de tarefas, e os itens dele
+//! na barra.
+
+use sonivitra_render::Rect;
+
+use crate::settings::modules::card::{card_height, card_text};
+use crate::settings::modules::combo::combo_setting;
+use crate::settings::modules::heading::section;
+use crate::settings::modules::slider::slider_setting;
+use crate::settings::modules::toggle::toggle_setting;
+use crate::settings::ui::{Ui, icon, id};
+use crate::settings::{Model, PageCtx};
+
+/// Onde o widget fica: área de trabalho ou barra de tarefas (sobreposto a um
+/// espaço livre, sem reservar espaço). Devolve `true` se fica na barra.
+pub(crate) fn section_place(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) -> bool {
+    let s = model.strings;
+    section(ui, p, s.get("section.place"));
+    let surfaces = ["desktop", "taskbar"];
+    let options: Vec<String> = ["place.desktop", "place.taskbar"]
+        .iter()
+        .map(|k| s.get(k).to_string())
+        .collect();
+    let wp = &model.config.widgets[index].placement;
+    let sel = surfaces.iter().position(|c| *c == wp.surface).unwrap_or(0);
+    if let Some(i) = combo_setting(
+        ui,
+        p,
+        "surface",
+        icon::LOCATION,
+        s.get("place.title"),
+        s.get(if sel == 1 {
+            "place.taskbar_desc"
+        } else {
+            "place.desktop_desc"
+        }),
+        &options,
+        sel,
+    ) {
+        model.config.widgets[index].placement.surface = surfaces[i].into();
+        p.changed();
+    }
+    let wp = &model.config.widgets[index].placement;
+    if !wp.on_taskbar() {
+        return false;
+    }
+    // Qualquer largura de 120 a 800, de 10 em 10.
+    let (lo, hi) = (120.0f32, 800.0f32);
+    let width = wp.taskbar_width.clamp(lo, hi);
+    let label = s.fmt("width.value", &[("n", &format!("{width:.0}"))]);
+    if let Some(v) = slider_setting(
+        ui,
+        p,
+        "bar_width",
+        icon::RESIZE,
+        s.get("width.title"),
+        &label,
+        (width - lo) / (hi - lo),
+        10.0 / (hi - lo),
+    ) {
+        let w = ((lo + v * (hi - lo)) / 10.0).round() * 10.0;
+        let wp = &mut model.config.widgets[index].placement;
+        wp.taskbar_width = w;
+        // Abaixo da metade fica apertado demais: melhor sumir.
+        wp.taskbar_min = (w * 0.5).max(120.0).min(w);
+        p.changed();
+    }
+    let wp = &model.config.widgets[index].placement;
+    let aligns = ["start", "center", "end"];
+    let options: Vec<String> = ["bar_align.start", "bar_align.center", "bar_align.end"]
+        .iter()
+        .map(|k| s.get(k).to_string())
+        .collect();
+    let sel = aligns
+        .iter()
+        .position(|a| *a == wp.taskbar_align)
+        .unwrap_or(2);
+    if let Some(i) = combo_setting(
+        ui,
+        p,
+        "bar_align",
+        icon::ALIGN,
+        s.get("bar_align.title"),
+        s.get("bar_align.desc"),
+        &options,
+        sel,
+    ) {
+        model.config.widgets[index].placement.taskbar_align = aligns[i].into();
+        p.changed();
+    }
+    bar_items(ui, p, model, index);
+    let wp = &model.config.widgets[index].placement;
+    if wp.taskbar_items.iter().any(|k| k == "cover")
+        && let Some(v) = toggle_setting(
+            ui,
+            p,
+            "bar_round_cover",
+            icon::MUSIC,
+            s.get("bar_round_cover.title"),
+            "",
+            wp.taskbar_round_cover,
+            s,
+        )
+    {
+        model.config.widgets[index].placement.taskbar_round_cover = v;
+        p.changed();
+    }
+    let wp = &model.config.widgets[index].placement;
+    if wp.taskbar_items.iter().any(|k| k == "cover")
+        && let Some(v) = toggle_setting(
+            ui,
+            p,
+            "bar_spin_cover",
+            icon::SYNC,
+            s.get("bar_spin_cover.title"),
+            "",
+            wp.taskbar_spin_cover,
+            s,
+        )
+    {
+        model.config.widgets[index].placement.taskbar_spin_cover = v;
+        p.changed();
+    }
+    let wp = &model.config.widgets[index].placement;
+    if wp.taskbar_items.iter().any(|k| k == "cover")
+        && wp.taskbar_round_cover
+        && let Some(v) = toggle_setting(
+            ui,
+            p,
+            "bar_cover_ring",
+            icon::BARS,
+            s.get("bar_cover_ring.title"),
+            "",
+            wp.taskbar_cover_ring,
+            s,
+        )
+    {
+        model.config.widgets[index].placement.taskbar_cover_ring = v;
+        p.changed();
+    }
+    // Tamanho da capa: começo do slider = automático; depois, de 40% a 100%.
+    let wp = &model.config.widgets[index].placement;
+    if wp.taskbar_items.iter().any(|k| k == "cover") {
+        let (lo, hi) = sonivitra_storage::BAR_COVER;
+        const STEP: f32 = 5.0;
+        let span = (hi - lo) / STEP + 1.0;
+        let size = wp.taskbar_cover_size;
+        let label = if size > 0.0 {
+            format!("{size:.0}%")
+        } else {
+            s.get("bar_font.auto").to_string()
+        };
+        let pos = if size > 0.0 {
+            ((size - lo) / STEP + 1.0) / span
+        } else {
+            0.0
+        };
+        if let Some(v) = slider_setting(
+            ui,
+            p,
+            "bar_cover_size",
+            icon::PICTURE,
+            s.get("bar_cover_size.title"),
+            &label,
+            pos,
+            1.0 / span,
+        ) {
+            let n = (v * span).round();
+            model.config.widgets[index].placement.taskbar_cover_size =
+                if n < 1.0 { 0.0 } else { lo + (n - 1.0) * STEP };
+            p.changed();
+        }
+    }
+    let wp = &model.config.widgets[index].placement;
+    if let Some(v) = toggle_setting(
+        ui,
+        p,
+        "bar_marquee",
+        icon::FONT,
+        s.get("bar_marquee.title"),
+        s.get("bar_marquee.desc"),
+        wp.taskbar_marquee,
+        s,
+    ) {
+        model.config.widgets[index].placement.taskbar_marquee = v;
+        p.changed();
+    }
+    let wp = &model.config.widgets[index].placement;
+    if let Some(v) = toggle_setting(
+        ui,
+        p,
+        "bar_lyrics",
+        icon::LYRICS,
+        s.get("bar_lyrics.title"),
+        s.get("bar_lyrics.desc"),
+        wp.taskbar_lyrics,
+        s,
+    ) {
+        model.config.widgets[index].placement.taskbar_lyrics = v;
+        p.changed();
+    }
+    // Onde a letra fica: escolha fixa, não muda com a largura.
+    let wp = &model.config.widgets[index].placement;
+    if wp.taskbar_lyrics
+        && let Some(v) = toggle_setting(
+            ui,
+            p,
+            "bar_lyrics_words",
+            icon::LYRICS,
+            s.get("bar_lyrics.words"),
+            s.get("bar_lyrics.words_desc"),
+            wp.taskbar_lyrics_words,
+            s,
+        )
+    {
+        model.config.widgets[index].placement.taskbar_lyrics_words = v;
+        p.changed();
+    }
+    let wp = &model.config.widgets[index].placement;
+    if wp.taskbar_lyrics {
+        let places = ["beside", "below"];
+        let options: Vec<String> = ["bar_lyrics.beside", "bar_lyrics.below"]
+            .iter()
+            .map(|k| s.get(k).to_string())
+            .collect();
+        let sel = places
+            .iter()
+            .position(|k| *k == wp.taskbar_lyrics_place)
+            .unwrap_or(0);
+        let below = sel == 1;
+        if let Some(i) = combo_setting(
+            ui,
+            p,
+            "bar_lyrics_place",
+            icon::LYRICS,
+            s.get("bar_lyrics.place"),
+            s.get(if below { "bar_lyrics.below_desc" } else { "" }),
+            &options,
+            sel,
+        ) {
+            model.config.widgets[index].placement.taskbar_lyrics_place = places[i].into();
+            p.changed();
+        }
+        let wp = &model.config.widgets[index].placement;
+        if wp.taskbar_lyrics_place != "below" {
+            let aligns = ["center", "left"];
+            let options: Vec<String> = ["bar_lyrics.center", "bar_lyrics.left"]
+                .iter()
+                .map(|k| s.get(k).to_string())
+                .collect();
+            let sel = aligns
+                .iter()
+                .position(|k| *k == wp.taskbar_lyrics_align)
+                .unwrap_or(0);
+            if let Some(i) = combo_setting(
+                ui,
+                p,
+                "bar_lyrics_align",
+                icon::ALIGN,
+                s.get("bar_lyrics.align"),
+                "",
+                &options,
+                sel,
+            ) {
+                model.config.widgets[index].placement.taskbar_lyrics_align = aligns[i].into();
+                p.changed();
+            }
+            // Largura do título e do artista: começo do slider = automática.
+            let (lo, hi) = sonivitra_storage::BAR_INFO;
+            const STEP: f32 = 10.0;
+            let span = (hi - lo) / STEP + 1.0;
+            let width = model.config.widgets[index].placement.taskbar_info_width;
+            let label = if width > 0.0 {
+                format!("{width:.0} px")
+            } else {
+                s.get("bar_font.auto").to_string()
+            };
+            let pos = if width > 0.0 {
+                ((width - lo) / STEP + 1.0) / span
+            } else {
+                0.0
+            };
+            if let Some(v) = slider_setting(
+                ui,
+                p,
+                "bar_info_width",
+                icon::RESIZE,
+                s.get("bar_info_width.title"),
+                &label,
+                pos,
+                1.0 / span,
+            ) {
+                let n = (v * span).round();
+                model.config.widgets[index].placement.taskbar_info_width =
+                    if n < 1.0 { 0.0 } else { lo + (n - 1.0) * STEP };
+                p.changed();
+            }
+        }
+    }
+    // Fontes: o começo do slider é "automático"; depois, de 8 a 22.
+    let (lo, hi) = sonivitra_storage::BAR_FONT;
+    for (i, key) in ["bar_font.title", "bar_font.artist", "bar_font.lyrics"]
+        .into_iter()
+        .enumerate()
+    {
+        let size = model.config.widgets[index].placement.taskbar_fonts[i];
+        let label = if size > 0.0 {
+            format!("{size:.0} px")
+        } else {
+            s.get("bar_font.auto").to_string()
+        };
+        let span = hi - lo + 1.0;
+        let pos = if size > 0.0 {
+            (size - lo + 1.0) / span
+        } else {
+            0.0
+        };
+        if let Some(v) = slider_setting(ui, p, key, icon::FONT, s.get(key), &label, pos, 1.0 / span)
+        {
+            let n = (v * span).round();
+            model.config.widgets[index].placement.taskbar_fonts[i] =
+                if n < 1.0 { 0.0 } else { lo + n - 1.0 };
+            p.changed();
+        }
+    }
+    true
+}
+
+/// Itens do widget na barra: mostrar, esconder e mudar a ordem.
+pub(crate) fn bar_items(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    use sonivitra_storage::BAR_ITEMS;
+    let s = model.strings;
+    let shown = model.config.widgets[index].placement.taskbar_items.clone();
+    // Os visíveis na ordem escolhida; depois os escondidos.
+    let mut rows: Vec<(String, bool)> = shown.iter().map(|k| (k.clone(), true)).collect();
+    for k in BAR_ITEMS {
+        if !shown.iter().any(|x| x == k) {
+            rows.push((k.to_string(), false));
+        }
+    }
+    let row_h = 40.0;
+    let (head_h, text_w) = card_height(ui, p.w, s.get("bar_items.desc"), 0.0);
+    let card = Rect::new(p.x, p.y, p.w, head_h + rows.len() as f32 * row_h + 8.0);
+    ui.card(card);
+    card_text(
+        ui,
+        Rect::new(card.x, card.y, card.w, head_h),
+        icon::TILES,
+        s.get("bar_items.title"),
+        s.get("bar_items.desc"),
+        text_w,
+    );
+    let mut action = None;
+    for (i, (key, visible)) in rows.iter().enumerate() {
+        let y = card.y + head_h + i as f32 * row_h;
+        ui.frame.fill_rect(
+            Rect::new(card.x + 56.0, y, card.w - 72.0, 1.0),
+            ui.theme.divider,
+        );
+        let color = if *visible {
+            ui.theme.text
+        } else {
+            ui.theme.text2
+        };
+        ui.text(
+            s.get(&format!("bar_items.{key}")),
+            &ui.st.body,
+            Rect::new(card.x + 56.0, y, card.w - 220.0, row_h),
+            color,
+        );
+        let right = card.right() - 16.0;
+        let b = |n: f32| Rect::new(right - n * 36.0, y + 4.0, 32.0, 32.0);
+        let eye = if *visible { icon::VIEW } else { icon::HIDE };
+        if ui.icon_button(id(&format!("bar_items.eye.{key}")), b(1.0), eye) {
+            action = Some((key.clone(), 0));
+        }
+        let last_shown = shown.len().saturating_sub(1);
+        if *visible
+            && i < last_shown
+            && ui.icon_button(
+                id(&format!("bar_items.down.{key}")),
+                b(2.0),
+                icon::CHEVRON_DOWN,
+            )
+        {
+            action = Some((key.clone(), 1));
+        }
+        if *visible
+            && i > 0
+            && ui.icon_button(id(&format!("bar_items.up.{key}")), b(3.0), icon::CHEVRON_UP)
+        {
+            action = Some((key.clone(), -1));
+        }
+    }
+    p.y += card.h + 4.0;
+    if let Some((key, step)) = action {
+        let items = &mut model.config.widgets[index].placement.taskbar_items;
+        match items.iter().position(|k| *k == key) {
+            Some(at) if step == 0 => {
+                // Pelo menos um item fica na barra.
+                if items.len() > 1 {
+                    items.remove(at);
+                }
+            }
+            Some(at) => {
+                let to = (at as isize + step).clamp(0, items.len() as isize - 1) as usize;
+                items.swap(at, to);
+            }
+            None => items.push(key),
+        }
+        p.changed();
+    }
+}

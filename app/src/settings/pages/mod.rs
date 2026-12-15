@@ -1,0 +1,9 @@
+//! Páginas da central, uma por arquivo (ou pasta, nas maiores).
+
+pub(crate) mod about;
+pub(crate) mod general;
+pub(crate) mod hotkeys;
+pub(crate) mod island;
+pub(crate) mod lyrics;
+pub(crate) mod widget;
+pub(crate) mod widgets;

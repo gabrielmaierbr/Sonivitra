@@ -4,10 +4,13 @@
 use sonivitra_render::Rect;
 use sonivitra_storage::design::{Design, MAX_SIZE, MIN_SIZE, PRESETS};
 
+use super::modules::card::setting_card;
+use super::modules::combo::combo_setting;
+use super::modules::heading::section;
+use super::modules::slider::slider_setting;
+use super::modules::toggle::toggle_setting;
 use super::ui::{Ui, icon, id};
-use super::{
-    Model, Page, PageCtx, combo_setting, section, setting_card, slider_setting, toggle_setting,
-};
+use super::{Model, Page, PageCtx};
 
 /// Altura da faixa de nome embaixo de cada prévia da galeria.
 const LABEL_H: f32 = 30.0;

@@ -1,0 +1,202 @@
+//! Página Widgets: a lista dos widgets, criar, duplicar e remover.
+
+use sonivitra_platform::monitor::Anchor;
+use sonivitra_render::Rect;
+use sonivitra_storage::WidgetConfig;
+
+use crate::settings::modules::heading::page_title;
+use crate::settings::modules::source::source_summary;
+use crate::settings::modules::updates::update_cards;
+use crate::settings::ui::{Response, Ui, icon, id};
+use crate::settings::{Model, Page, PageCtx};
+
+pub(crate) fn page_widgets(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
+    let s = model.strings;
+    page_title(ui, p, s.get("widgets.title"));
+    // Atualizações: a pergunta da primeira vez e a versão nova oferecida.
+    update_cards(ui, p, model, false);
+
+    let used = model.config.slots_used();
+    let slots = if used == 1 {
+        s.get("widgets.count_one").to_string()
+    } else {
+        s.fmt("widgets.count", &[("n", &used.to_string())])
+    };
+    let add_label = s.get("widgets.add");
+    let add_w = ui.st.body.measure(add_label, 500.0).0 + 40.0;
+    ui.text(
+        &slots,
+        &ui.st.body,
+        Rect::new(p.x, p.y, p.w - add_w - 16.0, 32.0),
+        ui.theme.text2,
+    );
+    {
+        let r = Rect::new(p.x + p.w - add_w, p.y, add_w, 32.0);
+        if ui.button(id("widgets.add"), r, add_label, true) {
+            let n = model.config.widgets.iter().map(|w| w.id).max().unwrap_or(0) + 1;
+            let app = model
+                .apps
+                .first()
+                .cloned()
+                .unwrap_or_else(|| "Spotify.exe".into());
+            let mut widget = WidgetConfig::new(
+                0,
+                &s.fmt("widget.default_name", &[("n", &n.to_string())]),
+                &app,
+            );
+            // Um canto ainda livre, para não nascer em cima de outro widget.
+            let used: Vec<&str> = model
+                .config
+                .widgets
+                .iter()
+                .map(|w| w.placement.anchor.as_str())
+                .collect();
+            if let Some(a) = [
+                Anchor::Right,
+                Anchor::TopRight,
+                Anchor::BottomRight,
+                Anchor::Left,
+                Anchor::TopLeft,
+                Anchor::BottomLeft,
+            ]
+            .into_iter()
+            .find(|a| !used.contains(&a.name()))
+            {
+                widget.placement.anchor = a.name().to_string();
+                widget.placement.offset = [
+                    48.0,
+                    if a.name() == "right" || a.name() == "left" {
+                        0.0
+                    } else {
+                        48.0
+                    },
+                ];
+            }
+            if let Ok(new_id) = model.config.add(widget) {
+                p.changed();
+                *p.target = Some(Page::Widget(new_id));
+            }
+        }
+        p.y += 48.0;
+    }
+
+    // Ações da linha, feitas depois do laço (ele só lê os widgets).
+    let mut toggle_hidden = None;
+    let mut remove = None;
+    let confirm = *p.confirm_remove;
+    for wc in model
+        .config
+        .widgets
+        .iter()
+        .filter(|w| !w.placement.on_island())
+    {
+        let card = Rect::new(p.x, p.y, p.w, 68.0);
+        // Mostrar/esconder e remover, à direita, antes da seta.
+        let confirming = confirm == Some(wc.id);
+        let confirm_label = s.get("remove.confirm");
+        let del_w = if confirming {
+            ui.st.body.measure(confirm_label, 400.0).0 + 28.0
+        } else {
+            36.0
+        };
+        let actions_w = 36.0 + 4.0 + del_w + 8.0;
+        let open_area = Rect::new(card.x, card.y, card.w - 40.0 - actions_w, card.h);
+        let r: Response = ui.interact(id(&format!("widget.card.{}", wc.id)), open_area, true);
+        ui.card(card);
+        if r.hovered {
+            let fill = if r.held {
+                ui.theme.subtle_pressed
+            } else {
+                ui.theme.subtle_hover
+            };
+            ui.frame.fill_round_rect(card, 6.0, fill);
+        }
+        ui.text(
+            icon::TILES,
+            &ui.st.icon,
+            Rect::new(p.x + 16.0, p.y, 24.0, 68.0),
+            ui.theme.text,
+        );
+        let badge = if wc.hidden {
+            s.get("widgets.hidden")
+        } else {
+            ""
+        };
+        let badge_w = if badge.is_empty() {
+            0.0
+        } else {
+            ui.st.caption.measure(badge, 500.0).0 + 24.0
+        };
+        let text_w = p.w - 56.0 - 48.0 - badge_w - actions_w;
+        ui.text(
+            &wc.name,
+            &ui.st.body,
+            Rect::new(p.x + 56.0, p.y + 14.0, text_w, 20.0),
+            ui.theme.text,
+        );
+        ui.text(
+            &source_summary(&wc.source, s),
+            &ui.st.caption,
+            Rect::new(p.x + 56.0, p.y + 34.0, text_w, 18.0),
+            ui.theme.text2,
+        );
+        if !badge.is_empty() {
+            ui.text(
+                badge,
+                &ui.st.caption,
+                Rect::new(
+                    card.right() - 48.0 - actions_w - badge_w,
+                    p.y,
+                    badge_w,
+                    68.0,
+                ),
+                ui.theme.text2,
+            );
+        }
+        ui.text(
+            icon::CHEVRON_RIGHT,
+            &ui.st.icon_small,
+            Rect::new(card.right() - 40.0, p.y, 24.0, 68.0),
+            ui.theme.text2,
+        );
+        let bx = card.right() - 40.0 - actions_w;
+        let eye = Rect::new(bx, p.y + 16.0, 36.0, 36.0);
+        let glyph = if wc.hidden { icon::HIDE } else { icon::VIEW };
+        if ui.icon_button(id(&format!("widget.hide.{}", wc.id)), eye, glyph) {
+            toggle_hidden = Some(wc.id);
+        }
+        let del = Rect::new(eye.right() + 4.0, p.y + 18.0, del_w, 32.0);
+        if confirming {
+            if ui.button(
+                id(&format!("widget.remove.{}", wc.id)),
+                del,
+                confirm_label,
+                true,
+            ) {
+                remove = Some(wc.id);
+            }
+        } else if ui.icon_button(
+            id(&format!("widget.remove.{}", wc.id)),
+            Rect::new(del.x, p.y + 16.0, 36.0, 36.0),
+            icon::DELETE,
+        ) {
+            *p.confirm_remove = Some(wc.id);
+        }
+        ui.focus_ring(r, open_area, 6.0);
+        if r.clicked {
+            *p.target = Some(Page::Widget(wc.id));
+        }
+        p.y += 72.0;
+    }
+    if let Some(wid) = toggle_hidden
+        && let Some(w) = model.config.widgets.iter_mut().find(|w| w.id == wid)
+    {
+        w.hidden = !w.hidden;
+        p.changed();
+    }
+    if let Some(wid) = remove {
+        model.config.widgets.retain(|w| w.id != wid);
+        *p.confirm_remove = None;
+        p.changed();
+    }
+}

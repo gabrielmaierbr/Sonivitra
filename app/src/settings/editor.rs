@@ -6,8 +6,12 @@
 use sonivitra_render::{Color, Rect};
 use sonivitra_storage::design::{Design, MAX_SIZE, MIN_PART, MIN_SIZE, PartId};
 
+use super::modules::combo::combo_setting;
+use super::modules::common::{buttons_settings, controls_combo};
+use super::modules::heading::{crumb, section};
+use super::modules::toggle::toggle_setting;
 use super::ui::{Key, Ui, icon, id, inset};
-use super::{Model, Page, PageCtx, combo_setting, section, toggle_setting};
+use super::{Model, Page, PageCtx};
 
 /// Distância (em pixels da tela) em que uma borda gruda numa guia.
 const SNAP_PX: f32 = 6.0;
@@ -143,7 +147,7 @@ pub(super) fn page_editor(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: 
 
     // Trilha: "nome > Editor avançado"; o primeiro item volta ao widget.
     let name = model.config.widgets[index].name.clone();
-    if super::crumb(ui, p, &name, s.get("editor.title")) {
+    if crumb(ui, p, &name, s.get("editor.title")) {
         *p.target = Some(Page::Widget(wid));
     }
 
@@ -734,11 +738,11 @@ fn properties(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let s = model.strings;
     if p.editor.selected.is_some_and(is_button) {
         section(ui, p, s.get("part.controls"));
-        if let Some(c) = super::controls_combo(ui, p, model, index) {
+        if let Some(c) = controls_combo(ui, p, model, index) {
             model.config.widgets[index].appearance.controls = c.into();
             p.changed();
         }
-        if let Some(b) = super::buttons_settings(ui, p, model, index) {
+        if let Some(b) = buttons_settings(ui, p, model, index) {
             change(p, model, index, |d| d.buttons = b);
         }
         return;
