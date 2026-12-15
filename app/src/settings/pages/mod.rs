@@ -5,5 +5,6 @@ pub(crate) mod general;
 pub(crate) mod hotkeys;
 pub(crate) mod island;
 pub(crate) mod lyrics;
+pub(crate) mod styles;
 pub(crate) mod widget;
 pub(crate) mod widgets;

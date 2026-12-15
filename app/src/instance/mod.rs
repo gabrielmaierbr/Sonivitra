@@ -143,6 +143,8 @@ pub struct Instance {
     pub(crate) lyrics_seen: usize,
     /// Sempre por cima (escolha do usuário).
     pub(crate) on_top: bool,
+    /// Velocidade das animações dele.
+    pub(crate) anim_speed: f32,
     /// Aplicativos em que ele some (ilha, ou widget sempre por cima) e se
     /// um deles está em uso agora.
     pub(crate) hide_in: Vec<String>,
@@ -318,6 +320,7 @@ impl Instance {
             lyrics_seen: 0,
             on_top: config.placement.on_top && taskbar.is_none(),
             hide_in: config.placement.hide_in.clone(),
+            anim_speed: config.animation_speed(),
             app_hidden: false,
             accept_peek: config.placement.peek,
             peek_seconds: config.peek_seconds,
@@ -413,6 +416,7 @@ impl Instance {
         }
         self.on_top = config.placement.on_top && self.taskbar.is_none() && self.island.is_none();
         self.hide_in = config.placement.hide_in.clone();
+        self.anim_speed = config.animation_speed();
         self.accept_peek = config.placement.peek;
         self.peek_seconds = config.peek_seconds;
         if self.taskbar.is_none() && self.island.is_none() {

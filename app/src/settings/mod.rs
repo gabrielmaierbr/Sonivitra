@@ -83,6 +83,8 @@ enum Page {
     Widget(u32),
     /// Editor avançado do desenho de um widget.
     Editor(u32),
+    /// Estilos prontos de um widget ou da ilha.
+    Styles(u32),
     /// Ilha dinâmica: opções próprias; o desenho abre na página do widget.
     Island,
     Lyrics,
@@ -483,7 +485,10 @@ impl Settings {
         } else {
             (view.w - 2.0 * PAD).clamp(200.0, CONTENT_MAX)
         };
-        let col_x = view.x + PAD;
+        // Numa janela larga, o conteúdo (com a prévia ao lado) fica no meio
+        // do espaço à direita da navegação, não preso à esquerda.
+        let used = col_w + if hero_side { SIDE_GAP + side_w } else { 0.0 };
+        let col_x = view.x + PAD + ((view.w - 2.0 * PAD - used) / 2.0).max(0.0).round();
         if !has_hero || hero_side || !self.hero_pinned {
             self.hero_band = 0.0;
         }
@@ -533,6 +538,7 @@ impl Settings {
             Page::Widgets => page_widgets(&mut ui, &mut page, model),
             Page::Widget(wid) => page_widget(&mut ui, &mut page, model, wid),
             Page::Editor(wid) => editor::page_editor(&mut ui, &mut page, model, wid),
+            Page::Styles(wid) => pages::styles::page_styles(&mut ui, &mut page, model, wid),
             Page::Island => page_island(&mut ui, &mut page, model),
             Page::Lyrics => page_lyrics(&mut ui, &mut page, model),
             Page::Hotkeys => page_hotkeys(&mut ui, &mut page, model),
@@ -604,6 +610,7 @@ impl Settings {
             match self.page {
                 Page::Widget(wid) => target = Some(parent_page(model.config, wid)),
                 Page::Editor(wid) => target = Some(self.editor.back_to(wid)),
+                Page::Styles(wid) => target = Some(pages::styles::styles_back(model.config, wid)),
                 _ => {}
             }
         }

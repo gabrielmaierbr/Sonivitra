@@ -52,7 +52,7 @@ pub(crate) fn hide_apps_setting(
         "hide_apps",
         icon::HIDE,
         s.get("hide_apps.title"),
-        s.get("hide_apps.desc"),
+        "",
         &options,
         0,
     ) && i > 0

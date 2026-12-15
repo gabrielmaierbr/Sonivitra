@@ -594,7 +594,6 @@
 "subtitle.widgets" = "Escolha um widget para editar o visual e a fonte de mídia."
 "subtitle.island" = "Defina como a ilha aparece sobre a área de trabalho."
 "subtitle.lyrics" = "Ajuste a exibição da letra enquanto a música toca."
-"subtitle.general" = "Ajuste o comportamento do Sonivitra no Windows."
 "island.edit_design" = "Editar desenho"
 
 "subtitle.about" = "Versão, licença e de onde vêm os dados."
@@ -663,7 +662,6 @@
 "fx_progress.aqua_progress" = "Aqua"
 
 "island.maximized" = "Sumir com janela maximizada"
-"island.maximized_desc" = "Quando a janela em uso no monitor da ilha está maximizada"
 
 "section.share" = "Compartilhar"
 
@@ -703,6 +701,9 @@
 "island.open.manual" = "Só ao trocar de música ou pelo atalho"
 
 "hide_apps.title" = "Sumir nestes aplicativos"
-"hide_apps.desc" = "Some enquanto um deles está em uso (ex.: o navegador, para não cobrir as abas)"
 "hide_apps.add" = "Adicionar aplicativo aberto…"
 "hide_apps.remove" = "Remover"
+
+"island.anim.capsule" = "Cápsula que incha"
+
+"section.general_options" = "Preferências"

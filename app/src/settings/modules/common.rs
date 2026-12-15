@@ -11,9 +11,14 @@ use crate::settings::ui::{Ui, icon, id};
 use crate::settings::{Model, PageCtx};
 
 /// Velocidade das animações (a mesma em Geral e na aba da ilha).
-pub(crate) fn animation_speed_setting(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
+pub(crate) fn animation_speed_setting(
+    ui: &mut Ui,
+    p: &mut PageCtx,
+    model: &mut Model,
+    index: usize,
+) {
     let s = model.strings;
-    let v = model.config.animation_speed();
+    let v = model.config.widgets[index].animation_speed();
     if let Some(v) = number_setting(
         ui,
         p,
@@ -25,7 +30,7 @@ pub(crate) fn animation_speed_setting(ui: &mut Ui, p: &mut PageCtx, model: &mut 
         sonivitra_storage::ANIMATION_SPEED,
         0.25,
     ) {
-        model.config.animation_speed = v;
+        model.config.widgets[index].animation_speed = Some(v);
         p.changed();
     }
 }

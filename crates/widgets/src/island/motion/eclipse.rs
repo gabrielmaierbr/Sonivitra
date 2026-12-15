@@ -1,4 +1,4 @@
-//! Eclipse: uma onda redonda sai da capa da ilha e descobre o painel, com
+//! Eclipse: uma onda redonda sai da ilha e descobre o painel, com
 //! um halo na cor A.
 
 use sonivitra_render::{Color, Rect};
@@ -29,11 +29,13 @@ pub(super) fn paint(p: &Paint, a: Color) {
         return;
     }
     let c = p.card;
-    // Do lugar da capa pequena da ilha até cobrir o painel todo.
-    let (cx, cy) = (p.from.x + p.from.h / 2.0, p.from.y + p.from.h / 2.0);
+    // Do ponto do painel mais perto do meio da ilha (a borda por onde ele
+    // sai dela) até cobrir o painel todo.
+    let (ix, iy) = (p.from.x + p.from.w / 2.0, p.from.y + p.from.h / 2.0);
+    let (cx, cy) = (ix.clamp(c.x, c.right()), iy.clamp(c.y, c.bottom()));
     let far =
         ((c.right() - cx).max(cx - c.x).powi(2) + (c.bottom() - cy).max(cy - c.y).powi(2)).sqrt();
-    let r = p.from.h / 2.0 + (far - p.from.h / 2.0) * u;
+    let r = far * u;
     let outline = super::super::outline_of(c, p.card_radius);
     if p.frame.push_shape_clip(&outline) {
         p.frame.fill_circle(cx, cy, r, p.fill);

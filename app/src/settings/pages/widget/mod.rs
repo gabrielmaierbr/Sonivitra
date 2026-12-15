@@ -7,7 +7,8 @@ use crate::settings::modules::card::{card_height, card_text, setting_card};
 use crate::settings::modules::color::element_colors;
 use crate::settings::modules::combo::combo_setting;
 use crate::settings::modules::common::{
-    buttons_settings, controls_combo, fps_setting, hide_idle_setting, peek_seconds_setting,
+    animation_speed_setting, buttons_settings, controls_combo, fps_setting, hide_idle_setting,
+    peek_seconds_setting,
 };
 use crate::settings::modules::heading::{crumb, section};
 use crate::settings::modules::hero::preview_hero;
@@ -342,6 +343,7 @@ pub(crate) fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: 
     // A ilha tem a sua na aba dela.
     if !island {
         fps_setting(ui, p, model, index);
+        animation_speed_setting(ui, p, model, index);
     }
 
     // Mouse: a ilha em linha cuida sozinha dos cliques (sem nada aqui).

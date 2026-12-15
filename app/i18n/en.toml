@@ -594,7 +594,6 @@
 "subtitle.widgets" = "Pick a widget to edit its look and media source."
 "subtitle.island" = "Set how the island appears over the desktop."
 "subtitle.lyrics" = "Adjust how lyrics show while the song plays."
-"subtitle.general" = "Adjust how Sonivitra behaves on Windows."
 "island.edit_design" = "Edit design"
 
 "subtitle.about" = "Version, license and where the data comes from."
@@ -663,7 +662,6 @@
 "fx_progress.aqua_progress" = "Aqua"
 
 "island.maximized" = "Hide with a maximized window"
-"island.maximized_desc" = "When the window in use on the island's monitor is maximized"
 
 "section.share" = "Share"
 
@@ -703,6 +701,9 @@
 "island.open.manual" = "Only on track change or with the shortcut"
 
 "hide_apps.title" = "Hide in these apps"
-"hide_apps.desc" = "Hides while one of them is in use (e.g. the browser, so it doesn't cover the tabs)"
 "hide_apps.add" = "Add an open app…"
 "hide_apps.remove" = "Remove"
+
+"island.anim.capsule" = "Swelling capsule"
+
+"section.general_options" = "Preferences"

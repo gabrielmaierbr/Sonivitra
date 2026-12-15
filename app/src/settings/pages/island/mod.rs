@@ -16,7 +16,6 @@ use crate::settings::modules::position::position_picker;
 use crate::settings::modules::source::source_summary;
 use crate::settings::modules::toggle::toggle_setting;
 use crate::settings::pages::island::share::island_share;
-use crate::settings::pages::island::styles::island_styles;
 use crate::settings::ui::{Ui, icon, id};
 use crate::settings::{Model, Page, PageCtx};
 
@@ -86,7 +85,7 @@ pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         model.config.widgets[index].hidden = !v;
         p.changed();
     }
-    island_styles(ui, p, model, index);
+    crate::settings::pages::styles::styles_card(ui, p, model, index);
 
     section(ui, p, s.get("island.place"));
     let combo = |ui: &mut Ui,
@@ -555,7 +554,7 @@ pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
 
     peek_seconds_setting(ui, p, model, index);
     fps_setting(ui, p, model, index);
-    animation_speed_setting(ui, p, model);
+    animation_speed_setting(ui, p, model, index);
     if let Some(v) = toggle_setting(
         ui,
         p,
@@ -614,7 +613,7 @@ pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         "island.maximized",
         icon::CHROME_MAXIMIZE,
         s.get("island.maximized"),
-        s.get("island.maximized_desc"),
+        "",
         isl.hide_maximized,
     ) {
         model.config.widgets[index].island.hide_maximized = v;

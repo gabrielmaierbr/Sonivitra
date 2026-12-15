@@ -423,6 +423,42 @@ pub fn open_frame(
                 card,
             )
         }
+        "capsule" => {
+            // A ilha incha como cápsula (sempre redonda nas pontas) e só
+            // então vira o widget, passando um pouco do tamanho e voltando;
+            // o conteúdo cresce junto, dentro dela.
+            let l = |a: f32, b: f32, k: f32| a + (b - a) * k;
+            let swell = smoothstep(ramp(0.0, 0.35));
+            let pw = l(from.w, from.w + (card.w - from.w).max(0.0) * 0.4, swell);
+            let ph = l(from.h, (from.h * 1.6).min(card.h.max(from.h)), swell);
+            let o = ramp(0.28, 1.0);
+            // Saída com folga: passa uns 10 % e assenta em 1.
+            let (c1, c3) = (1.70158f32, 2.70158f32);
+            let back = 1.0 + c3 * (o - 1.0).powi(3) + c1 * (o - 1.0).powi(2);
+            let settle = smoothstep(o);
+            let w = l(pw, card.w, back).max(1.0);
+            let h = l(ph, card.h, back).max(1.0);
+            let mid = l(from.x + from.w / 2.0, card.x + card.w / 2.0, settle);
+            // Presa ao lado da ilha: cresce para baixo (ou para cima).
+            let y = if card.y + card.h / 2.0 >= from.y + from.h / 2.0 {
+                l(from.y, card.y, settle)
+            } else {
+                l(from.bottom(), card.bottom(), settle) - h
+            };
+            riding(
+                OpenFrame {
+                    morph: true,
+                    rect: Rect::new(mid - w / 2.0, y, w, h),
+                    radius: l(w.min(h) / 2.0, card_radius, settle),
+                    fill: 1.0,
+                    content: ramp(0.35, 0.8),
+                    collapsed: 1.0 - ramp(0.0, 0.2),
+                    collapsed_fill: 0.0,
+                    ..still
+                },
+                card,
+            )
+        }
         "zoom" => {
             // Cresce do centro da linha (ou da bolha) até o lugar dele.
             let (fx, fy) = (from.x + from.w / 2.0, from.y + from.h / 2.0);
@@ -577,7 +613,7 @@ mod tests {
     fn conteudo_cresce_com_a_ilha() {
         let from = Rect::new(100.0, 8.0, 300.0, 36.0);
         let card = Rect::new(60.0, 4.0, 380.0, 150.0);
-        for anim in ["emerge", "stretch", "bloom"] {
+        for anim in ["emerge", "stretch", "bloom", "capsule"] {
             let mid = open_frame(anim, 0.5, from, card, 18.0, 28.0);
             assert!(mid.scale < 1.0, "{anim}: {}", mid.scale);
             // O conteúdo fica dentro do fundo.

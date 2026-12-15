@@ -19,7 +19,11 @@ const LABEL_H: f32 = 34.0;
 pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let s = model.strings;
     section(ui, p, s.get("section.style"));
-    gallery(ui, p, model, index);
+    // Os estilos prontos abrem numa página só deles (a da ilha fica na aba
+    // dela).
+    if !model.config.widgets[index].placement.on_island() {
+        crate::settings::pages::styles::styles_card(ui, p, model, index);
+    }
 
     // Editor avançado.
     let (_, c) = setting_card(
@@ -566,7 +570,7 @@ pub(super) fn scale_design(d: &mut Design, k: f32) {
 
 /// Galeria: uma prévia por desenho pronto (os do programa e os oficiais do
 /// catálogo); o atual fica destacado.
-fn gallery(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+pub(super) fn gallery(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     use sonivitra_storage::portable::catalog;
     let s = model.strings;
     let cols = if p.w >= 640.0 { 4 } else { 2 };

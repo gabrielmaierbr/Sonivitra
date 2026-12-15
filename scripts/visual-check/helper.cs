@@ -46,6 +46,12 @@ public static class VisualCheck {
         PostMessageW(h, 0x202, IntPtr.Zero, l);
         return true;
     }
+    // Muda o tamanho da central para (w, h) pixels (testar janela larga).
+    public static bool SizeSettings(int pid, int w, int h) {
+        var hw = SettingsOf(pid);
+        if (hw == IntPtr.Zero) return false;
+        return SetWindowPos(hw, IntPtr.Zero, 0, 0, w, h, 0x0002 | 0x0004 | 0x0010);
+    }
     // Rola a central: o mouse "passa" por (x, y) (DIP da área cliente) e a
     // roda gira `notches` vezes (negativo = para baixo). Só mensagens: o
     // mouse de verdade não se mexe.

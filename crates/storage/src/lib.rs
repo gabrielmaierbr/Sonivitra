@@ -46,9 +46,10 @@ pub struct Config {
     /// continua rolando a letra).
     #[serde(default = "yes")]
     pub wheel_volume: bool,
-    /// Velocidade das animações (ilha abrindo, aparecendo, botões, cores):
-    /// 1 = normal; ver [`ANIMATION_SPEED`].
-    #[serde(default = "one")]
+    /// Velocidade das animações de quando ela era uma só para todos; hoje
+    /// cada widget tem a sua ([`WidgetConfig::animation_speed`]). Só lida,
+    /// para os arquivos antigos.
+    #[serde(default = "one", skip_serializing)]
     pub animation_speed: f32,
     /// Teclas de atalho globais; todas começam vazias.
     #[serde(default, skip_serializing_if = "Hotkeys::is_empty")]
@@ -323,15 +324,12 @@ fn one() -> f32 {
 /// Limites da velocidade das animações.
 pub const ANIMATION_SPEED: (f32, f32) = (0.25, 3.0);
 
-impl Config {
-    /// Velocidade das animações, dentro dos limites.
-    pub fn animation_speed(&self) -> f32 {
-        if self.animation_speed.is_finite() {
-            self.animation_speed
-                .clamp(ANIMATION_SPEED.0, ANIMATION_SPEED.1)
-        } else {
-            1.0
-        }
+/// Velocidade das animações dentro dos limites (1 se inválida).
+fn speed(v: f32) -> f32 {
+    if v.is_finite() {
+        v.clamp(ANIMATION_SPEED.0, ANIMATION_SPEED.1)
+    } else {
+        1.0
     }
 }
 
@@ -377,6 +375,12 @@ pub struct WidgetConfig {
     /// [`WidgetConfig::lyrics`] para ler.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lyrics: Option<WidgetLyrics>,
+    /// Velocidade das animações deste widget (ou da ilha): 1 = normal; ver
+    /// [`ANIMATION_SPEED`]. Ausente só em arquivos de quando ela era uma só
+    /// para todos: ao ler, recebe a de então. Use
+    /// [`WidgetConfig::animation_speed`] para ler.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub animation_speed: Option<f32>,
     /// Ilha (só com `placement.surface = "island"`).
     #[serde(skip_serializing_if = "Island::is_default")]
     pub island: Island,
@@ -488,9 +492,9 @@ pub const ISLAND_MODES: [&str; 3] = ["line", "notch", "bubble"];
 /// a largura, depois a altura), cair, cortina, deslizar de cima, aproximar,
 /// saltar, esmaecer e as que saem da ilha com o conteúdo crescendo junto
 /// (surgir, esticar e gota).
-pub const ISLAND_ANIMS: [&str; 11] = [
+pub const ISLAND_ANIMS: [&str; 12] = [
     "spring", "unfold", "drop", "curtain", "slide", "zoom", "pop", "fade", "emerge", "stretch",
-    "bloom",
+    "bloom", "capsule",
 ];
 /// Cores da ilha.
 /// Espectro da linha recolhida: barras, estilos e cores.
@@ -802,8 +806,14 @@ impl WidgetConfig {
             peek_seconds: 4.0,
             romanize: true,
             lyrics: None,
+            animation_speed: None,
             island: Island::default(),
         }
+    }
+
+    /// Velocidade das animações, dentro dos limites.
+    pub fn animation_speed(&self) -> f32 {
+        speed(self.animation_speed.unwrap_or(1.0))
     }
 
     /// Opções de letra deste widget.
@@ -1345,6 +1355,11 @@ impl Config {
             if w.lyrics.is_none() {
                 w.lyrics = Some(general.clone());
             }
+            // E a velocidade das animações, que era uma só.
+            let old_speed = speed(config.animation_speed);
+            if w.animation_speed.is_none() && old_speed != 1.0 {
+                w.animation_speed = Some(old_speed);
+            }
             w.sanitize();
         }
         Ok(self)
@@ -1404,6 +1419,22 @@ mod tests {
         assert_eq!(own.blur(), 0.0);
         // Gravado e lido de novo, cada um continua com as suas.
         let again = Config::parse(&toml::to_string_pretty(&c).unwrap()).unwrap();
+        assert_eq!(again.widgets, c.widgets);
+    }
+
+    #[test]
+    fn velocidade_por_widget_vem_da_geral_em_arquivos_antigos() {
+        let text = "version = 1\nanimation_speed = 2.0\n\
+                    [[widget]]\nid = 1\n\
+                    [[widget]]\nid = 2\nanimation_speed = 0.5\n";
+        let c = Config::parse(text).unwrap();
+        assert_eq!(c.widgets[0].animation_speed(), 2.0);
+        assert_eq!(c.widgets[1].animation_speed(), 0.5);
+        // A geral não é mais gravada; cada um continua com a sua.
+        let saved = toml::to_string_pretty(&c).unwrap();
+        let top: toml::Table = toml::from_str(&saved).unwrap();
+        assert!(!top.contains_key("animation_speed"));
+        let again = Config::parse(&saved).unwrap();
         assert_eq!(again.widgets, c.widgets);
     }
 

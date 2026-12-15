@@ -1,9 +1,7 @@
-//! Página Geral: idioma, tema, início com o Windows, animações e
-//! atualizações.
+//! Página Geral: atualizações, idioma, tema e início com o Windows.
 
 use crate::i18n::Lang;
 use crate::settings::modules::combo::combo_setting;
-use crate::settings::modules::common::animation_speed_setting;
 use crate::settings::modules::heading::{page_header, section};
 use crate::settings::modules::toggle::toggle_setting;
 use crate::settings::modules::updates::update_cards;
@@ -12,13 +10,26 @@ use crate::settings::{Model, PageCtx};
 
 pub(crate) fn page_general(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
     let s = model.strings;
-    page_header(
+    page_header(ui, p, s.get("general.title"), "", None);
+
+    // Atualizações primeiro.
+    section(ui, p, s.get("section.updates"));
+    let on = model.config.updates.check == "on";
+    if let Some(v) = toggle_setting(
         ui,
         p,
-        s.get("general.title"),
-        s.get("subtitle.general"),
-        None,
-    );
+        "updates",
+        icon::UPDATE,
+        s.get("update.title"),
+        s.get("update.desc"),
+        on,
+    ) {
+        model.config.updates.check = if v { "on" } else { "off" }.into();
+        p.changed();
+    }
+    update_cards(ui, p, model, true);
+
+    section(ui, p, s.get("section.general_options"));
 
     let mut options = vec![s.get("language.system").to_string()];
     options.extend(Lang::ALL.iter().map(|l| l.native_name().to_string()));
@@ -117,7 +128,6 @@ pub(crate) fn page_general(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         model.config.wheel_volume = v;
         p.changed();
     }
-    animation_speed_setting(ui, p, model);
 
     let startup = sonivitra_platform::autostart::command().is_some();
     if let Some(v) = toggle_setting(
@@ -134,21 +144,4 @@ pub(crate) fn page_general(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
             eprintln!("não foi possível mudar a inicialização com o Windows: {e}");
         }
     }
-
-    // Letras: desligadas até o usuário ler o que é enviado e ligar.
-    section(ui, p, s.get("section.updates"));
-    let on = model.config.updates.check == "on";
-    if let Some(v) = toggle_setting(
-        ui,
-        p,
-        "updates",
-        icon::UPDATE,
-        s.get("update.title"),
-        s.get("update.desc"),
-        on,
-    ) {
-        model.config.updates.check = if v { "on" } else { "off" }.into();
-        p.changed();
-    }
-    update_cards(ui, p, model, true);
 }

@@ -14,12 +14,8 @@ pub struct Previews {
     lyrics_sample: Option<(String, std::sync::Arc<sonivitra_lyrics::Lyrics>)>,
     /// Um por preset, na ordem de [`PRESETS`].
     pub presets: Vec<MediaWidget>,
-    /// Um por estilo pronto da ilha, na ordem de `ISLAND_STYLES`.
-    pub island: Vec<MediaWidget>,
     /// Um por widget oficial do catálogo, na ordem dele.
     pub catalog_widgets: Vec<MediaWidget>,
-    /// Um por ilha oficial do catálogo, na ordem dele.
-    pub catalog_islands: Vec<MediaWidget>,
     /// O desenho do widget aberto na central.
     current: Option<MediaWidget>,
     /// Prévias dos estilos salvos, refeitas quando o desenho muda.
@@ -35,21 +31,6 @@ impl Previews {
             .iter()
             .map(|p| MediaWidget::new(graphics, &Design::preset(p).unwrap_or_default()))
             .collect::<windows::core::Result<Vec<_>>>()?;
-        let island = sonivitra_storage::ISLAND_STYLES
-            .iter()
-            .map(|name| {
-                let design = sonivitra_storage::Island::default()
-                    .apply_style(name)
-                    .unwrap_or_default();
-                let mut view = MediaWidget::new(graphics, &design)?;
-                // Alguns estilos põem os botões sobre a capa (só com o mouse).
-                view.controls = match sonivitra_storage::Island::style_controls(name) {
-                    "cover" => ControlsPlacement::Cover,
-                    _ => ControlsPlacement::Inline,
-                };
-                Ok(view)
-            })
-            .collect::<windows::core::Result<Vec<_>>>()?;
         let view = |design: &Design, appearance: &sonivitra_storage::Appearance| {
             let mut v = MediaWidget::new(graphics, design)?;
             v.bar_order = BarOrder::parse(&appearance.bar_order).unwrap_or_default();
@@ -57,10 +38,6 @@ impl Previews {
             Ok(v)
         };
         let catalog_widgets = catalog::widgets()
-            .iter()
-            .map(|e| view(&e.file.design, &e.file.appearance))
-            .collect::<windows::core::Result<Vec<_>>>()?;
-        let catalog_islands = catalog::islands()
             .iter()
             .map(|e| view(&e.file.design, &e.file.appearance))
             .collect::<windows::core::Result<Vec<_>>>()?;
@@ -73,9 +50,7 @@ impl Previews {
             .collect();
         Ok(Self {
             presets,
-            island,
             catalog_widgets,
-            catalog_islands,
             current: None,
             saved: Vec::new(),
             levels,

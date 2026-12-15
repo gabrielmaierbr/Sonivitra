@@ -2,7 +2,7 @@
 
 use sonivitra_render::Rect;
 
-use crate::settings::modules::heading::{radio_mark, section};
+use crate::settings::modules::heading::radio_mark;
 use crate::settings::ui::{Ui, id};
 use crate::settings::{Model, PageCtx, ui};
 
@@ -14,20 +14,21 @@ pub(crate) fn island_thumb(
     isl: &sonivitra_storage::Island,
     palette: &sonivitra_widgets::palette::Palette,
     r: Rect,
+    zoom: f32,
 ) {
     use sonivitra_widgets::island;
-    let k = 0.85;
+    let k = 0.85 * zoom;
     let (w, h) = if isl.bubble() {
-        (28.0, 28.0)
+        (28.0 * zoom, 28.0 * zoom)
     } else if isl.style == "roman" {
-        (220.0 * k, 30.0)
+        (220.0 * k, 30.0 * zoom)
     } else if isl.tall() {
-        (210.0 * k, 26.0)
+        (210.0 * k, 26.0 * zoom)
     } else {
-        (150.0 * k, 7.0)
+        (150.0 * k, 7.0 * zoom)
     };
     let notch = isl.notch();
-    let y = if notch { r.y } else { r.y + 8.0 };
+    let y = if notch { r.y } else { r.y + 10.0 };
     let rect = Rect::new(r.x + (r.w - w) / 2.0, y, w, h);
     let fill = palette.background;
     if notch && !isl.bubble() {
@@ -77,13 +78,12 @@ pub(crate) fn island_styles(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
     use sonivitra_storage::ISLAND_STYLES;
     use sonivitra_storage::portable::catalog;
     let s = model.strings;
-    section(ui, p, s.get("island.styles"));
     let cols = if p.w >= 640.0 { 3 } else { 2 };
     let gap = 8.0;
     let tile_w = (p.w - gap * (cols as f32 - 1.0)) / cols as f32;
-    // Em cima, como ela fica recolhida; embaixo, aberta.
-    let band = 40.0;
-    let preview_h = (tile_w * 0.42).clamp(70.0, 130.0) + band;
+    // Só a ilha recolhida, no alto de uma tela de exemplo (aberta, ela é o
+    // widget, que tem a página dele).
+    let preview_h = (tile_w * 0.36).clamp(84.0, 120.0);
     let label_h = 34.0;
     let tile_h = preview_h + label_h;
     let current = model.config.widgets[index].island.style.clone();
@@ -123,12 +123,6 @@ pub(crate) fn island_styles(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
             ui.frame
                 .stroke_round_rect(ui::inset(tile, 1.0), 6.0, 2.0, ui.theme.accent);
         }
-        let area = Rect::new(
-            tile.x + 12.0,
-            tile.y + 12.0,
-            tile.w - 24.0,
-            preview_h - 16.0,
-        );
         // Recolhida: a linha, o notch ou a bolha, como o estilo deixa.
         let isl = match entry {
             Some(e) => e.file.island.clone(),
@@ -138,31 +132,15 @@ pub(crate) fn island_styles(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
                 isl
             }
         };
-        // A borda de cima do cartão faz o papel da borda da tela; nada sai
-        // dele (o notch passa da borda e é cortado nela).
-        ui.frame.push_clip(tile);
-        island_thumb(
-            ui,
-            p,
-            &isl,
-            &palette,
-            Rect::new(tile.x, tile.y, tile.w, band),
-        );
+        // A tela de exemplo; a borda de cima dela faz o papel da borda da
+        // tela (o notch passa dela e é cortado nela).
+        let screen = Rect::new(tile.x + 8.0, tile.y + 8.0, tile.w - 16.0, preview_h - 8.0);
+        ui.frame.push_clip(screen);
+        crate::settings::modules::scenery::paint_scenery(ui, screen, 4.0);
+        let k = (screen.w / 260.0).clamp(1.0, 1.4);
+        let thumb = Rect::new(screen.x, screen.y, screen.w, screen.h);
+        island_thumb(ui, p, &isl, &palette, thumb, k);
         ui.frame.pop_clip();
-        let area = Rect::new(area.x, area.y + band - 4.0, area.w, area.h - band + 4.0);
-        p.previews.set_lyrics_sample(s.get("preview.lyrics"));
-        p.previews.draw(
-            ui.frame,
-            match entry {
-                None => &p.previews.island[i],
-                Some(_) => &p.previews.catalog_islands[i - builtins],
-            },
-            &palette,
-            area,
-            s.get("preview.title"),
-            s.get("preview.artist"),
-            1.0,
-        );
         // Embaixo: a marca de opção e o nome.
         let ly = tile.bottom() - label_h - 4.0;
         radio_mark(ui, tile.x + 22.0, ly + label_h / 2.0, current == name);

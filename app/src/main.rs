@@ -821,8 +821,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             s.tick(dt);
         }
 
-        // As animações andam na velocidade escolhida.
-        let anim_speed = config.animation_speed();
+        // As animações andam na velocidade escolhida em cada widget.
         let mut next: Option<Instant> = None;
         for w in &mut widgets {
             let source = w
@@ -830,7 +829,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 .as_ref()
                 .and_then(|k| sources.get(k))
                 .unwrap_or(&nothing);
-            if let Some(t) = w.step(&graphics, source, dt * anim_speed, now)? {
+            if let Some(t) = w.step(&graphics, source, dt * w.anim_speed, now)? {
                 next = Some(next.map_or(t, |n| n.min(t)));
             }
         }

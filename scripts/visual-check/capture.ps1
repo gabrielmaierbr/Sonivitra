@@ -35,7 +35,10 @@ if ($Settings) {
   foreach ($k in $NavPages.Keys) { $pages[$k] = $NavPages[$k] }
   foreach ($name in $pages.Keys) {
     $spot = $pages[$name]
-    if ($spot -and $spot.Count -ge 3) {
+    if ($spot -and $spot.Count -eq 4) {
+      # Quatro números: (0, 0, largura, altura) muda o tamanho da janela.
+      [VisualCheck]::SizeSettings($p.Id, $spot[2], $spot[3]) | Out-Null; Start-Sleep -Milliseconds 1800
+    } elseif ($spot -and $spot.Count -ge 3) {
       [VisualCheck]::WheelSettings($p.Id, $spot[0], $spot[1], $spot[2]) | Out-Null; Start-Sleep -Milliseconds 1800
     } elseif ($spot) { [VisualCheck]::ClickSettings($p.Id, $spot[0], $spot[1]) | Out-Null; Start-Sleep -Milliseconds 1800 }
     if ([VisualCheck]::ShootSettings($p.Id, (Join-Path $Out "settings-$name.png"))) { "settings-$($name): ok" }
