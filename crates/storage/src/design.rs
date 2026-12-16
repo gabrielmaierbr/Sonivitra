@@ -62,6 +62,14 @@ pub struct Design {
     /// Efeitos animados das partes (letra, progresso, botões, capa).
     #[serde(default, skip_serializing_if = "crate::effects::Effects::is_empty")]
     pub effects: crate::effects::Effects,
+    /// Ordem das camadas, de baixo para cima (chaves de [`PartId::key`]);
+    /// vazia = a ordem padrão ([`PartId::LAYERS`]). Use
+    /// [`Design::layers`] para ler.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub layers: Vec<String>,
+    /// Giro de cada elemento em graus (horário), pela chave dele; ausente = 0.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub rotation: std::collections::BTreeMap<String, f32>,
 }
 
 /// Limites de [`Design::text_scale`].
@@ -336,6 +344,17 @@ pub struct Part {
     pub locked: bool,
 }
 
+/// A ordem dada, sem repetidos, e depois os que faltam na ordem padrão.
+fn complete(order: impl Iterator<Item = PartId>) -> Vec<PartId> {
+    let mut out: Vec<PartId> = Vec::new();
+    for p in order.chain(PartId::LAYERS) {
+        if !out.contains(&p) {
+            out.push(p);
+        }
+    }
+    out
+}
+
 /// Elementos que o editor move e redimensiona.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PartId {
@@ -354,6 +373,45 @@ pub enum PartId {
 }
 
 impl PartId {
+    /// Ordem padrão das camadas, de baixo para cima (a de antes de haver
+    /// camadas: capa, textos, letra, espectro, imagem, progresso, botões).
+    pub const LAYERS: [PartId; 12] = [
+        Self::Cover,
+        Self::Title,
+        Self::Artist,
+        Self::Lyrics,
+        Self::Spectrum,
+        Self::Picture,
+        Self::Progress,
+        Self::Previous,
+        Self::Play,
+        Self::Next,
+        Self::Shuffle,
+        Self::Repeat,
+    ];
+
+    /// Nome gravado no arquivo.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Cover => "cover",
+            Self::Title => "title",
+            Self::Artist => "artist",
+            Self::Spectrum => "spectrum",
+            Self::Previous => "previous",
+            Self::Play => "play",
+            Self::Next => "next",
+            Self::Lyrics => "lyrics",
+            Self::Progress => "progress",
+            Self::Picture => "picture",
+            Self::Shuffle => "shuffle",
+            Self::Repeat => "repeat",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|p| p.key() == key)
+    }
+
     pub const ALL: [PartId; 12] = [
         Self::Cover,
         Self::Title,
@@ -544,6 +602,8 @@ impl Design {
             extras: Extras::default(),
             shuffle: Extras::default(),
             repeat: Extras::default(),
+            layers: Vec::new(),
+            rotation: Default::default(),
             overflow: false,
             buttons: Buttons::default(),
         }
@@ -588,6 +648,8 @@ impl Design {
             extras: Extras::default(),
             shuffle: Extras::default(),
             repeat: Extras::default(),
+            layers: Vec::new(),
+            rotation: Default::default(),
             overflow: false,
             buttons: Buttons::default(),
         }
@@ -626,6 +688,8 @@ impl Design {
             extras: Extras::default(),
             shuffle: Extras::default(),
             repeat: Extras::default(),
+            layers: Vec::new(),
+            rotation: Default::default(),
             overflow: false,
             buttons: Buttons::default(),
         }
@@ -673,6 +737,8 @@ impl Design {
             extras: Extras::default(),
             shuffle: Extras::default(),
             repeat: Extras::default(),
+            layers: Vec::new(),
+            rotation: Default::default(),
             overflow: false,
             buttons: Buttons::default(),
         }
@@ -721,6 +787,8 @@ impl Design {
             extras: Extras::default(),
             shuffle: Extras::default(),
             repeat: Extras::default(),
+            layers: Vec::new(),
+            rotation: Default::default(),
             overflow: false,
             buttons: Buttons::default(),
         }
@@ -773,6 +841,8 @@ impl Design {
             extras: Extras::default(),
             shuffle: Extras::default(),
             repeat: Extras::default(),
+            layers: Vec::new(),
+            rotation: Default::default(),
             overflow: false,
             buttons: Buttons::default(),
         }
@@ -821,6 +891,8 @@ impl Design {
             extras: Extras::default(),
             shuffle: Extras::default(),
             repeat: Extras::default(),
+            layers: Vec::new(),
+            rotation: Default::default(),
             overflow: false,
             buttons: Buttons::default(),
         }
@@ -874,6 +946,8 @@ impl Design {
             extras: Extras::default(),
             shuffle: Extras::default(),
             repeat: Extras::default(),
+            layers: Vec::new(),
+            rotation: Default::default(),
             overflow: false,
             buttons: Buttons::default(),
         }
@@ -928,6 +1002,8 @@ impl Design {
             extras: Extras::default(),
             shuffle: Extras::default(),
             repeat: Extras::default(),
+            layers: Vec::new(),
+            rotation: Default::default(),
             overflow: false,
             buttons: Buttons::default(),
         }
@@ -982,6 +1058,8 @@ impl Design {
             extras: Extras::default(),
             shuffle: Extras::default(),
             repeat: Extras::default(),
+            layers: Vec::new(),
+            rotation: Default::default(),
             overflow: false,
             buttons: Buttons::default(),
         }
@@ -1168,6 +1246,8 @@ impl Design {
             extras: Extras::default(),
             shuffle: Extras::default(),
             repeat: Extras::default(),
+            layers: Vec::new(),
+            rotation: Default::default(),
             overflow: false,
         }
     }
@@ -1352,6 +1432,8 @@ impl Design {
             extras: Extras::default(),
             shuffle: Extras::default(),
             repeat: Extras::default(),
+            layers: Vec::new(),
+            rotation: Default::default(),
             overflow: false,
             buttons: Buttons::default(),
         };
@@ -1444,6 +1526,43 @@ impl Design {
                 u[3] = b0.max(r[1] + r[3]) - u[1];
             }
             self.controls.rect = u;
+        }
+    }
+
+    /// As camadas, de baixo para cima: as gravadas e, depois, as que faltam
+    /// na ordem padrão.
+    pub fn layers(&self) -> Vec<PartId> {
+        complete(self.layers.iter().filter_map(|k| PartId::from_key(k)))
+    }
+
+    /// Grava a ordem das camadas (de baixo para cima); a padrão não vai
+    /// para o arquivo.
+    pub fn set_layers(&mut self, order: &[PartId]) {
+        let full = complete(order.iter().copied());
+        self.layers = if full == PartId::LAYERS {
+            Vec::new()
+        } else {
+            full.iter().map(|p| p.key().to_string()).collect()
+        };
+    }
+
+    /// Giro do elemento, em graus.
+    pub fn rotation(&self, part: PartId) -> f32 {
+        self.rotation.get(part.key()).copied().unwrap_or(0.0)
+    }
+
+    /// Gira o elemento (de -180 a 180; 0 tira do arquivo).
+    pub fn set_rotation(&mut self, part: PartId, degrees: f32) {
+        let d = if degrees.is_finite() {
+            (degrees + 180.0).rem_euclid(360.0) - 180.0
+        } else {
+            0.0
+        };
+        let d = (d * 10.0).round() / 10.0;
+        if d == 0.0 {
+            self.rotation.remove(part.key());
+        } else {
+            self.rotation.insert(part.key().to_string(), d);
         }
     }
 
@@ -1553,6 +1672,9 @@ impl Design {
     /// tamanhos nos limites, elementos dentro do widget, nomes conhecidos.
     pub fn sanitize(&mut self) {
         self.place_extras();
+        self.rotation
+            .retain(|k, v| PartId::from_key(k).is_some() && v.is_finite() && *v != 0.0);
+        self.layers.retain(|k| PartId::from_key(k).is_some());
         if !PROGRESS_STYLES.contains(&self.progress.style.as_str()) || self.progress.style == "line"
         {
             self.progress.style.clear();
@@ -1735,6 +1857,35 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn camadas_e_giro_vao_e_voltam() {
+        let mut d = Design::fluent();
+        assert_eq!(d.layers(), PartId::LAYERS);
+        // Capa no topo: só a ordem nova vai para o arquivo.
+        let mut order = d.layers();
+        order.retain(|&p| p != PartId::Cover);
+        order.push(PartId::Cover);
+        d.set_layers(&order);
+        assert_eq!(d.layers().last(), Some(&PartId::Cover));
+        assert_eq!(d.layers.len(), PartId::LAYERS.len());
+        d.set_layers(&PartId::LAYERS);
+        assert!(d.layers.is_empty());
+        // Giro: de -180 a 180, e 0 sai do arquivo.
+        d.set_rotation(PartId::Title, 370.0);
+        assert_eq!(d.rotation(PartId::Title), 10.0);
+        d.set_rotation(PartId::Title, -190.0);
+        assert_eq!(d.rotation(PartId::Title), 170.0);
+        d.set_rotation(PartId::Title, 0.0);
+        assert!(d.rotation.is_empty());
+        // Chaves desconhecidas somem ao limpar.
+        d.rotation.insert("x".into(), 5.0);
+        d.layers = vec!["x".into(), "cover".into()];
+        d.sanitize();
+        assert!(d.rotation.is_empty());
+        assert_eq!(d.layers, vec!["cover".to_string()]);
+        assert_eq!(d.layers()[0], PartId::Cover);
+    }
 
     #[test]
     fn presets_validos() {

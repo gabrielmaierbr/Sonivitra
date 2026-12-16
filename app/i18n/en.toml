@@ -709,3 +709,12 @@
 
 "part.shuffle" = "Shuffle"
 "part.repeat" = "Repeat"
+
+"editor.rotation" = "Rotation (°)"
+"editor.arrange" = "Arrange"
+"editor.center_h" = "Center horizontally"
+"editor.center_v" = "Center vertically"
+"editor.to_front" = "Bring to front"
+"editor.forward" = "Bring forward"
+"editor.backward" = "Send backward"
+"editor.to_back" = "Send to back"

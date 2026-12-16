@@ -1,5 +1,6 @@
 //! Escolha de cor: compartimento recolhido com o resumo e, aberto, as
-//! amostras rápidas, o código `#RRGGBB` e "Automática" de cada cor.
+//! amostras rápidas, o código `#RRGGBB`, "Automática" e o seletor (ao
+//! clicar na amostra) de cada cor.
 
 use sonivitra_render::Rect;
 
@@ -124,7 +125,16 @@ pub(crate) fn color_setting(
     let reset = s.get("color.auto");
     let reset_w = ui.st.body.measure(reset, 500.0).0 + 32.0;
     let line = 20.0 * ui.st.k;
-    let card = block_card(ui, p, 14.0 + line + 8.0 + 32.0 + 14.0);
+    // O seletor abre embaixo, dentro do cartão, ao clicar na amostra.
+    let pid = id(&format!("pick.{key}"));
+    let picking = ui.is_open(pid);
+    let pick_w = (p.w - 72.0).min(340.0);
+    let pick_h = if picking {
+        crate::settings::ui::picker::picker_height(pick_w) + 14.0
+    } else {
+        0.0
+    };
+    let card = block_card(ui, p, 14.0 + line + 8.0 + 32.0 + 14.0 + pick_h);
     let text_x = card.x + 56.0;
     ui.text(
         label,
@@ -178,8 +188,19 @@ pub(crate) fn color_setting(
             ui.theme.control_stroke,
         ),
     }
-    ui.frame
-        .stroke_round_rect(sample, 6.0, 1.0, ui.theme.control_stroke);
+    let sr = ui.interact(pid ^ 0x1, sample, true);
+    let stroke = if picking || sr.hovered {
+        ui.theme.accent
+    } else {
+        ui.theme.control_stroke
+    };
+    ui.frame.stroke_round_rect(sample, 6.0, 1.0, stroke);
+    ui.focus_ring(sr, sample, 6.0);
+    if sr.clicked {
+        ui.set_open(pid, !picking);
+        // Abre já, sem esperar outro evento.
+        ui.request_frame();
+    }
     x += sample.w + 8.0;
     if ui.button(
         id(&format!("auto.{key}")),
@@ -189,6 +210,14 @@ pub(crate) fn color_setting(
     ) && !auto
     {
         chosen = Some(String::new());
+    }
+    if picking {
+        use crate::settings::ui::picker::{Hsv, picker_height};
+        let (r, g, b) = parse_hex(chosen.as_deref().unwrap_or(value)).unwrap_or((255, 255, 255));
+        let area = Rect::new(text_x, cy + 16.0 + 14.0, pick_w, picker_height(pick_w));
+        if let Some(hsv) = ui.color_picker(pid, area, Hsv::from_rgb(r, g, b)) {
+            chosen = Some(hsv.hex());
+        }
     }
     chosen.filter(|v| v != value)
 }

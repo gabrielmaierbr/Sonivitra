@@ -2,6 +2,7 @@
 //! botões e barra de progresso.
 
 use sonivitra_render::{Color, Frame, Rect, TextStyle};
+use sonivitra_storage::design::PartId;
 
 use crate::modules::buttons::{Button, ButtonStyle, ControlsView};
 use crate::modules::marquee::marquee_text;
@@ -109,57 +110,6 @@ impl MediaWidget {
             cover = Rect::new(cx - small, cy - small, small * 2.0, small * 2.0);
             cover_radius = small;
         }
-        if d.cover.visible {
-            if d.cover.glow {
-                // Brilho: camadas cada vez maiores e mais fracas na cor da capa.
-                for i in (1..=6).rev() {
-                    let g = i as f32 * 3.0;
-                    let r = Rect::new(
-                        cover.x - g,
-                        cover.y - g,
-                        cover.w + 2.0 * g,
-                        cover.h + 2.0 * g,
-                    );
-                    frame.fill_round_rect(
-                        r,
-                        cover_radius + g,
-                        fade(palette.bar_low.with_alpha(0.07)),
-                    );
-                }
-            }
-            if ring {
-                let gain = d.spectrum.sensitivity;
-                spectrum::ring::paint(frame, palette, cover, ring_len, levels, gain, opacity);
-            }
-            let fx = d
-                .effects
-                .cover
-                .as_ref()
-                .and_then(crate::modules::cover::fx::CoverFx::from_effect);
-            let draw = || match &now.cover {
-                Some(image) => frame.image(image, cover, cover_radius, opacity),
-                None => frame.fill_round_rect(cover, cover_radius, fade(palette.placeholder)),
-            };
-            let angle = self.cover_angle.get();
-            if let Some(fx) = &fx {
-                // O efeito recorta a capa no formato dele (o vinil gira sozinho).
-                let secs = self.lyrics_at.get().position_ms as f32 / 1000.0;
-                crate::modules::cover::fx::paint(
-                    frame,
-                    fx,
-                    cover,
-                    now.cover.as_ref(),
-                    opacity,
-                    secs,
-                );
-            } else if d.cover.spin && angle != 0.0 {
-                let (cx, cy) = (cover.x + cover.w / 2.0, cover.y + cover.h / 2.0);
-                frame.rotated(angle, cx, cy, draw);
-            } else {
-                draw();
-            }
-        }
-
         let marquee = self.bar_marquee && d.preset == "taskbar" && !self.lyrics_at.get().still;
         let since = if marquee {
             let mut m = self.marquee.borrow_mut();
@@ -175,140 +125,216 @@ impl MediaWidget {
             Some(t) => marquee_text(frame, text, style, r, color, t),
             None => frame.text(text, style, r, color),
         };
-        if d.title.visible && !now.title.is_empty() {
-            text_line(
-                &now.title,
-                &self.title,
-                self.text_rect(&d.title),
-                fade(palette.text),
-            );
-        }
-        if d.artist.visible && !now.artist.is_empty() {
-            let mut r = self.text_rect(&d.artist);
-            // Sem título, o artista sobe para o lugar dele.
-            if d.title.visible && now.title.is_empty() {
-                r.y = d.title.rect[1];
-            }
-            text_line(&now.artist, &self.artist, r, fade(palette.secondary));
-        }
-
-        if d.lyrics.visible && d.preset == "taskbar" {
-            self.paint_lyric_line(frame, palette, now, fade);
-        } else if d.lyrics.visible {
-            self.paint_lyrics(frame, palette, now, opacity);
-        }
-
-        if d.spectrum.visible {
-            let area = rect(d.spectrum.rect);
-            // Além das bordas: com sensibilidade alta, os picos crescem para
-            // fora do espaço do espectro (e do widget, se ele estiver na borda).
-            let gain = d.spectrum.sensitivity;
-            let limit = if self.overflow > 0.0 {
-                1.0 + self.overflow * 0.8 / area.h.max(1.0)
-            } else {
-                1.0
-            };
-            let boost = |v: Vec<f32>| -> Vec<f32> {
-                if gain == 1.0 && limit == 1.0 {
-                    v
-                } else {
-                    v.into_iter().map(|x| (x * gain).min(limit)).collect()
+        // O escurecido sobre a capa, embaixo dos botões que ficam nela (uma
+        // vez, antes do primeiro botão).
+        let overlay = std::cell::Cell::new(false);
+        let fx_buttons = self
+            .design
+            .effects
+            .buttons
+            .as_ref()
+            .and_then(buttons::fx::ButtonsFx::from_effect);
+        let button_secs = self.lyrics_at.get().position_ms as f32 / 1000.0;
+        let paint_part = |part: PartId| match part {
+            PartId::Cover => {
+                if d.cover.visible {
+                    if d.cover.glow {
+                        // Brilho: camadas cada vez maiores e mais fracas na cor da capa.
+                        for i in (1..=6).rev() {
+                            let g = i as f32 * 3.0;
+                            let r = Rect::new(
+                                cover.x - g,
+                                cover.y - g,
+                                cover.w + 2.0 * g,
+                                cover.h + 2.0 * g,
+                            );
+                            frame.fill_round_rect(
+                                r,
+                                cover_radius + g,
+                                fade(palette.bar_low.with_alpha(0.07)),
+                            );
+                        }
+                    }
+                    if ring {
+                        let gain = d.spectrum.sensitivity;
+                        spectrum::ring::paint(
+                            frame, palette, cover, ring_len, levels, gain, opacity,
+                        );
+                    }
+                    let fx = d
+                        .effects
+                        .cover
+                        .as_ref()
+                        .and_then(crate::modules::cover::fx::CoverFx::from_effect);
+                    let draw = || match &now.cover {
+                        Some(image) => frame.image(image, cover, cover_radius, opacity),
+                        None => {
+                            frame.fill_round_rect(cover, cover_radius, fade(palette.placeholder))
+                        }
+                    };
+                    let angle = self.cover_angle.get();
+                    if let Some(fx) = &fx {
+                        // O efeito recorta a capa no formato dele (o vinil gira sozinho).
+                        let secs = self.lyrics_at.get().position_ms as f32 / 1000.0;
+                        crate::modules::cover::fx::paint(
+                            frame,
+                            fx,
+                            cover,
+                            now.cover.as_ref(),
+                            opacity,
+                            secs,
+                        );
+                    } else if d.cover.spin && angle != 0.0 {
+                        let (cx, cy) = (cover.x + cover.w / 2.0, cover.y + cover.h / 2.0);
+                        frame.rotated(angle, cx, cy, draw);
+                    } else {
+                        draw();
+                    }
                 }
-            };
-            let shown = boost(spectrum::regroup(levels, d.spectrum.bands as usize));
-            let shown_peaks = if d.spectrum.peaks {
-                boost(spectrum::regroup(peaks, d.spectrum.bands as usize))
-            } else {
-                Vec::new()
-            };
-            spectrum::paint(
-                &d.spectrum.style,
-                frame,
-                palette,
-                area,
-                &shown,
-                &shown_peaks,
-                d.spectrum.gap,
-                self.bar_order,
-                opacity,
-            );
-        }
-
-        if d.picture.visible
-            && let Some((_, anim)) = &self.picture
-        {
-            let still = self.lyrics_at.get().still;
-            let ms = if still {
-                0
-            } else {
-                self.picture_start.elapsed().as_millis() as u64
-            };
-            if let Some(image) = anim.frame_at(ms) {
-                let area = rect(d.picture.rect);
-                let r = if d.picture.fit == "cover" {
-                    area
-                } else {
-                    // Inteira, centrada, sem distorcer.
-                    let k = (area.w / image.width as f32).min(area.h / image.height as f32);
-                    let (iw, ih) = (image.width as f32 * k, image.height as f32 * k);
-                    Rect::new(
-                        area.x + (area.w - iw) / 2.0,
-                        area.y + (area.h - ih) / 2.0,
-                        iw,
-                        ih,
-                    )
+            }
+            PartId::Title => {
+                if d.title.visible && !now.title.is_empty() {
+                    text_line(
+                        &now.title,
+                        &self.title,
+                        self.text_rect(&d.title),
+                        fade(palette.text),
+                    );
+                }
+            }
+            PartId::Artist => {
+                if d.artist.visible && !now.artist.is_empty() {
+                    let mut r = self.text_rect(&d.artist);
+                    // Sem título, o artista sobe para o lugar dele.
+                    if d.title.visible && now.title.is_empty() {
+                        r.y = d.title.rect[1];
+                    }
+                    text_line(&now.artist, &self.artist, r, fade(palette.secondary));
+                }
+            }
+            PartId::Lyrics => {
+                if d.lyrics.visible && d.preset == "taskbar" {
+                    self.paint_lyric_line(frame, palette, now, fade);
+                } else if d.lyrics.visible {
+                    self.paint_lyrics(frame, palette, now, opacity);
+                }
+            }
+            PartId::Spectrum => {
+                if d.spectrum.visible {
+                    let area = rect(d.spectrum.rect);
+                    // Além das bordas: com sensibilidade alta, os picos crescem para
+                    // fora do espaço do espectro (e do widget, se ele estiver na borda).
+                    let gain = d.spectrum.sensitivity;
+                    let limit = if self.overflow > 0.0 {
+                        1.0 + self.overflow * 0.8 / area.h.max(1.0)
+                    } else {
+                        1.0
+                    };
+                    let boost = |v: Vec<f32>| -> Vec<f32> {
+                        if gain == 1.0 && limit == 1.0 {
+                            v
+                        } else {
+                            v.into_iter().map(|x| (x * gain).min(limit)).collect()
+                        }
+                    };
+                    let shown = boost(spectrum::regroup(levels, d.spectrum.bands as usize));
+                    let shown_peaks = if d.spectrum.peaks {
+                        boost(spectrum::regroup(peaks, d.spectrum.bands as usize))
+                    } else {
+                        Vec::new()
+                    };
+                    spectrum::paint(
+                        &d.spectrum.style,
+                        frame,
+                        palette,
+                        area,
+                        &shown,
+                        &shown_peaks,
+                        d.spectrum.gap,
+                        self.bar_order,
+                        opacity,
+                    );
+                }
+            }
+            PartId::Picture => {
+                if d.picture.visible
+                    && let Some((_, anim)) = &self.picture
+                {
+                    let still = self.lyrics_at.get().still;
+                    let ms = if still {
+                        0
+                    } else {
+                        self.picture_start.elapsed().as_millis() as u64
+                    };
+                    if let Some(image) = anim.frame_at(ms) {
+                        let area = rect(d.picture.rect);
+                        let r = if d.picture.fit == "cover" {
+                            area
+                        } else {
+                            // Inteira, centrada, sem distorcer.
+                            let k = (area.w / image.width as f32).min(area.h / image.height as f32);
+                            let (iw, ih) = (image.width as f32 * k, image.height as f32 * k);
+                            Rect::new(
+                                area.x + (area.w - iw) / 2.0,
+                                area.y + (area.h - ih) / 2.0,
+                                iw,
+                                ih,
+                            )
+                        };
+                        frame.image(image, r, d.picture.radius, opacity);
+                    }
+                }
+            }
+            PartId::Progress => {
+                if d.progress.visible {
+                    let at = self.lyrics_at.get();
+                    let frac = if at.duration_ms > 0 {
+                        (at.position_ms as f32 / at.duration_ms as f32).clamp(0.0, 1.0)
+                    } else {
+                        0.0
+                    };
+                    let area = rect(d.progress.rect);
+                    let fx = self.progress_fx(controls.pointer);
+                    if d.progress.times || (d.progress.knob && fx.is_none()) {
+                        self.paint_progress_full(
+                            frame,
+                            palette,
+                            area,
+                            frac,
+                            at.position_ms,
+                            at.duration_ms,
+                            opacity,
+                            fx,
+                        );
+                    } else {
+                        progress::paint(
+                            frame,
+                            palette,
+                            area,
+                            frac,
+                            opacity,
+                            &d.progress.style,
+                            at.position_ms,
+                            fx,
+                        );
+                    }
+                }
+            }
+            PartId::Previous | PartId::Play | PartId::Next | PartId::Shuffle | PartId::Repeat => {
+                if controls.reveal <= 0.0 {
+                    return;
+                }
+                if !overlay.replace(true) && self.on_cover() {
+                    let a = controls.reveal * opacity;
+                    frame.fill_round_rect(cover, cover_radius, Color::rgba(0, 0, 0, 0.5 * a));
+                }
+                let b = match part {
+                    PartId::Previous => Button::Previous,
+                    PartId::Play => Button::PlayPause,
+                    PartId::Next => Button::Next,
+                    PartId::Shuffle => Button::Shuffle,
+                    _ => Button::Repeat,
                 };
-                frame.image(image, r, d.picture.radius, opacity);
-            }
-        }
-
-        if d.progress.visible {
-            let at = self.lyrics_at.get();
-            let frac = if at.duration_ms > 0 {
-                (at.position_ms as f32 / at.duration_ms as f32).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
-            let area = rect(d.progress.rect);
-            let fx = self.progress_fx(controls.pointer);
-            if d.progress.times || (d.progress.knob && fx.is_none()) {
-                self.paint_progress_full(
-                    frame,
-                    palette,
-                    area,
-                    frac,
-                    at.position_ms,
-                    at.duration_ms,
-                    opacity,
-                    fx,
-                );
-            } else {
-                progress::paint(
-                    frame,
-                    palette,
-                    area,
-                    frac,
-                    opacity,
-                    &d.progress.style,
-                    at.position_ms,
-                    fx,
-                );
-            }
-        }
-
-        if controls.reveal > 0.0 {
-            if self.on_cover() {
-                let a = controls.reveal * opacity;
-                frame.fill_round_rect(cover, cover_radius, Color::rgba(0, 0, 0, 0.5 * a));
-            }
-            let fx = self
-                .design
-                .effects
-                .buttons
-                .as_ref()
-                .and_then(buttons::fx::ButtonsFx::from_effect);
-            let secs = self.lyrics_at.get().position_ms as f32 / 1000.0;
-            for b in Button::ALL {
                 if let Some(circle) = self.button_circle(b) {
                     buttons::paint(
                         frame,
@@ -318,9 +344,23 @@ impl MediaWidget {
                         controls,
                         opacity,
                         ButtonStyle::of(&self.design.buttons.style),
-                        fx.as_ref().map(|f| (f, secs)),
+                        fx_buttons.as_ref().map(|f| (f, button_secs)),
                     );
                 }
+            }
+        };
+        // Cada elemento na sua camada, girado em volta do próprio meio.
+        for part in d.layers() {
+            let degrees = d.rotation(part);
+            let on_cover =
+                matches!(part, PartId::Previous | PartId::Play | PartId::Next) && self.on_cover();
+            if degrees != 0.0 && !on_cover {
+                let r = rect(d.rect(part));
+                frame.rotated(degrees, r.x + r.w / 2.0, r.y + r.h / 2.0, || {
+                    paint_part(part)
+                });
+            } else {
+                paint_part(part);
             }
         }
         if let Some((level, since)) = self.volume_hint.get() {

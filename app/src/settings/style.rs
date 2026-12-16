@@ -305,6 +305,36 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
 
     // Fundo.
     section(ui, p, s.get("section.background"));
+    background_settings(ui, p, model, index);
+
+    // Tamanho: o widget inteiro, nas mesmas proporções.
+    let d = &model.config.widgets[index].design;
+    let size = s.fmt(
+        "size.desc",
+        &[
+            ("w", &format!("{:.0}", d.size[0])),
+            ("h", &format!("{:.0}", d.size[1])),
+        ],
+    );
+    let (_, c) = setting_card(ui, p, icon::RESIZE, s.get("size.title"), &size, 248.0);
+    let y = c.y + (c.h - 32.0) / 2.0;
+    let smaller = Rect::new(c.x, y, 120.0, 32.0);
+    let larger = Rect::new(c.x + 128.0, y, 120.0, 32.0);
+    if ui.button(id("size.smaller"), smaller, s.get("size.smaller"), false)
+        && scale(model, index, 0.9)
+    {
+        p.changed();
+    }
+    if ui.button(id("size.larger"), larger, s.get("size.larger"), false) && scale(model, index, 1.1)
+    {
+        p.changed();
+    }
+}
+
+/// Opacidade, formato, cantos, além das bordas e desfoque do fundo (na
+/// aparência do widget e no editor, com o fundo selecionado).
+pub(super) fn background_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    let s = model.strings;
     let opacity = model.config.widgets[index].design.background.opacity;
     let label = format!("{:.0}%", opacity * 100.0);
     if let Some(v) = slider_setting(
@@ -417,29 +447,6 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
                 d.overflow = false;
             }
         });
-        p.changed();
-    }
-
-    // Tamanho: o widget inteiro, nas mesmas proporções.
-    let d = &model.config.widgets[index].design;
-    let size = s.fmt(
-        "size.desc",
-        &[
-            ("w", &format!("{:.0}", d.size[0])),
-            ("h", &format!("{:.0}", d.size[1])),
-        ],
-    );
-    let (_, c) = setting_card(ui, p, icon::RESIZE, s.get("size.title"), &size, 248.0);
-    let y = c.y + (c.h - 32.0) / 2.0;
-    let smaller = Rect::new(c.x, y, 120.0, 32.0);
-    let larger = Rect::new(c.x + 128.0, y, 120.0, 32.0);
-    if ui.button(id("size.smaller"), smaller, s.get("size.smaller"), false)
-        && scale(model, index, 0.9)
-    {
-        p.changed();
-    }
-    if ui.button(id("size.larger"), larger, s.get("size.larger"), false) && scale(model, index, 1.1)
-    {
         p.changed();
     }
 }

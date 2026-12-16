@@ -15,6 +15,7 @@ mod checkbox;
 mod combo;
 mod hotkey_box;
 mod nav;
+pub(crate) mod picker;
 mod popup;
 mod slider;
 mod text_box;
@@ -138,6 +139,8 @@ pub struct Input {
     /// Modificadores segurados agora (Ctrl, Alt, Shift, Win), como
     /// `RegisterHotKey` espera.
     pub held: u32,
+    /// Ctrl segurado agora (seleção de vários no editor).
+    pub ctrl: bool,
 }
 
 impl Input {
@@ -287,6 +290,11 @@ impl<'f, 'a> Ui<'f, 'a> {
 
     pub fn shift(&self) -> bool {
         self.input.shift
+    }
+
+    /// Ctrl segurado agora.
+    pub fn ctrl(&self) -> bool {
+        self.input.ctrl
     }
 
     /// Pede outro quadro (algo está sendo arrastado).

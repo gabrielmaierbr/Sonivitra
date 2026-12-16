@@ -280,6 +280,11 @@ impl Settings {
     fn read_events(&mut self) -> windows::core::Result<bool> {
         let scale = 96.0 / self.window.dpi();
         let mut closed = false;
+        self.input.ctrl = unsafe {
+            windows::Win32::UI::Input::KeyboardAndMouse::GetKeyState(
+                windows::Win32::UI::Input::KeyboardAndMouse::VK_CONTROL.0 as i32,
+            )
+        } < 0;
         // Modificadores segurados agora: o campo do atalho mostra enquanto espera.
         self.input.held = if self.state.listening() {
             use windows::Win32::UI::Input::KeyboardAndMouse::{
