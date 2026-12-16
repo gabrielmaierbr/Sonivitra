@@ -670,7 +670,7 @@ pub(super) fn gallery(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: us
 
 /// Aplica um estilo oficial do catálogo: desenho e cores dele (é um visual
 /// completo); a fonte do usuário fica se o estilo não escolhe uma.
-fn apply_catalog(
+pub(crate) fn apply_catalog(
     w: &mut sonivitra_storage::WidgetConfig,
     entry: &sonivitra_storage::portable::catalog::Entry<
         sonivitra_storage::portable::PortableWidget,

@@ -140,20 +140,8 @@ pub(crate) fn island_styles(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
             );
             ui.focus_ring(r, tile, 6.0);
             if r.clicked {
-                let e = entry;
-                // Estilo oficial: desenho, cores e ilha dele; o lugar da bolha e
-                // o resto que o formato não leva continuam.
                 let w = &mut model.config.widgets[index];
-                let font = w.design.font.clone();
-                let text_scale = w.design.text_scale;
-                w.design = e.file.design.clone();
-                if w.design.font.is_empty() {
-                    w.design.font = font;
-                }
-                w.design.text_scale = text_scale;
-                w.appearance = e.file.appearance.clone();
-                w.island = crate::settings::import::merge_island(&w.island, e.file.island.clone());
-                w.island.style = name.clone();
+                apply_island_style(w, entry);
                 let id = w.id;
                 model.config.settle_island(id);
                 p.changed();
@@ -161,4 +149,22 @@ pub(crate) fn island_styles(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
         }
         p.y += entries.len().div_ceil(cols) as f32 * (tile_h + gap) + 4.0;
     }
+}
+
+/// Aplica um estilo oficial de ilha: desenho, cores e ilha dele; o lugar
+/// da bolha e o resto que o formato não leva continuam.
+pub(crate) fn apply_island_style(
+    w: &mut sonivitra_storage::WidgetConfig,
+    e: &sonivitra_storage::portable::catalog::Entry<sonivitra_storage::portable::PortableIsland>,
+) {
+    let font = w.design.font.clone();
+    let text_scale = w.design.text_scale;
+    w.design = e.file.design.clone();
+    if w.design.font.is_empty() {
+        w.design.font = font;
+    }
+    w.design.text_scale = text_scale;
+    w.appearance = e.file.appearance.clone();
+    w.island = crate::settings::import::merge_island(&w.island, e.file.island.clone());
+    w.island.style = sonivitra_storage::portable::catalog::full_key(e.key);
 }

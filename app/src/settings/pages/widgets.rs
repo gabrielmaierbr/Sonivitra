@@ -47,6 +47,16 @@ pub(crate) fn page_widgets(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
                 &s.fmt("widget.default_name", &[("n", &n.to_string())]),
                 &app,
             );
+            // Nasce com o estilo genérico (cores da capa).
+            {
+                use sonivitra_storage::portable::catalog;
+                if let Some(e) = catalog::widgets()
+                    .iter()
+                    .find(|e| e.key == catalog::NEW_WIDGET)
+                {
+                    crate::settings::style::apply_catalog(&mut widget, e);
+                }
+            }
             // Um canto ainda livre, para não nascer em cima de outro widget.
             let used: Vec<&str> = model
                 .config

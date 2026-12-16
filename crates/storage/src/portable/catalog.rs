@@ -12,7 +12,8 @@ use super::{Portable, PortableIsland, PortableWidget};
 /// Prefixo das chaves do catálogo.
 pub const PREFIX: &str = "catalog:";
 
-/// Grupos da galeria, na ordem em que aparecem.
+/// Grupos da galeria, na ordem em que aparecem. Os essenciais são os
+/// genéricos (cores da capa, sem tema fixo).
 pub const GROUPS: [&str; 4] = ["generic", "os", "themes", "creative"];
 
 /// Chave, grupo e texto de cada estilo, na ordem da galeria. Um widget e
@@ -67,11 +68,6 @@ pub(crate) const WIDGETS: [(&str, &str, &str); 36] = [
         "neon",
         "generic",
         include_str!("../../presets/widgets/neon.rs"),
-    ),
-    (
-        "estudiopro",
-        "generic",
-        include_str!("../../presets/widgets/estudiopro.rs"),
     ),
     (
         "fluent11",
@@ -194,6 +190,11 @@ pub(crate) const WIDGETS: [(&str, &str, &str); 36] = [
         "creative",
         include_str!("../../presets/widgets/botanico.rs"),
     ),
+    (
+        "estudiopro",
+        "creative",
+        include_str!("../../presets/widgets/estudiopro.rs"),
+    ),
 ];
 
 pub(crate) const ISLANDS: [(&str, &str, &str); 36] = [
@@ -216,21 +217,6 @@ pub(crate) const ISLANDS: [(&str, &str, &str); 36] = [
         "ibolha",
         "generic",
         include_str!("../../presets/islands/ibolha.rs"),
-    ),
-    (
-        "icapsula",
-        "generic",
-        include_str!("../../presets/islands/icapsula.rs"),
-    ),
-    (
-        "igota",
-        "generic",
-        include_str!("../../presets/islands/igota.rs"),
-    ),
-    (
-        "iesticar",
-        "generic",
-        include_str!("../../presets/islands/iesticar.rs"),
     ),
     (
         "fluent11",
@@ -373,7 +359,27 @@ pub(crate) const ISLANDS: [(&str, &str, &str); 36] = [
         "creative",
         include_str!("../../presets/islands/iorigami.rs"),
     ),
+    (
+        "icapsula",
+        "creative",
+        include_str!("../../presets/islands/icapsula.rs"),
+    ),
+    (
+        "igota",
+        "creative",
+        include_str!("../../presets/islands/igota.rs"),
+    ),
+    (
+        "iesticar",
+        "creative",
+        include_str!("../../presets/islands/iesticar.rs"),
+    ),
 ];
+
+/// Estilo com que um widget novo nasce.
+pub const NEW_WIDGET: &str = "padrao";
+/// Estilo com que uma ilha nova nasce.
+pub const NEW_ISLAND: &str = "iadaptativa";
 
 /// `true` se `id` é a chave completa (`catalog:…`) de um estilo do catálogo.
 pub fn is_key(id: &str) -> bool {
@@ -469,6 +475,16 @@ mod tests {
         assert_eq!(widgets().len(), WIDGETS.len());
         assert_eq!(islands().len(), ISLANDS.len());
         assert!(is_key("catalog:padrao") && is_key("catalog:iadaptativa"));
+        assert!(
+            widgets()
+                .iter()
+                .any(|e| e.key == NEW_WIDGET && e.group == "generic")
+        );
+        assert!(
+            islands()
+                .iter()
+                .any(|e| e.key == NEW_ISLAND && e.group == "generic")
+        );
         assert!(!is_key("padrao") && !is_key("catalog:outro"));
     }
 }

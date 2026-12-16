@@ -1,6 +1,7 @@
 //! Página Ilha dinâmica: liga a ilha e escolhe como ela fica e abre.
 
 use sonivitra_render::Rect;
+use sonivitra_storage::portable::catalog;
 use sonivitra_storage::{Source as SourceConfig, WidgetConfig};
 
 use crate::settings::modules::card::setting_card;
@@ -36,6 +37,13 @@ fn new_island(model: &mut Model) -> Option<u32> {
     w.placement.surface = "island".into();
     w.design = sonivitra_storage::Design::island();
     w.appearance.controls = "inline".into();
+    // Nasce com o estilo genérico (cores da capa).
+    if let Some(e) = catalog::islands()
+        .iter()
+        .find(|e| e.key == catalog::NEW_ISLAND)
+    {
+        styles::apply_island_style(&mut w, e);
+    }
     model.config.add(w).ok()
 }
 
@@ -59,9 +67,12 @@ pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         s.get("subtitle.island"),
         can_add.then(|| s.get("island.add")),
     );
+    // A lista acima ainda não tem a nova: mostra ela no próximo quadro.
     if add && let Some(id) = new_island(model) {
         *p.island = Some(id);
         p.changed();
+        ui.request_frame();
+        return;
     }
     // Sem ilha: só o botão de ligar (cria a primeira).
     if islands.is_empty() {
@@ -78,6 +89,7 @@ pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         {
             *p.island = Some(id);
             p.changed();
+            ui.request_frame();
         }
         return;
     }
