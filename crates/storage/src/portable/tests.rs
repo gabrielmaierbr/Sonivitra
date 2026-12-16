@@ -2,17 +2,26 @@ use super::*;
 use crate::WidgetConfig;
 use crate::design::PresetFile;
 
-/// Os modelos do repositório (os mesmos do Studio), como texto.
-macro_rules! models {
-    ($dir:literal: $($name:literal),+ $(,)?) => {
-        &[$(($name, include_str!(concat!("../../presets/", $dir, "/", $name, ".rs")))),+]
-    };
+/// Os estilos embutidos (chave e texto).
+fn models(
+    list: &[(&'static str, &'static str, &'static str)],
+) -> Vec<(&'static str, &'static str)> {
+    list.iter().map(|&(key, _, text)| (key, text)).collect()
 }
 
-const WIDGETS: &[(&str, &str)] = models!("widgets":
-    "orbita", "mare", "pulso", "fluent-11", "metro", "material-you", "aqua");
-const ISLANDS: &[(&str, &str)] = models!("islands":
-    "orbita", "mare", "pulso", "fluent-11", "metro", "material-you", "aqua");
+fn widgets() -> Vec<(&'static str, &'static str)> {
+    models(&super::catalog::WIDGETS)
+}
+
+fn islands() -> Vec<(&'static str, &'static str)> {
+    models(&super::catalog::ISLANDS)
+}
+
+/// Órbita (o primeiro modelo do Studio): os testes do contrato mexem em
+/// linhas dele.
+fn orbita(kind: &str) -> String {
+    fixture(&format!("orbita-{kind}.rs"))
+}
 
 fn components() -> Vec<(FxKind, String, String)> {
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/presets/components");
@@ -39,14 +48,14 @@ fn error(text: &str) -> PortableError {
 
 #[test]
 fn le_todos_os_modelos() {
-    for (name, text) in WIDGETS {
+    for (name, text) in widgets() {
         let Portable::Widget(w) = parse(text).unwrap() else {
             panic!("{name}: devia ser widget")
         };
-        assert!(w.effects.is_empty() || text.contains("SONIVITRA: u32 = 2"));
+        assert!(w.effects.is_empty() || !text.contains("SONIVITRA: u32 = 1"));
         assert_eq!(w.design.preset, "custom", "{name}");
     }
-    for (name, text) in ISLANDS {
+    for (name, text) in islands() {
         assert!(
             matches!(parse(text).unwrap(), Portable::Island(_)),
             "{name}: devia ser ilha"
@@ -75,7 +84,7 @@ fn le_todos_os_modelos() {
 /// novo não muda nada.
 #[test]
 fn modelos_ja_dentro_dos_limites() {
-    for (name, text) in WIDGETS.iter().chain(ISLANDS) {
+    for (name, text) in widgets().into_iter().chain(islands()) {
         let (design, appearance) = match parse(text).unwrap() {
             Portable::Widget(w) => (w.design, w.appearance),
             Portable::Island(i) => {
@@ -112,8 +121,8 @@ fn portable_part(d: &crate::design::Design) -> crate::design::Design {
 #[test]
 fn igual_aos_formatos_anteriores() {
     for name in ["orbita", "mare", "pulso"] {
-        let text = WIDGETS.iter().find(|(n, _)| *n == name).unwrap().1;
-        let Portable::Widget(w) = parse(text).unwrap() else {
+        let text = fixture(&format!("{name}-widget.rs"));
+        let Portable::Widget(w) = parse(&text).unwrap() else {
             unreachable!()
         };
         let old = PresetFile::parse(&fixture(&format!("{name}.sonivitra-preset"))).unwrap();
@@ -121,8 +130,8 @@ fn igual_aos_formatos_anteriores() {
         assert_eq!(w.design, portable_part(&old.design), "{name}: desenho");
         assert_eq!(w.appearance, old.appearance, "{name}: aparência");
 
-        let text = ISLANDS.iter().find(|(n, _)| *n == name).unwrap().1;
-        let Portable::Island(i) = parse(text).unwrap() else {
+        let text = fixture(&format!("{name}-island.rs"));
+        let Portable::Island(i) = parse(&text).unwrap() else {
             unreachable!()
         };
         let mut old: WidgetConfig = toml::from_str(&fixture(&format!("{name}.toml"))).unwrap();
@@ -139,7 +148,8 @@ fn igual_aos_formatos_anteriores() {
 
 #[test]
 fn recusa_codigo_e_campos_de_fora() {
-    let src = WIDGETS[0].1.trim_end();
+    let src = orbita("widget");
+    let src = src.trim_end();
     let lines = src.lines().count();
     for extra in [
         "fn main() {}",
@@ -169,7 +179,8 @@ fn recusa_codigo_e_campos_de_fora() {
 
 #[test]
 fn recusa_valores_fora_do_contrato() {
-    let src = ISLANDS[0].1;
+    let src = orbita("island");
+    let src = src.as_str();
     for (a, b) in [
         ("[232.0, 318.0]", "[12.0, 318.0]"),
         ("SONIVITRA: u32 = 1;", "SONIVITRA: u32 = 2;"),
@@ -219,16 +230,12 @@ fn efeitos_so_onde_cabem() {
         .filter(|l| l.contains("FX_MOTION"))
         .collect::<Vec<_>>()
         .join("\n");
-    let widget = WIDGETS[0]
-        .1
-        .replacen("SONIVITRA: u32 = 1;", "SONIVITRA: u32 = 2;", 1);
+    let widget = orbita("widget").replacen("SONIVITRA: u32 = 1;", "SONIVITRA: u32 = 2;", 1);
     assert!(matches!(
         error(&format!("{widget}\n{fx_lines}")).kind,
         ErrorKind::FxNotHere { .. }
     ));
-    let island = ISLANDS[0]
-        .1
-        .replacen("SONIVITRA: u32 = 1;", "SONIVITRA: u32 = 2;", 1);
+    let island = orbita("island").replacen("SONIVITRA: u32 = 1;", "SONIVITRA: u32 = 2;", 1);
     let Portable::Island(i) = parse(&format!("{island}\n{fx_lines}")).unwrap() else {
         unreachable!()
     };
@@ -242,7 +249,7 @@ fn efeitos_so_onde_cabem() {
     assert_eq!(back.island.motion, Some(motion));
     // Com efeito, a versão precisa ser 2.
     assert_eq!(
-        error(&format!("{}\n{fx_lines}", ISLANDS[0].1)).kind,
+        error(&format!("{}\n{fx_lines}", orbita("island"))).kind,
         ErrorKind::Version { expected: 2 }
     );
     // Componente com efeito de outra categoria.
@@ -266,14 +273,14 @@ fn efeitos_so_onde_cabem() {
 
 #[test]
 fn aceita_bom_e_crlf() {
-    let s = WIDGETS[0].1.replace("\r\n", "\n").replace('\n', "\r\n");
+    let s = orbita("widget").replace("\r\n", "\n").replace('\n', "\r\n");
     assert_eq!(parse(&format!("\u{feff}{s}")).unwrap().name(), "Órbita");
 }
 
 /// Ler, escrever e ler de novo dá o mesmo resultado.
 #[test]
 fn escrever_e_ler_de_volta() {
-    for (name, text) in WIDGETS.iter().chain(ISLANDS) {
+    for (name, text) in widgets().into_iter().chain(islands()) {
         let first = parse(text).unwrap();
         let again = match &first {
             Portable::Widget(w) => write(&w.name, &w.design, &w.appearance, None, &w.effects),

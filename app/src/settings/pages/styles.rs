@@ -11,12 +11,19 @@ use crate::settings::ui::{Ui, icon, id};
 use crate::settings::{Model, Page, PageCtx, style};
 
 /// Cartão "Estilos prontos", com o estilo em uso e o botão que abre a
-/// página deles.
-pub(crate) fn styles_card(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+/// página deles. Com `look`, os da ilha recolhida; sem, os do widget (numa
+/// ilha, o widget aberto).
+pub(crate) fn styles_card(
+    ui: &mut Ui,
+    p: &mut PageCtx,
+    model: &mut Model,
+    index: usize,
+    look: bool,
+) {
     let s = model.strings;
     let open = s.get("editor.open");
     let bw = ui.st.body.measure(open, 500.0).0 + 40.0;
-    let current = current_label(model, index);
+    let current = current_label(model, index, look);
     let (_, c) = setting_card(ui, p, icon::COLOR, s.get("island.styles"), &current, bw);
     if ui.button(
         id("styles.open"),
@@ -24,19 +31,19 @@ pub(crate) fn styles_card(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index
         open,
         false,
     ) {
-        *p.target = Some(Page::Styles(model.config.widgets[index].id));
+        *p.target = Some(Page::Styles(model.config.widgets[index].id, look));
     }
 }
 
 /// Nome do estilo em uso (vazio depois de mudar algo à mão).
-fn current_label(model: &Model, index: usize) -> String {
+fn current_label(model: &Model, index: usize, look: bool) -> String {
     let s = model.strings;
     let w = &model.config.widgets[index];
     let catalog_name = |key: &str| {
         key.strip_prefix(catalog::PREFIX)
             .map(|k| s.get(&format!("catalog.{k}")).to_string())
     };
-    if w.placement.on_island() {
+    if look {
         let style = &w.island.style;
         if style.is_empty() {
             return String::new();
@@ -56,33 +63,26 @@ fn current_label(model: &Model, index: usize) -> String {
     }
 }
 
-/// Para onde a página dos estilos volta: a da ilha ou a do widget.
-pub(crate) fn styles_back(config: &sonivitra_storage::Config, wid: u32) -> Page {
-    if config
-        .widgets
-        .iter()
-        .any(|w| w.id == wid && w.placement.on_island())
-    {
+/// Para onde a página dos estilos volta: a da ilha (jeito recolhido) ou a
+/// do widget.
+pub(crate) fn styles_back(config: &sonivitra_storage::Config, wid: u32, look: bool) -> Page {
+    if look && config.islands().any(|w| w.id == wid) {
         Page::Island
     } else {
         Page::Widget(wid)
     }
 }
 
-pub(crate) fn page_styles(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
+pub(crate) fn page_styles(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32, look: bool) {
     let s = model.strings;
     let Some(index) = model.config.widgets.iter().position(|w| w.id == wid) else {
         *p.target = Some(Page::Widgets);
         return;
     };
-    let island = model.config.widgets[index].placement.on_island();
-    let parent = if island {
-        s.get("island.title").to_string()
-    } else {
-        model.config.widgets[index].name.clone()
-    };
+    let island = look && model.config.widgets[index].placement.on_island();
+    let parent = model.config.widgets[index].name.clone();
     if crumb(ui, p, &parent, s.get("island.styles")) {
-        *p.target = Some(styles_back(model.config, wid));
+        *p.target = Some(styles_back(model.config, wid, look));
     }
     if island {
         island_styles(ui, p, model, index);

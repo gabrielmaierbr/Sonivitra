@@ -30,6 +30,9 @@ pub enum Change {
     Seek,
 }
 
+/// Captura muda por este tempo com a música tocando: tenta outro processo.
+const MUTE_SWITCH: std::time::Duration = std::time::Duration::from_secs(4);
+
 pub struct Source {
     /// Identificador do aplicativo (ex.: `Spotify.exe`).
     app_id: String,
@@ -44,6 +47,12 @@ pub struct Source {
     /// Algum widget segue esta fonte: só então há captura.
     wanted: bool,
     capture: Option<Capture>,
+    /// Processos já tentados sem som enquanto a música tocava (a próxima
+    /// tentativa pula eles) e desde quando a captura atual está muda.
+    tried: Vec<u32>,
+    mute_since: Option<Instant>,
+    /// Já avisou que não achou o processo.
+    missing: bool,
     analyzer: Arc<Mutex<Analyzer>>,
     /// Barras e picos do quadro atual, copiados da análise em [`Source::tick`].
     pub levels: Vec<f32>,
@@ -78,6 +87,9 @@ impl Source {
             started: None,
             wanted: false,
             capture: None,
+            tried: Vec::new(),
+            mute_since: None,
+            missing: false,
             analyzer: Arc::new(Mutex::new(Analyzer::new(
                 sonivitra_audio::SAMPLE_RATE,
                 config,
@@ -282,10 +294,40 @@ impl Source {
         }
     }
 
-    /// Reinicia a captura se ela terminou (o processo do player pode ter mudado).
+    /// Reinicia a captura se ela terminou (o processo do player pode ter
+    /// mudado) e troca de processo se ela fica muda com a música tocando
+    /// (o som pode sair de outro processo do aplicativo).
     pub fn keep_capturing(&mut self) {
-        if self.present && self.wanted && !self.is_capturing() {
+        if !self.present || !self.wanted {
+            return;
+        }
+        if !self.is_capturing() {
             self.start_capture();
+            return;
+        }
+        let playing = self.state == PlaybackState::Playing;
+        if !playing || !self.idle {
+            self.mute_since = None;
+            if !self.idle {
+                self.tried.clear();
+            }
+            return;
+        }
+        let since = *self.mute_since.get_or_insert_with(Instant::now);
+        if since.elapsed() < MUTE_SWITCH {
+            return;
+        }
+        self.mute_since = None;
+        if let Some(pid) = self.capture.as_ref().map(Capture::pid) {
+            self.tried.push(pid);
+        }
+        let next = self.pick_process();
+        if next.is_some_and(|pid| Some(pid) != self.capture.as_ref().map(Capture::pid)) {
+            self.stop_capture();
+            self.start_capture();
+        } else {
+            // Nada novo para tentar: começa de novo na próxima vez.
+            self.tried.clear();
         }
     }
 
@@ -298,15 +340,70 @@ impl Source {
         }
     }
 
+    /// Processo a capturar: entre os do aplicativo (pelo nome ou AUMID),
+    /// o que tem som saindo agora; sem nenhum assim, um processo com som que
+    /// pareça ser dele; e, se só um aplicativo está tocando som, ele. Pula
+    /// os já tentados sem som.
+    fn pick_process(&self) -> Option<u32> {
+        let procs = list_processes();
+        let active: Vec<u32> = sonivitra_audio::volume::active_audio_pids()
+            .into_iter()
+            .filter(|pid| *pid != std::process::id() && !self.tried.contains(pid))
+            .collect();
+        let roots: Vec<u32> = roots_for_aumid(&self.app_id, &procs)
+            .into_iter()
+            .map(|(p, _)| p.pid)
+            .collect();
+        // Um processo do aplicativo cuja árvore está tocando som.
+        let sounding = roots
+            .iter()
+            .copied()
+            .filter(|r| !self.tried.contains(r))
+            .find(|r| tree_of(*r, &procs).iter().any(|p| active.contains(p)));
+        // Um processo com som cujo executável aparece no AUMID (aplicativos
+        // web instalados, como `msedge.exe` em `MSEdge._crx_…`).
+        let id = self.app_id.to_ascii_lowercase();
+        let named = || {
+            active.iter().copied().find(|pid| {
+                procs.iter().any(|p| {
+                    p.pid == *pid && {
+                        let stem = p.exe.to_ascii_lowercase();
+                        let stem = stem.trim_end_matches(".exe");
+                        stem.len() >= 3 && id.contains(stem)
+                    }
+                })
+            })
+        };
+        // Só um aplicativo com som: é ele.
+        let only = || (active.len() == 1).then(|| active[0]);
+        let first = || roots.iter().copied().find(|r| !self.tried.contains(r));
+        // Os palpites só valem com a música tocando (pausada, o som que
+        // sai é de outro aplicativo).
+        let playing = self.state == PlaybackState::Playing;
+        let guess = || if playing { named().or_else(only) } else { None };
+        sounding
+            .or_else(guess)
+            .or_else(first)
+            .or_else(|| roots.first().copied())
+    }
+
     fn start_capture(&mut self) {
         let procs = list_processes();
-        let Some((process, _)) = roots_for_aumid(&self.app_id, &procs).into_iter().next() else {
-            eprintln!(
-                "processo de {} não encontrado; espectro desligado",
-                self.app_id
-            );
+        let Some(process) = self
+            .pick_process()
+            .and_then(|pid| procs.into_iter().find(|p| p.pid == pid))
+        else {
+            // Tenta de novo a cada segundo; o aviso sai uma vez só.
+            if !self.missing {
+                self.missing = true;
+                eprintln!(
+                    "processo de {} não encontrado; espectro desligado",
+                    self.app_id
+                );
+            }
             return;
         };
+        self.missing = false;
         let analyzer = self.analyzer.clone();
         match Capture::start(process.pid, move |block| {
             if let Ok(mut a) = analyzer.lock() {

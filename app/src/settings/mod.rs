@@ -83,8 +83,9 @@ enum Page {
     Widget(u32),
     /// Editor avançado do desenho de um widget.
     Editor(u32),
-    /// Estilos prontos de um widget ou da ilha.
-    Styles(u32),
+    /// Estilos prontos de um widget, ou (com `true`) do jeito recolhido de
+    /// uma ilha.
+    Styles(u32, bool),
     /// Ilha dinâmica: opções próprias; o desenho abre na página do widget.
     Island,
     Lyrics,
@@ -129,6 +130,8 @@ pub struct Settings {
     logo: Option<Image>,
     /// Primeiro clique em "Remover" de um widget; o segundo confirma.
     confirm_remove: Option<u32>,
+    /// Ilha mostrada na aba Ilha dinâmica (sem escolha: a primeira).
+    island: Option<u32>,
     /// Primeiro clique numa ação que pede confirmação (trocar um desenho editado).
     confirm: Option<String>,
     /// Aviso da última importação/exportação.
@@ -175,6 +178,7 @@ impl Settings {
             content_height: 0.0,
             logo: None,
             confirm_remove: None,
+            island: None,
             confirm: None,
             notice: None,
             pending: None,
@@ -478,7 +482,7 @@ impl Settings {
         // fixa à direita; senão, no alto da página.
         let has_hero = match self.page {
             Page::Widget(_) => true,
-            Page::Island => model.config.island().is_some(),
+            Page::Island => model.config.islands().next().is_some(),
             _ => false,
         };
         let hero_side = has_hero && view.w - 2.0 * PAD >= SIDE_MIN;
@@ -527,6 +531,7 @@ impl Settings {
             y: view.y + 24.0 - scroll,
             outcome: &mut outcome,
             confirm_remove: &mut self.confirm_remove,
+            island: &mut self.island,
             target: &mut target,
             confirm: &mut self.confirm,
             notice: &mut self.notice,
@@ -543,7 +548,9 @@ impl Settings {
             Page::Widgets => page_widgets(&mut ui, &mut page, model),
             Page::Widget(wid) => page_widget(&mut ui, &mut page, model, wid),
             Page::Editor(wid) => editor::page_editor(&mut ui, &mut page, model, wid),
-            Page::Styles(wid) => pages::styles::page_styles(&mut ui, &mut page, model, wid),
+            Page::Styles(wid, look) => {
+                pages::styles::page_styles(&mut ui, &mut page, model, wid, look)
+            }
             Page::Island => page_island(&mut ui, &mut page, model),
             Page::Lyrics => page_lyrics(&mut ui, &mut page, model),
             Page::Hotkeys => page_hotkeys(&mut ui, &mut page, model),
@@ -599,6 +606,7 @@ impl Settings {
                 graphics,
                 model,
                 &hero.config,
+                hero.open,
                 rect,
             );
             if !hero_side && hero::pin_button(&mut ui, rect, self.hero_pinned) {
@@ -615,7 +623,9 @@ impl Settings {
             match self.page {
                 Page::Widget(wid) => target = Some(parent_page(model.config, wid)),
                 Page::Editor(wid) => target = Some(self.editor.back_to(wid)),
-                Page::Styles(wid) => target = Some(pages::styles::styles_back(model.config, wid)),
+                Page::Styles(wid, look) => {
+                    target = Some(pages::styles::styles_back(model.config, wid, look))
+                }
                 _ => {}
             }
         }
@@ -653,6 +663,8 @@ struct PageCtx<'a> {
     y: f32,
     outcome: &'a mut Outcome,
     confirm_remove: &'a mut Option<u32>,
+    /// Ilha mostrada na aba Ilha dinâmica.
+    island: &'a mut Option<u32>,
     target: &'a mut Option<Page>,
     confirm: &'a mut Option<String>,
     notice: &'a mut Option<String>,

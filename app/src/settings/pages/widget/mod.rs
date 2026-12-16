@@ -11,7 +11,7 @@ use crate::settings::modules::common::{
     peek_seconds_setting,
 };
 use crate::settings::modules::heading::{crumb, section};
-use crate::settings::modules::hero::preview_hero;
+use crate::settings::modules::hero::preview_hero_as;
 use crate::settings::modules::lyrics_options::lyrics_options;
 use crate::settings::modules::source::app_label;
 use crate::settings::modules::toggle::toggle_setting;
@@ -32,30 +32,35 @@ pub(crate) fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: 
     // item volta à lista.
     let name = model.config.widgets[index].name.clone();
     let island = model.config.widgets[index].placement.on_island();
-    let parent = if island {
-        s.get("island.title")
+    // Numa ilha: "nome da ilha > Widget aberto".
+    let (parent, here) = if island {
+        (name.as_str(), s.get("island.opened"))
     } else {
-        s.get("widgets.title")
+        (s.get("widgets.title"), name.as_str())
     };
-    if crumb(ui, p, parent, &name) {
+    if crumb(ui, p, parent, here) {
         *p.target = Some(parent_page(model.config, wid));
     }
     let config = model.config.widgets[index].clone();
-    preview_hero(p, &config);
-
-    // Nome.
-    let (_, c) = setting_card(
-        ui,
-        p,
-        icon::RENAME,
-        s.get("name.title"),
-        s.get("name.desc"),
-        260.0,
-    );
-    let r = Rect::new(c.x, c.y + (c.h - 32.0) / 2.0, c.w, 32.0);
-    if let Some(new_name) = ui.text_box(id("name"), r, &name, 40) {
-        model.config.widgets[index].name = new_name;
-        p.changed();
+    // Numa ilha, esta é a página do widget aberto: a prévia mostra ele.
+    preview_hero_as(p, &config, island);
+    if island {
+        *p.island = Some(wid);
+    } else {
+        // Nome (o da ilha fica na aba dela).
+        let (_, c) = setting_card(
+            ui,
+            p,
+            icon::RENAME,
+            s.get("name.title"),
+            s.get("name.desc"),
+            260.0,
+        );
+        let r = Rect::new(c.x, c.y + (c.h - 32.0) / 2.0, c.w, 32.0);
+        if let Some(new_name) = ui.text_box(id("name"), r, &name, 40) {
+            model.config.widgets[index].name = new_name;
+            p.changed();
+        }
     }
 
     // Fonte.

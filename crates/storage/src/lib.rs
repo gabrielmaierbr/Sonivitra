@@ -24,6 +24,8 @@ pub const VERSION: u32 = 1;
 
 /// Número máximo de widgets salvos (ocultos também contam).
 pub const MAX_WIDGETS: usize = usize::MAX;
+/// Número máximo de ilhas (uma por lugar da tela, num monitor).
+pub const MAX_ISLANDS: usize = ISLAND_POSITIONS.len();
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Config {
@@ -930,9 +932,73 @@ impl Config {
             .count()
     }
 
-    /// A ilha, se existe.
+    /// A primeira ilha, se existe.
     pub fn island(&self) -> Option<&WidgetConfig> {
         self.widgets.iter().find(|w| w.placement.on_island())
+    }
+
+    /// As ilhas, na ordem em que foram criadas.
+    pub fn islands(&self) -> impl Iterator<Item = &WidgetConfig> {
+        self.widgets.iter().filter(|w| w.placement.on_island())
+    }
+
+    /// `true` se outra ilha (que não `id`) já está em `position` no mesmo
+    /// monitor. A bolha solta não ocupa lugar fixo.
+    pub fn island_spot_taken(&self, id: u32, monitor: Option<&str>, position: &str) -> bool {
+        self.islands().any(|w| {
+            w.id != id
+                && !w.island.bubble_free()
+                && w.placement.monitor.as_deref() == monitor
+                && w.island.position == position
+        })
+    }
+
+    /// Primeiro lugar livre para a ilha `id` no monitor (na ordem dos
+    /// lugares, começando no de cima).
+    pub fn free_island_spot(&self, id: u32, monitor: Option<&str>) -> Option<&'static str> {
+        ISLAND_POSITIONS
+            .into_iter()
+            .find(|p| !self.island_spot_taken(id, monitor, p))
+    }
+
+    /// Se a ilha `id` caiu no lugar de outra (trocou de monitor ou de jeito,
+    /// ou veio de um arquivo), ela vai para o primeiro lugar livre.
+    pub fn settle_island(&mut self, id: u32) {
+        let Some(i) = self.widgets.iter().position(|w| w.id == id) else {
+            return;
+        };
+        let w = &self.widgets[i];
+        if !w.placement.on_island() || w.island.bubble_free() {
+            return;
+        }
+        let monitor = w.placement.monitor.clone();
+        if self.island_spot_taken(id, monitor.as_deref(), &w.island.position)
+            && let Some(spot) = self.free_island_spot(id, monitor.as_deref())
+        {
+            self.widgets[i].island.position = spot.into();
+        }
+    }
+
+    /// Duas ilhas nunca ficam no mesmo lugar: a que chegou depois vai para
+    /// o próximo lugar livre.
+    pub fn spread_islands(&mut self) {
+        for i in 0..self.widgets.len() {
+            let w = &self.widgets[i];
+            if !w.placement.on_island() || w.island.bubble_free() {
+                continue;
+            }
+            let monitor = w.placement.monitor.clone();
+            let (id, position) = (w.id, w.island.position.clone());
+            let taken = self.widgets[..i].iter().any(|o| {
+                o.placement.on_island()
+                    && !o.island.bubble_free()
+                    && o.placement.monitor == monitor
+                    && o.island.position == position
+            });
+            if taken && let Some(spot) = self.free_island_spot(id, monitor.as_deref()) {
+                self.widgets[i].island.position = spot.into();
+            }
+        }
     }
 
     /// Lê o geral e as partes (ver [`layout`]); sem nada, devolve a
@@ -967,7 +1033,7 @@ impl Config {
         if !APP_THEMES.contains(&config.theme.as_str()) {
             config.theme = default_theme();
         }
-        // Uma ilha só (widgets, quantos quiser).
+        // Ilhas e widgets, até o limite de cada um.
         let (mut widgets, mut islands) = (0, 0);
         config.widgets.retain(|w| {
             let n = if w.placement.surface == "island" {
@@ -977,7 +1043,7 @@ impl Config {
             };
             *n += 1;
             *n <= if w.placement.surface == "island" {
-                1
+                MAX_ISLANDS
             } else {
                 MAX_WIDGETS
             }
@@ -997,6 +1063,7 @@ impl Config {
             }
             w.sanitize();
         }
+        config.spread_islands();
         Ok(self)
     }
 
@@ -1019,8 +1086,25 @@ impl Config {
             .iter()
             .filter(|w| w.placement.on_island() == island)
             .count();
-        if same >= if island { 1 } else { MAX_WIDGETS } {
+        if same >= if island { MAX_ISLANDS } else { MAX_WIDGETS } {
             return Err(Error::LimitReached);
+        }
+        // Uma ilha nova vai para um lugar livre da tela.
+        if island && !widget.island.bubble_free() {
+            let monitor = widget.placement.monitor.clone();
+            match self.free_island_spot(u32::MAX, monitor.as_deref()) {
+                Some(spot)
+                    if self.island_spot_taken(
+                        u32::MAX,
+                        monitor.as_deref(),
+                        &widget.island.position,
+                    ) =>
+                {
+                    widget.island.position = spot.into();
+                }
+                None => return Err(Error::LimitReached),
+                _ => {}
+            }
         }
         widget.id = self.widgets.iter().map(|w| w.id).max().unwrap_or(0) + 1;
         if widget.lyrics.is_none() {
@@ -1146,7 +1230,7 @@ mod tests {
     }
 
     #[test]
-    fn widgets_sem_limite_e_uma_ilha() {
+    fn widgets_sem_limite_e_ilhas_em_lugares_diferentes() {
         let mut c = Config::default();
         for i in 0..6 {
             c.add(WidgetConfig::new(0, &format!("w{i}"), "Spotify.exe"))
@@ -1156,8 +1240,52 @@ mod tests {
         assert_eq!(ids, vec![1, 2, 3, 4, 5, 6]);
         let mut island = WidgetConfig::new(0, "ilha", "");
         island.placement.surface = "island".into();
-        c.add(island.clone()).unwrap();
+        // Uma por lugar da tela; cada nova vai para um lugar livre.
+        for _ in 0..MAX_ISLANDS {
+            c.add(island.clone()).unwrap();
+        }
+        let mut spots: Vec<&str> = c.islands().map(|w| w.island.position.as_str()).collect();
+        spots.sort();
+        spots.dedup();
+        assert_eq!(spots.len(), MAX_ISLANDS);
         assert!(matches!(c.add(island), Err(Error::LimitReached)));
+    }
+
+    #[test]
+    fn ilhas_no_mesmo_lugar_se_separam_e_ficam_em_arquivos_proprios() {
+        let mut c = Config::default();
+        let mut island = WidgetConfig::new(0, "ilha", "");
+        island.placement.surface = "island".into();
+        let a = c.add(island.clone()).unwrap();
+        let b = c.add(island).unwrap();
+        // Forçada para o mesmo lugar, a segunda é que sai.
+        c.widgets[1].island.position = "top".into();
+        c.settle_island(b);
+        assert_eq!(c.widgets[0].island.position, "top");
+        assert_ne!(c.widgets[1].island.position, "top");
+        let dir = std::env::temp_dir().join(format!("sonivitra-ilhas-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("config.toml");
+        c.save(&path).unwrap();
+        assert!(dir.join("dynamic_island").join("island.toml").is_file());
+        assert!(
+            dir.join("dynamic_island")
+                .join(format!("island-{b}.toml"))
+                .is_file()
+        );
+        let back = Config::load(&path).unwrap();
+        let ids: Vec<u32> = back.islands().map(|w| w.id).collect();
+        assert_eq!(ids, vec![a, b]);
+        // Removida a segunda, o arquivo dela vai embora.
+        let mut c = back;
+        c.widgets.retain(|w| w.id != b);
+        c.save(&path).unwrap();
+        assert!(
+            !dir.join("dynamic_island")
+                .join(format!("island-{b}.toml"))
+                .exists()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

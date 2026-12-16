@@ -4,7 +4,7 @@
 //! - `hotkeys/hotkeys.toml`: as teclas de atalho;
 //! - `widgets/widget-N.toml`: um arquivo por widget (área de trabalho e barra);
 //! - `widgets/styles/NN.toml`: os estilos salvos pelo usuário;
-//! - `dynamic_island/island.toml`: a ilha.
+//! - `dynamic_island/island.toml` (e `island-N.toml`): as ilhas.
 //!
 //! Arquivos antigos, com tudo junto no `config.toml`, continuam sendo lidos;
 //! ao gravar de novo, tudo vai para o lugar certo.
@@ -112,13 +112,19 @@ pub(crate) fn save(config: &Config, path: &Path) -> Result<(), Error> {
         keep.push(name);
     }
     prune(&styles, &keep);
-    let island = dir.join(ISLAND_DIR).join(ISLAND_FILE);
-    match config.island() {
-        Some(w) => write(&island, &to_text(w)?)?,
-        None => {
-            let _ = std::fs::remove_file(&island);
-        }
+    // Uma ilha por arquivo; a primeira continua no nome de sempre.
+    let islands = dir.join(ISLAND_DIR);
+    let mut keep = Vec::new();
+    for (i, w) in config.islands().enumerate() {
+        let name = if i == 0 {
+            ISLAND_FILE.to_string()
+        } else {
+            format!("island-{}.toml", w.id)
+        };
+        write(&islands.join(&name), &to_text(w)?)?;
+        keep.push(name);
     }
+    prune(&islands, &keep);
     let general = Config {
         hotkeys: Hotkeys::default(),
         widgets: Vec::new(),
@@ -144,11 +150,17 @@ pub(crate) fn fill(config: &mut Config, path: &Path) {
             .filter(|w: &WidgetConfig| !w.placement.on_island())
             .collect();
         widgets.sort_by_key(|w| w.id);
-        if let Some(island) = read_part::<WidgetConfig>(&dir.join(ISLAND_DIR).join(ISLAND_FILE))
-            .filter(|w| w.placement.on_island())
-        {
-            widgets.push(island);
-        }
+        // A primeira ilha (`island.toml`) vem antes das outras.
+        let mut islands: Vec<(bool, u32, WidgetConfig)> = tomls(&dir.join(ISLAND_DIR))
+            .iter()
+            .filter_map(|p| {
+                let later = p.file_name().is_none_or(|n| n != ISLAND_FILE);
+                read_part::<WidgetConfig>(p).map(|w| (later, w.id, w))
+            })
+            .filter(|(_, _, w)| w.placement.on_island())
+            .collect();
+        islands.sort_by_key(|(later, id, _)| (*later, *id));
+        widgets.extend(islands.into_iter().map(|(_, _, w)| w));
         // Ids repetidos (arquivos copiados à mão): renumera.
         let mut seen = std::collections::HashSet::new();
         let mut next = widgets.iter().map(|w| w.id).max().unwrap_or(0) + 1;

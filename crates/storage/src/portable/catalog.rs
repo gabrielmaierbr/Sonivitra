@@ -12,60 +12,374 @@ use super::{Portable, PortableIsland, PortableWidget};
 /// Prefixo das chaves do catálogo.
 pub const PREFIX: &str = "catalog:";
 
-/// Chaves e textos, na ordem da galeria. Widgets e ilhas usam as mesmas
-/// chaves (a ilha e o widget de mesmo nome combinam).
-const FILES: [(&str, &str, &str); 7] = [
+/// Grupos da galeria, na ordem em que aparecem.
+pub const GROUPS: [&str; 4] = ["generic", "os", "themes", "creative"];
+
+/// Chave, grupo e texto de cada estilo, na ordem da galeria. Um widget e
+/// uma ilha de mesma chave combinam.
+pub(crate) const WIDGETS: [(&str, &str, &str); 36] = [
     (
-        "orbita",
-        include_str!("../../presets/widgets/orbita.rs"),
-        include_str!("../../presets/islands/orbita.rs"),
+        "padrao",
+        "generic",
+        include_str!("../../presets/widgets/padrao.rs"),
     ),
     (
-        "mare",
-        include_str!("../../presets/widgets/mare.rs"),
-        include_str!("../../presets/islands/mare.rs"),
+        "minimo",
+        "generic",
+        include_str!("../../presets/widgets/minimo.rs"),
     ),
     (
-        "pulso",
-        include_str!("../../presets/widgets/pulso.rs"),
-        include_str!("../../presets/islands/pulso.rs"),
+        "player",
+        "generic",
+        include_str!("../../presets/widgets/player.rs"),
+    ),
+    (
+        "letras",
+        "generic",
+        include_str!("../../presets/widgets/letras.rs"),
+    ),
+    (
+        "romanizacao",
+        "generic",
+        include_str!("../../presets/widgets/romanizacao.rs"),
+    ),
+    (
+        "vinil",
+        "generic",
+        include_str!("../../presets/widgets/vinil.rs"),
+    ),
+    (
+        "palco",
+        "generic",
+        include_str!("../../presets/widgets/palco.rs"),
+    ),
+    (
+        "estudio",
+        "generic",
+        include_str!("../../presets/widgets/estudio.rs"),
+    ),
+    (
+        "ambiente",
+        "generic",
+        include_str!("../../presets/widgets/ambiente.rs"),
+    ),
+    (
+        "neon",
+        "generic",
+        include_str!("../../presets/widgets/neon.rs"),
+    ),
+    (
+        "estudiopro",
+        "generic",
+        include_str!("../../presets/widgets/estudiopro.rs"),
     ),
     (
         "fluent11",
+        "os",
         include_str!("../../presets/widgets/fluent-11.rs"),
+    ),
+    (
+        "metro",
+        "os",
+        include_str!("../../presets/widgets/metro.rs"),
+    ),
+    (
+        "material",
+        "os",
+        include_str!("../../presets/widgets/material-you.rs"),
+    ),
+    ("aqua", "os", include_str!("../../presets/widgets/aqua.rs")),
+    (
+        "aurora",
+        "themes",
+        include_str!("../../presets/widgets/aurora.rs"),
+    ),
+    (
+        "verdenoite",
+        "themes",
+        include_str!("../../presets/widgets/verdenoite.rs"),
+    ),
+    (
+        "nord",
+        "themes",
+        include_str!("../../presets/widgets/nord.rs"),
+    ),
+    (
+        "dracula",
+        "themes",
+        include_str!("../../presets/widgets/dracula.rs"),
+    ),
+    (
+        "catppuccin",
+        "themes",
+        include_str!("../../presets/widgets/catppuccin.rs"),
+    ),
+    (
+        "gruvbox",
+        "themes",
+        include_str!("../../presets/widgets/gruvbox.rs"),
+    ),
+    (
+        "tokyonight",
+        "themes",
+        include_str!("../../presets/widgets/tokyonight.rs"),
+    ),
+    (
+        "cyberpunk",
+        "themes",
+        include_str!("../../presets/widgets/cyberpunk.rs"),
+    ),
+    (
+        "aero",
+        "themes",
+        include_str!("../../presets/widgets/aero.rs"),
+    ),
+    (
+        "pontos",
+        "themes",
+        include_str!("../../presets/widgets/pontos.rs"),
+    ),
+    (
+        "papel",
+        "themes",
+        include_str!("../../presets/widgets/papel.rs"),
+    ),
+    (
+        "solarized",
+        "themes",
+        include_str!("../../presets/widgets/solarized.rs"),
+    ),
+    (
+        "synthwave",
+        "themes",
+        include_str!("../../presets/widgets/synthwave.rs"),
+    ),
+    (
+        "everforest",
+        "themes",
+        include_str!("../../presets/widgets/everforest.rs"),
+    ),
+    (
+        "rosepine",
+        "themes",
+        include_str!("../../presets/widgets/rosepine.rs"),
+    ),
+    (
+        "led",
+        "themes",
+        include_str!("../../presets/widgets/led.rs"),
+    ),
+    (
+        "cassete",
+        "creative",
+        include_str!("../../presets/widgets/cassete.rs"),
+    ),
+    (
+        "prisma",
+        "creative",
+        include_str!("../../presets/widgets/prisma.rs"),
+    ),
+    (
+        "totem",
+        "creative",
+        include_str!("../../presets/widgets/totem.rs"),
+    ),
+    (
+        "bilhete",
+        "creative",
+        include_str!("../../presets/widgets/bilhete.rs"),
+    ),
+    (
+        "botanico",
+        "creative",
+        include_str!("../../presets/widgets/botanico.rs"),
+    ),
+];
+
+pub(crate) const ISLANDS: [(&str, &str, &str); 36] = [
+    (
+        "iadaptativa",
+        "generic",
+        include_str!("../../presets/islands/iadaptativa.rs"),
+    ),
+    (
+        "iespectro",
+        "generic",
+        include_str!("../../presets/islands/iespectro.rs"),
+    ),
+    (
+        "iletras",
+        "generic",
+        include_str!("../../presets/islands/iletras.rs"),
+    ),
+    (
+        "ibolha",
+        "generic",
+        include_str!("../../presets/islands/ibolha.rs"),
+    ),
+    (
+        "icapsula",
+        "generic",
+        include_str!("../../presets/islands/icapsula.rs"),
+    ),
+    (
+        "igota",
+        "generic",
+        include_str!("../../presets/islands/igota.rs"),
+    ),
+    (
+        "iesticar",
+        "generic",
+        include_str!("../../presets/islands/iesticar.rs"),
+    ),
+    (
+        "fluent11",
+        "os",
         include_str!("../../presets/islands/fluent-11.rs"),
     ),
     (
         "metro",
-        include_str!("../../presets/widgets/metro.rs"),
+        "os",
         include_str!("../../presets/islands/metro.rs"),
     ),
     (
         "material",
-        include_str!("../../presets/widgets/material-you.rs"),
+        "os",
         include_str!("../../presets/islands/material-you.rs"),
     ),
+    ("aqua", "os", include_str!("../../presets/islands/aqua.rs")),
     (
-        "aqua",
-        include_str!("../../presets/widgets/aqua.rs"),
-        include_str!("../../presets/islands/aqua.rs"),
+        "icapsulaclassica",
+        "os",
+        include_str!("../../presets/islands/icapsulaclassica.rs"),
+    ),
+    (
+        "iaquahover",
+        "os",
+        include_str!("../../presets/islands/iaquahover.rs"),
+    ),
+    (
+        "iaquavidro",
+        "os",
+        include_str!("../../presets/islands/iaquavidro.rs"),
+    ),
+    (
+        "ifluentcapa",
+        "os",
+        include_str!("../../presets/islands/ifluentcapa.rs"),
+    ),
+    (
+        "ifluentclaro",
+        "os",
+        include_str!("../../presets/islands/ifluentclaro.rs"),
+    ),
+    (
+        "ifluentdock",
+        "os",
+        include_str!("../../presets/islands/ifluentdock.rs"),
+    ),
+    (
+        "imaterialletras",
+        "os",
+        include_str!("../../presets/islands/imaterialletras.rs"),
+    ),
+    (
+        "imaterialclaro",
+        "os",
+        include_str!("../../presets/islands/imaterialclaro.rs"),
+    ),
+    (
+        "imatcha",
+        "os",
+        include_str!("../../presets/islands/imatcha.rs"),
+    ),
+    (
+        "imetrobarra",
+        "os",
+        include_str!("../../presets/islands/imetrobarra.rs"),
+    ),
+    (
+        "imetroespectro",
+        "os",
+        include_str!("../../presets/islands/imetroespectro.rs"),
+    ),
+    (
+        "izune",
+        "os",
+        include_str!("../../presets/islands/izune.rs"),
+    ),
+    (
+        "iverdenoite",
+        "themes",
+        include_str!("../../presets/islands/iverdenoite.rs"),
+    ),
+    (
+        "isynthwave",
+        "themes",
+        include_str!("../../presets/islands/isynthwave.rs"),
+    ),
+    (
+        "irosepine",
+        "themes",
+        include_str!("../../presets/islands/irosepine.rs"),
+    ),
+    (
+        "ieverforest",
+        "themes",
+        include_str!("../../presets/islands/ieverforest.rs"),
+    ),
+    (
+        "ipontos",
+        "themes",
+        include_str!("../../presets/islands/ipontos.rs"),
+    ),
+    (
+        "iled",
+        "themes",
+        include_str!("../../presets/islands/iled.rs"),
+    ),
+    (
+        "ihorizonte",
+        "themes",
+        include_str!("../../presets/islands/ihorizonte.rs"),
+    ),
+    (
+        "iorbita",
+        "creative",
+        include_str!("../../presets/islands/iorbita.rs"),
+    ),
+    (
+        "ivinil",
+        "creative",
+        include_str!("../../presets/islands/ivinil.rs"),
+    ),
+    (
+        "ieclipse",
+        "creative",
+        include_str!("../../presets/islands/ieclipse.rs"),
+    ),
+    (
+        "ikaraoke",
+        "creative",
+        include_str!("../../presets/islands/ikaraoke.rs"),
+    ),
+    (
+        "ilateral",
+        "creative",
+        include_str!("../../presets/islands/ilateral.rs"),
+    ),
+    (
+        "iorigami",
+        "creative",
+        include_str!("../../presets/islands/iorigami.rs"),
     ),
 ];
 
-/// Chaves do catálogo (sem o prefixo), na ordem da galeria.
-pub const KEYS: [&str; 7] = {
-    let mut keys = [""; 7];
-    let mut i = 0;
-    while i < FILES.len() {
-        keys[i] = FILES[i].0;
-        i += 1;
-    }
-    keys
-};
-
 /// `true` se `id` é a chave completa (`catalog:…`) de um estilo do catálogo.
 pub fn is_key(id: &str) -> bool {
-    id.strip_prefix(PREFIX).is_some_and(|k| KEYS.contains(&k))
+    id.strip_prefix(PREFIX).is_some_and(|k| {
+        WIDGETS.iter().any(|(w, _, _)| *w == k) || ISLANDS.iter().any(|(i, _, _)| *i == k)
+    })
 }
 
 /// Chave completa de `key`.
@@ -75,8 +389,10 @@ pub fn full_key(key: &str) -> String {
 
 /// Um estilo oficial.
 pub struct Entry<T> {
-    /// Chave sem o prefixo (ex.: `orbita`).
+    /// Chave sem o prefixo (ex.: `padrao`).
     pub key: &'static str,
+    /// Grupo na galeria (um de [`GROUPS`]).
+    pub group: &'static str,
     pub file: T,
 }
 
@@ -88,18 +404,30 @@ struct Catalog {
 fn catalog() -> &'static Catalog {
     static CATALOG: OnceLock<Catalog> = OnceLock::new();
     CATALOG.get_or_init(|| {
-        let mut widgets = Vec::new();
-        let mut islands = Vec::new();
-        for (key, widget, island) in FILES {
-            // Os textos são conferidos pelos testes; um erro aqui só tira o
-            // estilo da galeria.
-            if let Ok(Portable::Widget(file)) = super::parse(widget) {
-                widgets.push(Entry { key, file: *file });
-            }
-            if let Ok(Portable::Island(file)) = super::parse(island) {
-                islands.push(Entry { key, file: *file });
-            }
-        }
+        // Os textos são conferidos pelos testes; um erro aqui só tira o
+        // estilo da galeria.
+        let widgets = WIDGETS
+            .iter()
+            .filter_map(|&(key, group, text)| match super::parse(text) {
+                Ok(Portable::Widget(file)) => Some(Entry {
+                    key,
+                    group,
+                    file: *file,
+                }),
+                _ => None,
+            })
+            .collect();
+        let islands = ISLANDS
+            .iter()
+            .filter_map(|&(key, group, text)| match super::parse(text) {
+                Ok(Portable::Island(file)) => Some(Entry {
+                    key,
+                    group,
+                    file: *file,
+                }),
+                _ => None,
+            })
+            .collect();
         Catalog { widgets, islands }
     })
 }
@@ -120,26 +448,27 @@ mod tests {
 
     #[test]
     fn catalogo_completo_e_valido() {
-        let mut seen = std::collections::HashSet::new();
-        for (key, widget, island) in FILES {
-            assert!(seen.insert(key), "chave repetida: {key}");
-            assert!(
-                key.chars()
-                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()),
-                "{key}"
-            );
-            assert!(
-                matches!(super::super::parse(widget), Ok(Portable::Widget(_))),
-                "{key}"
-            );
-            assert!(
-                matches!(super::super::parse(island), Ok(Portable::Island(_))),
-                "{key}"
-            );
+        for (list, island) in [(&WIDGETS[..], false), (&ISLANDS[..], true)] {
+            let mut seen = std::collections::HashSet::new();
+            for &(key, group, text) in list {
+                assert!(seen.insert(key), "chave repetida: {key}");
+                assert!(GROUPS.contains(&group), "{key}: grupo {group}");
+                assert!(
+                    key.chars()
+                        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()),
+                    "{key}"
+                );
+                match super::super::parse(text) {
+                    Ok(Portable::Island(_)) if island => {}
+                    Ok(Portable::Widget(_)) if !island => {}
+                    Ok(_) => panic!("{key}: tipo errado"),
+                    Err(e) => panic!("{key}: {e:?}"),
+                }
+            }
         }
-        assert_eq!(widgets().len(), FILES.len());
-        assert_eq!(islands().len(), FILES.len());
-        assert!(is_key("catalog:orbita"));
-        assert!(!is_key("orbita") && !is_key("catalog:outro"));
+        assert_eq!(widgets().len(), WIDGETS.len());
+        assert_eq!(islands().len(), ISLANDS.len());
+        assert!(is_key("catalog:padrao") && is_key("catalog:iadaptativa"));
+        assert!(!is_key("padrao") && !is_key("catalog:outro"));
     }
 }

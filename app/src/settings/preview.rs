@@ -3,7 +3,7 @@
 
 use sonivitra_render::{Frame, Graphics, Rect};
 use sonivitra_storage::portable::catalog;
-use sonivitra_storage::{Design, WidgetConfig, design::PRESETS};
+use sonivitra_storage::{Design, WidgetConfig};
 use sonivitra_widgets::palette::Palette;
 use sonivitra_widgets::widget::{
     BarOrder, ControlsPlacement, ControlsView, MediaWidget, NowPlaying,
@@ -12,8 +12,6 @@ use sonivitra_widgets::widget::{
 pub struct Previews {
     /// Letra de exemplo (traduzida), para as prévias que mostram a letra.
     lyrics_sample: Option<(String, std::sync::Arc<sonivitra_lyrics::Lyrics>)>,
-    /// Um por preset, na ordem de [`PRESETS`].
-    pub presets: Vec<MediaWidget>,
     /// Um por widget oficial do catálogo, na ordem dele.
     pub catalog_widgets: Vec<MediaWidget>,
     /// O desenho do widget aberto na central.
@@ -27,10 +25,6 @@ pub struct Previews {
 
 impl Previews {
     pub fn new(graphics: &Graphics) -> windows::core::Result<Self> {
-        let presets = PRESETS
-            .iter()
-            .map(|p| MediaWidget::new(graphics, &Design::preset(p).unwrap_or_default()))
-            .collect::<windows::core::Result<Vec<_>>>()?;
         let view = |design: &Design, appearance: &sonivitra_storage::Appearance| {
             let mut v = MediaWidget::new(graphics, design)?;
             v.bar_order = BarOrder::parse(&appearance.bar_order).unwrap_or_default();
@@ -49,7 +43,6 @@ impl Previews {
             })
             .collect();
         Ok(Self {
-            presets,
             catalog_widgets,
             current: None,
             saved: Vec::new(),

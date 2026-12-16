@@ -188,10 +188,12 @@ pub(super) fn position(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: u
         .filter(|&part| editable(model, index, &d, part));
     let bg = p.editor.background;
     let (title, values, labels): (String, Vec<f32>, &[&str]) = match part {
+        // O fundo: só largura e altura (o que fica dentro dele é que se
+        // posiciona e centraliza).
         _ if bg => (
             s.get("section.background").to_string(),
-            bg_rect(&d).to_vec(),
-            &["editor.x", "editor.y", "editor.w", "editor.h"],
+            bg_rect(&d)[2..].to_vec(),
+            &["editor.w", "editor.h"],
         ),
         Some(part) => {
             let mut v = d.rect(part).to_vec();
@@ -237,11 +239,11 @@ pub(super) fn position(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: u
             && let Ok(v) = new.trim().replace(',', ".").parse::<f32>()
         {
             change(p, model, index, |d| match part {
+                // O widget cresce ou encolhe junto, mantendo o recuo (o
+                // cartão não pode passar do widget).
                 _ if bg => {
-                    let mut r = bg_rect(d);
-                    r[i] = v;
-                    let [w, h] = d.size;
-                    d.background.inset = [r[0], r[1], w - r[0] - r[2], h - r[1] - r[3]];
+                    let inset = d.background.inset;
+                    d.size[i] = (v + inset[i] + inset[i + 2]).clamp(MIN_SIZE, MAX_SIZE);
                 }
                 Some(part) if i == 4 => d.set_rotation(part, v),
                 Some(part) => d.rect_mut(part)[i] = v,
@@ -270,23 +272,19 @@ pub(super) fn arrange(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: us
         .into_iter()
         .filter(|&q| editable(model, index, d, q))
         .collect();
-    let bg = p.editor.background;
-    if sel.is_empty() && !bg {
+    // O fundo não se centraliza: as coisas é que se centralizam nele.
+    if sel.is_empty() || p.editor.background {
         return;
     }
     section(ui, p, s.get("editor.arrange"));
-    let mut acts = vec![
+    let acts = [
         (Arrange::Center(0), "editor.center_h"),
         (Arrange::Center(1), "editor.center_v"),
+        (Arrange::Layer(true, true), "editor.to_front"),
+        (Arrange::Layer(true, false), "editor.forward"),
+        (Arrange::Layer(false, false), "editor.backward"),
+        (Arrange::Layer(false, true), "editor.to_back"),
     ];
-    if !bg {
-        acts.extend([
-            (Arrange::Layer(true, true), "editor.to_front"),
-            (Arrange::Layer(true, false), "editor.forward"),
-            (Arrange::Layer(false, false), "editor.backward"),
-            (Arrange::Layer(false, true), "editor.to_back"),
-        ]);
-    }
     // Centralizar numa linha, camadas na outra (e quebra se não couber).
     let (pad, gap, bh) = (16.0, 8.0, 32.0);
     let inner = p.w - 2.0 * pad;
@@ -313,13 +311,6 @@ pub(super) fn arrange(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: us
     p.y += card.h + 8.0;
     match chosen {
         Some(Arrange::Center(axis)) => change(p, model, index, |d| {
-            if bg {
-                let i = &mut d.background.inset;
-                let m = (i[axis] + i[axis + 2]) / 2.0;
-                i[axis] = m;
-                i[axis + 2] = m;
-                return;
-            }
             let movable: Vec<PartId> = sel.iter().copied().filter(|&q| !d.locked(q)).collect();
             if let Some(b) = bbox(d, &movable) {
                 let off = d.size[axis] / 2.0 - (b[axis] + b[axis + 2] / 2.0);

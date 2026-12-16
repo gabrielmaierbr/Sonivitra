@@ -75,11 +75,11 @@ SHA-256 sum and a [minisign](https://jedisct1.github.io/minisign/) signature.
 ```powershell
 cargo build --release
 cargo test --workspace
-powershell -ExecutionPolicy Bypass -File scripts\release.ps1
 ```
 
 Requires the stable [Rust toolchain](https://rustup.rs/) (MSVC). The first build downloads the
-romanization dictionaries (checked by SHA-256). `release.ps1` writes the signed package to `dist\`.
+romanization dictionaries (checked by SHA-256). The release packages on GitHub are built and
+signed by the maintainer.
 
 `Sonivitra.exe` accepts `--settings` (open settings on start), `--config <file>` (use another
 settings file) and `--demo` (a made-up track, cover, lyrics and spectrum in every widget, for

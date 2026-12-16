@@ -2,7 +2,7 @@
 # do workspace do programa para que os dicionários nunca entrem no executável
 # (as features do Cargo se juntam entre os membros de um workspace).
 #
-# Use pelo script: scripts\romanization-packs.ps1
+# Monta os pacotes de dicionários publicados à parte.
 [package]
 name = "sonivitra-romanization-packs"
 version = "1.0.0"

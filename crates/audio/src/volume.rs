@@ -48,3 +48,50 @@ pub fn change_app_volume(pids: &[u32], delta: f32) -> Option<f32> {
         result
     }
 }
+
+/// Processos com som saindo agora (sessão ativa no mixer) em qualquer
+/// saída de áudio ligada. Serve para achar quem toca de fato a música.
+pub fn active_audio_pids() -> Vec<u32> {
+    use windows::Win32::Media::Audio::{AudioSessionStateActive, DEVICE_STATE_ACTIVE};
+    let mut out = Vec::new();
+    unsafe {
+        let Ok(devices) =
+            CoCreateInstance::<_, IMMDeviceEnumerator>(&MMDeviceEnumerator, None, CLSCTX_ALL)
+        else {
+            return out;
+        };
+        let Ok(list) = devices.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE) else {
+            return out;
+        };
+        for d in 0..list.GetCount().unwrap_or(0) {
+            let Ok(device) = list.Item(d) else {
+                continue;
+            };
+            let Ok(manager) = device.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None) else {
+                continue;
+            };
+            let Ok(sessions) = manager.GetSessionEnumerator() else {
+                continue;
+            };
+            for i in 0..sessions.GetCount().unwrap_or(0) {
+                let Ok(control) = sessions.GetSession(i) else {
+                    continue;
+                };
+                if control.GetState().ok() != Some(AudioSessionStateActive) {
+                    continue;
+                }
+                let Ok(control) = control.cast::<IAudioSessionControl2>() else {
+                    continue;
+                };
+                // Sons do sistema (PID 0) não são de aplicativo nenhum.
+                if let Ok(pid) = control.GetProcessId()
+                    && pid != 0
+                    && !out.contains(&pid)
+                {
+                    out.push(pid);
+                }
+            }
+        }
+    }
+    out
+}

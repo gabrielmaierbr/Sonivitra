@@ -85,14 +85,15 @@ pub(super) fn paint_nav(
     result.toggle = r.clicked;
 
     // Páginas.
-    let island_id = model.config.island().map(|w| w.id);
     let on_island = match page {
         Page::Island => true,
-        Page::Widget(w) | Page::Editor(w) | Page::Styles(w) => Some(w) == island_id,
+        Page::Widget(w) | Page::Editor(w) | Page::Styles(w, _) => {
+            model.config.islands().any(|i| i.id == w)
+        }
         _ => false,
     };
     let on_widgets =
-        !on_island && matches!(page, Page::Widgets | Page::Widget(_) | Page::Styles(_));
+        !on_island && matches!(page, Page::Widgets | Page::Widget(_) | Page::Styles(..));
     let items = [
         (
             "nav.widgets",

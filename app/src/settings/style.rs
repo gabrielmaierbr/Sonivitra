@@ -3,7 +3,7 @@
 //! compartilhar presets.
 
 use sonivitra_render::Rect;
-use sonivitra_storage::design::{Design, MAX_SIZE, MIN_SIZE, PRESETS};
+use sonivitra_storage::design::{Design, MAX_SIZE, MIN_SIZE};
 
 use super::modules::card::setting_card;
 use super::modules::combo::combo_setting;
@@ -19,11 +19,9 @@ const LABEL_H: f32 = 34.0;
 pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let s = model.strings;
     section(ui, p, s.get("section.style"));
-    // Os estilos prontos abrem numa página só deles (a da ilha fica na aba
-    // dela).
-    if !model.config.widgets[index].placement.on_island() {
-        crate::settings::pages::styles::styles_card(ui, p, model, index);
-    }
+    // Os estilos prontos abrem numa página só deles (numa ilha, os do
+    // widget aberto; os do jeito recolhido ficam na aba dela).
+    crate::settings::pages::styles::styles_card(ui, p, model, index, false);
 
     // Editor avançado.
     let (_, c) = setting_card(
@@ -575,8 +573,8 @@ pub(super) fn scale_design(d: &mut Design, k: f32) {
     d.sanitize();
 }
 
-/// Galeria: uma prévia por desenho pronto (os do programa e os oficiais do
-/// catálogo); o atual fica destacado.
+/// Galeria: uma prévia por estilo pronto do catálogo, por grupo; o atual
+/// fica destacado.
 pub(super) fn gallery(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     use sonivitra_storage::portable::catalog;
     let s = model.strings;
@@ -586,132 +584,88 @@ pub(super) fn gallery(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: us
     let preview_h = (tile_w * 0.62).clamp(90.0, 170.0);
     let tile_h = preview_h + LABEL_H;
     let current = model.config.widgets[index].design.preset.clone();
-    // As prévias no tema da central (no claro, as escuras ficariam apagadas
-    // sobre o cartão branco).
-    let palette = if ui.theme.dark {
-        sonivitra_widgets::palette::Palette::brand()
-    } else {
-        sonivitra_widgets::palette::Palette::brand().light()
-    };
-    let builtins = PRESETS.len();
-    let total = builtins + catalog::widgets().len();
-    for i in 0..total {
-        let builtin = PRESETS.get(i).copied();
-        let (col, row) = (i % cols, i / cols);
-        let tile = Rect::new(
-            p.x + col as f32 * (tile_w + gap),
-            p.y + row as f32 * (tile_h + gap),
-            tile_w,
-            tile_h,
-        );
-        // Identificador gravado no desenho e chave do nome traduzido.
-        let (preset, key) = match builtin {
-            Some(name) => (name.to_string(), format!("preset.{name}")),
-            None => {
-                let k = catalog::widgets()[i - builtins].key;
-                (catalog::full_key(k), format!("catalog.{k}"))
+    for group in catalog::GROUPS {
+        let entries: Vec<usize> = (0..catalog::widgets().len())
+            .filter(|&j| catalog::widgets()[j].group == group)
+            .collect();
+        if entries.is_empty() {
+            continue;
+        }
+        section(ui, p, s.get(&format!("catalog.group.{group}")));
+        for (n, &j) in entries.iter().enumerate() {
+            let entry = &catalog::widgets()[j];
+            let (col, row) = (n % cols, n / cols);
+            let tile = Rect::new(
+                p.x + col as f32 * (tile_w + gap),
+                p.y + row as f32 * (tile_h + gap),
+                tile_w,
+                tile_h,
+            );
+            // Identificador gravado no desenho e chave do nome traduzido.
+            let preset = catalog::full_key(entry.key);
+            let key = format!("catalog.{}", entry.key);
+            let r = ui.interact(id(&key), tile, true);
+            ui.card(tile);
+            if r.hovered {
+                ui.frame.fill_round_rect(tile, 6.0, ui.theme.subtle_hover);
             }
-        };
-        let r = ui.interact(id(&key), tile, true);
-        ui.card(tile);
-        if r.hovered {
-            ui.frame.fill_round_rect(tile, 6.0, ui.theme.subtle_hover);
-        }
-        let selected = current == preset;
-        if selected {
-            ui.frame
-                .stroke_round_rect(super::ui::inset(tile, 1.0), 6.0, 2.0, ui.theme.accent);
-        }
-        let area = Rect::new(
-            tile.x + 10.0,
-            tile.y + 10.0,
-            tile.w - 20.0,
-            preview_h - 14.0,
-        );
-        p.previews.set_lyrics_sample(s.get("preview.lyrics"));
-        let (view, tile_palette) = match builtin {
-            Some(_) => (&p.previews.presets[i], palette),
-            None => (
-                &p.previews.catalog_widgets[i - builtins],
-                super::preview::Previews::catalog_palette(
-                    &catalog::widgets()[i - builtins].file.appearance,
-                    ui.theme.dark,
-                ),
-            ),
-        };
-        p.previews.draw(
-            ui.frame,
-            view,
-            &tile_palette,
-            area,
-            s.get("preview.title"),
-            s.get("preview.artist"),
-            1.0,
-        );
-        let confirming = p.confirm.as_deref() == Some(key.as_str());
-        let label = if confirming {
-            s.get("preset.replace").to_string()
-        } else {
-            s.get(&key).to_string()
-        };
-        let color = if confirming {
-            ui.theme.accent
-        } else {
-            ui.theme.text
-        };
-        let ly = tile.bottom() - LABEL_H - 4.0;
-        radio_mark(ui, tile.x + 22.0, ly + LABEL_H / 2.0, selected);
-        ui.text(
-            &label,
-            &ui.st.body,
-            Rect::new(tile.x + 40.0, ly, tile.w - 48.0, LABEL_H),
-            color,
-        );
-        ui.focus_ring(r, tile, 6.0);
-        if r.clicked && !selected {
-            // Um desenho editado só é trocado depois de confirmar.
-            if current == "custom" && !confirming {
-                *p.confirm = Some(key.clone());
+            let selected = current == preset;
+            if selected {
+                ui.frame
+                    .stroke_round_rect(super::ui::inset(tile, 1.0), 6.0, 2.0, ui.theme.accent);
+            }
+            let area = Rect::new(
+                tile.x + 10.0,
+                tile.y + 10.0,
+                tile.w - 20.0,
+                preview_h - 14.0,
+            );
+            p.previews.set_lyrics_sample(s.get("preview.lyrics"));
+            let tile_palette =
+                super::preview::Previews::catalog_palette(&entry.file.appearance, ui.theme.dark);
+            p.previews.draw(
+                ui.frame,
+                &p.previews.catalog_widgets[j],
+                &tile_palette,
+                area,
+                s.get("preview.title"),
+                s.get("preview.artist"),
+                1.0,
+            );
+            let confirming = p.confirm.as_deref() == Some(key.as_str());
+            let label = if confirming {
+                s.get("preset.replace").to_string()
             } else {
-                let w = &mut model.config.widgets[index];
-                match builtin {
-                    Some(name) => apply_builtin(w, name),
-                    None => apply_catalog(w, &catalog::widgets()[i - builtins]),
+                s.get(&key).to_string()
+            };
+            let color = if confirming {
+                ui.theme.accent
+            } else {
+                ui.theme.text
+            };
+            let ly = tile.bottom() - LABEL_H - 4.0;
+            radio_mark(ui, tile.x + 22.0, ly + LABEL_H / 2.0, selected);
+            ui.text(
+                &label,
+                &ui.st.body,
+                Rect::new(tile.x + 40.0, ly, tile.w - 48.0, LABEL_H),
+                color,
+            );
+            ui.focus_ring(r, tile, 6.0);
+            if r.clicked && !selected {
+                // Um desenho editado só é trocado depois de confirmar.
+                if current == "custom" && !confirming {
+                    *p.confirm = Some(key.clone());
+                } else {
+                    apply_catalog(&mut model.config.widgets[index], entry);
+                    *p.confirm = None;
+                    p.changed();
                 }
-                *p.confirm = None;
-                p.changed();
             }
         }
+        p.y += entries.len().div_ceil(cols) as f32 * (tile_h + gap) + 4.0;
     }
-    let rows = total.div_ceil(cols);
-    p.y += rows as f32 * (tile_h + gap) + 4.0;
     saved_styles(ui, p, model, index, cols, tile_w, preview_h);
-}
-
-/// Aplica um desenho pronto do programa: muda o desenho, mantendo a fonte e
-/// os botões escolhidos.
-fn apply_builtin(w: &mut sonivitra_storage::WidgetConfig, name: &str) {
-    // A fonte e o tamanho dos textos são escolha do usuário, não do preset.
-    let font = w.design.font.clone();
-    let text_scale = w.design.text_scale;
-    let (style, size) = (w.design.buttons.style.clone(), w.design.buttons.size);
-    let buttons_fx = w.design.effects.buttons.clone();
-    w.design = Design::preset(name).unwrap_or_default();
-    w.design.font = font;
-    w.design.text_scale = text_scale;
-    // O estilo dos botões também: vale para qualquer preset.
-    w.design.buttons.style = style;
-    w.design.buttons.size = size;
-    w.design.effects.buttons = buttons_fx;
-    // No Letras a capa é pequena: os botões vão para o canto.
-    if name == "lyrics" && w.appearance.controls == "cover" {
-        w.appearance.controls = "hover".into();
-    }
-    // Player, Letra e romanização e Fluent: os botões sobre a
-    // capa, aparecendo com o mouse em cima dela.
-    if matches!(name, "player" | "roman" | "fluent") {
-        w.appearance.controls = "cover".into();
-    }
 }
 
 /// Aplica um estilo oficial do catálogo: desenho e cores dele (é um visual

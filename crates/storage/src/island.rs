@@ -76,6 +76,10 @@ pub struct Island {
     /// Tamanho da ilha (recolhida e aberta), de `ISLAND_SCALE.0` a
     /// `ISLAND_SCALE.1`; 1 = normal.
     pub scale: f32,
+    /// Distância da linha (ou da bolha presa) até a borda da tela em que
+    /// ela fica, em DIP, de `ISLAND_GAP.0` a `ISLAND_GAP.1`. O notch fica
+    /// sempre encostado.
+    pub gap: f32,
     /// Largura da linha (ou do notch) recolhida, de `ISLAND_WIDTH.0` a
     /// `ISLAND_WIDTH.1`; 1 = normal. Diferente da escala, só estica.
     pub width: f32,
@@ -124,6 +128,8 @@ pub const ISLAND_SCALE: (f32, f32) = (0.5, 2.0);
 /// Limites da largura da linha recolhida.
 pub const ISLAND_WIDTH: (f32, f32) = (0.5, 3.0);
 /// Limites da opacidade da ilha recolhida.
+/// Distância até a borda da tela (DIP).
+pub const ISLAND_GAP: (f32, f32) = (0.0, 120.0);
 pub const ISLAND_OPACITY: (f32, f32) = (0.1, 1.0);
 pub const ISLAND_COLORS: [&str; 4] = ["black", "cover", "accent", "wallpaper"];
 /// Lugares da ilha na tela.
@@ -182,6 +188,7 @@ impl Default for Island {
             collapsed_opacity: 1.0,
             scale: 1.0,
             width: 1.0,
+            gap: 5.0,
             text_color: String::new(),
             highlight_color: String::new(),
             spectrum_bars: 5,
@@ -324,6 +331,11 @@ impl Island {
         if !ISLAND_SPECTRUM_COLORS.contains(&self.spectrum_color.as_str()) {
             self.spectrum_color = d.spectrum_color.clone();
         }
+        self.gap = if self.gap.is_finite() {
+            self.gap.clamp(ISLAND_GAP.0, ISLAND_GAP.1)
+        } else {
+            d.gap
+        };
         self.roundness = if self.roundness.is_finite() {
             self.roundness.clamp(0.0, 1.0)
         } else {

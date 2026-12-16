@@ -22,70 +22,125 @@ use crate::settings::{Model, Page, PageCtx};
 pub(crate) mod share;
 pub(crate) mod styles;
 
-/// Aba Ilha dinâmica: liga a ilha e escolhe como ela fica e abre.
-pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
-    use sonivitra_storage::{BUBBLE_SIZE, ISLAND_DELAY, ISLAND_TRACK};
+/// Cria uma ilha nova (num lugar livre da tela) e devolve o id.
+fn new_island(model: &mut Model) -> Option<u32> {
     let s = model.strings;
-    let island_id = model.config.island().map(|w| w.id);
-    let edit = page_header(
+    let n = model.config.islands().count() + 1;
+    let name = if n == 1 {
+        s.get("island.title").to_string()
+    } else {
+        s.fmt("island.name_n", &[("n", &n.to_string())])
+    };
+    let mut w = WidgetConfig::new(0, &name, "");
+    w.source = SourceConfig::General;
+    w.placement.surface = "island".into();
+    w.design = sonivitra_storage::Design::island();
+    w.appearance.controls = "inline".into();
+    model.config.add(w).ok()
+}
+
+/// Aba Ilha dinâmica: as ilhas, cada uma com o jeito de ficar e de abrir.
+pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
+    use sonivitra_storage::{BUBBLE_SIZE, ISLAND_DELAY, ISLAND_GAP, ISLAND_TRACK, MAX_ISLANDS};
+    let s = model.strings;
+    let islands: Vec<(u32, String)> = model
+        .config
+        .islands()
+        .map(|w| (w.id, w.name.clone()))
+        .collect();
+    // Mais uma, enquanto houver lugar livre na tela.
+    let can_add = !islands.is_empty()
+        && islands.len() < MAX_ISLANDS
+        && model.config.free_island_spot(u32::MAX, None).is_some();
+    let add = page_header(
         ui,
         p,
         s.get("island.title"),
         s.get("subtitle.island"),
-        island_id.map(|_| s.get("island.edit_design")),
+        can_add.then(|| s.get("island.add")),
     );
-    if let (true, Some(wid)) = (edit, island_id) {
-        p.editor.back = Some(Page::Island);
-        *p.target = Some(Page::Editor(wid));
+    if add && let Some(id) = new_island(model) {
+        *p.island = Some(id);
+        p.changed();
     }
-    if let Some(w) = model.config.island() {
-        let w = w.clone();
+    // Sem ilha: só o botão de ligar (cria a primeira).
+    if islands.is_empty() {
+        if toggle_setting(
+            ui,
+            p,
+            "island_on",
+            icon::ISLAND,
+            s.get("island.on"),
+            "",
+            false,
+        ) == Some(true)
+            && let Some(id) = new_island(model)
+        {
+            *p.island = Some(id);
+            p.changed();
+        }
+        return;
+    }
+    // A ilha mostrada: a escolhida ou a primeira.
+    let wid = p
+        .island
+        .filter(|id| islands.iter().any(|(i, _)| i == id))
+        .unwrap_or(islands[0].0);
+    *p.island = Some(wid);
+    let Some(index) = model.config.widgets.iter().position(|w| w.id == wid) else {
+        return;
+    };
+    if islands.len() > 1 {
+        let names: Vec<String> = islands.iter().map(|(_, n)| n.clone()).collect();
+        let sel = islands.iter().position(|(i, _)| *i == wid).unwrap_or(0);
+        if let Some(i) = combo_setting(
+            ui,
+            p,
+            "island.pick",
+            icon::ISLAND,
+            s.get("island.pick"),
+            "",
+            &names,
+            sel,
+        ) {
+            *p.island = Some(islands[i].0);
+            *p.confirm_remove = None;
+            ui.request_frame();
+        }
+    }
+    {
+        let w = model.config.widgets[index].clone();
         preview_hero(p, &w);
     }
-    let exists = island_id.is_some();
+    // Nome da ilha.
+    let (_, c) = setting_card(
+        ui,
+        p,
+        icon::RENAME,
+        s.get("name.title"),
+        s.get("island.name_desc"),
+        260.0,
+    );
+    let r = Rect::new(c.x, c.y + (c.h - 32.0) / 2.0, c.w, 32.0);
+    let name = model.config.widgets[index].name.clone();
+    if let Some(new_name) = ui.text_box(id("island.name"), r, &name, 40) {
+        model.config.widgets[index].name = new_name;
+        p.changed();
+    }
+    // Ligar e desligar só esconde: as opções ficam guardadas.
     if let Some(v) = toggle_setting(
         ui,
         p,
         "island_on",
         icon::ISLAND,
         s.get("island.on"),
-        "",
-        exists,
-    ) {
-        if v {
-            let mut w = WidgetConfig::new(0, s.get("island.title"), "");
-            w.source = SourceConfig::General;
-            w.placement.surface = "island".into();
-            w.design = sonivitra_storage::Design::island();
-            w.appearance.controls = "inline".into();
-            let _ = model.config.add(w);
-        } else {
-            model.config.widgets.retain(|w| !w.placement.on_island());
-        }
-        p.changed();
-    }
-    let Some(index) = model
-        .config
-        .widgets
-        .iter()
-        .position(|w| w.placement.on_island())
-    else {
-        return;
-    };
-    let wid = model.config.widgets[index].id;
-    if let Some(v) = toggle_setting(
-        ui,
-        p,
-        "island.visible",
-        icon::VIEW,
-        s.get("island.visible"),
-        s.get("island.visible_desc"),
+        s.get("island.on_desc"),
         !model.config.widgets[index].hidden,
     ) {
         model.config.widgets[index].hidden = !v;
         p.changed();
     }
-    crate::settings::pages::styles::styles_card(ui, p, model, index);
+    crate::settings::pages::styles::styles_card(ui, p, model, index, true);
 
     section(ui, p, s.get("island.place"));
     let combo = |ui: &mut Ui,
@@ -117,14 +172,45 @@ pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         let isl = &mut model.config.widgets[index].island;
         isl.mode = modes[i].into();
         isl.style.clear();
+        // Saindo da bolha solta, ela pode cair no lugar de outra ilha.
+        model.config.settle_island(wid);
         p.changed();
     }
-    // Lugar na tela (a bolha solta fica onde o usuário arrastar).
+    // Lugar na tela (a bolha solta fica onde o usuário arrastar). Os lugares
+    // de outras ilhas no mesmo monitor ficam bloqueados.
     let isl = model.config.widgets[index].island.clone();
-    if !isl.bubble_free()
-        && let Some(spot) = position_picker(ui, p, s, &isl.position)
+    if !isl.bubble_free() {
+        let monitor = model.config.widgets[index].placement.monitor.clone();
+        let taken: Vec<&str> = sonivitra_storage::ISLAND_POSITIONS
+            .into_iter()
+            .filter(|spot| {
+                model
+                    .config
+                    .island_spot_taken(wid, monitor.as_deref(), spot)
+            })
+            .collect();
+        if let Some(spot) = position_picker(ui, p, s, &isl.position, &taken) {
+            model.config.widgets[index].island.position = spot.into();
+            p.changed();
+        }
+    }
+    // Distância até a borda (o notch fica sempre encostado).
+    let gap = model.config.widgets[index].island.gap;
+    if !isl.notch()
+        && !isl.bubble_free()
+        && let Some(v) = number_setting(
+            ui,
+            p,
+            "island.gap",
+            icon::RESIZE,
+            s.get("island.gap"),
+            &format!("{gap:.0} px"),
+            gap,
+            ISLAND_GAP,
+            1.0,
+        )
     {
-        model.config.widgets[index].island.position = spot.into();
+        model.config.widgets[index].island.gap = v;
         p.changed();
     }
     let scale = model.config.widgets[index].island.scale;
@@ -366,6 +452,7 @@ pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         ) {
             model.config.widgets[index].placement.monitor =
                 (i > 0).then(|| monitors[i - 1].device.clone());
+            model.config.settle_island(wid);
             p.changed();
         }
     }
@@ -644,6 +731,39 @@ pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         *p.target = Some(Page::Widget(wid));
     }
     island_share(ui, p, model, index);
+
+    // Remover: apaga a ilha e as opções dela (pede confirmação).
+    section(ui, p, s.get("island.remove_section"));
+    let confirming = *p.confirm_remove == Some(wid);
+    let label = if confirming {
+        s.get("remove.confirm")
+    } else {
+        s.get("island.remove")
+    };
+    let bw = ui.st.body.measure(label, 500.0).0 + 40.0;
+    let (_, c) = setting_card(
+        ui,
+        p,
+        icon::DELETE,
+        s.get("island.remove"),
+        s.get("island.remove_desc"),
+        bw,
+    );
+    if ui.button(
+        id("island.remove"),
+        Rect::new(c.x, c.y + (c.h - 32.0) / 2.0, c.w, 32.0),
+        label,
+        confirming,
+    ) {
+        if confirming {
+            model.config.widgets.retain(|w| w.id != wid);
+            *p.confirm_remove = None;
+            *p.island = None;
+            p.changed();
+        } else {
+            *p.confirm_remove = Some(wid);
+        }
+    }
 }
 
 /// Lado de um par (largura, altura) pelo índice.

@@ -60,6 +60,7 @@ pub(crate) fn merge_island(
         bubble_center: keep.bubble_center,
         bubble_pos: keep.bubble_pos,
         click_through: keep.click_through,
+        gap: keep.gap,
         shift: keep.shift,
         hide_fullscreen: keep.hide_fullscreen,
         hide_maximized: keep.hide_maximized,
@@ -230,6 +231,8 @@ pub(crate) fn pending_buttons(
     ) && let Some(pending) = p.pending.take()
     {
         model.config.widgets[index] = pending.config;
+        let id = model.config.widgets[index].id;
+        model.config.settle_island(id);
         *p.notice = Some(pending.applied);
         p.changed();
     }
@@ -259,8 +262,8 @@ mod tests {
         path
     }
 
-    const WIDGET: &str = include_str!("../../../crates/storage/presets/widgets/mare.rs");
-    const ISLAND: &str = include_str!("../../../crates/storage/presets/islands/mare.rs");
+    const WIDGET: &str = include_str!("../../../crates/storage/fixtures/portable/mare-widget.rs");
+    const ISLAND: &str = include_str!("../../../crates/storage/fixtures/portable/mare-island.rs");
     const COMPONENT: &str =
         include_str!("../../../crates/storage/presets/components/buttons/satellite.rs");
 

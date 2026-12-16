@@ -1,6 +1,20 @@
 /target
+/dist
+
+# Ferramentas locais de captura, comparação, mapa do código e empacotamento
+/scripts/
 
 # Documentos de planejamento ficam fora do repositório (o README é a exceção)
 *.md
 !README.md
-/dist
+
+# Arquivos de sistema, de editor e temporários
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/
+*.tmp
+*.log
+*.swp
+*~

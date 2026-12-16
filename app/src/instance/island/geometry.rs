@@ -107,8 +107,8 @@ impl IslandState {
             let top = pos.starts_with("top");
             let bottom = pos.starts_with("bottom");
             // O notch encosta na borda; a linha fica um pouco longe dela.
-            let gap = if notch { 0.0 } else { 5.0 };
-            let card_gap = if notch { 0.0 } else { 8.0 };
+            let gap = if notch { 0.0 } else { c.gap };
+            let card_gap = if notch { 0.0 } else { c.gap + 3.0 };
             // Nos cantos, longe do lado (o notch precisa das curvas).
             let side = match (top || bottom, notch) {
                 (false, _) => gap,

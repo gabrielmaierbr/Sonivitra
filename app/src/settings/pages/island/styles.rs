@@ -75,7 +75,6 @@ pub(crate) fn island_thumb(
 /// Estilos prontos da ilha (os do programa e os oficiais do catálogo):
 /// formato, animação e desenho de uma vez.
 pub(crate) fn island_styles(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
-    use sonivitra_storage::ISLAND_STYLES;
     use sonivitra_storage::portable::catalog;
     let s = model.strings;
     let cols = if p.w >= 640.0 { 3 } else { 2 };
@@ -87,111 +86,79 @@ pub(crate) fn island_styles(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
     let label_h = 34.0;
     let tile_h = preview_h + label_h;
     let current = model.config.widgets[index].island.style.clone();
-    let black = sonivitra_widgets::palette::Palette::brand().with_island_black(true);
-    let builtins = ISLAND_STYLES.len();
-    let total = builtins + catalog::islands().len();
-    for i in 0..total {
-        let entry = i.checked_sub(builtins).map(|j| &catalog::islands()[j]);
-        // Identificador gravado na ilha e chave do nome traduzido.
-        let (name, key) = match entry {
-            None => {
-                let n = ISLAND_STYLES.get(i).copied().unwrap_or_default();
-                (n.to_string(), format!("island.style.{n}"))
-            }
-            Some(e) => (catalog::full_key(e.key), format!("catalog.{}", e.key)),
-        };
-        let palette = match entry {
-            None => black,
-            Some(e) => {
-                crate::settings::preview::Previews::catalog_palette(&e.file.appearance, true)
-                    .with_island_black(e.file.island.color == "black")
-            }
-        };
-        let (col, row) = (i % cols, i / cols);
-        let tile = Rect::new(
-            p.x + col as f32 * (tile_w + gap),
-            p.y + row as f32 * (tile_h + gap),
-            tile_w,
-            tile_h,
-        );
-        let r = ui.interact(id(&key), tile, true);
-        ui.card(tile);
-        if r.hovered {
-            ui.frame.fill_round_rect(tile, 6.0, ui.theme.subtle_hover);
+    for group in catalog::GROUPS {
+        let entries: Vec<&catalog::Entry<_>> = catalog::islands()
+            .iter()
+            .filter(|e| e.group == group)
+            .collect();
+        if entries.is_empty() {
+            continue;
         }
-        if current == name {
-            ui.frame
-                .stroke_round_rect(ui::inset(tile, 1.0), 6.0, 2.0, ui.theme.accent);
-        }
-        // Recolhida: a linha, o notch ou a bolha, como o estilo deixa.
-        let isl = match entry {
-            Some(e) => e.file.island.clone(),
-            None => {
-                let mut isl = sonivitra_storage::Island::default();
-                let _ = isl.apply_style(&name);
-                isl
+        crate::settings::modules::heading::section(ui, p, s.get(&format!("catalog.group.{group}")));
+        for (n, entry) in entries.iter().copied().enumerate() {
+            // Identificador gravado na ilha e chave do nome traduzido.
+            let name = catalog::full_key(entry.key);
+            let key = format!("catalog.{}", entry.key);
+            let palette =
+                crate::settings::preview::Previews::catalog_palette(&entry.file.appearance, true)
+                    .with_island_black(entry.file.island.color == "black");
+            let (col, row) = (n % cols, n / cols);
+            let tile = Rect::new(
+                p.x + col as f32 * (tile_w + gap),
+                p.y + row as f32 * (tile_h + gap),
+                tile_w,
+                tile_h,
+            );
+            let r = ui.interact(id(&key), tile, true);
+            ui.card(tile);
+            if r.hovered {
+                ui.frame.fill_round_rect(tile, 6.0, ui.theme.subtle_hover);
             }
-        };
-        // A tela de exemplo; a borda de cima dela faz o papel da borda da
-        // tela (o notch passa dela e é cortado nela).
-        let screen = Rect::new(tile.x + 8.0, tile.y + 8.0, tile.w - 16.0, preview_h - 8.0);
-        ui.frame.push_clip(screen);
-        crate::settings::modules::scenery::paint_scenery(ui, screen, 4.0);
-        let k = (screen.w / 260.0).clamp(1.0, 1.4);
-        let thumb = Rect::new(screen.x, screen.y, screen.w, screen.h);
-        island_thumb(ui, p, &isl, &palette, thumb, k);
-        ui.frame.pop_clip();
-        // Embaixo: a marca de opção e o nome.
-        let ly = tile.bottom() - label_h - 4.0;
-        radio_mark(ui, tile.x + 22.0, ly + label_h / 2.0, current == name);
-        ui.text(
-            s.get(&key),
-            &ui.st.body,
-            Rect::new(tile.x + 40.0, ly, tile.w - 48.0, label_h),
-            ui.theme.text,
-        );
-        ui.focus_ring(r, tile, 6.0);
-        if r.clicked
-            && let Some(e) = entry
-        {
-            // Estilo oficial: desenho, cores e ilha dele; o lugar da bolha e
-            // o resto que o formato não leva continuam.
-            let w = &mut model.config.widgets[index];
-            let font = w.design.font.clone();
-            let text_scale = w.design.text_scale;
-            w.design = e.file.design.clone();
-            if w.design.font.is_empty() {
-                w.design.font = font;
+            if current == name {
+                ui.frame
+                    .stroke_round_rect(ui::inset(tile, 1.0), 6.0, 2.0, ui.theme.accent);
             }
-            w.design.text_scale = text_scale;
-            w.appearance = e.file.appearance.clone();
-            w.island = crate::settings::import::merge_island(&w.island, e.file.island.clone());
-            w.island.style = name.clone();
-            p.changed();
-        } else if r.clicked {
-            let name = name.as_str();
-            let w = &mut model.config.widgets[index];
-            if let Some(mut design) = w.island.apply_style(name) {
-                // Fonte e botões são escolha do usuário, não do estilo.
-                design.font = w.design.font.clone();
-                design.text_scale = w.design.text_scale;
-                design.buttons.style = w.design.buttons.style.clone();
-                design.buttons.size = w.design.buttons.size;
-                design.sanitize();
-                w.design = design;
-                w.appearance.controls = sonivitra_storage::Island::style_controls(name).into();
-                // Letra com romanização: liga o que ela precisa.
-                if name == "roman" {
-                    w.romanize = true;
-                    let lyrics = &mut model.config.lyrics;
-                    lyrics.enabled = true;
-                    if lyrics.romanization == "off" {
-                        lyrics.romanization = "both".into();
-                    }
+            // Recolhida: a linha, o notch ou a bolha, como o estilo deixa.
+            let isl = entry.file.island.clone();
+            // A tela de exemplo; a borda de cima dela faz o papel da borda da
+            // tela (o notch passa dela e é cortado nela).
+            let screen = Rect::new(tile.x + 8.0, tile.y + 8.0, tile.w - 16.0, preview_h - 8.0);
+            ui.frame.push_clip(screen);
+            crate::settings::modules::scenery::paint_scenery(ui, screen, 4.0);
+            let k = (screen.w / 260.0).clamp(1.0, 1.4);
+            let thumb = Rect::new(screen.x, screen.y, screen.w, screen.h);
+            island_thumb(ui, p, &isl, &palette, thumb, k);
+            ui.frame.pop_clip();
+            // Embaixo: a marca de opção e o nome.
+            let ly = tile.bottom() - label_h - 4.0;
+            radio_mark(ui, tile.x + 22.0, ly + label_h / 2.0, current == name);
+            ui.text(
+                s.get(&key),
+                &ui.st.body,
+                Rect::new(tile.x + 40.0, ly, tile.w - 48.0, label_h),
+                ui.theme.text,
+            );
+            ui.focus_ring(r, tile, 6.0);
+            if r.clicked {
+                let e = entry;
+                // Estilo oficial: desenho, cores e ilha dele; o lugar da bolha e
+                // o resto que o formato não leva continuam.
+                let w = &mut model.config.widgets[index];
+                let font = w.design.font.clone();
+                let text_scale = w.design.text_scale;
+                w.design = e.file.design.clone();
+                if w.design.font.is_empty() {
+                    w.design.font = font;
                 }
+                w.design.text_scale = text_scale;
+                w.appearance = e.file.appearance.clone();
+                w.island = crate::settings::import::merge_island(&w.island, e.file.island.clone());
+                w.island.style = name.clone();
+                let id = w.id;
+                model.config.settle_island(id);
                 p.changed();
             }
         }
+        p.y += entries.len().div_ceil(cols) as f32 * (tile_h + gap) + 4.0;
     }
-    p.y += total.div_ceil(cols) as f32 * (tile_h + gap) + 4.0;
 }
