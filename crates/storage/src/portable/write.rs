@@ -11,7 +11,7 @@ use toml::{Table, Value};
 use super::Fx;
 use super::check::{OPTIONS, RANGES, STEPS, is_hex_color};
 use super::error::PortableError;
-use super::schema::{FIELDS, Ty};
+use super::schema::{FIELDS, Ty, later, rotate_key};
 use crate::design::Design;
 use crate::{Appearance, Island};
 
@@ -30,6 +30,10 @@ const SECTIONS: &[(&str, &str)] = &[
     ("SPECTRUM_VISIBLE", "Espectro"),
     ("PROGRESS_VISIBLE", "Progresso"),
     ("BUTTONS_STYLE", "Botões"),
+    (
+        "SHUFFLE_VISIBLE",
+        "Aleatório, repetir, imagem, camadas (de baixo para cima) e giro em graus",
+    ),
     ("ISLAND_MODE", "Ilha recolhida"),
     ("ISLAND_COVER", "Linha e notch"),
     ("ISLAND_BUBBLE_SIZE", "Bolha"),
@@ -95,6 +99,20 @@ pub fn write(
     island: Option<&Island>,
     effects: &[Fx],
 ) -> Result<String, PortableError> {
+    write_with_picture(name, design, appearance, island, effects, None)
+}
+
+/// Como [`write`], levando os bytes da imagem do desenho (`picture`) dentro
+/// do arquivo, se ela estiver à mostra e couber em [`super::PICTURE_MAX`].
+/// Com aleatório, repetir, imagem, camadas ou giro o arquivo é da versão 3.
+pub fn write_with_picture(
+    name: &str,
+    design: &Design,
+    appearance: &Appearance,
+    island: Option<&Island>,
+    effects: &[Fx],
+    picture: Option<&[u8]>,
+) -> Result<String, PortableError> {
     // Os efeitos do desenho, mais os de fora dele (movimento da ilha); um
     // por categoria, o de `effects` vale por cima.
     let mut all: Vec<Fx> = super::FxKind::ALL
@@ -123,7 +141,20 @@ pub fn write(
     }
     all.sort_by_key(|e| super::FxKind::ALL.iter().position(|k| *k == e.kind));
     let effects = all.as_slice();
-    let version = if effects.is_empty() { 1 } else { 2 };
+    let picture = picture
+        .filter(|b| design.picture.visible && b.len() <= super::PICTURE_MAX && super::is_image(b));
+    let later_used = design.shuffle.visible
+        || design.repeat.visible
+        || design.picture.visible
+        || !design.layers.is_empty()
+        || !design.rotation.is_empty();
+    let version = if later_used {
+        3
+    } else if effects.is_empty() {
+        1
+    } else {
+        2
+    };
     // O formato não guarda a escala dos textos: vai nos tamanhos.
     let mut design = design.clone();
     design.bake_text_scale();
@@ -153,7 +184,47 @@ pub fn write(
         "// Sonivitra\n// Retângulos em DIP [x, y, largura, altura]. Uma constante por linha.\n",
     );
     for &(key, path, ty) in FIELDS {
-        if key.starts_with("FX_") || (key.starts_with("ISLAND_") && island.is_none()) {
+        if key.starts_with("FX_")
+            || (key.starts_with("ISLAND_") && island.is_none())
+            || (later(key) && !later_used)
+        {
+            continue;
+        }
+        // Campos da versão 3 que não moram num caminho da configuração.
+        let special = match key {
+            "LAYERS" if design.layers.is_empty() => continue,
+            "LAYERS" => Some(format!(
+                "\"{}\"",
+                design
+                    .layers()
+                    .iter()
+                    .map(|p| p.key())
+                    .collect::<Vec<_>>()
+                    .join(",")
+            )),
+            "PICTURE_DATA" => match picture {
+                Some(b) => Some(format!("\"{}\"", super::base64::encode(b))),
+                None => continue,
+            },
+            _ if key.starts_with("ROTATE_") => {
+                let part = crate::design::PartId::ALL
+                    .into_iter()
+                    .find(|&p| rotate_key(p) == key);
+                let deg = part.map_or(0.0, |p| design.rotation(p));
+                if deg == 0.0 {
+                    continue;
+                }
+                // Sem sinal no formato: de 0 a 360.
+                let deg = ((deg.rem_euclid(360.0)) * 10.0).round() / 10.0;
+                Some(decimal(deg.min(359.9)))
+            }
+            _ => None,
+        };
+        if let Some(literal) = special {
+            if let Some((_, title)) = SECTIONS.iter().find(|(k, _)| *k == key) {
+                out.push_str(&format!("\n// {title}\n"));
+            }
+            out.push_str(&format!("pub const {key}: {} = {literal};\n", ty.rust()));
             continue;
         }
         if let Some((_, title)) = SECTIONS.iter().find(|(k, _)| *k == key) {

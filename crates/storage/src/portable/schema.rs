@@ -104,6 +104,29 @@ pub const FIELDS: &[(&str, &str, Ty)] = &[
     ("PLAY_RECT", "design.buttons.play.rect", Ty::Rect),
     ("NEXT_VISIBLE", "design.buttons.next.visible", Ty::Bool),
     ("NEXT_RECT", "design.buttons.next.rect", Ty::Rect),
+    ("SHUFFLE_VISIBLE", "design.shuffle.visible", Ty::Bool),
+    ("SHUFFLE_RECT", "design.shuffle.rect", Ty::Rect),
+    ("REPEAT_VISIBLE", "design.repeat.visible", Ty::Bool),
+    ("REPEAT_RECT", "design.repeat.rect", Ty::Rect),
+    ("PICTURE_VISIBLE", "design.picture.visible", Ty::Bool),
+    ("PICTURE_RECT", "design.picture.rect", Ty::Rect),
+    ("PICTURE_FIT", "design.picture.fit", Ty::Str),
+    ("PICTURE_RADIUS", "design.picture.radius", Ty::F32),
+    ("PICTURE_FILE", "design.picture.file", Ty::Str),
+    ("LAYERS", "", Ty::Str),
+    ("ROTATE_COVER", "", Ty::F32),
+    ("ROTATE_TITLE", "", Ty::F32),
+    ("ROTATE_ARTIST", "", Ty::F32),
+    ("ROTATE_LYRICS", "", Ty::F32),
+    ("ROTATE_SPECTRUM", "", Ty::F32),
+    ("ROTATE_PICTURE", "", Ty::F32),
+    ("ROTATE_PROGRESS", "", Ty::F32),
+    ("ROTATE_PREVIOUS", "", Ty::F32),
+    ("ROTATE_PLAY", "", Ty::F32),
+    ("ROTATE_NEXT", "", Ty::F32),
+    ("ROTATE_SHUFFLE", "", Ty::F32),
+    ("ROTATE_REPEAT", "", Ty::F32),
+    ("PICTURE_DATA", "", Ty::Str),
     ("ISLAND_MODE", "island.mode", Ty::Str),
     ("ISLAND_ANIM", "island.anim", Ty::Str),
     ("ISLAND_POSITION", "island.position", Ty::Str),
@@ -157,6 +180,20 @@ pub const FIELDS: &[(&str, &str, Ty)] = &[
     ("FX_LYRICS_B", "", Ty::Str),
     ("FX_LYRICS_PERIOD", "", Ty::F32),
 ];
+
+/// Campos da versão 3 (aleatório, repetir, imagem, camadas e giro): todos
+/// opcionais; com qualquer um deles o arquivo é da versão 3.
+pub fn later(key: &str) -> bool {
+    key == "LAYERS"
+        || ["SHUFFLE_", "REPEAT_", "PICTURE_", "ROTATE_"]
+            .iter()
+            .any(|p| key.starts_with(p))
+}
+
+/// Constante do giro de um elemento.
+pub fn rotate_key(part: crate::design::PartId) -> String {
+    format!("ROTATE_{}", part.key().to_uppercase())
+}
 
 /// Procura um campo pelo nome da constante.
 pub fn field(name: &str) -> Option<(&'static str, &'static str, Ty)> {

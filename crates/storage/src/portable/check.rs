@@ -2,7 +2,7 @@
 //! listas de valores, faixas, cores e caixas.
 
 use super::error::{ErrorKind, PortableError};
-use super::schema::FIELDS;
+use super::schema::{FIELDS, later};
 use super::{Fields, FxKind, VERSION};
 
 /// Valores aceitos de cada campo de texto com lista fechada.
@@ -34,6 +34,7 @@ pub(super) const OPTIONS: &[(&str, &[&str])] = &[
     ("ISLAND_BUBBLE_OPEN", &crate::BUBBLE_OPENS),
     ("ISLAND_OPEN", &crate::ISLAND_OPENS),
     ("ISLAND_IDLE", &crate::ISLAND_IDLES),
+    ("PICTURE_FIT", &["contain", "cover"]),
 ];
 
 /// Faixa de cada número.
@@ -58,6 +59,19 @@ pub(super) const RANGES: &[(&str, f32, f32)] = &[
     ("ISLAND_CLOSE_DELAY", 0.0, 3.0),
     ("ISLAND_TRACK_SECONDS", 0.0, 15.0),
     ("ISLAND_IDLE_SECONDS", 1.0, 60.0),
+    ("PICTURE_RADIUS", 0.0, 200.0),
+    ("ROTATE_COVER", 0.0, 360.0),
+    ("ROTATE_TITLE", 0.0, 360.0),
+    ("ROTATE_ARTIST", 0.0, 360.0),
+    ("ROTATE_LYRICS", 0.0, 360.0),
+    ("ROTATE_SPECTRUM", 0.0, 360.0),
+    ("ROTATE_PICTURE", 0.0, 360.0),
+    ("ROTATE_PROGRESS", 0.0, 360.0),
+    ("ROTATE_PREVIOUS", 0.0, 360.0),
+    ("ROTATE_PLAY", 0.0, 360.0),
+    ("ROTATE_NEXT", 0.0, 360.0),
+    ("ROTATE_SHUFFLE", 0.0, 360.0),
+    ("ROTATE_REPEAT", 0.0, 360.0),
 ];
 
 /// Números que andam em passos (como os controles da central).
@@ -118,7 +132,7 @@ pub(super) fn check(f: &Fields) -> Result<(), PortableError> {
                     },
                 ));
             }
-            (true, false) if !OPTIONAL.contains(&key) => {
+            (true, false) if !OPTIONAL.contains(&key) && !later(key) => {
                 return Err(PortableError::new(None, ErrorKind::Missing(key.into())));
             }
             _ => {}
@@ -176,7 +190,13 @@ pub(super) fn check(f: &Fields) -> Result<(), PortableError> {
             ));
         }
     }
-    let expected = if has_fx { 2 } else { 1 };
+    let expected = if f.keys().any(later) {
+        3
+    } else if has_fx {
+        2
+    } else {
+        1
+    };
     if version != expected {
         return Err(at("SONIVITRA", ErrorKind::Version { expected }));
     }
@@ -219,6 +239,36 @@ pub(super) fn check(f: &Fields) -> Result<(), PortableError> {
                 },
             ));
         }
+    }
+    // Camadas: chaves dos elementos, sem repetir.
+    if f.has("LAYERS") {
+        let keys: Vec<&str> = f.text("LAYERS").split(',').map(str::trim).collect();
+        let known = keys
+            .iter()
+            .all(|k| crate::design::PartId::from_key(k).is_some());
+        let unique = keys.iter().enumerate().all(|(i, k)| !keys[..i].contains(k));
+        if !known || !unique {
+            let options: Vec<&str> = crate::design::PartId::LAYERS
+                .iter()
+                .map(|p| p.key())
+                .collect();
+            return Err(at(
+                "LAYERS",
+                ErrorKind::Option {
+                    field: "LAYERS".into(),
+                    options: options.join(", "),
+                },
+            ));
+        }
+    }
+    if f.has("PICTURE_DATA") && super::picture(f).is_none() {
+        return Err(at(
+            "PICTURE_DATA",
+            ErrorKind::BadLiteral {
+                field: "PICTURE_DATA".into(),
+                expected: "base64",
+            },
+        ));
     }
     let [w, h] = f.array("SIZE");
     if !(24.0..=800.0).contains(&w) || !(24.0..=800.0).contains(&h) {

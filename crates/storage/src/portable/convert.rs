@@ -8,8 +8,9 @@ use toml::{Table, Value};
 
 use super::error::PortableError;
 use super::schema::FIELDS;
+use super::schema::rotate_key;
 use super::{Fields, Fx, FxKind, Lit, Portable, PortableIsland, PortableWidget};
-use crate::design::{Design, Extras, Picture};
+use crate::design::{Design, Extras, PartId, Picture};
 use crate::{Appearance, Island};
 
 fn value(lit: &Lit) -> Value {
@@ -119,12 +120,34 @@ pub(super) fn convert(f: &Fields) -> Result<Portable, PortableError> {
     put(&mut root, "design.preset", Value::String("custom".into()));
 
     let mut design: Design = section(&root, "design");
-    // Imagem e extras não vão no arquivo: ocultos, no canto do tamanho dele.
-    design.picture = Picture::corner(design.size);
+    // Imagem, aleatório e repetir só vêm na versão 3; sem eles, ocultos e
+    // no canto do tamanho do desenho.
+    if !f.has("PICTURE_RECT") {
+        design.picture = Picture::corner(design.size);
+    }
     design.extras = Extras::default();
-    design.shuffle = Extras::default();
-    design.repeat = Extras::default();
+    if !f.has("SHUFFLE_RECT") {
+        design.shuffle = Extras::default();
+    }
+    if !f.has("REPEAT_RECT") {
+        design.repeat = Extras::default();
+    }
     design.sanitize_extras();
+    if f.has("LAYERS") {
+        let order: Vec<PartId> = f
+            .text("LAYERS")
+            .split(',')
+            .filter_map(|k| PartId::from_key(k.trim()))
+            .collect();
+        design.set_layers(&order);
+    }
+    for part in PartId::ALL {
+        let key = rotate_key(part);
+        if f.has(&key) {
+            design.set_rotation(part, f.num(&key));
+        }
+    }
+    let picture = super::picture(f);
     let mut appearance: Appearance = section(&root, "appearance");
     design.sanitize();
     appearance.sanitize();
@@ -161,6 +184,7 @@ pub(super) fn convert(f: &Fields) -> Result<Portable, PortableError> {
             appearance,
             island,
             effects,
+            picture,
         })))
     } else {
         Ok(Portable::Widget(Box::new(PortableWidget {
@@ -168,6 +192,7 @@ pub(super) fn convert(f: &Fields) -> Result<Portable, PortableError> {
             design,
             appearance,
             effects,
+            picture,
         })))
     }
 }

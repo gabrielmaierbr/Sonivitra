@@ -364,3 +364,63 @@ fn escala_do_texto_vai_nos_tamanhos() {
     assert_eq!(w.design.title.size, design.title.size * 1.5);
     assert_eq!(w.design.lyrics.size, design.lyrics.size * 1.5);
 }
+
+#[test]
+fn versao_3_leva_camadas_giro_extras_e_imagem() {
+    use crate::design::PartId;
+    let mut design = Design::fluent();
+    // Sem nada da versão 3, o arquivo continua da 1 (programas antigos leem).
+    let plain = write("x", &design, &crate::Appearance::default(), None, &[]).unwrap();
+    assert!(plain.contains("SONIVITRA: u32 = 1;"), "{plain}");
+    assert!(!plain.contains("ROTATE_") && !plain.contains("SHUFFLE_"));
+
+    design.set_rotation(PartId::Cover, -10.0);
+    design.set_rotation(PartId::Title, 15.5);
+    let mut order = design.layers();
+    order.retain(|&p| p != PartId::Cover);
+    order.push(PartId::Cover);
+    design.set_layers(&order);
+    design.shuffle.visible = true;
+    design.picture.visible = true;
+    design.picture.file = "abc.gif".into();
+    design.picture.fit = "cover".into();
+    design.sanitize();
+    let gif = b"GIF89a\x01\x00\x01\x00\x00\x00\x00;".to_vec();
+    let text = super::write_with_picture(
+        "Girado",
+        &design,
+        &crate::Appearance::default(),
+        None,
+        &[],
+        Some(&gif),
+    )
+    .unwrap();
+    assert!(text.contains("SONIVITRA: u32 = 3;"), "{text}");
+    assert!(text.contains("ROTATE_COVER: f32 = 350.0;"), "{text}");
+    let Portable::Widget(w) = parse(&text).unwrap() else {
+        panic!("widget");
+    };
+    assert_eq!(w.design.rotation(PartId::Cover), -10.0);
+    assert_eq!(w.design.rotation(PartId::Title), 15.5);
+    assert_eq!(w.design.layers().last(), Some(&PartId::Cover));
+    assert!(w.design.shuffle.visible && !w.design.repeat.visible);
+    assert_eq!(w.design.shuffle.rect, design.shuffle.rect);
+    assert!(w.design.picture.visible);
+    assert_eq!(w.design.picture.rect, design.picture.rect);
+    assert_eq!(w.design.picture.fit, "cover");
+    assert_eq!(w.design.picture.file, "abc.gif");
+    assert_eq!(w.picture.as_deref(), Some(gif.as_slice()));
+
+    // Imagem que não é imagem: recusada com a linha.
+    let bad = text.replacen(
+        &super::base64::encode(&gif),
+        &super::base64::encode(b"nada"),
+        1,
+    );
+    assert!(parse(&bad).is_err());
+    // Camada desconhecida ou repetida: recusada.
+    let bad = text.replacen("cover\"", "cover,cover\"", 1);
+    assert!(parse(&bad).is_err());
+    // Versão errada para os campos: recusada.
+    assert!(parse(&text.replacen("u32 = 3;", "u32 = 2;", 1)).is_err());
+}

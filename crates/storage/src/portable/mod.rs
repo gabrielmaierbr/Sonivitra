@@ -9,7 +9,10 @@
 //! - Versão 1: widget (`KIND = "widget"`) ou ilha (`"island"`).
 //! - Versão 2: o mesmo com efeitos (`FX_*`), ou um componente sozinho
 //!   (`KIND` = `buttons`, `progress`, `cover`, `motion` ou `lyrics`).
+//! - Versão 3: o mesmo com aleatório, repetir, imagem (com os bytes em
+//!   base64), camadas e giro; todos esses campos são opcionais.
 
+mod base64;
 pub mod catalog;
 mod check;
 mod convert;
@@ -23,15 +26,17 @@ use std::collections::BTreeMap;
 
 pub use error::{ErrorKind, PortableError};
 use schema::Ty;
-pub use write::write;
+pub use write::{write, write_with_picture};
 
 use crate::design::Design;
 use crate::{Appearance, Island};
 
-/// Tamanho máximo do arquivo.
-pub const LIMIT: usize = 256 * 1024;
+/// Tamanho máximo do arquivo (cabe a imagem de [`PICTURE_MAX`] em base64).
+pub const LIMIT: usize = 12 * 1024 * 1024;
+/// Maior imagem levada dentro do arquivo; maiores ficam de fora.
+pub const PICTURE_MAX: usize = 8 * 1024 * 1024;
 /// Versão mais nova que este programa lê.
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 
 /// Valor de uma constante.
 #[derive(Debug, Clone, PartialEq)]
@@ -234,6 +239,8 @@ pub struct PortableWidget {
     pub design: Design,
     pub appearance: Appearance,
     pub effects: Vec<Fx>,
+    /// Bytes da imagem do desenho, se o arquivo trouxe.
+    pub picture: Option<Vec<u8>>,
 }
 
 /// Ilha: o widget aberto e a ilha recolhida.
@@ -244,6 +251,8 @@ pub struct PortableIsland {
     pub appearance: Appearance,
     pub island: Island,
     pub effects: Vec<Fx>,
+    /// Bytes da imagem do desenho, se o arquivo trouxe.
+    pub picture: Option<Vec<u8>>,
 }
 
 /// O que um arquivo `.rs` contém, já conferido e dentro dos limites.
@@ -306,7 +315,12 @@ pub fn read(text: &str) -> Result<Fields, PortableError> {
                 expected: ty.rust(),
             }));
         }
-        let v = literal(val.trim(), ty).ok_or_else(|| {
+        let max = if k == "PICTURE_DATA" {
+            PICTURE_MAX.div_ceil(3) * 4
+        } else {
+            256
+        };
+        let v = literal(val.trim(), ty, max).ok_or_else(|| {
             fail(ErrorKind::BadLiteral {
                 field: k.into(),
                 expected: ty.rust(),
@@ -334,11 +348,11 @@ fn decimal(s: &str) -> Option<f32> {
     s.parse::<f32>().ok().filter(|n| n.is_finite())
 }
 
-fn literal(s: &str, ty: Ty) -> Option<Lit> {
+fn literal(s: &str, ty: Ty, max: usize) -> Option<Lit> {
     match ty {
         Ty::Str => {
             let text = s.strip_prefix('"')?.strip_suffix('"')?;
-            if text.len() > 256 || text.contains(['"', '\\']) || text.chars().any(char::is_control)
+            if text.len() > max || text.contains(['"', '\\']) || text.chars().any(char::is_control)
             {
                 return None;
             }
@@ -365,4 +379,19 @@ fn literal(s: &str, ty: Ty) -> Option<Lit> {
             (a.len() == n).then_some(Lit::Array(a))
         }
     }
+}
+
+/// Os bytes parecem uma imagem que o programa abre (PNG, GIF, JPEG, BMP ou
+/// WebP)?
+pub fn is_image(b: &[u8]) -> bool {
+    b.starts_with(&[0x89, b'P', b'N', b'G'])
+        || b.starts_with(b"GIF8")
+        || b.starts_with(&[0xFF, 0xD8, 0xFF])
+        || b.starts_with(b"BM")
+        || (b.len() > 12 && b.starts_with(b"RIFF") && &b[8..12] == b"WEBP")
+}
+
+/// A imagem do campo `PICTURE_DATA`, se for uma.
+fn picture(f: &Fields) -> Option<Vec<u8>> {
+    base64::decode(f.text("PICTURE_DATA")).filter(|b| !b.is_empty() && is_image(b))
 }

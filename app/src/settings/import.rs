@@ -94,15 +94,18 @@ pub(crate) fn read(
             (Portable::Widget(w), Target::Widget) => {
                 config.design = w.design;
                 config.appearance = w.appearance;
+                keep_picture(&mut config, w.picture.as_deref());
             }
             (Portable::Island(i), Target::Widget) => {
                 config.design = i.design;
                 config.appearance = i.appearance;
+                keep_picture(&mut config, i.picture.as_deref());
             }
             (Portable::Island(i), Target::Island) => {
                 config.design = i.design;
                 config.appearance = i.appearance;
                 config.island = merge_island(&current.island, i.island);
+                keep_picture(&mut config, i.picture.as_deref());
             }
         }
         name
@@ -139,6 +142,33 @@ pub(crate) fn read(
     })
 }
 
+/// A imagem que veio no arquivo vai para a pasta das imagens (nome pelo
+/// conteúdo, então descartar o estilo não deixa lixo repetido).
+fn keep_picture(config: &mut WidgetConfig, bytes: Option<&[u8]>) {
+    let Some(bytes) = bytes else {
+        return;
+    };
+    let ext = Path::new(&config.design.picture.file)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or_default()
+        .to_string();
+    if let Ok(name) = sonivitra_storage::save_picture(bytes, &ext) {
+        config.design.picture.file = name;
+    }
+}
+
+/// Bytes da imagem do desenho, para ir dentro do arquivo exportado.
+fn picture_bytes(config: &WidgetConfig) -> Option<Vec<u8>> {
+    let p = &config.design.picture;
+    if !p.visible || p.file.is_empty() {
+        return None;
+    }
+    let path = sonivitra_storage::pictures_dir().join(&p.file);
+    let small = std::fs::metadata(&path).is_ok_and(|m| m.len() <= portable::PICTURE_MAX as u64);
+    small.then(|| std::fs::read(&path).ok()).flatten()
+}
+
 /// Nome de arquivo a partir do nome do widget.
 pub(crate) fn file_name(name: &str) -> String {
     name.chars()
@@ -156,12 +186,14 @@ pub(crate) fn file_name(name: &str) -> String {
 /// `path`; devolve o aviso a mostrar.
 pub(crate) fn export(s: &Strings, path: &Path, config: &WidgetConfig, target: Target) -> String {
     let island = (target == Target::Island).then_some(&config.island);
-    let text = portable::write(
+    let picture = picture_bytes(config);
+    let text = portable::write_with_picture(
         &config.name,
         &config.design,
         &config.appearance,
         island,
         &[],
+        picture.as_deref(),
     )
     .map_err(|e| error_text(s, &e));
     match text.and_then(|t| std::fs::write(path, t).map_err(|e| e.to_string())) {
