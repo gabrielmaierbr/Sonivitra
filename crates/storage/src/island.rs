@@ -1,0 +1,385 @@
+//! Opções da ilha dinâmica (um widget que fica recolhido e abre).
+
+use serde::{Deserialize, Serialize};
+
+use crate::{Design, parse_hex, portable};
+
+/// Ilha: um widget que fica recolhido (uma linha no topo da tela ou só a
+/// capa) e abre ao passar o mouse.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Island {
+    /// `line` (pílula no topo da tela, centralizada), `notch` (presa à borda
+    /// de cima, como o recorte da câmera de um notebook) ou `bubble` (só a capa).
+    pub mode: String,
+    /// Como o widget aparece: um de [`ISLAND_ANIMS`].
+    pub anim: String,
+    /// Estilo pronto aplicado por último (um de [`ISLAND_STYLES`]); vazio
+    /// depois de mudar algo à mão.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub style: String,
+    /// Bolha: diâmetro da capa, em DIP.
+    pub bubble_size: f32,
+    /// Bolha: centralizada na horizontal (só a altura vale).
+    pub bubble_center: bool,
+    /// Bolha: posição do canto superior esquerdo na área útil, em DIP.
+    pub bubble_pos: [f32; 2],
+    /// Bolha: anel de espectro em volta da capa.
+    pub bubble_ring: bool,
+    /// Bolha: `free` (solta, onde o usuário arrastar), `island` (no topo da
+    /// tela, um pouco abaixo da borda) ou `notch` (presa à borda de cima).
+    pub bubble_dock: String,
+    /// Bolha solta: para onde o widget cresce (um de [`BUBBLE_OPENS`]).
+    pub bubble_open: String,
+    /// Onde a linha, o notch ou a bolha presa fica na tela (um de
+    /// [`ISLAND_POSITIONS`]).
+    pub position: String,
+    /// Sem música tocando: `keep` (como está), `shrink` (só a linha fina)
+    /// ou `hide` (some).
+    pub idle: String,
+    /// Depois de quantos segundos sem música `idle` vale.
+    pub idle_seconds: f32,
+    /// Os cliques atravessam a ilha (o mouse ainda abre ela).
+    pub click_through: bool,
+    /// Como abre: `hover` (mouse em cima), `click`, `double_click` (clique
+    /// duplo, também com a passagem de cliques), `always` (sempre aberta) ou
+    /// `manual` (o mouse não abre: só a troca de música e o atalho).
+    pub open: String,
+    /// Atraso para abrir com o mouse e para fechar depois que ele sai, em s.
+    pub open_delay: f32,
+    pub close_delay: f32,
+    /// Abre sozinha ao trocar de faixa, por tantos segundos (0 = não abre).
+    pub track_seconds: f32,
+    /// Linha recolhida com a capa pequena à esquerda.
+    #[serde(alias = "live")]
+    pub cover: bool,
+    /// Linha recolhida com o espectro pequeno à direita.
+    pub spectrum: bool,
+    /// Esse espectro: quantas barras, o estilo (um de
+    /// [`ISLAND_SPECTRUM_STYLES`]) e a cor (um de [`ISLAND_SPECTRUM_COLORS`]).
+    pub spectrum_bars: u32,
+    pub spectrum_style: String,
+    pub spectrum_color: String,
+    /// Arredondamento dos cantos (linha e widget aberto): 0 = cantos quase
+    /// retos, 1 = o normal.
+    pub roundness: f32,
+    /// No meio da linha: a linha cantada (ou o nome da música, sem letra),
+    /// rolando quando não cabe.
+    pub line_text: bool,
+    /// Texto do meio centralizado quando cabe.
+    pub line_center: bool,
+    /// Capa recolhida girando enquanto toca.
+    pub spin: bool,
+    /// Cor da ilha: `black` (preto puro), `cover` (da capa), `accent` (de
+    /// destaque do Windows) ou `wallpaper` (do papel de parede).
+    pub color: String,
+    /// Tamanho da ilha (recolhida e aberta), de `ISLAND_SCALE.0` a
+    /// `ISLAND_SCALE.1`; 1 = normal.
+    pub scale: f32,
+    /// Largura da linha (ou do notch) recolhida, de `ISLAND_WIDTH.0` a
+    /// `ISLAND_WIDTH.1`; 1 = normal. Diferente da escala, só estica.
+    pub width: f32,
+    /// Cores da linha recolhida (`#RRGGBB`; vazio = automática): a letra (e
+    /// o nome da música) e o destaque por sílaba (no brilho, o halo).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub text_color: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub highlight_color: String,
+    /// Opacidade da ilha recolhida (aberta, ela fica inteira), de
+    /// `ISLAND_OPACITY.0` a 1.
+    pub collapsed_opacity: f32,
+    /// Desloca a linha alguns pixels de tempos em tempos (telas OLED).
+    pub shift: bool,
+    /// Some com um jogo ou vídeo em tela cheia.
+    pub hide_fullscreen: bool,
+    /// Some enquanto a janela em primeiro plano no monitor dela está
+    /// maximizada.
+    pub hide_maximized: bool,
+    /// Movimento dos componentes (efeito com cores), no lugar de `anim`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub motion: Option<crate::effects::Effect>,
+}
+
+/// Como a ilha abre: com o mouse em cima, clique, clique duplo, sempre
+/// aberta ou só sozinha (ao trocar de música) e pelo atalho.
+pub const ISLAND_OPENS: [&str; 5] = ["hover", "click", "double_click", "always", "manual"];
+
+/// Formatos da ilha recolhida.
+pub const ISLAND_MODES: [&str; 3] = ["line", "notch", "bubble"];
+/// Animações de abrir: mola (cresce a partir da linha), desdobrar (primeiro
+/// a largura, depois a altura), cair, cortina, deslizar de cima, aproximar,
+/// saltar, esmaecer e as que saem da ilha com o conteúdo crescendo junto
+/// (surgir, esticar e gota).
+pub const ISLAND_ANIMS: [&str; 12] = [
+    "spring", "unfold", "drop", "curtain", "slide", "zoom", "pop", "fade", "emerge", "stretch",
+    "bloom", "capsule",
+];
+/// Cores da ilha.
+/// Espectro da linha recolhida: barras, estilos e cores.
+pub const ISLAND_SPECTRUM_BARS: (u32, u32) = (3, 12);
+pub const ISLAND_SPECTRUM_STYLES: [&str; 4] = ["pill", "rise", "dots", "blocks"];
+pub const ISLAND_SPECTRUM_COLORS: [&str; 3] = ["auto", "text", "accent"];
+/// Limites da escala da ilha.
+pub const ISLAND_SCALE: (f32, f32) = (0.5, 2.0);
+/// Limites da largura da linha recolhida.
+pub const ISLAND_WIDTH: (f32, f32) = (0.5, 3.0);
+/// Limites da opacidade da ilha recolhida.
+pub const ISLAND_OPACITY: (f32, f32) = (0.1, 1.0);
+pub const ISLAND_COLORS: [&str; 4] = ["black", "cover", "accent", "wallpaper"];
+/// Lugares da ilha na tela.
+pub const ISLAND_POSITIONS: [&str; 8] = [
+    "top",
+    "bottom",
+    "left",
+    "right",
+    "top_left",
+    "top_right",
+    "bottom_left",
+    "bottom_right",
+];
+/// Sem música: como fica, e depois de quanto tempo (s).
+pub const ISLAND_IDLES: [&str; 3] = ["keep", "shrink", "hide"];
+pub const ISLAND_IDLE_SECONDS: (f32, f32) = (1.0, 60.0);
+/// Estilos prontos: formato, animação e desenho do widget aberto juntos.
+pub const ISLAND_STYLES: [&str; 7] = [
+    "island", "notch", "bubble", "mini", "lyrics", "spectrum", "roman",
+];
+/// Lugar da bolha e para onde ela abre.
+pub const BUBBLE_DOCKS: [&str; 3] = ["free", "island", "notch"];
+pub const BUBBLE_OPENS: [&str; 5] = ["center", "down", "up", "left", "right"];
+
+/// Limites da ilha.
+pub const BUBBLE_SIZE: (f32, f32) = (32.0, 160.0);
+pub const ISLAND_DELAY: (f32, f32) = (0.0, 3.0);
+pub const ISLAND_TRACK: (f32, f32) = (0.0, 15.0);
+
+impl Default for Island {
+    fn default() -> Self {
+        Self {
+            mode: "line".into(),
+            anim: "spring".into(),
+            style: String::new(),
+            bubble_size: 64.0,
+            bubble_center: false,
+            bubble_pos: [24.0, 24.0],
+            bubble_ring: false,
+            bubble_dock: "free".into(),
+            bubble_open: "center".into(),
+            position: "top".into(),
+            idle: "keep".into(),
+            idle_seconds: 5.0,
+            click_through: false,
+            open: "hover".into(),
+            open_delay: 0.3,
+            close_delay: 0.6,
+            track_seconds: 4.0,
+            cover: true,
+            spectrum: true,
+            line_text: true,
+            line_center: false,
+            spin: false,
+            color: "black".into(),
+            collapsed_opacity: 1.0,
+            scale: 1.0,
+            width: 1.0,
+            text_color: String::new(),
+            highlight_color: String::new(),
+            spectrum_bars: 5,
+            spectrum_style: "pill".into(),
+            spectrum_color: "auto".into(),
+            roundness: 1.0,
+            shift: false,
+            hide_fullscreen: true,
+            hide_maximized: false,
+            motion: None,
+        }
+    }
+}
+
+impl Island {
+    pub(crate) fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    pub fn bubble(&self) -> bool {
+        self.mode == "bubble"
+    }
+
+    /// Presa à borda da tela (o notch ou a bolha presa nela). Nos lados
+    /// (meio da esquerda ou da direita), o notch vira uma linha solta.
+    pub fn notch(&self) -> bool {
+        (self.mode == "notch" || (self.bubble() && self.bubble_dock == "notch"))
+            && !matches!(self.position.as_str(), "left" | "right")
+    }
+
+    /// Fica embaixo na tela (o widget abre para cima).
+    pub fn at_bottom(&self) -> bool {
+        self.position.starts_with("bottom")
+    }
+
+    /// Botões de reprodução do estilo pronto: `cover` (sobre a capa, ao
+    /// passar o mouse) ou `inline` (fixos).
+    pub fn style_controls(name: &str) -> &'static str {
+        match name {
+            "bubble" | "spectrum" | "roman" => "cover",
+            _ => "inline",
+        }
+    }
+
+    /// Bolha solta: o usuário arrasta e escolhe o lugar.
+    pub fn bubble_free(&self) -> bool {
+        self.bubble() && self.bubble_dock == "free"
+    }
+
+    /// Tamanho da ilha recolhida em DIP, antes da escala: a bolha, ou a
+    /// linha (ou o notch) com a largura escolhida.
+    pub fn collapsed_size(&self) -> (f32, f32) {
+        if self.bubble() {
+            return (self.bubble_size, self.bubble_size);
+        }
+        let (w, h) = match (self.notch(), self.tall()) {
+            (true, true) if self.line_text => (250.0, 30.0),
+            (false, true) if self.line_text => (240.0, 30.0),
+            (true, true) => (220.0, 30.0),
+            (true, false) => (170.0, 10.0),
+            (false, true) => (210.0, 30.0),
+            (false, false) => (150.0, 7.0),
+        };
+        (w * self.width, h)
+    }
+
+    /// Linha ou notch mais alto, com capa, espectro ou texto dentro.
+    pub fn tall(&self) -> bool {
+        !self.bubble() && (self.cover || self.spectrum || self.line_text)
+    }
+
+    /// Aplica um estilo pronto: muda formato, animação e a capa e espectro da
+    /// linha; devolve o desenho do widget aberto.
+    pub fn apply_style(&mut self, name: &str) -> Option<Design> {
+        let (mode, anim, live, design) = match name {
+            "island" => ("line", "spring", true, Design::island()),
+            "notch" => ("notch", "unfold", true, Design::island_notch()),
+            "bubble" => ("bubble", "zoom", true, Design::island()),
+            "mini" => ("line", "fade", false, Design::island_mini()),
+            "lyrics" => ("notch", "slide", true, Design::island_lyrics()),
+            "spectrum" => ("line", "spring", true, Design::island_spectrum()),
+            "roman" => ("line", "spring", true, Design::island_roman()),
+            _ => return None,
+        };
+        self.mode = mode.into();
+        self.anim = anim.into();
+        self.motion = None;
+        // Letra e romanização: capa girando e a linha cantada no meio (a
+        // linha cresce para a romanização quando há), sem espectro.
+        let roman = name == "roman";
+        self.cover = live;
+        self.spectrum = live && !roman;
+        self.line_text = live;
+        self.line_center = roman;
+        self.spin = roman;
+        let mut design = design;
+        if Self::style_controls(name) == "cover" {
+            design.controls_on_cover();
+        }
+        self.style = name.into();
+        Some(design)
+    }
+
+    pub fn sanitize(&mut self) {
+        let d = Self::default();
+        if !ISLAND_MODES.contains(&self.mode.as_str()) {
+            self.mode = d.mode;
+        }
+        if !ISLAND_ANIMS.contains(&self.anim.as_str()) {
+            self.anim = d.anim;
+        }
+        self.motion = self
+            .motion
+            .take()
+            .and_then(|m| m.sanitize(crate::portable::FxKind::Motion));
+        if !self.style.is_empty()
+            && !ISLAND_STYLES.contains(&self.style.as_str())
+            && !portable::catalog::is_key(&self.style)
+        {
+            self.style.clear();
+        }
+        if !ISLAND_OPENS.contains(&self.open.as_str()) {
+            self.open = d.open;
+        }
+        if !ISLAND_POSITIONS.contains(&self.position.as_str()) {
+            self.position = d.position.clone();
+        }
+        if !ISLAND_IDLES.contains(&self.idle.as_str()) {
+            self.idle = d.idle.clone();
+        }
+        if !ISLAND_COLORS.contains(&self.color.as_str()) {
+            self.color = d.color.clone();
+        }
+        self.spectrum_bars = self
+            .spectrum_bars
+            .clamp(ISLAND_SPECTRUM_BARS.0, ISLAND_SPECTRUM_BARS.1);
+        if !ISLAND_SPECTRUM_STYLES.contains(&self.spectrum_style.as_str()) {
+            self.spectrum_style = d.spectrum_style.clone();
+        }
+        if !ISLAND_SPECTRUM_COLORS.contains(&self.spectrum_color.as_str()) {
+            self.spectrum_color = d.spectrum_color.clone();
+        }
+        self.roundness = if self.roundness.is_finite() {
+            self.roundness.clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        self.scale = if self.scale.is_finite() {
+            self.scale.clamp(ISLAND_SCALE.0, ISLAND_SCALE.1)
+        } else {
+            1.0
+        };
+        self.width = if self.width.is_finite() {
+            self.width.clamp(ISLAND_WIDTH.0, ISLAND_WIDTH.1)
+        } else {
+            1.0
+        };
+        for c in [&mut self.text_color, &mut self.highlight_color] {
+            if parse_hex(c).is_none() {
+                c.clear();
+            }
+        }
+        self.collapsed_opacity = if self.collapsed_opacity.is_finite() {
+            self.collapsed_opacity
+                .clamp(ISLAND_OPACITY.0, ISLAND_OPACITY.1)
+        } else {
+            1.0
+        };
+        self.idle_seconds = if self.idle_seconds.is_finite() {
+            self.idle_seconds
+                .round()
+                .clamp(ISLAND_IDLE_SECONDS.0, ISLAND_IDLE_SECONDS.1)
+        } else {
+            d.idle_seconds
+        };
+        if !BUBBLE_DOCKS.contains(&self.bubble_dock.as_str()) {
+            self.bubble_dock = d.bubble_dock.clone();
+        }
+        if !BUBBLE_OPENS.contains(&self.bubble_open.as_str()) {
+            self.bubble_open = d.bubble_open.clone();
+        }
+        let fit = |v: f32, d: f32, (lo, hi): (f32, f32), step: f32| {
+            if v.is_finite() {
+                ((v / step).round() * step).clamp(lo, hi)
+            } else {
+                d
+            }
+        };
+        self.bubble_size = fit(self.bubble_size, d.bubble_size, BUBBLE_SIZE, 1.0);
+        self.open_delay = fit(self.open_delay, d.open_delay, ISLAND_DELAY, 0.1);
+        self.close_delay = fit(self.close_delay, d.close_delay, ISLAND_DELAY, 0.1);
+        self.track_seconds = fit(self.track_seconds, d.track_seconds, ISLAND_TRACK, 1.0);
+        for v in &mut self.bubble_pos {
+            *v = if v.is_finite() {
+                v.round().max(0.0)
+            } else {
+                24.0
+            };
+        }
+    }
+}
