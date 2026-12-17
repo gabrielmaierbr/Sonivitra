@@ -191,9 +191,11 @@ pub(crate) fn text_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
 pub(crate) fn spectrum_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let s = model.strings;
     let d = &model.config.widgets[index].design;
-    let styles = [
-        "bars", "mirrored", "curve", "blocks", "dots", "wave", "line", "hidden",
-    ];
+    let styles: Vec<&str> = sonivitra_storage::design::SPECTRUM_STYLES
+        .iter()
+        .copied()
+        .chain(["hidden"])
+        .collect();
     let sel = if d.spectrum.visible {
         styles
             .iter()
@@ -202,19 +204,10 @@ pub(crate) fn spectrum_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model,
     } else {
         styles.len() - 1
     };
-    let options = labels(
-        s,
-        &[
-            "spectrum.bars",
-            "spectrum.mirrored",
-            "spectrum.curve",
-            "spectrum.blocks",
-            "spectrum.dots",
-            "spectrum.wave",
-            "spectrum.line",
-            "spectrum.hidden",
-        ],
-    );
+    let options: Vec<String> = styles
+        .iter()
+        .map(|v| s.get(&format!("spectrum.{v}")).to_string())
+        .collect();
     if let Some(i) = combo_setting(
         ui,
         p,

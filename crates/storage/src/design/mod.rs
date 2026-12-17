@@ -222,6 +222,27 @@ pub struct Progress {
     pub style: String,
 }
 
+/// Desenhos do espectro.
+pub const SPECTRUM_STYLES: [&str; 17] = [
+    "bars",
+    "mirrored",
+    "curve",
+    "blocks",
+    "dots",
+    "wave",
+    "line",
+    "reflection",
+    "dual_ribbon",
+    "led_matrix",
+    "constellation",
+    "lollipop",
+    "ridge_layers",
+    "radial_arc",
+    "neutral_pins",
+    "neutral_horizon",
+    "neutral_pills",
+];
+
 /// Desenhos da barra de progresso.
 pub const PROGRESS_STYLES: [&str; 6] = ["line", "wavy", "thick", "segments", "dots", "gradient"];
 
@@ -879,11 +900,7 @@ impl Design {
             }
         }
         let s = &mut self.spectrum;
-        if ![
-            "bars", "mirrored", "curve", "blocks", "dots", "wave", "line",
-        ]
-        .contains(&s.style.as_str())
-        {
+        if !SPECTRUM_STYLES.contains(&s.style.as_str()) {
             s.style = "bars".into();
         }
         s.bands = s.bands.clamp(4, MAX_BANDS);
@@ -963,6 +980,20 @@ impl PresetFile {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn estilos_de_espectro_novos_ficam() {
+        for style in super::SPECTRUM_STYLES {
+            let mut d = Design::default();
+            d.spectrum.style = style.into();
+            d.sanitize();
+            assert_eq!(d.spectrum.style, style);
+        }
+        let mut d = Design::default();
+        d.spectrum.style = "inventado".into();
+        d.sanitize();
+        assert_eq!(d.spectrum.style, "bars");
+    }
+
     #[test]
     fn imagem_guarda_so_o_nome() {
         let mut d = Design::default();

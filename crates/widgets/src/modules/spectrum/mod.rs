@@ -7,10 +7,20 @@ use crate::palette::Palette;
 
 pub mod bars;
 pub mod blocks;
+pub mod constellation;
 pub mod curve;
 pub mod dots;
+pub mod dual_ribbon;
+pub mod led_matrix;
 pub mod line;
+pub mod lollipop;
 pub mod mirrored;
+pub mod neutral_horizon;
+pub mod neutral_pills;
+pub mod neutral_pins;
+pub mod radial_arc;
+pub mod reflection;
+pub mod ridge_layers;
 pub mod ring;
 pub mod wave;
 
@@ -139,6 +149,16 @@ pub fn paint(
         "dots" => dots::paint(frame, palette, area, shown, order, opacity),
         "wave" => wave::paint(frame, palette, area, shown, order, opacity),
         "line" => line::paint(frame, palette, area, shown, order, opacity),
+        "reflection" => reflection::paint(frame, palette, area, shown, gap, order, opacity),
+        "dual_ribbon" => dual_ribbon::paint(frame, palette, area, shown, order, opacity),
+        "led_matrix" => led_matrix::paint(frame, palette, area, shown, peaks, gap, order, opacity),
+        "constellation" => constellation::paint(frame, palette, area, shown, order, opacity),
+        "lollipop" => lollipop::paint(frame, palette, area, shown, peaks, order, opacity),
+        "ridge_layers" => ridge_layers::paint(frame, palette, area, shown, order, opacity),
+        "radial_arc" => radial_arc::paint(frame, palette, area, shown, order, opacity),
+        "neutral_pins" => neutral_pins::paint(frame, palette, area, shown, order, opacity),
+        "neutral_horizon" => neutral_horizon::paint(frame, palette, area, shown, order, opacity),
+        "neutral_pills" => neutral_pills::paint(frame, palette, area, shown, gap, order, opacity),
         _ => bars::paint(frame, palette, area, shown, peaks, gap, order, opacity),
     }
 }

@@ -6,8 +6,8 @@
 
 use std::path::Path;
 
-use sonivitra_storage::design::{BUTTON_STYLES, PRESETS, PROGRESS_STYLES};
-use sonivitra_storage::{Config, Design, Source, WidgetConfig};
+use sonivitra_storage::design::{BUTTON_STYLES, PRESETS, PROGRESS_STYLES, SPECTRUM_STYLES};
+use sonivitra_storage::{Config, Design, LYRICS_GAPS, Source, WidgetConfig};
 
 /// Base de todos os cenários: sem procura de atualizações, letras ligadas.
 fn base() -> Config {
@@ -68,24 +68,42 @@ fn main() {
     save(dir, "presets", &c);
 
     // Estilos de botão, espectro e barra de progresso: um widget por linha
-    // das listas (o espectro tem um estilo a mais que as outras).
-    let mut c = base();
-    let spectrum = [
-        "bars", "mirrored", "curve", "blocks", "dots", "wave", "line",
-    ];
-    for (i, sp) in spectrum.iter().enumerate() {
-        let mut d = Design::preset("player").unwrap_or_default();
-        d.buttons.style = BUTTON_STYLES[i % BUTTON_STYLES.len()].into();
-        d.progress.style = PROGRESS_STYLES[i % PROGRESS_STYLES.len()].into();
-        d.progress.visible = true;
-        d.spectrum.style = sp.to_string();
-        d.spectrum.visible = true;
-        let at = [40.0 + (i % 2) as f32 * 720.0, 40.0 + (i / 2) as f32 * 250.0];
-        let mut w = desktop(0, sp, d, at);
-        w.appearance.controls = "inline".into();
-        c.add(w).expect("widget");
+    // das listas, oito por cenário.
+    for (part, chunk) in SPECTRUM_STYLES.chunks(8).enumerate() {
+        let mut c = base();
+        for (j, sp) in chunk.iter().enumerate() {
+            let i = part * 8 + j;
+            let mut d = Design::preset("player").unwrap_or_default();
+            d.buttons.style = BUTTON_STYLES[i % BUTTON_STYLES.len()].into();
+            d.progress.style = PROGRESS_STYLES[i % PROGRESS_STYLES.len()].into();
+            d.progress.visible = true;
+            d.spectrum.style = sp.to_string();
+            d.spectrum.visible = true;
+            let at = [40.0 + (j % 2) as f32 * 720.0, 40.0 + (j / 2) as f32 * 250.0];
+            let mut w = desktop(0, sp, d, at);
+            w.appearance.controls = "inline".into();
+            c.add(w).expect("widget");
+        }
+        let name = if part == 0 {
+            "styles".to_string()
+        } else {
+            format!("styles-{}", part + 1)
+        };
+        save(dir, &name, &c);
     }
-    save(dir, "styles", &c);
+
+    // Trechos sem canto: um widget de letra por modo, oito por cenário
+    // (aparecem com `--demo-at 32000`, depois da última linha).
+    for (part, chunk) in LYRICS_GAPS.chunks(8).enumerate() {
+        let mut c = base();
+        for (j, mode) in chunk.iter().enumerate() {
+            let at = [40.0 + (j % 4) as f32 * 470.0, 60.0 + (j / 4) as f32 * 360.0];
+            let mut w = desktop(0, mode, Design::preset("lyrics").unwrap_or_default(), at);
+            w.lyrics_mut().gaps = mode.to_string();
+            c.add(w).expect("widget");
+        }
+        save(dir, &format!("gaps-{}", part + 1), &c);
+    }
 
     // Efeitos de letra: um cenário por efeito (os nomes seguem os da
     // referência).

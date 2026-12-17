@@ -16,9 +16,34 @@ pub enum Gaps {
     Dim,
     /// A letra fica como está.
     Off,
+    /// Cinco pontos em onda, que avisam quando a voz volta.
+    WaveDots,
+    /// Barrinhas de equalizador dançando.
+    MiniEq,
+    /// Anéis que se abrem como sonar.
+    SonarRing,
+    /// Cinco pontos que acendem até a próxima linha.
+    CountdownDots,
+    /// Notas musicais flutuando.
+    FloatingNotes,
+    /// Um ponto indo e vindo como metrônomo.
+    Pendulum,
+    /// Uma corda que vibra e assenta antes da voz.
+    HarmonicWave,
+    /// Uma pílula discreta respirando.
+    NeutralBreathe,
+    /// Um trilho fino que enche até a próxima linha.
+    NeutralCountdownPill,
+    /// Três traços acendendo em sequência.
+    NeutralTick,
 }
 
 impl Gaps {
+    /// Desenha algo no lugar da letra (não só esconde ou apaga).
+    pub fn draws(self) -> bool {
+        !matches!(self, Self::Hide | Self::Dim | Self::Off)
+    }
+
     pub fn parse(s: &str) -> Self {
         match s {
             "hide" => Self::Hide,
@@ -26,6 +51,16 @@ impl Gaps {
             "countdown" => Self::Countdown,
             "dim" => Self::Dim,
             "off" => Self::Off,
+            "wave_dots" => Self::WaveDots,
+            "mini_eq" => Self::MiniEq,
+            "sonar_ring" => Self::SonarRing,
+            "countdown_dots" => Self::CountdownDots,
+            "floating_notes" => Self::FloatingNotes,
+            "pendulum" => Self::Pendulum,
+            "harmonic_wave" => Self::HarmonicWave,
+            "neutral_breathe" => Self::NeutralBreathe,
+            "neutral_countdown_pill" => Self::NeutralCountdownPill,
+            "neutral_tick" => Self::NeutralTick,
             _ => Self::Note,
         }
     }

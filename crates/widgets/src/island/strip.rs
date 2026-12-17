@@ -231,30 +231,18 @@ impl MediaWidget {
                 let area = r;
                 let mut dim = 1.0;
                 match (mode, gap) {
-                    (Gaps::Note | Gaps::Dots, Some((k, _))) => {
-                        gaps::paint_note(
+                    (mode, Some((k, frac))) if mode.draws() => {
+                        gaps::paint_gap(
+                            mode,
                             frame,
                             style,
                             &look,
                             palette,
                             area,
                             pos,
+                            frac.unwrap_or(0.0),
                             alpha * if at.still { k.round() } else { k },
                             at.still,
-                            mode == Gaps::Note,
-                        );
-                        frame.pop_clip();
-                        return;
-                    }
-                    (Gaps::Countdown, Some((k, frac))) => {
-                        gaps::paint_countdown(
-                            frame,
-                            style,
-                            &look,
-                            palette,
-                            area,
-                            frac.unwrap_or(0.0),
-                            alpha * k,
                         );
                         frame.pop_clip();
                         return;

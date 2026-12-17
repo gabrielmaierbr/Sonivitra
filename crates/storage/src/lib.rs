@@ -233,7 +233,24 @@ impl Default for LyricsConfig {
 }
 
 /// Trechos sem canto, na ordem das opções.
-pub const LYRICS_GAPS: [&str; 6] = ["note", "dots", "countdown", "dim", "hide", "off"];
+pub const LYRICS_GAPS: [&str; 16] = [
+    "note",
+    "dots",
+    "countdown",
+    "wave_dots",
+    "mini_eq",
+    "sonar_ring",
+    "countdown_dots",
+    "floating_notes",
+    "pendulum",
+    "harmonic_wave",
+    "neutral_breathe",
+    "neutral_countdown_pill",
+    "neutral_tick",
+    "dim",
+    "hide",
+    "off",
+];
 
 /// Letra de um widget (ou da ilha): como a linha cantada acende, o que fazer
 /// nos trechos sem canto e o desfoque das vizinhas. O que vale para todos
@@ -1246,6 +1263,19 @@ impl Config {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn trechos_sem_canto_novos_ficam() {
+        for mode in super::LYRICS_GAPS {
+            let mut l = super::WidgetLyrics {
+                gaps: mode.into(),
+                line_gaps: mode.into(),
+                ..Default::default()
+            };
+            l.sanitize();
+            assert_eq!((l.gaps.as_str(), l.line_gaps.as_str()), (mode, mode));
+        }
+    }
+
     use super::*;
 
     #[test]

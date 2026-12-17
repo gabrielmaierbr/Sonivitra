@@ -235,32 +235,18 @@ impl MediaWidget {
         }
         if gap_k > 0.0 {
             let alpha = gap_k * opacity;
-            match at.gaps {
-                Gaps::Note | Gaps::Dots => gaps::paint_note(
-                    frame,
-                    &self.lyrics,
-                    &self.design.lyrics,
-                    palette,
-                    area,
-                    pos,
-                    alpha,
-                    at.still,
-                    at.gaps == Gaps::Note,
-                ),
-                Gaps::Countdown => {
-                    let frac = lyrics.gap_progress(pos).unwrap_or(0.0);
-                    gaps::paint_countdown(
-                        frame,
-                        &self.lyrics,
-                        &self.design.lyrics,
-                        palette,
-                        area,
-                        frac,
-                        alpha,
-                    );
-                }
-                _ => {}
-            }
+            gaps::paint_gap(
+                at.gaps,
+                frame,
+                &self.lyrics,
+                &self.design.lyrics,
+                palette,
+                area,
+                pos,
+                lyrics.gap_progress(pos).unwrap_or(0.0),
+                alpha,
+                at.still,
+            );
         }
         frame.pop_clip();
         // Rolada à mão: botão que volta para a linha cantada, com a seta

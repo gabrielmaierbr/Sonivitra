@@ -197,26 +197,20 @@ impl MediaWidget {
                     .filter(|&(k, _)| k > 0.0);
                 let alpha = fade(Color::rgba(255, 255, 255, 1.0)).a;
                 match (at.gaps, gap) {
-                    (Gaps::Note | Gaps::Dots, Some((k, _))) => gaps::paint_note(
-                        frame,
-                        &self.lyrics,
-                        &self.design.lyrics,
-                        palette,
-                        r,
-                        pos,
-                        alpha * if at.still { k.round() } else { k },
-                        at.still,
-                        at.gaps == Gaps::Note,
-                    ),
-                    (Gaps::Countdown, Some((k, frac))) => gaps::paint_countdown(
-                        frame,
-                        &self.lyrics,
-                        &self.design.lyrics,
-                        palette,
-                        r,
-                        frac.unwrap_or(0.0),
-                        alpha * k,
-                    ),
+                    (mode, Some((k, frac))) if mode.draws() => {
+                        gaps::paint_gap(
+                            mode,
+                            frame,
+                            &self.lyrics,
+                            &self.design.lyrics,
+                            palette,
+                            r,
+                            pos,
+                            frac.unwrap_or(0.0),
+                            alpha * if at.still { k.round() } else { k },
+                            at.still,
+                        );
+                    }
                     _ if !beside && !now.artist.is_empty() => {
                         frame.text(&now.artist, &self.artist, r, fade(palette.secondary));
                     }

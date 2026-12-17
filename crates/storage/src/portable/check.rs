@@ -16,12 +16,7 @@ pub(super) const OPTIONS: &[(&str, &[&str])] = &[
     ("TITLE_ALIGN", &["left", "center", "right"]),
     ("ARTIST_ALIGN", &["left", "center", "right"]),
     ("LYRICS_ALIGN", &["left", "center", "right"]),
-    (
-        "SPECTRUM_STYLE",
-        &[
-            "bars", "mirrored", "curve", "blocks", "dots", "wave", "line",
-        ],
-    ),
+    ("SPECTRUM_STYLE", &crate::design::SPECTRUM_STYLES),
     ("PROGRESS_STYLE", &crate::design::PROGRESS_STYLES),
     ("BUTTONS_STYLE", &crate::design::BUTTON_STYLES),
     ("ISLAND_MODE", &crate::ISLAND_MODES),

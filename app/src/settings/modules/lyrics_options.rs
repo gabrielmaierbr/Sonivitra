@@ -100,17 +100,10 @@ pub(crate) fn lyrics_options(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, in
         p.changed();
     }
     let modes = sonivitra_storage::LYRICS_GAPS;
-    let options: Vec<String> = [
-        "gaps.note",
-        "gaps.dots",
-        "gaps.countdown",
-        "gaps.dim",
-        "gaps.hide",
-        "gaps.off",
-    ]
-    .iter()
-    .map(|k| s.get(k).to_string())
-    .collect();
+    let options: Vec<String> = modes
+        .iter()
+        .map(|m| s.get(&format!("gaps.{m}")).to_string())
+        .collect();
     let sel = modes.iter().position(|m| *m == own.gaps).unwrap_or(0);
     if let Some(i) = combo_setting(
         ui,
