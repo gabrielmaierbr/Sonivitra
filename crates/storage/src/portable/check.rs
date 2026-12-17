@@ -10,7 +10,7 @@ pub(super) const OPTIONS: &[(&str, &[&str])] = &[
     ("UI_THEME", &crate::THEMES),
     ("UI_CONTROLS", &["cover", "inline", "none", "hover"]),
     ("UI_COLORS", &["brand", "cover", "accent", "wallpaper"]),
-    ("UI_BAR_ORDER", &["low-high", "high-low"]),
+    ("UI_BAR_ORDER", &["low-high", "high-low", "low-center"]),
     ("BG_SHAPE", &crate::design::Background::SHAPES),
     ("COVER_SHAPE", &["rounded", "square", "circle"]),
     ("TITLE_ALIGN", &["left", "center", "right"]),

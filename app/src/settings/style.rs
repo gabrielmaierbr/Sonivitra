@@ -297,8 +297,8 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
             edit(model, index, |d| d.spectrum.sensitivity = v);
             p.changed();
         }
-        let orders = ["low-high", "high-low"];
-        let options = labels(s, &["bars.low_high", "bars.high_low"]);
+        let orders = ["low-high", "high-low", "low-center"];
+        let options = labels(s, &["bars.low_high", "bars.high_low", "bars.low_center"]);
         let sel = orders
             .iter()
             .position(|o| *o == model.config.widgets[index].appearance.bar_order)

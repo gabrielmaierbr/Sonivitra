@@ -22,6 +22,8 @@ pub enum BarOrder {
     LowToHigh,
     /// Agudos à esquerda, graves à direita.
     HighToLow,
+    /// Graves no centro, agudos nas pontas (alternando os lados).
+    LowInCenter,
 }
 
 impl BarOrder {
@@ -29,6 +31,7 @@ impl BarOrder {
         match s {
             "low-high" => Some(Self::LowToHigh),
             "high-low" => Some(Self::HighToLow),
+            "low-center" => Some(Self::LowInCenter),
             _ => None,
         }
     }
@@ -55,6 +58,33 @@ pub fn slot(i: usize, n: usize, order: BarOrder) -> usize {
     match order {
         BarOrder::LowToHigh => i,
         BarOrder::HighToLow => n - 1 - i,
+        // Pares para a direita do meio, ímpares para a esquerda.
+        BarOrder::LowInCenter => {
+            let c = n / 2;
+            if i % 2 == 0 { c + i / 2 } else { c - 1 - i / 2 }
+        }
+    }
+}
+
+#[cfg(test)]
+mod order_tests {
+    use super::*;
+
+    #[test]
+    fn graves_no_centro_usa_cada_lugar_uma_vez() {
+        for n in 1..40 {
+            let mut seen: Vec<usize> = (0..n).map(|i| slot(i, n, BarOrder::LowInCenter)).collect();
+            seen.sort();
+            assert_eq!(seen, (0..n).collect::<Vec<_>>(), "n = {n}");
+        }
+        // O mais grave fica no meio; os mais agudos, nas pontas.
+        assert_eq!(slot(0, 8, BarOrder::LowInCenter), 4);
+        assert_eq!(slot(1, 8, BarOrder::LowInCenter), 3);
+        let ends = [
+            slot(6, 8, BarOrder::LowInCenter),
+            slot(7, 8, BarOrder::LowInCenter),
+        ];
+        assert!(ends.contains(&0) && ends.contains(&7));
     }
 }
 

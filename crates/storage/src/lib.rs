@@ -830,7 +830,7 @@ impl Appearance {
     /// Valores desconhecidos voltam ao padrão (preset importado).
     pub fn sanitize(&mut self) {
         let d = Self::default();
-        if !["low-high", "high-low"].contains(&self.bar_order.as_str()) {
+        if !["low-high", "high-low", "low-center"].contains(&self.bar_order.as_str()) {
             self.bar_order = d.bar_order;
         }
         if !["cover", "hover", "inline", "none"].contains(&self.controls.as_str()) {
