@@ -132,7 +132,10 @@ impl MediaWidget {
                 // no começo e no fim da linha.
                 let t = ((pos - start) as f32 / (end - start).max(1) as f32 - 0.15) / 0.7;
                 let t = t.clamp(0.0, 1.0);
-                let ease = if at.still {
+                // Texto que rola desligado: a linha fica parada e o que não
+                // cabe termina em reticências.
+                let roll = self.marquee_speed.get().0 > 0.0;
+                let ease = if at.still || !roll {
                     0.0
                 } else {
                     t * t * (3.0 - 2.0 * t)
@@ -141,7 +144,9 @@ impl MediaWidget {
                 let draw = |text: &str, style: &TextStyle, r: Rect, c: Color| {
                     let full = style.measure(text, 100_000.0).0;
                     let overflow = full - r.w;
-                    let at_x = if overflow > 0.5 {
+                    let at_x = if overflow > 0.5 && !roll {
+                        r
+                    } else if overflow > 0.5 {
                         Rect::new(r.x - overflow * ease, r.y, full + 2.0, r.h)
                     } else if center {
                         Rect::new(place(full, r), r.y, full + 2.0, r.h)
@@ -155,9 +160,11 @@ impl MediaWidget {
                         c.with_alpha(c.a * alpha * (0.4 + 0.6 * k)),
                     );
                 };
+                let fits = style.measure(&text, 100_000.0).0 <= r.w + 0.5;
                 match sung_part {
-                    // Destaque por sílaba, com o efeito escolhido.
-                    Some(sg) => {
+                    // Destaque por sílaba, com o efeito escolhido (sem rolar,
+                    // a linha que não cabe vai inteira, com reticências).
+                    Some(sg) if roll || fits => {
                         let full = style.measure(&text, 100_000.0).0;
                         let overflow = full - r.w;
                         let tr = if overflow > 0.5 {
@@ -196,7 +203,7 @@ impl MediaWidget {
                             colors,
                         );
                     }
-                    None => draw(&text, style, r, palette.lyrics),
+                    _ => draw(&text, style, r, palette.lyrics),
                 }
                 if let Some(roman) = roman.filter(|_| two) {
                     let rr = Rect::new(r.x, r.bottom(), r.w, small_h);

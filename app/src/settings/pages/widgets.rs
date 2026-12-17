@@ -73,7 +73,20 @@ pub(crate) fn page_widgets(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
     );
     {
         if let Some(surface) = create {
-            let n = model.config.widgets.iter().map(|w| w.id).max().unwrap_or(0) + 1;
+            // "Widget N": o primeiro número livre entre os widgets (as ilhas
+            // também estão na lista, mas não contam).
+            let names: Vec<&str> = model
+                .config
+                .widgets
+                .iter()
+                .map(|w| w.name.as_str())
+                .collect();
+            let n = (1..)
+                .find(|n| {
+                    let name = s.fmt("widget.default_name", &[("n", &n.to_string())]);
+                    !names.contains(&name.as_str())
+                })
+                .unwrap_or(1);
             let app = model
                 .apps
                 .first()

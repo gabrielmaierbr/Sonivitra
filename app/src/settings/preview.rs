@@ -89,6 +89,11 @@ impl Previews {
         };
         view.bar_order = BarOrder::parse(&config.appearance.bar_order).unwrap_or_default();
         view.controls = ControlsPlacement::parse(&config.appearance.controls).unwrap_or_default();
+        view.bar_marquee = config.placement.taskbar_marquee;
+        view.marquee_speed.set((
+            config.appearance.marquee_speed,
+            config.appearance.marquee_pause,
+        ));
         let light = match config.appearance.theme.as_str() {
             "light" => true,
             "dark" => false,
@@ -128,6 +133,10 @@ impl Previews {
             }
             None => MediaWidget::new(graphics, &config.design)?,
         };
+        view.marquee_speed.set((
+            config.appearance.marquee_speed,
+            config.appearance.marquee_pause,
+        ));
         let isl = &config.island;
         let palette = crate::modules::island_line::line_palette(isl, None, accent, None);
         let (lw, lh) = isl.collapsed_size();

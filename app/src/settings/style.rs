@@ -183,7 +183,11 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
         model.config.widgets[index].design.text_scale = v;
         p.changed();
     }
-    crate::settings::modules::common::marquee_settings(ui, p, model, index);
+    // Só a barra rola o nome (a ilha tem o dela, na aba Recolhida).
+    let wp = &model.config.widgets[index].placement;
+    if wp.surface == "taskbar" && wp.taskbar_marquee {
+        crate::settings::modules::common::marquee_settings(ui, p, model, index);
+    }
 
     // Espectro.
     section(ui, p, s.get("section.spectrum"));
