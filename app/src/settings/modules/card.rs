@@ -78,8 +78,15 @@ pub(crate) fn block_card(ui: &mut Ui, p: &mut PageCtx, h: f32) -> Rect {
     let joined = p.group_end == Some(p.y);
     let top = if joined { p.y - space::CARD_GAP } else { p.y };
     let card = Rect::new(p.x, top, p.w, h);
+    let hover = ui.hover_card.take();
     if joined {
         ui.card_joined(card);
+        // O cartão emendado cobre o pé do de cima: o destaque volta ali.
+        if let Some((above, fill)) = hover.filter(|(a, _)| (a.bottom() - top).abs() < 1.0) {
+            let r = crate::settings::ui::radius::CARD;
+            ui.frame
+                .fill_rect(Rect::new(above.x, top - r, above.w, r), fill);
+        }
     } else {
         ui.card(card);
     }
@@ -112,6 +119,7 @@ pub(crate) fn nav_card(
             ui.theme.subtle_hover
         };
         ui.frame.fill_round_rect(card, 6.0, fill);
+        ui.hover_card = Some((card, fill));
     }
     ui.focus_ring(r, card, 6.0);
     card_text(ui, card, glyph, title, desc, text_w);

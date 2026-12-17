@@ -7,6 +7,7 @@ use sonivitra_render::Rect;
 use crate::settings::modules::card::setting_card;
 use crate::settings::modules::combo::combo_setting;
 use crate::settings::modules::number::number_setting;
+use crate::settings::modules::toggle::toggle_setting;
 use crate::settings::ui::{Ui, icon, id};
 use crate::settings::{Model, PageCtx};
 
@@ -291,6 +292,41 @@ pub(crate) fn marquee_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, 
         0.5,
     ) {
         model.config.widgets[index].appearance.marquee_pause = (v * 2.0).round() / 2.0;
+        p.changed();
+    }
+}
+
+/// A roda do mouse sobre o widget muda o volume, e de quanto em quanto.
+pub(crate) fn wheel_volume_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    let s = model.strings;
+    let wp = &model.config.widgets[index].placement;
+    let (on, step) = (wp.wheel_volume(), wp.volume_step());
+    if let Some(v) = toggle_setting(
+        ui,
+        p,
+        "wheel_volume",
+        icon::AUDIO,
+        s.get("wheel_volume.title"),
+        "",
+        on,
+    ) {
+        model.config.widgets[index].placement.wheel_volume = Some(v);
+        p.changed();
+    }
+    if on
+        && let Some(v) = number_setting(
+            ui,
+            p,
+            "volume_step",
+            icon::AUDIO,
+            s.get("volume_step.title"),
+            &format!("{step:.0}%"),
+            step,
+            sonivitra_storage::VOLUME_STEP,
+            1.0,
+        )
+    {
+        model.config.widgets[index].placement.volume_step = Some(v.round());
         p.changed();
     }
 }

@@ -15,7 +15,7 @@ use crate::settings::modules::common::{
 use crate::settings::modules::heading::{crumb, crumbs, section};
 use crate::settings::modules::hero::preview_hero_as;
 use crate::settings::modules::lyrics_options::lyrics_options;
-use crate::settings::modules::source::{app_label, source_summary};
+use crate::settings::modules::source::app_label;
 use crate::settings::modules::toggle::toggle_setting;
 use crate::settings::ui::{Ui, icon, id};
 use crate::settings::{Model, Page, PageCtx, Part, parent_page, style};
@@ -61,45 +61,48 @@ pub(crate) fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: 
     // Um cartão por parte, cada uma na sua página.
     p.y += 16.0;
     for part in PARTS {
-        let desc = part_summary(model, index, part);
         if nav_card(
             ui,
             p,
             &format!("{part:?}"),
             part.glyph(),
             s.get(part.title_key()),
-            &desc,
+            "",
         ) {
             *p.target = Some(Page::Part(wid, part));
         }
     }
 
-    // Remover fica à parte, longe das opções.
+    // Compartilhar e remover ficam à parte, longe das opções.
     p.y += 16.0;
+    export_card(ui, p, model, index);
     remove_card(ui, p, model, wid);
 }
 
-/// O resumo de cada parte, embaixo do título do cartão.
-fn part_summary(model: &Model, index: usize, part: Part) -> String {
+/// Exportar o widget inteiro num arquivo (importa-se em "Adicionar widget").
+fn export_card(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let s = model.strings;
-    let w = &model.config.widgets[index];
-    let bar = w.placement.on_taskbar();
-    match part {
-        Part::Music => source_summary(&w.source, s),
-        Part::Place if bar => s.get("part.place.taskbar").to_string(),
-        Part::Place => s.get("part.place.desktop").to_string(),
-        Part::Style if bar => s.get("part.style.taskbar").to_string(),
-        Part::Style => {
-            let current = crate::settings::pages::styles::current_label(model, index, false);
-            if current.is_empty() {
-                s.get("part.style.desc").to_string()
-            } else {
-                current
-            }
+    let label = s.get("share.export");
+    let bw = ui.st.body.measure(label, 600.0).0 + 40.0;
+    let desc = p.notice.clone().unwrap_or_default();
+    let (_, c) = setting_card(ui, p, icon::SHARE, s.get("widget_share.title"), &desc, bw);
+    let r = Rect::new(c.x, c.y + (c.h - 32.0) / 2.0, c.w, 32.0);
+    if ui.button(id("widget_share.export"), r, label, false) {
+        let w = &model.config.widgets[index];
+        if let Some(path) = crate::settings::files::save_widget(
+            p.hwnd,
+            label,
+            s.get("widget_share.kind"),
+            &crate::settings::import::file_name(&w.name),
+        ) {
+            let done = sonivitra_storage::Config::widget_text(w)
+                .map_err(|e| e.to_string())
+                .and_then(|t| std::fs::write(&path, t).map_err(|e| e.to_string()));
+            *p.notice = Some(match done {
+                Ok(()) => s.fmt("share.exported", &[("file", &path.display().to_string())]),
+                Err(e) => s.fmt("share.error", &[("error", &e)]),
+            });
         }
-        Part::Behavior if bar => s.get("part.behavior.taskbar").to_string(),
-        Part::Behavior => s.get("part.behavior.desc").to_string(),
-        _ => String::new(),
     }
 }
 
@@ -200,7 +203,6 @@ fn place_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
         model.config.widgets[index].placement.click_through = v;
         p.changed();
     }
-    style::size_setting(ui, p, model, index);
 }
 
 /// Travar a posição (arrastar não move).
@@ -230,6 +232,7 @@ fn style_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
         return;
     }
     style::style_header(ui, p, model, index);
+    style::size_setting(ui, p, model, index);
     section(ui, p, s.get("part.components"));
     let wid = model.config.widgets[index].id;
     for part in Part::COMPONENTS {
@@ -244,8 +247,6 @@ fn style_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
             *p.target = Some(Page::Part(wid, part));
         }
     }
-    section(ui, p, s.get("section.share"));
-    style::share_card(ui, p, model, index);
 }
 
 /// Comportamento: mostrar, atalho, por cima, quadros, animações e pausa.
@@ -300,6 +301,7 @@ fn behavior_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) 
             p.changed();
         }
     }
+    crate::settings::modules::common::wheel_volume_settings(ui, p, model, index);
     fps_setting(ui, p, model, index);
     animation_speed_setting(ui, p, model, index);
     hide_idle_setting(ui, p, model, index);

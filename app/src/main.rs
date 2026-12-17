@@ -562,10 +562,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                         .as_ref()
                         .and_then(|k| sources.get_mut(k))
                         .and_then(|s| {
-                            let step = config.volume_step.clamp(
-                                sonivitra_storage::VOLUME_STEP.0,
-                                sonivitra_storage::VOLUME_STEP.1,
-                            );
+                            let step = config
+                                .widgets
+                                .iter()
+                                .find(|c| c.id == w.id)
+                                .map_or(5.0, |c| c.placement.volume_step());
                             s.change_volume(notches * step / 100.0)
                         })
                     {
@@ -760,7 +761,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         let romanization =
             sonivitra_widgets::widget::Romanization::parse(&config.lyrics.romanization);
         for w in &mut widgets {
-            w.wheel_volume = config.wheel_volume;
+            w.wheel_volume = config
+                .widgets
+                .iter()
+                .find(|c| c.id == w.id)
+                .is_none_or(|c| c.placement.wheel_volume());
             w.lyrics_offset = config.lyrics.offset_ms as i64;
             let romanization = if w.romanize {
                 romanization

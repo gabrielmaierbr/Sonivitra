@@ -31,6 +31,7 @@ pub(crate) fn page_widgets(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         let labels = [
             s.get("widgets.add_desktop"),
             s.get("widgets.add_taskbar"),
+            s.get("share.import"),
             s.get("hotkeys.cancel"),
         ];
         let ws: Vec<f32> = labels
@@ -54,7 +55,10 @@ pub(crate) fn page_widgets(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
                 i < 2,
             ) {
                 *p.confirm = None;
-                create = [Some("desktop"), Some("taskbar"), None][i];
+                create = [Some("desktop"), Some("taskbar"), None, None][i];
+                if i == 2 {
+                    import_widget(p, model);
+                }
             }
             x += w + 8.0;
         }
@@ -299,5 +303,28 @@ pub(crate) fn page_widgets(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         model.config.widgets.retain(|w| w.id != wid);
         *p.confirm_remove = None;
         p.changed();
+    }
+}
+
+/// Um widget exportado (o arquivo `.sonivitra-widget`) vira um widget novo.
+fn import_widget(p: &mut PageCtx, model: &mut Model) {
+    let s = model.strings;
+    let Some(path) = crate::settings::files::open_widget(
+        p.hwnd,
+        s.get("share.import"),
+        s.get("widget_share.kind"),
+    ) else {
+        return;
+    };
+    let read = std::fs::read_to_string(&path)
+        .map_err(|e| e.to_string())
+        .and_then(|t| sonivitra_storage::Config::read_widget(&t).map_err(|e| e.to_string()))
+        .and_then(|w| model.config.add(w).map_err(|e| e.to_string()));
+    match read {
+        Ok(new_id) => {
+            p.changed();
+            *p.target = Some(Page::Widget(new_id));
+        }
+        Err(e) => *p.notice = Some(s.fmt("share.error", &[("error", &e)])),
     }
 }

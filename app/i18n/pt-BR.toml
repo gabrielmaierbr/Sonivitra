@@ -79,8 +79,7 @@
 "language.system" = "Idioma do Windows"
 "fullscreen.title" = "Pausar em tela cheia"
 "fullscreen.desc" = ""
-"snap.title" = "Ímã ao mover widgets"
-"snap.desc" = "Ao arrastar, encaixa numa grade e prende nas bordas da tela e dos outros widgets"
+"snap.title" = "Mover em grade"
 "fullscreen.monitor" = "Só naquela tela"
 "fullscreen.all" = "Em todas as telas"
 "fullscreen.off" = "Nunca"
@@ -367,7 +366,6 @@
 "on_top.title" = "Sempre por cima"
 
 "wheel_volume.title" = "Roda do mouse muda o volume"
-"wheel_volume.desc" = "Sobre um widget, a roda muda o volume do player no mixer do Windows. Sobre a letra, continua rolando a letra"
 
 "bar_cover_ring.title" = "Espectro em volta da capa"
 "bar_cover_size.title" = "Tamanho da capa"
@@ -909,11 +907,7 @@
 
 "bars.low_center" = "Graves no centro"
 
-"part.place.desktop" = "Travar posição, passagem de cliques e tamanho"
-"part.place.taskbar" = "Largura, alinhamento, itens e fontes na barra"
-"part.style.desc" = "Estilos prontos, componentes e cores"
-"part.style.taskbar" = "Cores do widget na barra"
-"part.behavior.desc" = "Mostrar, atalho, sempre por cima, quadros e animações"
 "part.components" = "Componentes"
 
-"part.behavior.taskbar" = "Mostrar, quadros, animações e sem música"
+"widget_share.title" = "Compartilhar widget"
+"widget_share.kind" = "Widget do Sonivitra"

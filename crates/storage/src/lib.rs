@@ -581,6 +581,27 @@ pub struct Placement {
     /// sempre por cima.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hide_in: Vec<String>,
+    /// A roda do mouse sobre ele muda o volume; ausente = o geral de antes
+    /// (preenchido ao ler, ver [`Placement::wheel_volume`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wheel_volume: Option<bool>,
+    /// Quanto cada dente da roda muda o volume, em % (ver [`VOLUME_STEP`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub volume_step: Option<f32>,
+}
+
+impl Placement {
+    /// A roda do mouse muda o volume.
+    pub fn wheel_volume(&self) -> bool {
+        self.wheel_volume.unwrap_or(true)
+    }
+
+    /// Passo da roda no volume, em %, dentro de [`VOLUME_STEP`].
+    pub fn volume_step(&self) -> f32 {
+        self.volume_step
+            .unwrap_or_else(default_volume_step)
+            .clamp(VOLUME_STEP.0, VOLUME_STEP.1)
+    }
 }
 
 fn beside() -> String {
@@ -717,6 +738,8 @@ impl Default for Placement {
             on_top: false,
             peek: true,
             hide_in: Vec::new(),
+            wheel_volume: Some(true),
+            volume_step: Some(default_volume_step()),
         }
     }
 }
@@ -1114,6 +1137,13 @@ impl Config {
             if w.lyrics.is_none() {
                 w.lyrics = Some(general.clone());
             }
+            // A roda no volume era uma opção geral: cada um fica com ela.
+            if w.placement.wheel_volume.is_none() {
+                w.placement.wheel_volume = Some(config.wheel_volume);
+            }
+            if w.placement.volume_step.is_none() {
+                w.placement.volume_step = Some(config.volume_step);
+            }
             // E a velocidade das animações, que era uma só.
             let old_speed = speed(config.animation_speed);
             if w.animation_speed.is_none() && old_speed != 1.0 {
@@ -1155,6 +1185,21 @@ impl Config {
     /// Grava o geral e as partes, cada um de forma atômica (ver [`layout`]).
     pub fn save(&self, path: &Path) -> Result<(), Error> {
         layout::save(self, path)
+    }
+
+    /// Um widget inteiro num arquivo (fonte, lugar, estilo, letra e
+    /// comportamento), que [`Config::read_widget`] lê de volta.
+    pub fn widget_text(w: &WidgetConfig) -> Result<String, Error> {
+        toml::to_string_pretty(w).map_err(|e| Error::Parse(e.to_string()))
+    }
+
+    /// Lê um widget gravado por [`Config::widget_text`], dentro dos limites;
+    /// o id fica para [`Config::add`] escolher.
+    pub fn read_widget(text: &str) -> Result<WidgetConfig, Error> {
+        let mut w: WidgetConfig = toml::from_str(text).map_err(|e| Error::Parse(e.to_string()))?;
+        w.id = 0;
+        w.sanitize();
+        Ok(w)
     }
 
     /// Acrescenta um widget, respeitando o limite de vagas.
@@ -1331,6 +1376,35 @@ mod tests {
         // Gravado e lido de novo, continua seguindo.
         let back = Config::parse(&c.backup_text().unwrap()).unwrap();
         assert!(back.widgets[0].lyrics().standard);
+    }
+
+    #[test]
+    fn widget_exportado_volta_igual() {
+        let mut w = WidgetConfig::new(7, "Meu", "Spotify.exe");
+        w.placement.surface = "taskbar".into();
+        w.placement.volume_step = Some(9.0);
+        w.appearance.marquee_speed = 0.0;
+        let back = Config::read_widget(&Config::widget_text(&w).unwrap()).unwrap();
+        assert_eq!(back.id, 0);
+        assert_eq!(back.name, "Meu");
+        assert_eq!(back.placement.surface, "taskbar");
+        assert_eq!(back.placement.volume_step(), 9.0);
+        assert_eq!(back.appearance.marquee_speed, 0.0);
+        let mut c = Config::default();
+        assert!(c.add(back).is_ok());
+    }
+
+    #[test]
+    fn roda_no_volume_geral_vira_de_cada_widget() {
+        let mut c = Config::default();
+        c.add(WidgetConfig::new(0, "Um", "Spotify.exe")).unwrap();
+        c.widgets[0].placement.wheel_volume = None;
+        c.widgets[0].placement.volume_step = None;
+        c.wheel_volume = false;
+        c.volume_step = 12.0;
+        let back = Config::parse(&c.backup_text().unwrap()).unwrap();
+        assert!(!back.widgets[0].placement.wheel_volume());
+        assert_eq!(back.widgets[0].placement.volume_step(), 12.0);
     }
 
     #[test]

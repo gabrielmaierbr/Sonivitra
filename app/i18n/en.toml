@@ -79,8 +79,7 @@
 "language.system" = "Windows language"
 "fullscreen.title" = "Pause in full screen"
 "fullscreen.desc" = ""
-"snap.title" = "Snap when moving widgets"
-"snap.desc" = "While dragging, widgets fit a grid and stick to screen edges and other widgets"
+"snap.title" = "Move on a grid"
 "fullscreen.monitor" = "Only on that display"
 "fullscreen.all" = "On all displays"
 "fullscreen.off" = "Never"
@@ -367,7 +366,6 @@
 "on_top.title" = "Always on top"
 
 "wheel_volume.title" = "Mouse wheel changes the volume"
-"wheel_volume.desc" = "Over a widget, the wheel changes the player's volume in the Windows mixer. Over the lyrics, it still scrolls them"
 
 "bar_cover_ring.title" = "Spectrum around the cover"
 "bar_cover_size.title" = "Cover size"
@@ -909,11 +907,7 @@
 
 "bars.low_center" = "Bass in the center"
 
-"part.place.desktop" = "Lock position, click-through and size"
-"part.place.taskbar" = "Width, alignment, items and fonts on the taskbar"
-"part.style.desc" = "Ready-made styles, components and colors"
-"part.style.taskbar" = "Widget colors on the taskbar"
-"part.behavior.desc" = "Show, shortcut, always on top, frame rate and animations"
 "part.components" = "Components"
 
-"part.behavior.taskbar" = "Show, frame rate, animations and when idle"
+"widget_share.title" = "Share widget"
+"widget_share.kind" = "Sonivitra widget"

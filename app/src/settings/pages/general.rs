@@ -93,40 +93,11 @@ pub(crate) fn page_general(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         "snap",
         icon::ALIGN,
         s.get("snap.title"),
-        s.get("snap.desc"),
+        "",
         model.config.snap,
     ) {
         model.config.snap = v;
         p.changed();
-    }
-    if let Some(v) = toggle_setting(
-        ui,
-        p,
-        "wheel_volume",
-        icon::AUDIO,
-        s.get("wheel_volume.title"),
-        s.get("wheel_volume.desc"),
-        model.config.wheel_volume,
-    ) {
-        model.config.wheel_volume = v;
-        p.changed();
-    }
-    if model.config.wheel_volume {
-        let step = model.config.volume_step;
-        if let Some(v) = crate::settings::modules::number::number_setting(
-            ui,
-            p,
-            "volume_step",
-            icon::AUDIO,
-            s.get("volume_step.title"),
-            &format!("{step:.0}%"),
-            step,
-            sonivitra_storage::VOLUME_STEP,
-            1.0,
-        ) {
-            model.config.volume_step = v.round();
-            p.changed();
-        }
     }
     backup_section(ui, p, model);
 

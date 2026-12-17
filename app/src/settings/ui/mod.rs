@@ -253,6 +253,9 @@ pub struct Ui<'f, 'a> {
     blocked: bool,
     /// Região visível (fora dela o mouse não alcança os controles).
     clip: Option<Rect>,
+    /// Destaque do cartão clicável sob o mouse, para o cartão emendado
+    /// embaixo não cobrir o pé dele.
+    pub hover_card: Option<(Rect, Color)>,
 }
 
 fn contains(r: Rect, (x, y): (f32, f32)) -> bool {
@@ -281,6 +284,7 @@ impl<'f, 'a> Ui<'f, 'a> {
             animating: false,
             blocked,
             clip: None,
+            hover_card: None,
         }
     }
 
