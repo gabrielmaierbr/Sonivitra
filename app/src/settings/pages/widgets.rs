@@ -16,7 +16,7 @@ pub(crate) fn page_widgets(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         ui,
         p,
         s.get("widgets.title"),
-        s.get("subtitle.widgets"),
+        "",
         Some(s.get("widgets.add")),
     );
     // Atualizações: a pergunta da primeira vez e a versão nova oferecida.
@@ -63,18 +63,6 @@ pub(crate) fn page_widgets(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
             x += w + 8.0;
         }
     }
-    let used = model.config.slots_used();
-    let slots = if used == 1 {
-        s.get("widgets.count_one").to_string()
-    } else {
-        s.fmt("widgets.count", &[("n", &used.to_string())])
-    };
-    ui.text(
-        &slots,
-        &ui.st.body,
-        Rect::new(p.x, p.y, p.w, 24.0),
-        ui.theme.text2,
-    );
     {
         if let Some(surface) = create {
             // "Widget N": o primeiro número livre entre os widgets (as ilhas
@@ -145,7 +133,6 @@ pub(crate) fn page_widgets(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
                 *p.target = Some(Page::Widget(new_id));
             }
         }
-        p.y += 36.0;
     }
 
     // Ações da linha, feitas depois do laço (ele só lê os widgets).
@@ -307,7 +294,7 @@ pub(crate) fn page_widgets(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
 }
 
 /// Um widget exportado (o arquivo `.sonivitra-widget`) vira um widget novo.
-fn import_widget(p: &mut PageCtx, model: &mut Model) {
+pub(crate) fn import_widget(p: &mut PageCtx, model: &mut Model) {
     let s = model.strings;
     let Some(path) = crate::settings::files::open_widget(
         p.hwnd,

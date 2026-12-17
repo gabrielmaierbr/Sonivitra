@@ -57,7 +57,7 @@ pub(crate) fn page_general(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         "app_theme",
         icon::THEME,
         s.get("app_theme.title"),
-        s.get("app_theme.desc"),
+        "",
         &options,
         sel,
     ) {

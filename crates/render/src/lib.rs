@@ -788,6 +788,34 @@ impl Frame<'_> {
         true
     }
 
+    /// Tudo o que for desenhado até [`Frame::pop_fade`] aparece com esta
+    /// opacidade (transições).
+    pub fn push_fade(&self, opacity: f32) {
+        let params = D2D1_LAYER_PARAMETERS1 {
+            contentBounds: D2D_RECT_F {
+                left: f32::MIN,
+                top: f32::MIN,
+                right: f32::MAX,
+                bottom: f32::MAX,
+            },
+            geometricMask: std::mem::ManuallyDrop::new(None),
+            maskAntialiasMode: D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+            maskTransform: windows_numerics::Matrix3x2::identity(),
+            opacity: opacity.clamp(0.0, 1.0),
+            opacityBrush: std::mem::ManuallyDrop::new(None),
+            layerOptions: D2D1_LAYER_OPTIONS1_NONE,
+        };
+        unsafe {
+            self.dc.PushLayer(&params, None);
+        }
+    }
+
+    pub fn pop_fade(&self) {
+        unsafe {
+            self.dc.PopLayer();
+        }
+    }
+
     pub fn pop_shape_clip(&self) {
         unsafe {
             self.dc.PopLayer();

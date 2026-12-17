@@ -24,7 +24,19 @@ impl Instance {
         if self.island.is_none() {
             return Ok(());
         }
+        // Monitor ou escala lidos de novo (logo depois de entrar no Windows,
+        // por exemplo): em vez de pular de tamanho, ela some e volta já no
+        // tamanho novo.
+        let before = self.island.as_ref().map(|st| st.geom.window);
         self.layout_island()?;
+        if let (Some(r0), Some(st)) = (before, &self.island) {
+            let r1 = st.geom.window;
+            let resized = (r0.right - r0.left, r0.bottom - r0.top)
+                != (r1.right - r1.left, r1.bottom - r1.top);
+            if resized && r0.right > r0.left {
+                self.opacity = 0.0;
+            }
+        }
         let dragging = self.host.is_dragging() || self.seeking.is_some();
         let (ox, oy) = self.origin();
         let Some(st) = &mut self.island else {

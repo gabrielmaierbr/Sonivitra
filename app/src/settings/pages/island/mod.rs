@@ -59,50 +59,88 @@ pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         .map(|w| (w.id, w.name.clone()))
         .collect();
     // Mais uma, enquanto houver lugar livre na tela.
-    let can_add = !islands.is_empty()
-        && islands.len() < MAX_ISLANDS
-        && model.config.free_island_spot(u32::MAX, None).is_some();
+    let can_add = islands.len() < MAX_ISLANDS
+        && (islands.is_empty() || model.config.free_island_spot(u32::MAX, None).is_some());
     let add = page_header(
         ui,
         p,
         s.get("island.title"),
-        s.get("subtitle.island"),
+        "",
         can_add.then(|| s.get("island.add")),
     );
-    if add && let Some(id) = new_island(model) {
-        *p.island = Some(id);
-        p.changed();
-        *p.target = Some(Page::IslandOne(id));
-        return;
+    // "Adicionar ilha": uma nova ou de um arquivo exportado.
+    if add {
+        *p.confirm = Some("island.add".into());
     }
-    // Sem ilha: só o botão de ligar (cria a primeira).
-    if islands.is_empty() {
-        if toggle_setting(
+    if p.confirm.as_deref() == Some("island.add") {
+        let labels = [
+            s.get("island.add_new"),
+            s.get("share.import"),
+            s.get("hotkeys.cancel"),
+        ];
+        let ws: Vec<f32> = labels
+            .iter()
+            .map(|l| ui.st.body.measure(l, 400.0).0 + 32.0)
+            .collect();
+        let (_, c) = setting_card(
             ui,
             p,
-            "island_on",
             icon::ISLAND,
-            s.get("island.on"),
+            s.get("island.add_how"),
             "",
-            false,
-        ) == Some(true)
-            && let Some(id) = new_island(model)
-        {
-            *p.island = Some(id);
-            p.changed();
-            *p.target = Some(Page::IslandOne(id));
+            ws.iter().sum::<f32>() + 16.0,
+        );
+        let mut x = c.x;
+        for (i, (l, w)) in labels.iter().zip(&ws).enumerate() {
+            if ui.button(
+                id(&format!("island.add.{i}")),
+                Rect::new(x, c.y + (c.h - 32.0) / 2.0, *w, 32.0),
+                l,
+                i == 0,
+            ) {
+                *p.confirm = None;
+                match i {
+                    0 => {
+                        if let Some(id) = new_island(model) {
+                            *p.island = Some(id);
+                            p.changed();
+                            *p.target = Some(Page::IslandOne(id));
+                        }
+                    }
+                    1 => crate::settings::pages::widgets::import_widget(p, model),
+                    _ => {}
+                }
+            }
+            x += w + 8.0;
         }
-        return;
+    }
+    if let Some(notice) = p.notice.clone().filter(|_| islands.is_empty()) {
+        ui.text(
+            &notice,
+            &ui.st.body,
+            Rect::new(p.x, p.y, p.w, 24.0),
+            ui.theme.text2,
+        );
+        p.y += 32.0;
     }
     // Uma linha por ilha: abrir, mostrar ou esconder.
-    let mut toggle = None;
+    let (mut toggle, mut duplicate, mut remove) = (None, None, None);
     for (wid, name) in &islands {
         let Some(index) = model.config.widgets.iter().position(|w| w.id == *wid) else {
             continue;
         };
         let w = &model.config.widgets[index];
         let card = Rect::new(p.x, p.y, p.w, 68.0);
-        let open_area = Rect::new(card.x, card.y, card.w - 40.0 - 44.0, card.h);
+        // Mostrar/esconder, duplicar e remover, à direita, antes da seta.
+        let confirming = *p.confirm_remove == Some(*wid);
+        let confirm_label = s.get("remove.confirm");
+        let del_w = if confirming {
+            ui.st.body.measure(confirm_label, 400.0).0 + 28.0
+        } else {
+            36.0
+        };
+        let actions_w = 36.0 + 4.0 + 36.0 + 4.0 + del_w + 8.0;
+        let open_area = Rect::new(card.x, card.y, card.w - 40.0 - actions_w, card.h);
         let r = ui.interact(id(&format!("island.card.{wid}")), open_area, true);
         ui.card(card);
         if r.hovered {
@@ -120,7 +158,7 @@ pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
             Rect::new(p.x + 16.0, p.y, 24.0, 68.0),
             ui.theme.text,
         );
-        let text_w = p.w - 56.0 - 48.0 - 44.0;
+        let text_w = p.w - 56.0 - 48.0 - actions_w;
         ui.text(
             name,
             &ui.st.body,
@@ -147,10 +185,31 @@ pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
             ui.theme.text2,
         );
         let hidden = model.config.widgets[index].hidden;
-        let eye = Rect::new(card.right() - 40.0 - 40.0, p.y + 16.0, 36.0, 36.0);
+        let eye = Rect::new(card.right() - 40.0 - actions_w, p.y + 16.0, 36.0, 36.0);
         let glyph = if hidden { icon::HIDE } else { icon::VIEW };
         if ui.icon_button(id(&format!("island.hide.{wid}")), eye, glyph) {
             toggle = Some(index);
+        }
+        let copy = Rect::new(eye.right() + 4.0, p.y + 16.0, 36.0, 36.0);
+        if ui.icon_button(id(&format!("island.copy.{wid}")), copy, icon::COPY) {
+            duplicate = Some(index);
+        }
+        let del = Rect::new(copy.right() + 4.0, p.y + 18.0, del_w, 32.0);
+        if confirming {
+            if ui.button(
+                id(&format!("island.remove.{wid}")),
+                del,
+                confirm_label,
+                true,
+            ) {
+                remove = Some(*wid);
+            }
+        } else if ui.icon_button(
+            id(&format!("island.remove.{wid}")),
+            Rect::new(del.x, p.y + 16.0, 36.0, 36.0),
+            icon::DELETE,
+        ) {
+            *p.confirm_remove = Some(*wid);
         }
         ui.text(
             icon::CHEVRON_RIGHT,
@@ -168,6 +227,27 @@ pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
     if let Some(index) = toggle {
         let w = &mut model.config.widgets[index];
         w.hidden = !w.hidden;
+        p.changed();
+    }
+    // A cópia vai para um lugar livre da tela (sem lugar, não copia).
+    if let Some(index) = duplicate {
+        let w = &model.config.widgets[index];
+        let mut copy = w.clone();
+        copy.id = 0;
+        copy.name = s.fmt("widgets.copy_name", &[("name", &w.name)]);
+        match model.config.add(copy) {
+            Ok(new_id) => {
+                p.changed();
+                *p.island = Some(new_id);
+                *p.target = Some(Page::IslandOne(new_id));
+            }
+            Err(e) => *p.notice = Some(s.fmt("share.error", &[("error", &e.to_string())])),
+        }
+    }
+    if let Some(wid) = remove {
+        model.config.widgets.retain(|w| w.id != wid);
+        *p.confirm_remove = None;
+        *p.island = None;
         p.changed();
     }
 }

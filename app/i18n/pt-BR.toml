@@ -461,8 +461,6 @@
 "island.grow.right" = "Direita"
 "island.style.roman" = "Letra e romanização"
 
-"widgets.count_one" = "1 widget"
-"widgets.count" = "{n} widgets"
 "island.position.title" = "Lugar na tela"
 "island.position.desc" = ""
 "island.position.top" = "Em cima, no meio"
@@ -566,7 +564,6 @@
 "words.same" = "Igual à ilha aberta"
 
 "app_theme.title" = "Tema do aplicativo"
-"app_theme.desc" = "Cada widget tem o tema dele, na página do widget"
 "app_theme.system" = "Seguir o Windows"
 "app_theme.light" = "Claro"
 "app_theme.dark" = "Escuro"
@@ -578,8 +575,6 @@
 
 "colors.custom_title" = "Cores personalizadas"
 
-"subtitle.widgets" = "Escolha um widget para editar o visual e a fonte de mídia."
-"subtitle.island" = "Defina como a ilha aparece sobre a área de trabalho."
 "subtitle.lyrics" = "Ajuste a exibição da letra enquanto a música toca."
 
 "subtitle.about" = "Versão, licença e de onde vêm os dados."
@@ -705,7 +700,7 @@
 "editor.backward" = "Recuar"
 "editor.to_back" = "Enviar para trás"
 
-"island.add" = "+ Nova ilha"
+"island.add" = "Adicionar ilha"
 "island.name_n" = "Ilha dinâmica {n}"
 "island.name_desc" = "Para reconhecer esta ilha quando houver mais de uma"
 "island.on_desc" = "Desligada, ela some da tela, mas as opções ficam guardadas"
@@ -907,3 +902,6 @@
 "widget_share.kind" = "Widget do Sonivitra"
 
 "widget_share.island" = "Compartilhar ilha"
+
+"island.add_how" = "Como criar a ilha?"
+"island.add_new" = "Nova ilha"

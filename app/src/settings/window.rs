@@ -36,8 +36,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_DPICHANGED, WM_ERASEBKGND, WM_GETMINMAXINFO, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP,
     WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCCALCSIZE, WM_NCHITTEST, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN,
     WM_NCLBUTTONUP, WM_NCMOUSEMOVE, WM_PAINT, WM_SETICON, WM_SETTINGCHANGE, WM_SIZE,
-    WM_SYSCOLORCHANGE, WM_SYSCOMMAND, WM_SYSKEYDOWN, WNDCLASSW, WS_EX_NOREDIRECTIONBITMAP,
-    WS_OVERLAPPEDWINDOW,
+    WM_SYSCOLORCHANGE, WM_SYSCOMMAND, WM_SYSKEYDOWN, WM_XBUTTONUP, WNDCLASSW,
+    WS_EX_NOREDIRECTIONBITMAP, WS_OVERLAPPEDWINDOW,
 };
 use windows::core::{HSTRING, Result, w};
 
@@ -132,6 +132,8 @@ pub enum Event {
     Paint,
     /// O mouse entrou, saiu ou apertou um botão da janela.
     Caption(CaptionState),
+    /// Botão lateral "voltar" do mouse.
+    Back,
 }
 
 thread_local! {
@@ -486,6 +488,13 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
                 let (x, y) = point(lp);
                 push(Event::Up(x, y));
                 LRESULT(0)
+            }
+            // Botões laterais: o de trás volta uma página.
+            WM_XBUTTONUP => {
+                if (wp.0 >> 16) & 0xFFFF == 1 {
+                    push(Event::Back);
+                }
+                LRESULT(1)
             }
             WM_MOUSEWHEEL => {
                 let delta = ((wp.0 >> 16) & 0xFFFF) as u16 as i16;

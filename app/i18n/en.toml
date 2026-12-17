@@ -461,8 +461,6 @@
 "island.grow.right" = "Right"
 "island.style.roman" = "Lyrics and romanization"
 
-"widgets.count_one" = "1 widget"
-"widgets.count" = "{n} widgets"
 "island.position.title" = "Screen position"
 "island.position.desc" = ""
 "island.position.top" = "Top center"
@@ -566,7 +564,6 @@
 "words.same" = "Same as the open island"
 
 "app_theme.title" = "App theme"
-"app_theme.desc" = "Each widget has its own theme, on the widget's page"
 "app_theme.system" = "Follow Windows"
 "app_theme.light" = "Light"
 "app_theme.dark" = "Dark"
@@ -578,8 +575,6 @@
 
 "colors.custom_title" = "Custom colors"
 
-"subtitle.widgets" = "Pick a widget to edit its look and media source."
-"subtitle.island" = "Set how the island appears over the desktop."
 "subtitle.lyrics" = "Adjust how lyrics show while the song plays."
 
 "subtitle.about" = "Version, license and where the data comes from."
@@ -705,7 +700,7 @@
 "editor.backward" = "Send backward"
 "editor.to_back" = "Send to back"
 
-"island.add" = "+ New island"
+"island.add" = "Add island"
 "island.name_n" = "Dynamic island {n}"
 "island.name_desc" = "To tell this island apart when there is more than one"
 "island.on_desc" = "When off, it leaves the screen but its settings are kept"
@@ -907,3 +902,6 @@
 "widget_share.kind" = "Sonivitra widget"
 
 "widget_share.island" = "Share island"
+
+"island.add_how" = "How to create the island?"
+"island.add_new" = "New island"

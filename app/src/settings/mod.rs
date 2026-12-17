@@ -98,6 +98,20 @@ enum Page {
     About,
 }
 
+impl Page {
+    /// Quão fundo a página fica (as seções da navegação são 0): diz para que
+    /// lado a troca de página anda.
+    fn depth(self) -> i32 {
+        match self {
+            Page::Widget(_) | Page::IslandOne(_) => 1,
+            Page::Part(_, part) if part.in_style() => 3,
+            Page::Part(..) => 2,
+            Page::Editor(_) | Page::Styles(..) => 3,
+            _ => 0,
+        }
+    }
+}
+
 /// Largura da navegação aberta e recolhida, em DIP.
 const NAV_OPEN: f32 = 256.0;
 const NAV_CLOSED: f32 = 68.0;
@@ -150,6 +164,12 @@ pub struct Settings {
     caption: window::CaptionState,
     /// A prévia da página fica presa no alto ao rolar.
     hero_pinned: bool,
+    /// Troca de página em andamento (0 = acabou de trocar, 1 = parada) e
+    /// para que lado o conteúdo entra (+1 mais fundo, -1 voltando).
+    turn: f32,
+    turn_dir: f32,
+    /// O botão lateral do mouse pediu para voltar.
+    mouse_back: bool,
     /// Altura que a prévia presa cobre no alto da vista (do quadro
     /// anterior): as opções embaixo dela não recebem o mouse.
     hero_band: f32,
@@ -192,6 +212,9 @@ impl Settings {
             last: Instant::now(),
             caption: window::CaptionState::default(),
             hero_pinned: true,
+            turn: 1.0,
+            turn_dir: 0.0,
+            mouse_back: false,
             hero_band: 0.0,
         };
         settings.state.still = appearance.reduce_motion;
@@ -272,6 +295,8 @@ impl Settings {
 
     fn go(&mut self, page: Page) {
         if self.page != page {
+            self.turn = 0.0;
+            self.turn_dir = (page.depth() - self.page.depth()).signum() as f32;
             self.page = page;
             self.scroll = 0.0;
             self.scroll_target = 0.0;
@@ -333,6 +358,10 @@ impl Settings {
                     self.input.down = false;
                 }
                 Event::Wheel(clicks) => self.input.wheel += clicks,
+                Event::Back => {
+                    self.mouse_back = true;
+                    self.needs_frame = true;
+                }
                 Event::Caption(state) => {
                     self.caption = state;
                     // Sobre os botões da janela, o mouse saiu da página.
@@ -440,6 +469,7 @@ impl Settings {
             graphics,
             self.theme.background.unwrap_or(Color::TRANSPARENT),
         );
+        let still = self.state.still;
         let mut ui = Ui::new(
             &frame,
             &self.theme,
@@ -525,13 +555,34 @@ impl Settings {
         let px = self.window.dpi() / 96.0;
         let scroll = (self.scroll * px).round() / px;
 
+        // Troca de página: o conteúdo novo entra deslizando um pouco (da
+        // direita indo mais fundo, da esquerda voltando, de baixo entre as
+        // seções) e aparecendo.
+        self.turn = if still {
+            1.0
+        } else {
+            (self.turn + dt / 0.24).min(1.0)
+        };
+        let ease = 1.0 - (1.0 - self.turn).powi(3);
+        let slide = ((1.0 - ease) * 32.0 * px).round() / px;
+        let (turn_dx, turn_dy) = if self.turn_dir == 0.0 {
+            (0.0, slide * 0.4)
+        } else {
+            (slide * self.turn_dir, 0.0)
+        };
+        let fading = self.turn < 1.0;
+        let col_x = col_x + turn_dx;
+
         ui.frame.push_clip(page_view);
         ui.set_clip(Some(page_view));
+        if fading {
+            ui.frame.push_fade(ease);
+        }
         self.previews.system_light = !ui.theme.dark;
         let mut page = PageCtx {
             x: col_x,
             w: col_w,
-            y: view.y + 24.0 - scroll,
+            y: view.y + 24.0 - scroll + turn_dy,
             outcome: &mut outcome,
             confirm_remove: &mut self.confirm_remove,
             island: &mut self.island,
@@ -562,8 +613,11 @@ impl Settings {
             Page::General => page_general(&mut ui, &mut page, model),
             Page::About => page_about(&mut ui, &mut page, model, self.logo.as_ref()),
         }
-        let bottom = page.y + scroll;
+        let bottom = page.y + scroll - turn_dy;
         let hero = page.hero.take();
+        if fading {
+            ui.frame.pop_fade();
+        }
         ui.set_clip(None);
         ui.frame.pop_clip();
         self.content_height = bottom - view.y + 32.0;
@@ -572,10 +626,13 @@ impl Settings {
         if let Some(hero) = hero {
             ui.frame.push_clip(view);
             ui.set_clip(Some(view));
+            if fading {
+                ui.frame.push_fade(ease);
+            }
             let top_gap = 8.0;
             let rect = if hero_side {
                 let side_x = col_x + col_w + SIDE_GAP;
-                Rect::new(side_x, view.y + 24.0, side_w, side_w * 0.8)
+                Rect::new(side_x, view.y + 24.0 + turn_dy, side_w, side_w * 0.8)
             } else if self.hero_pinned && hero.top < view.y + top_gap {
                 // Presa: encolhe conforme a página sobe, até a faixa mínima;
                 // um fundo da cor do painel esconde as opções embaixo.
@@ -617,6 +674,9 @@ impl Settings {
             if !hero_side && hero::pin_button(&mut ui, rect, self.hero_pinned) {
                 self.hero_pinned = !self.hero_pinned;
             }
+            if fading {
+                ui.frame.pop_fade();
+            }
             ui.set_clip(None);
             ui.frame.pop_clip();
         } else {
@@ -624,7 +684,8 @@ impl Settings {
         }
 
         // Voltar à lista (fora de um campo de texto, onde essas teclas editam).
-        if !ui.editing() && (ui.key(Key::Back) || ui.key(Key::Escape)) {
+        let mouse_back = std::mem::take(&mut self.mouse_back);
+        if mouse_back || (!ui.editing() && (ui.key(Key::Back) || ui.key(Key::Escape))) {
             match self.page {
                 Page::Widget(wid) => target = Some(parent_page(model.config, wid)),
                 Page::Part(wid, part) => target = Some(part.back(model.config, wid)),
@@ -650,7 +711,7 @@ impl Settings {
             }
         }
         self.input.next_frame();
-        self.needs_frame = animating || (self.scroll - self.scroll_target).abs() > 0.5;
+        self.needs_frame = animating || fading || (self.scroll - self.scroll_target).abs() > 0.5;
         if let Some(p) = target {
             self.go(p);
         }
