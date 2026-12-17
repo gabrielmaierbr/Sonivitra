@@ -164,7 +164,6 @@
 "progress_times.title" = "Time and duration"
 "progress_times.desc" = "Below the bar; make the element tall enough"
 "share.title" = "Share style"
-"share.desc" = ""
 "share.export" = "Export…"
 "share.import" = "Import…"
 "share.kind" = "Sonivitra preset"
@@ -373,8 +372,6 @@
 "nav.island" = "Dynamic island"
 "island.title" = "Dynamic island"
 "island.on" = "Use the island"
-"island.edit" = "Music, colors and design"
-"island.edit_open" = "Open"
 "island.look" = "Appearance"
 "island.mode.title" = "Style"
 "island.mode.desc" = ""
@@ -446,7 +443,6 @@
 "island.place" = "Style and position"
 "island.open_close" = "Opening and closing"
 "island.fullscreen_section" = "Hiding"
-"island.opened" = "Open widget"
 
 "island.cover" = "Cover"
 "island.spectrum" = "Spectrum"
@@ -710,12 +706,10 @@
 "editor.to_back" = "Send to back"
 
 "island.add" = "+ New island"
-"island.pick" = "Island"
 "island.name_n" = "Dynamic island {n}"
 "island.name_desc" = "To tell this island apart when there is more than one"
 "island.on_desc" = "When off, it leaves the screen but its settings are kept"
 "island.gap" = "Distance from the screen edge"
-"island.remove_section" = "Remove"
 "island.remove" = "Remove island"
 "island.remove_desc" = "Deletes this island and all its settings"
 "island.position.taken" = "{place} (taken by another island)"
@@ -911,3 +905,5 @@
 
 "widget_share.title" = "Share widget"
 "widget_share.kind" = "Sonivitra widget"
+
+"widget_share.island" = "Share island"

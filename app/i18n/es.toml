@@ -164,7 +164,6 @@
 "progress_times.title" = "Tiempo y duración"
 "progress_times.desc" = "Debajo de la barra; deja el elemento alto lo suficiente"
 "share.title" = "Compartir estilo"
-"share.desc" = ""
 "share.export" = "Exportar…"
 "share.import" = "Importar…"
 "share.kind" = "Preset de Sonivitra"
@@ -373,8 +372,6 @@
 "nav.island" = "Isla dinámica"
 "island.title" = "Isla dinámica"
 "island.on" = "Usar la isla"
-"island.edit" = "Música, colores y diseño"
-"island.edit_open" = "Abrir"
 "island.look" = "Apariencia"
 "island.mode.title" = "Formato"
 "island.mode.desc" = ""
@@ -446,7 +443,6 @@
 "island.place" = "Formato y lugar"
 "island.open_close" = "Abrir y cerrar"
 "island.fullscreen_section" = "Ocultar"
-"island.opened" = "Widget abierto"
 
 "island.cover" = "Portada"
 "island.spectrum" = "Espectro"
@@ -710,12 +706,10 @@
 "editor.to_back" = "Enviar al fondo"
 
 "island.add" = "+ Nueva isla"
-"island.pick" = "Isla"
 "island.name_n" = "Isla dinámica {n}"
 "island.name_desc" = "Para reconocer esta isla cuando haya más de una"
 "island.on_desc" = "Apagada, desaparece de la pantalla, pero sus opciones se guardan"
 "island.gap" = "Distancia al borde de la pantalla"
-"island.remove_section" = "Quitar"
 "island.remove" = "Quitar isla"
 "island.remove_desc" = "Borra esta isla y todas sus opciones"
 "island.position.taken" = "{place} (ocupado por otra isla)"
@@ -911,3 +905,5 @@
 
 "widget_share.title" = "Compartir widget"
 "widget_share.kind" = "Widget de Sonivitra"
+
+"widget_share.island" = "Compartir isla"

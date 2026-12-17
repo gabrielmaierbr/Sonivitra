@@ -16,25 +16,6 @@ use super::{Model, Page, PageCtx};
 /// Altura da faixa de nome embaixo de cada prévia da galeria.
 const LABEL_H: f32 = 34.0;
 
-/// Tudo do estilo numa página só (o widget aberto da ilha): estilos prontos,
-/// editor e cada componente com o seu título.
-pub(crate) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
-    let s = model.strings;
-    section(ui, p, s.get("section.style"));
-    style_header(ui, p, model, index);
-    section(ui, p, s.get("section.cover"));
-    cover_settings(ui, p, model, index);
-    section(ui, p, s.get("section.picture"));
-    picture_settings(ui, p, model, index);
-    section(ui, p, s.get("section.text"));
-    text_settings(ui, p, model, index);
-    section(ui, p, s.get("section.spectrum"));
-    spectrum_settings(ui, p, model, index);
-    section(ui, p, s.get("section.background"));
-    background_settings(ui, p, model, index);
-    size_setting(ui, p, model, index);
-}
-
 /// Estilos prontos e o editor avançado.
 pub(crate) fn style_header(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let s = model.strings;
@@ -54,11 +35,7 @@ pub(crate) fn style_header(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, inde
     let r = Rect::new(c.x, c.y + (c.h - 32.0) / 2.0, 120.0, 32.0);
     if ui.button(id("editor.open"), r, s.get("editor.open"), true) {
         let wid = model.config.widgets[index].id;
-        p.editor.back = Some(if model.config.widgets[index].placement.on_island() {
-            Page::Widget(wid)
-        } else {
-            Page::Part(wid, crate::settings::Part::Style)
-        });
+        p.editor.back = Some(Page::Part(wid, crate::settings::Part::Style));
         *p.target = Some(Page::Editor(wid));
     }
 }

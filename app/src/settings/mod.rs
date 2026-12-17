@@ -136,8 +136,6 @@ pub struct Settings {
     confirm_remove: Option<u32>,
     /// Ilha mostrada na aba Ilha dinâmica (sem escolha: a primeira).
     island: Option<u32>,
-    /// Sub-aba da página da ilha: 0 recolhida, 1 aberta, 2 comportamento.
-    island_tab: u8,
     /// Primeiro clique numa ação que pede confirmação (trocar um desenho editado).
     confirm: Option<String>,
     /// Aviso da última importação/exportação.
@@ -183,7 +181,6 @@ impl Settings {
             scroll_target: 0.0,
             content_height: 0.0,
             logo: None,
-            island_tab: 0,
             confirm_remove: None,
             island: None,
             confirm: None,
@@ -538,7 +535,6 @@ impl Settings {
             outcome: &mut outcome,
             confirm_remove: &mut self.confirm_remove,
             island: &mut self.island,
-            island_tab: &mut self.island_tab,
             target: &mut target,
             confirm: &mut self.confirm,
             notice: &mut self.notice,
@@ -631,7 +627,7 @@ impl Settings {
         if !ui.editing() && (ui.key(Key::Back) || ui.key(Key::Escape)) {
             match self.page {
                 Page::Widget(wid) => target = Some(parent_page(model.config, wid)),
-                Page::Part(wid, part) => target = Some(part.back(wid)),
+                Page::Part(wid, part) => target = Some(part.back(model.config, wid)),
                 Page::IslandOne(_) => target = Some(Page::Island),
                 Page::Editor(wid) => target = Some(self.editor.back_to(wid)),
                 Page::Styles(wid, look) => {
@@ -674,8 +670,6 @@ struct PageCtx<'a> {
     y: f32,
     outcome: &'a mut Outcome,
     confirm_remove: &'a mut Option<u32>,
-    /// Sub-aba da página da ilha.
-    island_tab: &'a mut u8,
     /// Ilha mostrada na aba Ilha dinâmica.
     island: &'a mut Option<u32>,
     target: &'a mut Option<Page>,
@@ -719,6 +713,10 @@ pub(crate) enum Part {
     Background,
     Colors,
     Buttons,
+    /// A ilha recolhida (linha, notch ou bolha).
+    IslandCollapsed,
+    /// Abrir, fechar e quando a ilha some.
+    IslandBehavior,
 }
 
 impl Part {
@@ -738,18 +736,29 @@ impl Part {
         Self::COMPONENTS.contains(&self)
     }
 
-    /// Para onde voltar.
-    fn back(self, wid: u32) -> Page {
+    /// Para onde voltar: os componentes para Estilo (ou Aberta), o resto
+    /// para a página do widget ou da ilha.
+    fn back(self, config: &sonivitra_storage::Config, wid: u32) -> Page {
         if self.in_style() {
             Page::Part(wid, Part::Style)
         } else {
-            Page::Widget(wid)
+            parent_page(config, wid)
+        }
+    }
+
+    /// Chave do título; numa ilha, Estilo é "Aberta".
+    pub(crate) fn title_key_in(self, island: bool) -> &'static str {
+        match self {
+            Part::Style if island => "island.tab.opened",
+            _ => self.title_key(),
         }
     }
 
     /// Chave do título.
     pub(crate) fn title_key(self) -> &'static str {
         match self {
+            Part::IslandCollapsed => "island.tab.collapsed",
+            Part::IslandBehavior => "island.tab.behavior",
             Part::Music => "section.source",
             Part::Place => "section.place",
             Part::Style => "section.style",
@@ -778,6 +787,8 @@ impl Part {
             Part::Background => icon::PERSONALIZE,
             Part::Colors => icon::THEME,
             Part::Buttons => icon::PLAY,
+            Part::IslandCollapsed => icon::ISLAND,
+            Part::IslandBehavior => icon::SETTINGS,
         }
     }
 }

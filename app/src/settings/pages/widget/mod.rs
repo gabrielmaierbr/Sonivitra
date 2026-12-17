@@ -31,8 +31,9 @@ pub(crate) fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: 
         *p.target = Some(Page::Widgets);
         return;
     };
+    // A ilha tem a página dela, com as mesmas partes.
     if model.config.widgets[index].placement.on_island() {
-        island_opened(ui, p, model, index);
+        *p.target = Some(Page::IslandOne(wid));
         return;
     }
     // Trilha "Widgets > nome": o primeiro item volta à lista.
@@ -80,12 +81,17 @@ pub(crate) fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: 
 }
 
 /// Exportar o widget inteiro num arquivo (importa-se em "Adicionar widget").
-fn export_card(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+pub(crate) fn export_card(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let s = model.strings;
     let label = s.get("share.export");
     let bw = ui.st.body.measure(label, 600.0).0 + 40.0;
     let desc = p.notice.clone().unwrap_or_default();
-    let (_, c) = setting_card(ui, p, icon::SHARE, s.get("widget_share.title"), &desc, bw);
+    let title = if model.config.widgets[index].placement.on_island() {
+        s.get("widget_share.island")
+    } else {
+        s.get("widget_share.title")
+    };
+    let (_, c) = setting_card(ui, p, icon::SHARE, title, &desc, bw);
     let r = Rect::new(c.x, c.y + (c.h - 32.0) / 2.0, c.w, 32.0);
     if ui.button(id("widget_share.export"), r, label, false) {
         let w = &model.config.widgets[index];
@@ -114,25 +120,46 @@ pub(crate) fn page_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u3
         *p.target = Some(Page::Widgets);
         return;
     };
-    // A ilha tem as páginas dela.
-    if model.config.widgets[index].placement.on_island() {
-        *p.target = Some(Page::Widget(wid));
-        return;
-    }
+    // Numa ilha: "Ilha dinâmica > nome > parte"; Estilo é a ilha aberta.
+    let island = model.config.widgets[index].placement.on_island();
+    let (root, root_page, home) = if island {
+        (s.get("island.title"), Page::Island, Page::IslandOne(wid))
+    } else {
+        (s.get("widgets.title"), Page::Widgets, Page::Widget(wid))
+    };
     let name = model.config.widgets[index].name.clone();
-    let mut parents = vec![s.get("widgets.title"), name.as_str()];
+    let mut parents = vec![root, name.as_str()];
     if part.in_style() {
-        parents.push(s.get("section.style"));
+        parents.push(s.get(Part::Style.title_key_in(island)));
     }
-    match crumbs(ui, p, &parents, s.get(part.title_key())) {
-        Some(0) => *p.target = Some(Page::Widgets),
-        Some(1) => *p.target = Some(Page::Widget(wid)),
+    match crumbs(ui, p, &parents, s.get(part.title_key_in(island))) {
+        Some(0) => *p.target = Some(root_page),
+        Some(1) => *p.target = Some(home),
         Some(_) => *p.target = Some(Page::Part(wid, Part::Style)),
         None => {}
     }
     let config = model.config.widgets[index].clone();
-    preview_hero_as(p, &config, false);
+    if island {
+        *p.island = Some(wid);
+    }
+    // Na ilha, a prévia da aberta só no Estilo dela; no resto, a recolhida.
+    if island && !(part == Part::Style || part.in_style()) {
+        crate::settings::modules::hero::preview_hero(p, &config);
+    } else {
+        preview_hero_as(p, &config, island);
+    }
+    use crate::settings::pages::island as isl;
     match part {
+        Part::IslandCollapsed => isl::collapsed_settings(ui, p, model, index),
+        Part::IslandBehavior => {
+            isl::behavior_settings(ui, p, model, index);
+            // A bolha se arrasta: pode travar. A linha cuida sozinha dos cliques.
+            if model.config.widgets[index].island.bubble() {
+                section(ui, p, s.get("section.mouse"));
+                locked_setting(ui, p, model, index);
+            }
+            crate::settings::modules::common::wheel_volume_settings(ui, p, model, index);
+        }
         Part::Music => music_part(ui, p, model, index),
         Part::Place => place_part(ui, p, model, index),
         Part::Style => style_part(ui, p, model, index),
@@ -158,6 +185,10 @@ fn music_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     romanize_setting(ui, p, model, index);
     if model.config.widgets[index].placement.on_taskbar() {
         place::bar_lyrics(ui, p, model, index);
+    }
+    // Na ilha: a linha recolhida tem destaque e trechos próprios.
+    if model.config.widgets[index].placement.on_island() {
+        crate::settings::pages::island::line_lyrics_settings(ui, p, model, index);
     }
     lyrics_options(ui, p, model, index);
 }
@@ -382,34 +413,6 @@ fn buttons_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     }
 }
 
-/// O widget aberto de uma ilha: tudo do desenho numa página só.
-fn island_opened(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
-    let s = model.strings;
-    let wid = model.config.widgets[index].id;
-    let name = model.config.widgets[index].name.clone();
-    if crumb(ui, p, &name, s.get("island.opened")) {
-        *p.target = Some(parent_page(model.config, wid));
-    }
-    let config = model.config.widgets[index].clone();
-    preview_hero_as(p, &config, true);
-    *p.island = Some(wid);
-    style::section_style(ui, p, model, index);
-    section(ui, p, s.get("section.colors"));
-    colors_settings(ui, p, model, index);
-    section(ui, p, s.get("section.controls"));
-    buttons_part(ui, p, model, index);
-    // A bolha se arrasta: pode travar. A linha cuida sozinha dos cliques.
-    if model.config.widgets[index].island.bubble() {
-        section(ui, p, s.get("section.mouse"));
-        locked_setting(ui, p, model, index);
-    }
-    if model.config.lyrics.enabled {
-        section(ui, p, s.get("section.lyrics"));
-        romanize_setting(ui, p, model, index);
-        lyrics_options(ui, p, model, index);
-    }
-}
-
 /// Remover o widget, com confirmação.
 fn remove_card(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
     let s = model.strings;
@@ -442,12 +445,6 @@ fn remove_card(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
 }
 
 /// "O que seguir": um app, alguns ou o que o Windows tocar (widget e ilha).
-pub(crate) fn source_section(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
-    section(ui, p, model.strings.get("section.source"));
-    source_settings(ui, p, model, index);
-}
-
-/// As opções de "O que seguir", sem o título.
 fn source_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let s = model.strings;
     let modes = [
