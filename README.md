@@ -6,12 +6,12 @@
 </p>
 
 <p align="center">
-  Music widgets for the <b>Windows 11</b> desktop and taskbar: a live spectrum, the album cover, the track and synced lyrics.
+  Music widgets for the <b>Windows 10 and 11</b> desktop and taskbar: a live spectrum, the album cover, the track and synced lyrics.
 </p>
 
 <p align="center">
   <a href="https://github.com/gabrielmaierbr/Sonivitra/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/gabrielmaierbr/Sonivitra?label=download"></a>
-  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%2011%20x64-0078D4">
+  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20x64-0078D4">
   <img alt="Rust" src="https://img.shields.io/badge/Rust-native-B7410E">
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/gabrielmaierbr/Sonivitra"></a>
 </p>
@@ -31,18 +31,29 @@ Electron. Available in **English**, **Spanish** and **Brazilian Portuguese**.
 
 | | |
 |---|---|
-| **Spectrum** | Up to 128 bars from the app's own audio, in five styles (bars, blocks, dots, wave and line), with peaks and adjustable sensitivity. |
-| **Styles** | Fluent, Minimal, Spectrum, Ambient, Vinyl and Lyrics presets, your own saved styles, and styles shared as files. |
-| **Advanced editor** | Move and resize every element (cover, title, artist, spectrum, lyrics, buttons) with snapping and undo. |
+| **Spectrum** | Up to 128 bars from the app's own audio, in seven styles (bars, mirrored, curve, blocks, dots, wave and line), with peaks, adjustable sensitivity and a ring around a round cover. |
+| **Dynamic island** | A pill at the top or in a corner of the screen with the cover, the spectrum and the line being sung; it opens into a full widget on hover, click or track change. Several islands, each with its own place and look. |
+| **Styles** | A gallery of ready-made styles (including Catppuccin in its four flavors), your own saved styles, and styles shared as `.rs` files. |
+| **Effects** | Animated effects for the cover, lyrics, progress bar, buttons and the island, with editable colors. |
+| **Advanced editor** | Move, resize and rotate every element (cover, title, artist, spectrum, lyrics, buttons, your own picture or GIF) with snapping and undo. |
 | **Lyrics** | Synced lyrics with syllable highlight when the source has it, romanization for Japanese, Chinese, Korean and Cyrillic (Russian, Ukrainian, Belarusian, Bulgarian, Serbian, Macedonian), and an optional line on the taskbar. |
-| **Colors** | Taken from the album cover or from the Sonivitra palette, with a custom color for any element. |
-| **Placement** | Up to four widgets, on any monitor, on the desktop or over a free spot of the taskbar. They stay behind your windows and survive *Show desktop*. |
+| **Colors and shape** | Taken from the album cover, the wallpaper or the Sonivitra palette, with a custom color for any element, light or dark theme, background shapes, border and shadow. |
+| **Placement** | As many widgets as you like, on any monitor, on the desktop or over a free spot of the taskbar. They stay behind your windows and survive *Show desktop*. Duplicate one to start a variation. |
+| **Your way** | Global shortcuts (with a warning before taking a key from another action), lyrics delay, scrolling text speed, volume step for the mouse wheel, and a full backup of everything in one file. |
 | **Light on resources** | Pauses when a game or video goes full screen, and nothing is captured while no widget follows an app. |
+
+## Styles
+
+Pick a ready-made style and change anything you like. A few of them:
+
+<p align="center">
+  <img src="assets/screenshots/styles.png" alt="Examples of ready-made styles: Sonivitra Aurora, Dracula Neon, Nord Frost, Frutiger Aero, Monochrome dots, Solarized Sand, Classic LED, Catppuccin Macchiato and Latte, Cassette deck, Concert ticket and Botanical" width="860" />
+</p>
 
 ## Download
 
 Get the `.zip` from **[Releases](https://github.com/gabrielmaierbr/Sonivitra/releases/latest)**,
-extract it anywhere and run `Sonivitra.exe`. Settings open on the first run; after that, use the
+extract it anywhere and run `Sonivitra.exe`. It runs on Windows 10 and Windows 11 (x64). Settings open on the first run; after that, use the
 tray icon. Settings live in a `data` folder next to the program, so the whole folder is portable.
 
 Sonivitra updates itself with one click. Before installing, every update is checked against its
@@ -52,12 +63,16 @@ SHA-256 sum and a [minisign](https://jedisct1.github.io/minisign/) signature.
 
 <table>
   <tr>
-    <td><img src="assets/screenshots/widget-page.png" alt="Widget page with the style gallery" /></td>
-    <td><img src="assets/screenshots/spectrum.png" alt="Spectrum and background options" /></td>
+    <td><img src="assets/screenshots/widget-page.png" alt="Widget page with a live preview" /></td>
+    <td><img src="assets/screenshots/island.png" alt="Dynamic island page" /></td>
   </tr>
   <tr>
     <td><img src="assets/screenshots/editor.png" alt="Advanced editor" /></td>
     <td><img src="assets/screenshots/lyrics.png" alt="Lyrics options" /></td>
+  </tr>
+  <tr>
+    <td><img src="assets/screenshots/general.png" alt="General options and backup" /></td>
+    <td></td>
   </tr>
 </table>
 
