@@ -224,6 +224,7 @@ impl Instance {
             scroll: self.lyrics_scroll,
         });
         let d = self.view.design();
+        let bg_shape = d.background.shape.clone();
         // Recolhida, a ilha tem a opacidade escolhida; abrindo, chega à
         // inteira.
         let faint = cfg.collapsed_opacity + (1.0 - cfg.collapsed_opacity) * t.clamp(0.0, 1.0);
@@ -303,6 +304,18 @@ impl Instance {
                 frame.fill_round_rect(r, radius, color);
             }
         };
+        // Contorno do widget aberto no formato escolhido para o fundo
+        // (squircle, pílula…); `None` é o retângulo arredondado.
+        let card_outline = |r: sonivitra_render::Rect, radius: f32| {
+            if notch {
+                return None;
+            }
+            sonivitra_widgets::modules::shapes::outline(&bg_shape, r.w, r.h, radius).map(|p| {
+                p.into_iter()
+                    .map(|(x, y)| (x + r.x, y + r.y))
+                    .collect::<Vec<_>>()
+            })
+        };
         // A linha (ou o notch) recolhida, quando o widget não cresce dela.
         // A bolha presa à borda também tem o formato do notch.
         if cfg.bubble() && notch {
@@ -328,7 +341,12 @@ impl Instance {
         } else {
             1.0
         };
-        shape(a.rect, a.radius, fill.with_alpha(fill.a * grow * a.fill));
+        let card_fill = fill.with_alpha(fill.a * grow * a.fill);
+        match card_outline(a.rect, a.radius) {
+            Some(points) if card_fill.a > 0.0 => frame.fill_polygon(&points, card_fill),
+            Some(_) => {}
+            None => shape(a.rect, a.radius, card_fill),
+        }
         let motion_paint = island::motion::Paint {
             frame: &frame,
             t,
@@ -355,6 +373,8 @@ impl Instance {
             bubble: cfg.bubble(),
             cover: cfg.cover,
             spectrum: cfg.spectrum,
+            cover_right: cfg.cover_right,
+            spectrum_left: cfg.spectrum_left,
             look,
             ring: cfg.bubble_ring,
             angle: if spin { angle } else { 0.0 },
@@ -375,10 +395,11 @@ impl Instance {
                 &frame,
                 &self.line_palette,
                 &source.now,
-                island::live_text_rect(c.rect, cfg.cover, cfg.spectrum.then_some(&look)),
+                island::live_text_rect(&c),
                 a.collapsed * line_content * faint,
                 sonivitra_widgets::island::StripText {
                     center: cfg.line_center,
+                    whole: cfg.line_middle.then_some(c.rect),
                     playing,
                     words: self.line_word_sync,
                 },
@@ -389,10 +410,13 @@ impl Instance {
             let outline = if notch {
                 island::notch_outline(a.rect, a.radius, g.top, g.bottom)
             } else {
-                island::outline_of(a.rect, a.radius)
+                card_outline(a.rect, a.radius)
+                    .unwrap_or_else(|| island::outline_of(a.rect, a.radius))
             };
             let clipped = frame.push_shape_clip(&outline);
             frame.set_transform(a.scale, a.origin.0, a.origin.1);
+            // O fundo já foi pintado acima, no formato dele.
+            self.view.bare.set(true);
             self.view.paint(
                 &frame,
                 &self.palette,

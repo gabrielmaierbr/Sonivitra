@@ -7,6 +7,7 @@
 
 mod aqua;
 mod arch;
+mod catppuccin;
 mod drop;
 mod fluent;
 mod gem;
@@ -32,6 +33,10 @@ pub enum Style {
     Metro,
     Material,
     Aqua,
+    CtpMacchiato,
+    CtpFrappe,
+    CtpLatte,
+    CtpMocha,
 }
 
 impl Style {
@@ -47,6 +52,10 @@ impl Style {
             "metro_cover" => Self::Metro,
             "material_cover" => Self::Material,
             "aqua_cover" => Self::Aqua,
+            "ctp_macchiato_cover" => Self::CtpMacchiato,
+            "ctp_frappe_cover" => Self::CtpFrappe,
+            "ctp_latte_cover" => Self::CtpLatte,
+            "ctp_mocha_cover" => Self::CtpMocha,
             _ => return None,
         })
     }
@@ -264,6 +273,10 @@ pub fn paint(
         Style::Metro => metro::paint(&c),
         Style::Material => material::paint(&c),
         Style::Aqua => aqua::paint(&c),
+        Style::CtpMacchiato => catppuccin::macchiato(&c),
+        Style::CtpFrappe => catppuccin::frappe(&c),
+        Style::CtpLatte => catppuccin::latte(&c),
+        Style::CtpMocha => catppuccin::mocha(&c),
     }
 }
 

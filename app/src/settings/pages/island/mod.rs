@@ -342,8 +342,32 @@ pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         {
             next.spin = v;
         }
+        if isl.cover
+            && let Some(v) = toggle(
+                ui,
+                p,
+                "island.cover_right",
+                icon::PICTURE,
+                "",
+                isl.cover_right,
+            )
+        {
+            next.cover_right = v;
+        }
         if let Some(v) = toggle(ui, p, "island.spectrum", icon::BARS, "", isl.spectrum) {
             next.spectrum = v;
+        }
+        if isl.spectrum
+            && let Some(v) = toggle(
+                ui,
+                p,
+                "island.spectrum_left",
+                icon::BARS,
+                "",
+                isl.spectrum_left,
+            )
+        {
+            next.spectrum_left = v;
         }
         if isl.spectrum {
             let (lo, hi) = sonivitra_storage::ISLAND_SPECTRUM_BARS;
@@ -386,17 +410,19 @@ pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         if let Some(v) = toggle(ui, p, "island.line_text", icon::LYRICS, "", isl.line_text) {
             next.line_text = v;
         }
-        if isl.line_text
-            && let Some(v) = toggle(
-                ui,
-                p,
-                "island.line_center",
-                icon::ALIGN,
-                "",
-                isl.line_center,
-            )
-        {
-            next.line_center = v;
+        if isl.line_text {
+            // Alinhamento: no começo, no meio do espaço livre ou no meio
+            // exato da ilha.
+            let aligns = ["start", "between", "middle"];
+            let now = match (isl.line_center, isl.line_middle) {
+                (false, _) => "start",
+                (true, false) => "between",
+                (true, true) => "middle",
+            };
+            if let Some(i) = combo(ui, p, "line_align", icon::ALIGN, &aligns, now) {
+                next.line_center = i > 0;
+                next.line_middle = i == 2;
+            }
         }
         let desc = s.get("island.shift_desc");
         if let Some(v) = toggle(ui, p, "island.shift", icon::SYNC, desc, isl.shift) {

@@ -170,6 +170,10 @@ impl FxKind {
                 "metro_buttons",
                 "material_buttons",
                 "aqua_buttons",
+                "ctp_macchiato_buttons",
+                "ctp_frappe_buttons",
+                "ctp_latte_buttons",
+                "ctp_mocha_buttons",
             ],
             Self::Progress => &[
                 "comet",
@@ -182,6 +186,10 @@ impl FxKind {
                 "metro_progress",
                 "material_progress",
                 "aqua_progress",
+                "ctp_macchiato_progress",
+                "ctp_frappe_progress",
+                "ctp_latte_progress",
+                "ctp_mocha_progress",
             ],
             Self::Cover => &[
                 "arch",
@@ -194,6 +202,10 @@ impl FxKind {
                 "metro_cover",
                 "material_cover",
                 "aqua_cover",
+                "ctp_macchiato_cover",
+                "ctp_frappe_cover",
+                "ctp_latte_cover",
+                "ctp_mocha_cover",
             ],
             Self::Motion => &[
                 "fusion",
@@ -206,6 +218,10 @@ impl FxKind {
                 "metro_motion",
                 "material_motion",
                 "aqua_motion",
+                "ctp_macchiato_motion",
+                "ctp_frappe_motion",
+                "ctp_latte_motion",
+                "ctp_mocha_motion",
             ],
             Self::Lyrics => &[
                 "wash",
@@ -218,6 +234,10 @@ impl FxKind {
                 "metro_lyrics",
                 "material_lyrics",
                 "aqua_lyrics",
+                "ctp_macchiato_lyrics",
+                "ctp_frappe_lyrics",
+                "ctp_latte_lyrics",
+                "ctp_mocha_lyrics",
             ],
         }
     }

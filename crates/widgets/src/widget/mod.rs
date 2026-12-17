@@ -121,6 +121,9 @@ pub struct MediaWidget {
     /// Volume mudado pela roda do mouse (0 a 1) e quando: uma barra aparece
     /// por um instante embaixo do widget.
     pub volume_hint: std::cell::Cell<Option<(f32, std::time::Instant)>>,
+    /// Quem desenha já pintou o fundo (a ilha aberta): o widget só recorta
+    /// o conteúdo pelo formato, sem pintar o fundo de novo por cima.
+    pub bare: std::cell::Cell<bool>,
 }
 
 /// Quanto tempo a barra do volume fica à vista.
@@ -187,6 +190,7 @@ impl MediaWidget {
             picture: load_picture(graphics, &design.picture.file),
             picture_start: std::time::Instant::now(),
             volume_hint: std::cell::Cell::new(None),
+            bare: std::cell::Cell::new(false),
             overflow: 0.0,
         })
     }

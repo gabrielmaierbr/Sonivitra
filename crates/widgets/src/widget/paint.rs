@@ -60,9 +60,12 @@ impl MediaWidget {
                     .map(|(x, y)| (x + card.x, y + card.y))
                     .collect::<Vec<_>>()
             });
+        let bare = self.bare.get();
         let clipped = match &shape {
             Some(points) => {
-                frame.fill_polygon(points, fade(bg));
+                if !bare {
+                    frame.fill_polygon(points, fade(bg));
+                }
                 if palette.outline.a > 0.0 {
                     frame.stroke_polygon(points, 4.0, fade(palette.outline));
                 }
@@ -70,7 +73,9 @@ impl MediaWidget {
                 self.overflow <= 0.0 && !inset && frame.push_shape_clip(points)
             }
             None => {
-                frame.fill_round_rect(card, bg_radius, fade(bg));
+                if !bare {
+                    frame.fill_round_rect(card, bg_radius, fade(bg));
+                }
                 false
             }
         };

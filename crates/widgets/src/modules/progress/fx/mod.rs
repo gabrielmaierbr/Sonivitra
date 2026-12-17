@@ -8,6 +8,7 @@
 
 mod aqua;
 mod braid;
+mod catppuccin;
 mod comet;
 mod fluent;
 mod material;
@@ -35,6 +36,10 @@ pub enum Style {
     Metro,
     Material,
     Aqua,
+    CtpMacchiato,
+    CtpFrappe,
+    CtpLatte,
+    CtpMocha,
 }
 
 impl Style {
@@ -50,6 +55,10 @@ impl Style {
             "metro_progress" => Self::Metro,
             "material_progress" => Self::Material,
             "aqua_progress" => Self::Aqua,
+            "ctp_macchiato_progress" => Self::CtpMacchiato,
+            "ctp_frappe_progress" => Self::CtpFrappe,
+            "ctp_latte_progress" => Self::CtpLatte,
+            "ctp_mocha_progress" => Self::CtpMocha,
             _ => return None,
         })
     }
@@ -188,6 +197,10 @@ pub fn paint(frame: &Frame<'_>, track: &Track, fx: ProgressFx, hover: f32) {
         Style::Metro => metro::paint(&ctx),
         Style::Material => material::paint(&ctx),
         Style::Aqua => aqua::paint(&ctx),
+        Style::CtpMacchiato => catppuccin::macchiato(&ctx),
+        Style::CtpFrappe => catppuccin::frappe(&ctx),
+        Style::CtpLatte => catppuccin::latte(&ctx),
+        Style::CtpMocha => catppuccin::mocha(&ctx),
     }
 }
 

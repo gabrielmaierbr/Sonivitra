@@ -25,6 +25,9 @@ pub struct Collapsed {
     pub cover: bool,
     /// Pílula com o espectro pequeno à direita.
     pub spectrum: bool,
+    /// Capa à direita e espectro à esquerda (cada um por si).
+    pub cover_right: bool,
+    pub spectrum_left: bool,
     /// Como é esse espectro.
     pub look: LineSpectrum,
     /// Bolha com o espectro em volta.
@@ -67,12 +70,19 @@ impl LineSpectrum {
         self.bars as f32 * (self.bar_w() + Self::GAP) - Self::GAP
     }
 
-    fn paint(&self, frame: &Frame<'_>, palette: &Palette, levels: &[f32], r: Rect, alpha: f32) {
+    fn paint(
+        &self,
+        frame: &Frame<'_>,
+        palette: &Palette,
+        levels: &[f32],
+        r: Rect,
+        x0: f32,
+        alpha: f32,
+    ) {
         let pad = (r.h * 0.18).max(3.0);
         let side = r.h - 2.0 * pad;
         let bars = regroup(levels, self.bars.max(1));
         let bw = self.bar_w();
-        let x0 = r.right() - pad - self.width() - 2.0;
         let mid = r.y + r.h / 2.0;
         let color = self.color.unwrap_or(palette.bar_high);
         let color = color.with_alpha(color.a * alpha);
@@ -165,11 +175,10 @@ pub fn paint_collapsed(
         return;
     }
     // Capa pequena à esquerda e espectro à direita, como a ilha do celular
-    // tocando música.
-    let pad = (r.h * 0.18).max(3.0);
-    let side = r.h - 2.0 * pad;
-    if c.cover {
-        let cover = Rect::new(r.x + pad, r.y + pad, side, side);
+    // tocando música (ou trocados de lado).
+    let slots = Slots::of(c);
+    let side = r.h - 2.0 * slots.pad;
+    if let Some(cover) = slots.cover {
         let draw = || match &now.cover {
             Some(image) => frame.image(image, cover, side / 2.0, alpha),
             None => frame.fill_round_rect(cover, side / 2.0, palette.placeholder.with_alpha(alpha)),
@@ -180,28 +189,68 @@ pub fn paint_collapsed(
             draw();
         }
     }
-    if c.spectrum {
-        c.look.paint(frame, palette, levels, r, alpha);
+    if let Some(x0) = slots.spectrum {
+        c.look.paint(frame, palette, levels, r, x0, alpha);
+    }
+}
+
+/// Onde a capa e o espectro ficam na pílula e o espaço livre entre eles.
+struct Slots {
+    pad: f32,
+    cover: Option<Rect>,
+    /// Começo do espectro.
+    spectrum: Option<f32>,
+    text: Rect,
+}
+
+impl Slots {
+    fn of(c: &Collapsed) -> Self {
+        let r = c.rect;
+        let pad = (r.h * 0.18).max(3.0);
+        let side = r.h - 2.0 * pad;
+        let edge = r.h / 2.0;
+        let (mut left, mut right) = (r.x + pad, r.right() - pad);
+        let (mut cover, mut spectrum) = (None, None);
+        // A capa fica na ponta; o espectro, do lado dela ou na outra ponta.
+        if c.cover {
+            if c.cover_right {
+                cover = Some(Rect::new(right - side, r.y + pad, side, side));
+                right -= side + 8.0;
+            } else {
+                cover = Some(Rect::new(left, r.y + pad, side, side));
+                left += side + 8.0;
+            }
+        }
+        if c.spectrum {
+            let w = c.look.width() + 2.0;
+            if c.spectrum_left {
+                spectrum = Some(left + 2.0);
+                left += w + 8.0;
+            } else {
+                spectrum = Some(right - w);
+                right -= w + 8.0;
+            }
+        }
+        // Sem nada numa ponta, o texto respeita a curva dela.
+        if left <= r.x + pad {
+            left = r.x + edge;
+        }
+        if right >= r.right() - pad {
+            right = r.right() - edge;
+        }
+        Self {
+            pad,
+            cover,
+            spectrum,
+            text: Rect::new(left, r.y, (right - left).max(0.0), r.h),
+        }
     }
 }
 
 /// Espaço livre da pílula (entre a capa e o espectro, quando há): onde vai
 /// a letra ou o nome da música.
-pub fn live_text_rect(r: Rect, cover: bool, spectrum: Option<&LineSpectrum>) -> Rect {
-    let pad = (r.h * 0.18).max(3.0);
-    let side = r.h - 2.0 * pad;
-    let edge = r.h / 2.0;
-    let x = if cover {
-        r.x + pad + side + 8.0
-    } else {
-        r.x + edge
-    };
-    let right = if let Some(look) = spectrum {
-        r.right() - pad - look.width() - 2.0 - 8.0
-    } else {
-        r.right() - edge
-    };
-    Rect::new(x, r.y, (right - x).max(0.0), r.h)
+pub fn live_text_rect(c: &Collapsed) -> Rect {
+    Slots::of(c).text
 }
 
 /// Um quadro da abertura: onde fica o fundo, como o conteúdo é desenhado e

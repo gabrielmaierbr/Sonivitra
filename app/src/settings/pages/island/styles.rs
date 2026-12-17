@@ -42,6 +42,8 @@ pub(crate) fn island_thumb(
         bubble: isl.bubble(),
         cover: isl.cover,
         spectrum: isl.spectrum,
+        cover_right: isl.cover_right,
+        spectrum_left: isl.spectrum_left,
         look,
         ring: isl.bubble_ring,
         angle: 0.0,
@@ -49,7 +51,7 @@ pub(crate) fn island_thumb(
     let now = sonivitra_widgets::widget::NowPlaying::default();
     island::paint_collapsed(ui.frame, palette, &now, &p.previews.levels, &c, fill, 1.0);
     if isl.tall() && isl.line_text {
-        let t = island::live_text_rect(rect, isl.cover, isl.spectrum.then_some(&look));
+        let t = island::live_text_rect(&c);
         if isl.style == "roman" {
             ui.text(
                 "夜の街に光が灯る",

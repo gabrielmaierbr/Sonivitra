@@ -85,7 +85,12 @@ pub(super) const STEPS: &[(&str, f32)] = &[
 
 /// Campos que vieram depois dos primeiros arquivos: podem faltar (ficam no
 /// padrão).
-const OPTIONAL: [&str; 1] = ["COLOR_ROMAN"];
+const OPTIONAL: [&str; 4] = [
+    "COLOR_ROMAN",
+    "ISLAND_COVER_RIGHT",
+    "ISLAND_SPECTRUM_LEFT",
+    "ISLAND_LINE_MIDDLE",
+];
 
 pub(super) fn is_hex_color(c: &str) -> bool {
     c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit())

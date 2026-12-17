@@ -55,6 +55,10 @@ pub struct Island {
     pub cover: bool,
     /// Linha recolhida com o espectro pequeno à direita.
     pub spectrum: bool,
+    /// A capa vai para a direita da linha (em vez da esquerda).
+    pub cover_right: bool,
+    /// O espectro vai para a esquerda da linha (em vez da direita).
+    pub spectrum_left: bool,
     /// Esse espectro: quantas barras, o estilo (um de
     /// [`ISLAND_SPECTRUM_STYLES`]) e a cor (um de [`ISLAND_SPECTRUM_COLORS`]).
     pub spectrum_bars: u32,
@@ -68,6 +72,9 @@ pub struct Island {
     pub line_text: bool,
     /// Texto do meio centralizado quando cabe.
     pub line_center: bool,
+    /// Centralizado no meio exato da ilha, como se a capa e o espectro não
+    /// existissem (sem passar por cima deles).
+    pub line_middle: bool,
     /// Capa recolhida girando enquanto toca.
     pub spin: bool,
     /// Cor da ilha: `black` (preto puro), `cover` (da capa), `accent` (de
@@ -183,6 +190,9 @@ impl Default for Island {
             spectrum: true,
             line_text: true,
             line_center: false,
+            line_middle: false,
+            cover_right: false,
+            spectrum_left: false,
             spin: false,
             color: "black".into(),
             collapsed_opacity: 1.0,

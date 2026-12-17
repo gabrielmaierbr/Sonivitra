@@ -6,6 +6,7 @@
 //! raio 36), na escala do círculo de cada botão.
 
 mod aqua;
+mod catppuccin;
 mod facet;
 mod fluent;
 mod frost;
@@ -34,6 +35,10 @@ pub enum Style {
     Metro,
     Material,
     Aqua,
+    CtpMacchiato,
+    CtpFrappe,
+    CtpLatte,
+    CtpMocha,
 }
 
 impl Style {
@@ -49,6 +54,10 @@ impl Style {
             "metro_buttons" => Self::Metro,
             "material_buttons" => Self::Material,
             "aqua_buttons" => Self::Aqua,
+            "ctp_macchiato_buttons" => Self::CtpMacchiato,
+            "ctp_frappe_buttons" => Self::CtpFrappe,
+            "ctp_latte_buttons" => Self::CtpLatte,
+            "ctp_mocha_buttons" => Self::CtpMocha,
             _ => return None,
         })
     }
@@ -204,6 +213,10 @@ pub fn paint(
         Style::Metro => metro::paint(&ctx),
         Style::Material => material::paint(&ctx),
         Style::Aqua => aqua::paint(&ctx),
+        Style::CtpMacchiato => catppuccin::macchiato(&ctx),
+        Style::CtpFrappe => catppuccin::frappe(&ctx),
+        Style::CtpLatte => catppuccin::latte(&ctx),
+        Style::CtpMocha => catppuccin::mocha(&ctx),
     };
     (ctx.col(ink, 1.0), face.r * size)
 }

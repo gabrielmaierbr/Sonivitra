@@ -31,7 +31,7 @@ pub struct Effects {
 }
 
 /// Efeitos de letra com as cores de cada um.
-pub const LYRICS: [(&str, &str, &str); 10] = [
+pub const LYRICS: [(&str, &str, &str); 14] = [
     ("wash", "#6DE5EF", "#A293FF"),
     ("dew", "#FFD892", "#FFA5AE"),
     ("echo", "#FF96CE", "#B291FF"),
@@ -42,10 +42,14 @@ pub const LYRICS: [(&str, &str, &str); 10] = [
     ("metro_lyrics", "#46B5FF", "#0078D4"),
     ("material_lyrics", "#D0BCFF", "#9971E2"),
     ("aqua_lyrics", "#FFD1CA", "#F38397"),
+    ("ctp_macchiato_lyrics", "#7DC4E4", "#B7BDF8"),
+    ("ctp_frappe_lyrics", "#BABBF1", "#EEBEBE"),
+    ("ctp_latte_lyrics", "#8839EF", "#FE640B"),
+    ("ctp_mocha_lyrics", "#CBA6F7", "#F5C2E7"),
 ];
 
 /// Efeitos de progresso com as cores de cada um.
-pub const PROGRESS: [(&str, &str, &str); 10] = [
+pub const PROGRESS: [(&str, &str, &str); 14] = [
     ("comet", "#60E4FF", "#9782FF"),
     ("terrain", "#FFB369", "#FF7077"),
     ("stars", "#D9B1FF", "#8881FF"),
@@ -56,10 +60,14 @@ pub const PROGRESS: [(&str, &str, &str); 10] = [
     ("metro_progress", "#46B5FF", "#0078D4"),
     ("material_progress", "#D0BCFF", "#9971E2"),
     ("aqua_progress", "#FFD1CA", "#F38397"),
+    ("ctp_macchiato_progress", "#7DC4E4", "#B7BDF8"),
+    ("ctp_frappe_progress", "#BABBF1", "#81C8BE"),
+    ("ctp_latte_progress", "#8839EF", "#FE640B"),
+    ("ctp_mocha_progress", "#CBA6F7", "#F5C2E7"),
 ];
 
 /// Efeitos de botões com as cores de cada um.
-pub const BUTTONS: [(&str, &str, &str); 10] = [
+pub const BUTTONS: [(&str, &str, &str); 14] = [
     ("satellite", "#BBA2FF", "#76DFFF"),
     ("keys", "#FFAE68", "#FF805E"),
     ("wing", "#80F4D3", "#6DB1FF"),
@@ -70,10 +78,14 @@ pub const BUTTONS: [(&str, &str, &str); 10] = [
     ("metro_buttons", "#46B5FF", "#0078D4"),
     ("material_buttons", "#D0BCFF", "#9971E2"),
     ("aqua_buttons", "#FFD1CA", "#F38397"),
+    ("ctp_macchiato_buttons", "#7DC4E4", "#B7BDF8"),
+    ("ctp_frappe_buttons", "#BABBF1", "#EEBEBE"),
+    ("ctp_latte_buttons", "#8839EF", "#FE640B"),
+    ("ctp_mocha_buttons", "#CBA6F7", "#F5C2E7"),
 ];
 
 /// Efeitos de capa com as cores de cada um.
-pub const COVER: [(&str, &str, &str); 10] = [
+pub const COVER: [(&str, &str, &str); 14] = [
     ("arch", "#FFB065", "#FF7284"),
     ("rosette", "#FC99C8", "#B17BFF"),
     ("gem", "#56E8D1", "#545CE2"),
@@ -84,11 +96,15 @@ pub const COVER: [(&str, &str, &str); 10] = [
     ("metro_cover", "#46B5FF", "#0078D4"),
     ("material_cover", "#D0BCFF", "#9971E2"),
     ("aqua_cover", "#FFD1CA", "#F38397"),
+    ("ctp_macchiato_cover", "#7DC4E4", "#B7BDF8"),
+    ("ctp_frappe_cover", "#BABBF1", "#EEBEBE"),
+    ("ctp_latte_cover", "#8839EF", "#FE640B"),
+    ("ctp_mocha_cover", "#CBA6F7", "#F5C2E7"),
 ];
 
 /// Movimentos da ilha com as cores de cada um (guardados na ilha, não no
 /// desenho).
-pub const MOTION: [(&str, &str, &str); 10] = [
+pub const MOTION: [(&str, &str, &str); 14] = [
     ("fusion", "#B4A2FF", "#6BC8FF"),
     ("horizon", "#64ECDE", "#8C9FFF"),
     ("shutter", "#FFC375", "#FF7A83"),
@@ -99,6 +115,10 @@ pub const MOTION: [(&str, &str, &str); 10] = [
     ("metro_motion", "#46B5FF", "#0078D4"),
     ("material_motion", "#D0BCFF", "#9971E2"),
     ("aqua_motion", "#FFD1CA", "#F38397"),
+    ("ctp_macchiato_motion", "#7DC4E4", "#B7BDF8"),
+    ("ctp_frappe_motion", "#BABBF1", "#EEBEBE"),
+    ("ctp_latte_motion", "#8839EF", "#FE640B"),
+    ("ctp_mocha_motion", "#CBA6F7", "#F5C2E7"),
 ];
 
 fn is_hex(c: &str) -> bool {

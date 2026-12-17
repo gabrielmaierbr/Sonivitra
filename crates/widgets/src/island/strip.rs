@@ -14,6 +14,9 @@ use crate::widget::{MediaWidget, NowPlaying};
 pub struct StripText {
     /// No meio quando cabe.
     pub center: bool,
+    /// Com `center`: a pílula inteira, para centralizar no meio exato dela
+    /// (sem passar por cima da capa e do espectro).
+    pub whole: Option<Rect>,
     /// Tocando: a linha cantada; pausada, o nome da música.
     pub playing: bool,
     /// Destaque por sílaba da linha recolhida (a ilha aberta tem o dela).
@@ -82,9 +85,15 @@ impl MediaWidget {
     ) {
         let StripText {
             center,
+            whole,
             playing,
             words,
         } = opts;
+        // Onde começa um texto centralizado de largura `full` que cabe em `r`.
+        let place = |full: f32, r: Rect| match whole {
+            Some(w) => (w.x + (w.w - full) / 2.0).clamp(r.x, (r.right() - full).max(r.x)),
+            None => r.x + (r.w - full) / 2.0,
+        };
         if alpha <= 0.0 || r.w < 12.0 {
             return;
         }
@@ -93,7 +102,7 @@ impl MediaWidget {
         let middle = |text: &str, r: Rect| {
             let full = style.measure(text, 100_000.0).0;
             if center && full < r.w {
-                Rect::new(r.x + (r.w - full) / 2.0, r.y, full + 2.0, r.h)
+                Rect::new(place(full, r), r.y, full + 2.0, r.h)
             } else {
                 r
             }
@@ -132,7 +141,7 @@ impl MediaWidget {
                     let at_x = if overflow > 0.5 {
                         Rect::new(r.x - overflow * ease, r.y, full + 2.0, r.h)
                     } else if center {
-                        Rect::new(r.x + (r.w - full) / 2.0, r.y, full + 2.0, r.h)
+                        Rect::new(place(full, r), r.y, full + 2.0, r.h)
                     } else {
                         r
                     };
@@ -151,7 +160,7 @@ impl MediaWidget {
                         let tr = if overflow > 0.5 {
                             Rect::new(r.x - overflow * ease, r.y, full + 2.0, r.h)
                         } else if center {
-                            Rect::new(r.x + (r.w - full) / 2.0, r.y, full + 2.0, r.h)
+                            Rect::new(place(full, r), r.y, full + 2.0, r.h)
                         } else {
                             Rect::new(r.x, r.y, full + 2.0, r.h)
                         };

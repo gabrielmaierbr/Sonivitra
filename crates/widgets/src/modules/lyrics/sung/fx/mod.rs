@@ -6,6 +6,7 @@
 //! e o trecho dela já cantado, e como pintar o texto dentro de um pedaço.
 
 mod aqua;
+mod catppuccin;
 mod dew;
 mod echo;
 mod fluent;
@@ -35,6 +36,10 @@ pub enum Style {
     Metro,
     Material,
     Aqua,
+    CtpMacchiato,
+    CtpFrappe,
+    CtpLatte,
+    CtpMocha,
 }
 
 impl Style {
@@ -50,6 +55,10 @@ impl Style {
             "metro_lyrics" => Self::Metro,
             "material_lyrics" => Self::Material,
             "aqua_lyrics" => Self::Aqua,
+            "ctp_macchiato_lyrics" => Self::CtpMacchiato,
+            "ctp_frappe_lyrics" => Self::CtpFrappe,
+            "ctp_latte_lyrics" => Self::CtpLatte,
+            "ctp_mocha_lyrics" => Self::CtpMocha,
             _ => return None,
         })
     }
@@ -239,6 +248,10 @@ pub fn paint(
         Style::Metro => metro::paint(&ctx),
         Style::Material => material::paint(&ctx),
         Style::Aqua => aqua::paint(&ctx),
+        Style::CtpMacchiato => catppuccin::macchiato(&ctx),
+        Style::CtpFrappe => catppuccin::frappe(&ctx),
+        Style::CtpLatte => catppuccin::latte(&ctx),
+        Style::CtpMocha => catppuccin::mocha(&ctx),
     }
 }
 

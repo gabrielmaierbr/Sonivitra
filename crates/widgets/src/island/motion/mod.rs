@@ -7,6 +7,7 @@
 //! (0 = recolhida, 1 = aberta); ao fechar, o movimento volta.
 
 mod aqua;
+mod catppuccin;
 mod damped;
 mod eclipse;
 mod fluent;
@@ -36,6 +37,10 @@ pub enum Style {
     Metro,
     Material,
     Aqua,
+    CtpMacchiato,
+    CtpFrappe,
+    CtpLatte,
+    CtpMocha,
 }
 
 impl Style {
@@ -51,6 +56,10 @@ impl Style {
             "metro_motion" => Self::Metro,
             "material_motion" => Self::Material,
             "aqua_motion" => Self::Aqua,
+            "ctp_macchiato_motion" => Self::CtpMacchiato,
+            "ctp_frappe_motion" => Self::CtpFrappe,
+            "ctp_latte_motion" => Self::CtpLatte,
+            "ctp_mocha_motion" => Self::CtpMocha,
             _ => return None,
         })
     }
@@ -180,6 +189,10 @@ impl Motion {
             Style::Metro => metro::frame(&s),
             Style::Material => material::frame(&s),
             Style::Aqua => aqua::frame(&s),
+            Style::CtpMacchiato => catppuccin::macchiato(&s),
+            Style::CtpFrappe => catppuccin::frappe(&s),
+            Style::CtpLatte => catppuccin::latte(&s),
+            Style::CtpMocha => catppuccin::mocha(&s),
         }
     }
 
@@ -190,6 +203,7 @@ impl Motion {
             Style::Shutter => shutter::paint(p),
             Style::Eclipse => eclipse::paint(p, self.a),
             Style::Fold => fold::paint(p, self.a, self.b),
+            Style::CtpFrappe => catppuccin::frappe_paint(p, self.a, self.b),
             _ => {}
         }
     }
@@ -199,6 +213,8 @@ impl Motion {
         match self.style {
             Style::Fluent => fluent::paint(p),
             Style::Metro => metro::paint(p, self.a),
+            Style::CtpMacchiato => catppuccin::macchiato_over(p, self.a, self.b),
+            Style::CtpMocha => catppuccin::mocha_over(p, self.a, self.b),
             _ => {}
         }
     }
@@ -220,7 +236,7 @@ mod tests {
         for key in sonivitra_storage::portable::FxKind::Motion.styles() {
             assert!(Style::parse(key).is_some(), "{key}");
         }
-        assert_eq!(all().len(), 10);
+        assert_eq!(all().len(), 14);
     }
 
     #[test]

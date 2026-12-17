@@ -14,11 +14,11 @@ pub const PREFIX: &str = "catalog:";
 
 /// Grupos da galeria, na ordem em que aparecem. Os essenciais são os
 /// genéricos (cores da capa, sem tema fixo).
-pub const GROUPS: [&str; 4] = ["generic", "os", "themes", "creative"];
+pub const GROUPS: [&str; 5] = ["generic", "os", "themes", "catppuccin", "creative"];
 
 /// Chave, grupo e texto de cada estilo, na ordem da galeria. Um widget e
 /// uma ilha de mesma chave combinam.
-pub(crate) const WIDGETS: [(&str, &str, &str); 36] = [
+pub(crate) const WIDGETS: [(&str, &str, &str); 52] = [
     (
         "padrao",
         "generic",
@@ -195,9 +195,89 @@ pub(crate) const WIDGETS: [(&str, &str, &str); 36] = [
         "creative",
         include_str!("../../presets/widgets/estudiopro.rs"),
     ),
+    (
+        "ctpmacchiatosafira",
+        "catppuccin",
+        include_str!("../../presets/widgets/ctpmacchiatosafira.rs"),
+    ),
+    (
+        "ctpmacchiatopessego",
+        "catppuccin",
+        include_str!("../../presets/widgets/ctpmacchiatopessego.rs"),
+    ),
+    (
+        "ctpmacchiatomalva",
+        "catppuccin",
+        include_str!("../../presets/widgets/ctpmacchiatomalva.rs"),
+    ),
+    (
+        "ctpmacchiatoamarelo",
+        "catppuccin",
+        include_str!("../../presets/widgets/ctpmacchiatoamarelo.rs"),
+    ),
+    (
+        "ctpfrappelavanda",
+        "catppuccin",
+        include_str!("../../presets/widgets/ctpfrappelavanda.rs"),
+    ),
+    (
+        "ctpfrappeflamingo",
+        "catppuccin",
+        include_str!("../../presets/widgets/ctpfrappeflamingo.rs"),
+    ),
+    (
+        "ctpfrappeverde",
+        "catppuccin",
+        include_str!("../../presets/widgets/ctpfrappeverde.rs"),
+    ),
+    (
+        "ctpfrappemalva",
+        "catppuccin",
+        include_str!("../../presets/widgets/ctpfrappemalva.rs"),
+    ),
+    (
+        "ctplattemalva",
+        "catppuccin",
+        include_str!("../../presets/widgets/ctplattemalva.rs"),
+    ),
+    (
+        "ctplattepessego",
+        "catppuccin",
+        include_str!("../../presets/widgets/ctplattepessego.rs"),
+    ),
+    (
+        "ctplatteteal",
+        "catppuccin",
+        include_str!("../../presets/widgets/ctplatteteal.rs"),
+    ),
+    (
+        "ctplatteazul",
+        "catppuccin",
+        include_str!("../../presets/widgets/ctplatteazul.rs"),
+    ),
+    (
+        "ctpmocharosa",
+        "catppuccin",
+        include_str!("../../presets/widgets/ctpmocharosa.rs"),
+    ),
+    (
+        "ctpmochaazul",
+        "catppuccin",
+        include_str!("../../presets/widgets/ctpmochaazul.rs"),
+    ),
+    (
+        "ctpmochacereja",
+        "catppuccin",
+        include_str!("../../presets/widgets/ctpmochacereja.rs"),
+    ),
+    (
+        "ctpmochalavanda",
+        "catppuccin",
+        include_str!("../../presets/widgets/ctpmochalavanda.rs"),
+    ),
 ];
 
-pub(crate) const ISLANDS: [(&str, &str, &str); 36] = [
+pub(crate) const ISLANDS: [(&str, &str, &str); 52] = [
     (
         "iadaptativa",
         "generic",
@@ -373,6 +453,86 @@ pub(crate) const ISLANDS: [(&str, &str, &str); 36] = [
         "iesticar",
         "creative",
         include_str!("../../presets/islands/iesticar.rs"),
+    ),
+    (
+        "ictpmacchiatoteal",
+        "catppuccin",
+        include_str!("../../presets/islands/ictpmacchiatoteal.rs"),
+    ),
+    (
+        "ictpmacchiatosafira",
+        "catppuccin",
+        include_str!("../../presets/islands/ictpmacchiatosafira.rs"),
+    ),
+    (
+        "ictpmacchiatopessego",
+        "catppuccin",
+        include_str!("../../presets/islands/ictpmacchiatopessego.rs"),
+    ),
+    (
+        "ictpmacchiatomalva",
+        "catppuccin",
+        include_str!("../../presets/islands/ictpmacchiatomalva.rs"),
+    ),
+    (
+        "ictpfrappeceu",
+        "catppuccin",
+        include_str!("../../presets/islands/ictpfrappeceu.rs"),
+    ),
+    (
+        "ictpfrappelavanda",
+        "catppuccin",
+        include_str!("../../presets/islands/ictpfrappelavanda.rs"),
+    ),
+    (
+        "ictpfrappeflamingo",
+        "catppuccin",
+        include_str!("../../presets/islands/ictpfrappeflamingo.rs"),
+    ),
+    (
+        "ictpfrappeverde",
+        "catppuccin",
+        include_str!("../../presets/islands/ictpfrappeverde.rs"),
+    ),
+    (
+        "ictplatterosa",
+        "catppuccin",
+        include_str!("../../presets/islands/ictplatterosa.rs"),
+    ),
+    (
+        "ictplattemalva",
+        "catppuccin",
+        include_str!("../../presets/islands/ictplattemalva.rs"),
+    ),
+    (
+        "ictplattepessego",
+        "catppuccin",
+        include_str!("../../presets/islands/ictplattepessego.rs"),
+    ),
+    (
+        "ictplatteteal",
+        "catppuccin",
+        include_str!("../../presets/islands/ictplatteteal.rs"),
+    ),
+    (
+        "ictpmochaeclipse",
+        "catppuccin",
+        include_str!("../../presets/islands/ictpmochaeclipse.rs"),
+    ),
+    (
+        "ictpmocharosa",
+        "catppuccin",
+        include_str!("../../presets/islands/ictpmocharosa.rs"),
+    ),
+    (
+        "ictpmochaazul",
+        "catppuccin",
+        include_str!("../../presets/islands/ictpmochaazul.rs"),
+    ),
+    (
+        "ictpmochacereja",
+        "catppuccin",
+        include_str!("../../presets/islands/ictpmochacereja.rs"),
     ),
 ];
 
