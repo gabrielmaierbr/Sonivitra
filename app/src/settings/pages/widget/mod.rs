@@ -1,25 +1,29 @@
-//! Página de um widget: fonte, aparência, letra e comportamento.
+//! Página de um widget: nome, onde ele fica e um cartão para cada parte
+//! (Música, Lugar, Estilo e Comportamento), cada uma numa página com a
+//! prévia no alto. O widget aberto de uma ilha mostra tudo numa página só.
 
 use sonivitra_render::Rect;
 use sonivitra_storage::Source as SourceConfig;
 
-use crate::settings::modules::card::{card_height, card_text, setting_card};
+use crate::settings::modules::card::{card_height, card_text, nav_card, setting_card};
 use crate::settings::modules::color::element_colors;
 use crate::settings::modules::combo::combo_setting;
 use crate::settings::modules::common::{
     animation_speed_setting, buttons_settings, controls_combo, fps_setting, hide_idle_setting,
     peek_seconds_setting,
 };
-use crate::settings::modules::heading::{crumb, section};
+use crate::settings::modules::heading::{crumb, crumbs, section};
 use crate::settings::modules::hero::preview_hero_as;
 use crate::settings::modules::lyrics_options::lyrics_options;
-use crate::settings::modules::source::app_label;
+use crate::settings::modules::source::{app_label, source_summary};
 use crate::settings::modules::toggle::toggle_setting;
-use crate::settings::pages::widget::place::section_place;
 use crate::settings::ui::{Ui, icon, id};
-use crate::settings::{Model, Page, PageCtx, parent_page, style};
+use crate::settings::{Model, Page, PageCtx, Part, parent_page, style};
 
 pub(crate) mod place;
+
+/// As partes da página do widget, na ordem.
+const PARTS: [Part; 4] = [Part::Music, Part::Place, Part::Style, Part::Behavior];
 
 pub(crate) fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
     let s = model.strings;
@@ -27,55 +31,283 @@ pub(crate) fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: 
         *p.target = Some(Page::Widgets);
         return;
     };
-
-    // Trilha: "Widgets > nome" (ou "Ilha dinâmica > nome"); o primeiro
-    // item volta à lista.
+    if model.config.widgets[index].placement.on_island() {
+        island_opened(ui, p, model, index);
+        return;
+    }
+    // Trilha "Widgets > nome": o primeiro item volta à lista.
     let name = model.config.widgets[index].name.clone();
-    let island = model.config.widgets[index].placement.on_island();
-    // Numa ilha: "nome da ilha > Widget aberto".
-    let (parent, here) = if island {
-        (name.as_str(), s.get("island.opened"))
-    } else {
-        (s.get("widgets.title"), name.as_str())
-    };
-    if crumb(ui, p, parent, here) {
-        *p.target = Some(parent_page(model.config, wid));
+    if crumb(ui, p, s.get("widgets.title"), &name) {
+        *p.target = Some(Page::Widgets);
     }
     let config = model.config.widgets[index].clone();
-    // Numa ilha, esta é a página do widget aberto: a prévia mostra ele.
-    preview_hero_as(p, &config, island);
-    if island {
-        *p.island = Some(wid);
-    } else {
-        // Nome (o da ilha fica na aba dela).
-        let (_, c) = setting_card(
+    preview_hero_as(p, &config, false);
+    // Nome e onde fica.
+    let (_, c) = setting_card(
+        ui,
+        p,
+        icon::RENAME,
+        s.get("name.title"),
+        s.get("name.desc"),
+        260.0,
+    );
+    let r = Rect::new(c.x, c.y + (c.h - 32.0) / 2.0, c.w, 32.0);
+    if let Some(new_name) = ui.text_box(id("name"), r, &name, 40) {
+        model.config.widgets[index].name = new_name;
+        p.changed();
+    }
+    place::surface_setting(ui, p, model, index);
+
+    // Um cartão por parte, cada uma na sua página.
+    p.y += 16.0;
+    for part in PARTS {
+        let desc = part_summary(model, index, part);
+        if nav_card(
             ui,
             p,
-            icon::RENAME,
-            s.get("name.title"),
-            s.get("name.desc"),
-            260.0,
-        );
-        let r = Rect::new(c.x, c.y + (c.h - 32.0) / 2.0, c.w, 32.0);
-        if let Some(new_name) = ui.text_box(id("name"), r, &name, 40) {
-            model.config.widgets[index].name = new_name;
-            p.changed();
+            &format!("{part:?}"),
+            part.glyph(),
+            s.get(part.title_key()),
+            &desc,
+        ) {
+            *p.target = Some(Page::Part(wid, part));
         }
     }
 
-    // Fonte (a da ilha fica na página dela, à vista).
-    if !island {
-        source_section(ui, p, model, index);
-    }
+    // Remover fica à parte, longe das opções.
+    p.y += 16.0;
+    remove_card(ui, p, model, wid);
+}
 
-    // Na barra o desenho segue a altura da barra: sem galeria nem editor.
-    let styled = island || !section_place(ui, p, model, index);
-    if styled {
-        style::section_style(ui, p, model, index);
+/// O resumo de cada parte, embaixo do título do cartão.
+fn part_summary(model: &Model, index: usize, part: Part) -> String {
+    let s = model.strings;
+    let w = &model.config.widgets[index];
+    let bar = w.placement.on_taskbar();
+    match part {
+        Part::Music => source_summary(&w.source, s),
+        Part::Place if bar => s.get("part.place.taskbar").to_string(),
+        Part::Place => s.get("part.place.desktop").to_string(),
+        Part::Style if bar => s.get("part.style.taskbar").to_string(),
+        Part::Style => {
+            let current = crate::settings::pages::styles::current_label(model, index, false);
+            if current.is_empty() {
+                s.get("part.style.desc").to_string()
+            } else {
+                current
+            }
+        }
+        Part::Behavior if bar => s.get("part.behavior.taskbar").to_string(),
+        Part::Behavior => s.get("part.behavior.desc").to_string(),
+        _ => String::new(),
     }
+}
 
-    // Cores.
-    section(ui, p, s.get("section.colors"));
+/// Uma parte do widget, na página dela: "Widgets > nome > parte" (os
+/// componentes ficam dentro de Estilo).
+pub(crate) fn page_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32, part: Part) {
+    let s = model.strings;
+    let Some(index) = model.config.widgets.iter().position(|w| w.id == wid) else {
+        *p.target = Some(Page::Widgets);
+        return;
+    };
+    // A ilha tem as páginas dela.
+    if model.config.widgets[index].placement.on_island() {
+        *p.target = Some(Page::Widget(wid));
+        return;
+    }
+    let name = model.config.widgets[index].name.clone();
+    let mut parents = vec![s.get("widgets.title"), name.as_str()];
+    if part.in_style() {
+        parents.push(s.get("section.style"));
+    }
+    match crumbs(ui, p, &parents, s.get(part.title_key())) {
+        Some(0) => *p.target = Some(Page::Widgets),
+        Some(1) => *p.target = Some(Page::Widget(wid)),
+        Some(_) => *p.target = Some(Page::Part(wid, Part::Style)),
+        None => {}
+    }
+    let config = model.config.widgets[index].clone();
+    preview_hero_as(p, &config, false);
+    match part {
+        Part::Music => music_part(ui, p, model, index),
+        Part::Place => place_part(ui, p, model, index),
+        Part::Style => style_part(ui, p, model, index),
+        Part::Behavior => behavior_part(ui, p, model, index),
+        Part::Cover => style::cover_settings(ui, p, model, index),
+        Part::Text => style::text_settings(ui, p, model, index),
+        Part::Spectrum => style::spectrum_settings(ui, p, model, index),
+        Part::Picture => style::picture_settings(ui, p, model, index),
+        Part::Background => style::background_settings(ui, p, model, index),
+        Part::Colors => colors_settings(ui, p, model, index),
+        Part::Buttons => buttons_part(ui, p, model, index),
+    }
+}
+
+/// Música: o que seguir e tudo da letra deste widget.
+fn music_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    let s = model.strings;
+    source_settings(ui, p, model, index);
+    if !model.config.lyrics.enabled {
+        return;
+    }
+    section(ui, p, s.get("section.lyrics"));
+    romanize_setting(ui, p, model, index);
+    if model.config.widgets[index].placement.on_taskbar() {
+        place::bar_lyrics(ui, p, model, index);
+    }
+    lyrics_options(ui, p, model, index);
+}
+
+/// Romanização escolhida em Letras: este widget usa ou não.
+fn romanize_setting(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    let s = model.strings;
+    if model.config.lyrics.enabled
+        && model.config.lyrics.romanization != "off"
+        && let Some(v) = toggle_setting(
+            ui,
+            p,
+            "widget_romanize",
+            icon::GLOBE,
+            s.get("widget_roman.title"),
+            s.get("widget_roman.desc"),
+            model.config.widgets[index].romanize,
+        )
+    {
+        model.config.widgets[index].romanize = v;
+        p.changed();
+    }
+}
+
+/// Lugar: na barra, o jeito dela; na área de trabalho, mouse e tamanho.
+fn place_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    if model.config.widgets[index].placement.on_taskbar() {
+        place::bar_layout(ui, p, model, index);
+        return;
+    }
+    locked_setting(ui, p, model, index);
+    let s = model.strings;
+    let through = model.config.widgets[index].placement.click_through;
+    if let Some(v) = toggle_setting(
+        ui,
+        p,
+        "clickthrough",
+        icon::MOUSE,
+        s.get("clickthrough.title"),
+        s.get("clickthrough.desc"),
+        through,
+    ) {
+        model.config.widgets[index].placement.click_through = v;
+        p.changed();
+    }
+    style::size_setting(ui, p, model, index);
+}
+
+/// Travar a posição (arrastar não move).
+fn locked_setting(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    let s = model.strings;
+    let locked = model.config.widgets[index].placement.locked;
+    if let Some(v) = toggle_setting(
+        ui,
+        p,
+        "locked",
+        icon::LOCK,
+        s.get("locked.title"),
+        s.get("locked.desc"),
+        locked,
+    ) {
+        model.config.widgets[index].placement.locked = v;
+        p.changed();
+    }
+}
+
+/// Estilo: estilos prontos, editor, um cartão por componente e
+/// compartilhar. Na barra o desenho segue a barra: só as cores.
+fn style_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    let s = model.strings;
+    if model.config.widgets[index].placement.on_taskbar() {
+        colors_settings(ui, p, model, index);
+        return;
+    }
+    style::style_header(ui, p, model, index);
+    section(ui, p, s.get("part.components"));
+    let wid = model.config.widgets[index].id;
+    for part in Part::COMPONENTS {
+        if nav_card(
+            ui,
+            p,
+            &format!("{part:?}"),
+            part.glyph(),
+            s.get(part.title_key()),
+            "",
+        ) {
+            *p.target = Some(Page::Part(wid, part));
+        }
+    }
+    section(ui, p, s.get("section.share"));
+    style::share_card(ui, p, model, index);
+}
+
+/// Comportamento: mostrar, atalho, por cima, quadros, animações e pausa.
+fn behavior_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    let s = model.strings;
+    let hidden = model.config.widgets[index].hidden;
+    if let Some(v) = toggle_setting(
+        ui,
+        p,
+        "visible",
+        icon::VIEW,
+        s.get("visible.title"),
+        s.get("visible.desc"),
+        !hidden,
+    ) {
+        model.config.widgets[index].hidden = !v;
+        p.changed();
+    }
+    // Na barra não há "por cima" nem atalho: ela já está sempre à vista.
+    if !model.config.widgets[index].placement.on_taskbar() {
+        let accept = model.config.widgets[index].placement.peek;
+        if let Some(v) = toggle_setting(
+            ui,
+            p,
+            "accept_peek",
+            icon::VIEW,
+            s.get("accept_peek.title"),
+            "",
+            accept,
+        ) {
+            model.config.widgets[index].placement.peek = v;
+            p.changed();
+        }
+        if model.config.widgets[index].placement.peek {
+            peek_seconds_setting(ui, p, model, index);
+        }
+        let on_top = model.config.widgets[index].placement.on_top;
+        if let Some(v) = toggle_setting(
+            ui,
+            p,
+            "on_top",
+            icon::PIN,
+            s.get("on_top.title"),
+            "",
+            on_top,
+        ) {
+            model.config.widgets[index].placement.on_top = v;
+            p.changed();
+        }
+        // Por cima de tudo, ele pode atrapalhar um aplicativo: some nele.
+        if on_top && crate::settings::modules::hide_apps::hide_apps_setting(ui, p, model, index) {
+            p.changed();
+        }
+    }
+    fps_setting(ui, p, model, index);
+    animation_speed_setting(ui, p, model, index);
+    hide_idle_setting(ui, p, model, index);
+}
+
+/// Cores: de onde vêm, claro ou escuro e as de cada parte.
+fn colors_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    let s = model.strings;
     let wc = &model.config.widgets[index];
     let schemes = ["cover", "accent", "wallpaper", "brand"];
     let options: Vec<String> = [
@@ -105,41 +337,40 @@ pub(crate) fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: 
         p.changed();
     }
     // Claro ou escuro (na ilha, o automático é escuro).
-    {
-        let themes = sonivitra_storage::THEMES;
-        let options: Vec<String> = themes
-            .iter()
-            .map(|t| s.get(&format!("theme.{t}")).to_string())
-            .collect();
-        let current = &model.config.widgets[index].appearance.theme;
-        let sel = themes.iter().position(|t| t == current).unwrap_or(0);
-        if let Some(i) = combo_setting(
-            ui,
-            p,
-            "theme",
-            icon::THEME,
-            s.get("theme.title"),
-            "",
-            &options,
-            sel,
-        ) {
-            model.config.widgets[index].appearance.theme = themes[i].into();
-            p.changed();
-        }
+    let themes = sonivitra_storage::THEMES;
+    let options: Vec<String> = themes
+        .iter()
+        .map(|t| s.get(&format!("theme.{t}")).to_string())
+        .collect();
+    let current = &model.config.widgets[index].appearance.theme;
+    let sel = themes.iter().position(|t| t == current).unwrap_or(0);
+    if let Some(i) = combo_setting(
+        ui,
+        p,
+        "theme",
+        icon::THEME,
+        s.get("theme.title"),
+        "",
+        &options,
+        sel,
+    ) {
+        model.config.widgets[index].appearance.theme = themes[i].into();
+        p.changed();
     }
     element_colors(ui, p, model, index);
+}
 
-    // Botões de reprodução (na barra, são um item da lista "Itens na barra").
-    let on_bar = model.config.widgets[index].placement.on_taskbar();
-    if !on_bar {
-        section(ui, p, s.get("section.controls"));
+/// Botões de reprodução: onde ficam e o estilo deles (na barra, são um item
+/// da lista "Itens na barra").
+fn buttons_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    if model.config.widgets[index].placement.on_taskbar() {
+        return;
     }
-    if !on_bar && let Some(c) = controls_combo(ui, p, model, index) {
+    if let Some(c) = controls_combo(ui, p, model, index) {
         model.config.widgets[index].appearance.controls = c.into();
         p.changed();
     }
-    if !on_bar
-        && model.config.widgets[index].appearance.controls != "none"
+    if model.config.widgets[index].appearance.controls != "none"
         && let Some((b, fx)) = buttons_settings(ui, p, model, index)
     {
         let d = &mut model.config.widgets[index].design;
@@ -147,154 +378,39 @@ pub(crate) fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: 
         d.effects.buttons = fx;
         p.changed();
     }
-    // Na tela, mouse e música.
-    let wc = &model.config.widgets[index];
-    let (hidden, locked, through) = (wc.hidden, wc.placement.locked, wc.placement.click_through);
-    // A ilha se mostra e se esconde na aba dela.
-    if !island {
-        section(ui, p, s.get("section.screen"));
-    }
-    if !island
-        && let Some(v) = toggle_setting(
-            ui,
-            p,
-            "visible",
-            icon::VIEW,
-            s.get("visible.title"),
-            s.get("visible.desc"),
-            !hidden,
-        )
-    {
-        model.config.widgets[index].hidden = !v;
-        p.changed();
-    }
-    let on_bar = model.config.widgets[index].placement.on_taskbar();
-    let island_line = island && !model.config.widgets[index].island.bubble();
-    // A ilha cuida dos cliques e fica sempre por cima.
-    let on_bar = on_bar || island;
-    let on_top = model.config.widgets[index].placement.on_top;
-    if !on_bar
-        && let Some(v) = toggle_setting(
-            ui,
-            p,
-            "on_top",
-            icon::PIN,
-            s.get("on_top.title"),
-            "",
-            on_top,
-        )
-    {
-        model.config.widgets[index].placement.on_top = v;
-        p.changed();
-    }
-    // Por cima de tudo, ele pode atrapalhar um aplicativo: some nele.
-    if !on_bar
-        && on_top
-        && crate::settings::modules::hide_apps::hide_apps_setting(ui, p, model, index)
-    {
-        p.changed();
-    }
-    let accept = model.config.widgets[index].placement.peek;
-    if !on_bar
-        && let Some(v) = toggle_setting(
-            ui,
-            p,
-            "accept_peek",
-            icon::VIEW,
-            s.get("accept_peek.title"),
-            "",
-            accept,
-        )
-    {
-        model.config.widgets[index].placement.peek = v;
-        p.changed();
-    }
-    if !on_bar && model.config.widgets[index].placement.peek {
-        peek_seconds_setting(ui, p, model, index);
-    }
-    // A ilha tem a sua na aba dela.
-    if !island {
-        fps_setting(ui, p, model, index);
-        animation_speed_setting(ui, p, model, index);
-    }
+}
 
-    // Mouse: a ilha em linha cuida sozinha dos cliques (sem nada aqui).
-    let on_desktop = !model.config.widgets[index].placement.on_taskbar() && !island;
-    if on_desktop || (island && !island_line) {
+/// O widget aberto de uma ilha: tudo do desenho numa página só.
+fn island_opened(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    let s = model.strings;
+    let wid = model.config.widgets[index].id;
+    let name = model.config.widgets[index].name.clone();
+    if crumb(ui, p, &name, s.get("island.opened")) {
+        *p.target = Some(parent_page(model.config, wid));
+    }
+    let config = model.config.widgets[index].clone();
+    preview_hero_as(p, &config, true);
+    *p.island = Some(wid);
+    style::section_style(ui, p, model, index);
+    section(ui, p, s.get("section.colors"));
+    colors_settings(ui, p, model, index);
+    section(ui, p, s.get("section.controls"));
+    buttons_part(ui, p, model, index);
+    // A bolha se arrasta: pode travar. A linha cuida sozinha dos cliques.
+    if model.config.widgets[index].island.bubble() {
         section(ui, p, s.get("section.mouse"));
+        locked_setting(ui, p, model, index);
     }
-    let on_bar = model.config.widgets[index].placement.on_taskbar();
-    if !on_bar
-        && !island_line
-        && let Some(v) = toggle_setting(
-            ui,
-            p,
-            "locked",
-            icon::LOCK,
-            s.get("locked.title"),
-            s.get("locked.desc"),
-            locked,
-        )
-    {
-        model.config.widgets[index].placement.locked = v;
-        p.changed();
-    }
-    let on_bar = on_bar || island;
-    if !on_bar
-        && let Some(v) = toggle_setting(
-            ui,
-            p,
-            "clickthrough",
-            icon::MOUSE,
-            s.get("clickthrough.title"),
-            s.get("clickthrough.desc"),
-            through,
-        )
-    {
-        model.config.widgets[index].placement.click_through = v;
-        p.changed();
-    }
-
-    section(ui, p, s.get("section.music"));
-    // Sem música: a ilha encolhe ou some pela aba dela.
-    if !island {
-        hide_idle_setting(ui, p, model, index);
-    }
-    // Romanização escolhida em Letras: este widget usa ou não.
-    if model.config.lyrics.enabled
-        && model.config.lyrics.romanization != "off"
-        && let Some(v) = toggle_setting(
-            ui,
-            p,
-            "widget_romanize",
-            icon::GLOBE,
-            s.get("widget_roman.title"),
-            s.get("widget_roman.desc"),
-            model.config.widgets[index].romanize,
-        )
-    {
-        model.config.widgets[index].romanize = v;
-        p.changed();
-    }
-
-    // Letra deste widget: efeito por sílaba, trechos sem canto e desfoque.
     if model.config.lyrics.enabled {
         section(ui, p, s.get("section.lyrics"));
+        romanize_setting(ui, p, model, index);
         lyrics_options(ui, p, model, index);
     }
+}
 
-    // O widget da ilha é parte dela: compartilhar e remover ficam na
-    // página da ilha.
-    if island {
-        return;
-    }
-    // Compartilhar por último, como na ilha (o da barra não tem estilo).
-    if styled {
-        section(ui, p, s.get("section.share"));
-        style::share_card(ui, p, model, index);
-    }
-    // Remover fica à parte, longe das opções.
-    p.y += 16.0;
+/// Remover o widget, com confirmação.
+fn remove_card(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
+    let s = model.strings;
     let confirming = *p.confirm_remove == Some(wid);
     let label = if confirming {
         s.get("remove.confirm")
@@ -325,8 +441,13 @@ pub(crate) fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: 
 
 /// "O que seguir": um app, alguns ou o que o Windows tocar (widget e ilha).
 pub(crate) fn source_section(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    section(ui, p, model.strings.get("section.source"));
+    source_settings(ui, p, model, index);
+}
+
+/// As opções de "O que seguir", sem o título.
+fn source_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let s = model.strings;
-    section(ui, p, s.get("section.source"));
     let modes = [
         s.get("source.mode.fixed").to_string(),
         s.get("source.mode.filtered").to_string(),

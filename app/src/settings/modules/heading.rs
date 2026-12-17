@@ -102,3 +102,60 @@ pub(crate) fn crumb(ui: &mut Ui, p: &mut PageCtx, parent: &str, current: &str) -
     p.y += 24.0 + title_h;
     r.clicked
 }
+
+/// Trilha com vários níveis, "avô > pai > atual": os anteriores são
+/// clicáveis. Sem espaço, os primeiros saem. Devolve o índice clicado.
+pub(crate) fn crumbs(
+    ui: &mut Ui,
+    p: &mut PageCtx,
+    parents: &[&str],
+    current: &str,
+) -> Option<usize> {
+    let title_h = 40.0 * ui.st.k;
+    let chevron = 40.0;
+    let width = |t: &str| ui.st.title.measure(t, 2000.0).0;
+    let cur_w = width(current);
+    let mut first = 0;
+    while first + 1 < parents.len()
+        && parents[first..]
+            .iter()
+            .map(|t| width(t) + chevron)
+            .sum::<f32>()
+            + cur_w
+            > p.w
+    {
+        first += 1;
+    }
+    let mut x = p.x;
+    let mut clicked = None;
+    for (i, parent) in parents.iter().enumerate().skip(first) {
+        let pw = width(parent).min(p.w * 0.5);
+        let pr = Rect::new(x, p.y, pw, title_h);
+        let r = ui.interact(id(&format!("crumb.{i}.{parent}")), pr, true);
+        let color = if r.hovered {
+            ui.theme.text
+        } else {
+            ui.theme.text2
+        };
+        ui.text(parent, &ui.st.title, pr, color);
+        ui.focus_ring(r, pr, 4.0);
+        ui.text(
+            icon::CHEVRON_RIGHT,
+            &ui.st.icon,
+            Rect::new(x + pw + 8.0, p.y, 24.0, title_h),
+            ui.theme.text2,
+        );
+        if r.clicked {
+            clicked = Some(i);
+        }
+        x += pw + chevron;
+    }
+    ui.text(
+        current,
+        &ui.st.title,
+        Rect::new(x, p.y, (p.x + p.w - x).max(0.0), title_h),
+        ui.theme.text,
+    );
+    p.y += 24.0 + title_h;
+    clicked
+}

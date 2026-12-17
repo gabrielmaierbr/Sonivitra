@@ -5,17 +5,15 @@ use sonivitra_render::Rect;
 
 use crate::settings::modules::card::{card_height, card_text};
 use crate::settings::modules::combo::combo_setting;
-use crate::settings::modules::heading::section;
 use crate::settings::modules::slider::slider_setting;
 use crate::settings::modules::toggle::toggle_setting;
 use crate::settings::ui::{Ui, icon, id};
 use crate::settings::{Model, PageCtx};
 
 /// Onde o widget fica: área de trabalho ou barra de tarefas (sobreposto a um
-/// espaço livre, sem reservar espaço). Devolve `true` se fica na barra.
-pub(crate) fn section_place(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) -> bool {
+/// espaço livre, sem reservar espaço).
+pub(crate) fn surface_setting(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let s = model.strings;
-    section(ui, p, s.get("section.place"));
     let surfaces = ["desktop", "taskbar"];
     let options: Vec<String> = ["place.desktop", "place.taskbar"]
         .iter()
@@ -40,10 +38,12 @@ pub(crate) fn section_place(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
         model.config.widgets[index].placement.surface = surfaces[i].into();
         p.changed();
     }
+}
+
+/// O widget na barra: largura, alinhamento, itens, capa, rolagem e fontes.
+pub(crate) fn bar_layout(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    let s = model.strings;
     let wp = &model.config.widgets[index].placement;
-    if !wp.on_taskbar() {
-        return false;
-    }
     // Qualquer largura de 120 a 800, de 10 em 10.
     let (lo, hi) = (120.0f32, 800.0f32);
     let width = wp.taskbar_width.clamp(lo, hi);
@@ -168,6 +168,16 @@ pub(crate) fn section_place(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
         model.config.widgets[index].placement.taskbar_marquee = v;
         p.changed();
     }
+    if model.config.widgets[index].placement.taskbar_marquee {
+        crate::settings::modules::common::marquee_settings(ui, p, model, index);
+    }
+    bar_fonts(ui, p, model, index);
+}
+
+/// A letra na barra: mostrar, por palavra, ao lado ou embaixo, alinhamento
+/// e a largura do nome ao lado dela.
+pub(crate) fn bar_lyrics(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    let s = model.strings;
     let wp = &model.config.widgets[index].placement;
     if let Some(v) = toggle_setting(
         ui,
@@ -265,7 +275,11 @@ pub(crate) fn section_place(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
             }
         }
     }
-    // Fontes: automáticas, ou de 8 a 22 px.
+}
+
+/// Fontes do nome, do artista e da letra: automáticas, ou de 8 a 22 px.
+fn bar_fonts(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    let s = model.strings;
     for (i, key) in ["bar_font.title", "bar_font.artist", "bar_font.lyrics"]
         .into_iter()
         .enumerate()
@@ -287,7 +301,6 @@ pub(crate) fn section_place(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
             p.changed();
         }
     }
-    true
 }
 
 /// Itens do widget na barra: mostrar, esconder e mudar a ordem.

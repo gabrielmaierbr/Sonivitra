@@ -908,3 +908,12 @@
 "marquee_speed.off" = "Desligada"
 
 "bars.low_center" = "Graves no centro"
+
+"part.place.desktop" = "Travar posição, passagem de cliques e tamanho"
+"part.place.taskbar" = "Largura, alinhamento, itens e fontes na barra"
+"part.style.desc" = "Estilos prontos, componentes e cores"
+"part.style.taskbar" = "Cores do widget na barra"
+"part.behavior.desc" = "Mostrar, atalho, sempre por cima, quadros e animações"
+"part.components" = "Componentes"
+
+"part.behavior.taskbar" = "Mostrar, quadros, animações e sem música"

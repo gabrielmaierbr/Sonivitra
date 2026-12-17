@@ -68,8 +68,10 @@ pub(crate) fn current_label(model: &Model, index: usize, look: bool) -> String {
 pub(crate) fn styles_back(config: &sonivitra_storage::Config, wid: u32, look: bool) -> Page {
     if look && config.islands().any(|w| w.id == wid) {
         Page::Island
-    } else {
+    } else if config.islands().any(|w| w.id == wid) {
         Page::Widget(wid)
+    } else {
+        Page::Part(wid, crate::settings::Part::Style)
     }
 }
 

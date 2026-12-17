@@ -81,6 +81,8 @@ pub struct Outcome {
 enum Page {
     Widgets,
     Widget(u32),
+    /// Uma parte das opções de um widget (Música, Lugar, Estilo...).
+    Part(u32, Part),
     /// Editor avançado do desenho de um widget.
     Editor(u32),
     /// Estilos prontos de um widget, ou (com `true`) do jeito recolhido de
@@ -484,7 +486,7 @@ impl Settings {
         // Páginas com prévia grande: numa janela larga ela vai numa coluna
         // fixa à direita; senão, no alto da página.
         let has_hero = match self.page {
-            Page::Widget(_) => true,
+            Page::Widget(_) | Page::Part(..) => true,
             Page::Island => model.config.islands().next().is_some(),
             _ => false,
         };
@@ -551,6 +553,7 @@ impl Settings {
         match self.page {
             Page::Widgets => page_widgets(&mut ui, &mut page, model),
             Page::Widget(wid) => page_widget(&mut ui, &mut page, model, wid),
+            Page::Part(wid, part) => pages::widget::page_part(&mut ui, &mut page, model, wid, part),
             Page::Editor(wid) => editor::page_editor(&mut ui, &mut page, model, wid),
             Page::Styles(wid, look) => {
                 pages::styles::page_styles(&mut ui, &mut page, model, wid, look)
@@ -626,6 +629,7 @@ impl Settings {
         if !ui.editing() && (ui.key(Key::Back) || ui.key(Key::Escape)) {
             match self.page {
                 Page::Widget(wid) => target = Some(parent_page(model.config, wid)),
+                Page::Part(wid, part) => target = Some(part.back(wid)),
                 Page::Editor(wid) => target = Some(self.editor.back_to(wid)),
                 Page::Styles(wid, look) => {
                     target = Some(pages::styles::styles_back(model.config, wid, look))
@@ -697,6 +701,84 @@ impl PageCtx<'_> {
 }
 
 /// Página de onde se chega a um widget: a lista ou a aba da ilha.
+/// As partes da página de um widget: as quatro da página dele e os
+/// componentes do estilo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Part {
+    Music,
+    Place,
+    Style,
+    Behavior,
+    Cover,
+    Text,
+    Spectrum,
+    Picture,
+    Background,
+    Colors,
+    Buttons,
+}
+
+impl Part {
+    /// Os componentes do estilo, na ordem da página Estilo.
+    pub(crate) const COMPONENTS: [Part; 7] = [
+        Part::Cover,
+        Part::Text,
+        Part::Spectrum,
+        Part::Picture,
+        Part::Background,
+        Part::Colors,
+        Part::Buttons,
+    ];
+
+    /// Um componente fica dentro de Estilo.
+    pub(crate) fn in_style(self) -> bool {
+        Self::COMPONENTS.contains(&self)
+    }
+
+    /// Para onde voltar.
+    fn back(self, wid: u32) -> Page {
+        if self.in_style() {
+            Page::Part(wid, Part::Style)
+        } else {
+            Page::Widget(wid)
+        }
+    }
+
+    /// Chave do título.
+    pub(crate) fn title_key(self) -> &'static str {
+        match self {
+            Part::Music => "section.source",
+            Part::Place => "section.place",
+            Part::Style => "section.style",
+            Part::Behavior => "island.tab.behavior",
+            Part::Cover => "section.cover",
+            Part::Text => "section.text",
+            Part::Spectrum => "section.spectrum",
+            Part::Picture => "section.picture",
+            Part::Background => "section.background",
+            Part::Colors => "section.colors",
+            Part::Buttons => "section.controls",
+        }
+    }
+
+    pub(crate) fn glyph(self) -> &'static str {
+        use ui::icon;
+        match self {
+            Part::Music => icon::MUSIC,
+            Part::Place => icon::LOCATION,
+            Part::Style => icon::COLOR,
+            Part::Behavior => icon::SETTINGS,
+            Part::Cover => icon::ALBUM,
+            Part::Text => icon::FONT,
+            Part::Spectrum => icon::BARS,
+            Part::Picture => icon::PICTURE,
+            Part::Background => icon::PERSONALIZE,
+            Part::Colors => icon::THEME,
+            Part::Buttons => icon::PLAY,
+        }
+    }
+}
+
 fn parent_page(config: &sonivitra_storage::Config, wid: u32) -> Page {
     if config
         .widgets

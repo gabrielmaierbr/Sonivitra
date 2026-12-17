@@ -16,9 +16,28 @@ use super::{Model, Page, PageCtx, import};
 /// Altura da faixa de nome embaixo de cada prévia da galeria.
 const LABEL_H: f32 = 34.0;
 
-pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+/// Tudo do estilo numa página só (o widget aberto da ilha): estilos prontos,
+/// editor e cada componente com o seu título.
+pub(crate) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let s = model.strings;
     section(ui, p, s.get("section.style"));
+    style_header(ui, p, model, index);
+    section(ui, p, s.get("section.cover"));
+    cover_settings(ui, p, model, index);
+    section(ui, p, s.get("section.picture"));
+    picture_settings(ui, p, model, index);
+    section(ui, p, s.get("section.text"));
+    text_settings(ui, p, model, index);
+    section(ui, p, s.get("section.spectrum"));
+    spectrum_settings(ui, p, model, index);
+    section(ui, p, s.get("section.background"));
+    background_settings(ui, p, model, index);
+    size_setting(ui, p, model, index);
+}
+
+/// Estilos prontos e o editor avançado.
+pub(crate) fn style_header(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    let s = model.strings;
     // Os estilos prontos abrem numa página só deles (numa ilha, os do
     // widget aberto; os do jeito recolhido ficam na aba dela).
     crate::settings::pages::styles::styles_card(ui, p, model, index, false);
@@ -35,12 +54,18 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
     let r = Rect::new(c.x, c.y + (c.h - 32.0) / 2.0, 120.0, 32.0);
     if ui.button(id("editor.open"), r, s.get("editor.open"), true) {
         let wid = model.config.widgets[index].id;
-        p.editor.back = Some(Page::Widget(wid));
+        p.editor.back = Some(if model.config.widgets[index].placement.on_island() {
+            Page::Widget(wid)
+        } else {
+            Page::Part(wid, crate::settings::Part::Style)
+        });
         *p.target = Some(Page::Editor(wid));
     }
+}
 
-    // Capa.
-    section(ui, p, s.get("section.cover"));
+/// Capa: formato ou efeito, cores do efeito, girar e anel.
+pub(crate) fn cover_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    let s = model.strings;
     let d = &model.config.widgets[index].design;
     // Formatos de sempre, os efeitos dos componentes (máscaras, guardadas
     // em `effects` com as cores delas) e, por último, esconder.
@@ -132,11 +157,11 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
         edit(model, index, |d| d.cover.ring = v);
         p.changed();
     }
+}
 
-    picture_section(ui, p, model, index);
-
-    // Fonte dos textos do widget.
-    section(ui, p, s.get("section.text"));
+/// Fonte e tamanho dos textos.
+pub(crate) fn text_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    let s = model.strings;
     static FONTS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
     let fonts = FONTS.get_or_init(|| p.graphics.font_families());
     let current = model.config.widgets[index].design.font.clone();
@@ -183,14 +208,11 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
         model.config.widgets[index].design.text_scale = v;
         p.changed();
     }
-    // Só a barra rola o nome (a ilha tem o dela, na aba Recolhida).
-    let wp = &model.config.widgets[index].placement;
-    if wp.surface == "taskbar" && wp.taskbar_marquee {
-        crate::settings::modules::common::marquee_settings(ui, p, model, index);
-    }
+}
 
-    // Espectro.
-    section(ui, p, s.get("section.spectrum"));
+/// Espectro: estilo, barras, sensibilidade e ordem.
+pub(crate) fn spectrum_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    let s = model.strings;
     let d = &model.config.widgets[index].design;
     let styles = [
         "bars", "mirrored", "curve", "blocks", "dots", "wave", "line", "hidden",
@@ -317,12 +339,11 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
             p.changed();
         }
     }
+}
 
-    // Fundo.
-    section(ui, p, s.get("section.background"));
-    background_settings(ui, p, model, index);
-
-    // Tamanho: o widget inteiro, nas mesmas proporções.
+/// Tamanho: o widget inteiro, nas mesmas proporções.
+pub(crate) fn size_setting(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    let s = model.strings;
     let d = &model.config.widgets[index].design;
     let size = s.fmt(
         "size.desc",
@@ -348,7 +369,7 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
 
 /// Opacidade, formato, cantos, além das bordas e desfoque do fundo (na
 /// aparência do widget e no editor, com o fundo selecionado).
-pub(super) fn background_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+pub(crate) fn background_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let s = model.strings;
     let opacity = model.config.widgets[index].design.background.opacity;
     let label = format!("{:.0}%", opacity * 100.0);
@@ -545,9 +566,8 @@ fn labels(s: &crate::i18n::Strings, keys: &[&str]) -> Vec<String> {
 
 /// Ajuste guiado: altera o desenho e o marca como personalizado.
 /// Imagem ou GIF do computador, como mais um elemento do widget.
-fn picture_section(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+pub(crate) fn picture_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let s = model.strings;
-    section(ui, p, s.get("section.picture"));
     let pic = model.config.widgets[index].design.picture.clone();
     let has = !pic.file.is_empty();
     let (choose, remove) = (s.get("picture.choose"), s.get("picture.remove"));

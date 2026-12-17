@@ -908,3 +908,12 @@
 "marquee_speed.off" = "Off"
 
 "bars.low_center" = "Bass in the center"
+
+"part.place.desktop" = "Lock position, click-through and size"
+"part.place.taskbar" = "Width, alignment, items and fonts on the taskbar"
+"part.style.desc" = "Ready-made styles, components and colors"
+"part.style.taskbar" = "Widget colors on the taskbar"
+"part.behavior.desc" = "Show, shortcut, always on top, frame rate and animations"
+"part.components" = "Components"
+
+"part.behavior.taskbar" = "Show, frame rate, animations and when idle"

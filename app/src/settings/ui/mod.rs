@@ -68,6 +68,8 @@ pub mod icon {
     /// Forma (arredondamento).
     pub const SHAPE: &str = "\u{E7C3}";
     pub const PHOTO: &str = "\u{EB9F}";
+    pub const ALBUM: &str = "\u{E93C}";
+    pub const PERSONALIZE: &str = "\u{E771}";
     pub const BARS: &str = "\u{E9D2}";
     pub const PEAK: &str = "\u{E9D9}";
     pub const BACKGROUND: &str = "\u{E91B}";

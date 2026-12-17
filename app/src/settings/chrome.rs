@@ -87,13 +87,16 @@ pub(super) fn paint_nav(
     // Páginas.
     let on_island = match page {
         Page::Island => true,
-        Page::Widget(w) | Page::Editor(w) | Page::Styles(w, _) => {
+        Page::Widget(w) | Page::Part(w, _) | Page::Editor(w) | Page::Styles(w, _) => {
             model.config.islands().any(|i| i.id == w)
         }
         _ => false,
     };
-    let on_widgets =
-        !on_island && matches!(page, Page::Widgets | Page::Widget(_) | Page::Styles(..));
+    let on_widgets = !on_island
+        && matches!(
+            page,
+            Page::Widgets | Page::Widget(_) | Page::Part(..) | Page::Styles(..) | Page::Editor(_)
+        );
     let items = [
         (
             "nav.widgets",

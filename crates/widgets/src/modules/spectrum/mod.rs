@@ -61,7 +61,11 @@ pub fn slot(i: usize, n: usize, order: BarOrder) -> usize {
         // Pares para a direita do meio, ímpares para a esquerda.
         BarOrder::LowInCenter => {
             let c = n / 2;
-            if i % 2 == 0 { c + i / 2 } else { c - 1 - i / 2 }
+            if i.is_multiple_of(2) {
+                c + i / 2
+            } else {
+                c - 1 - i / 2
+            }
         }
     }
 }

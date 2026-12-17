@@ -87,3 +87,39 @@ pub(crate) fn block_card(ui: &mut Ui, p: &mut PageCtx, h: f32) -> Rect {
     p.group_end = Some(p.y);
     card
 }
+
+/// Cartão que abre outra página: ícone, título e descrição, com a seta à
+/// direita; o cartão inteiro é clicável. Devolve `true` no clique.
+pub(crate) fn nav_card(
+    ui: &mut Ui,
+    p: &mut PageCtx,
+    key: &str,
+    glyph: &str,
+    title: &str,
+    desc: &str,
+) -> bool {
+    let (h, text_w) = card_height(ui, p.w, desc, 24.0);
+    let card = block_card(ui, p, h);
+    let r = ui.interact(
+        crate::settings::ui::id(&format!("nav_card.{key}")),
+        card,
+        true,
+    );
+    if r.hovered {
+        let fill = if r.held {
+            ui.theme.subtle_pressed
+        } else {
+            ui.theme.subtle_hover
+        };
+        ui.frame.fill_round_rect(card, 6.0, fill);
+    }
+    ui.focus_ring(r, card, 6.0);
+    card_text(ui, card, glyph, title, desc, text_w);
+    ui.text(
+        crate::settings::ui::icon::CHEVRON_RIGHT,
+        &ui.st.icon_small,
+        Rect::new(card.right() - 40.0, card.y, 24.0, card.h),
+        ui.theme.text2,
+    );
+    r.clicked
+}

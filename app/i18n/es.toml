@@ -908,3 +908,12 @@
 "marquee_speed.off" = "Desactivada"
 
 "bars.low_center" = "Graves en el centro"
+
+"part.place.desktop" = "Bloquear posición, clics a través y tamaño"
+"part.place.taskbar" = "Ancho, alineación, elementos y fuentes en la barra"
+"part.style.desc" = "Estilos listos, componentes y colores"
+"part.style.taskbar" = "Colores del widget en la barra"
+"part.behavior.desc" = "Mostrar, atajo, siempre encima, fotogramas y animaciones"
+"part.components" = "Componentes"
+
+"part.behavior.taskbar" = "Mostrar, fotogramas, animaciones y sin música"
