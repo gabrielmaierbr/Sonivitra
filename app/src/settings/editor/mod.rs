@@ -198,7 +198,7 @@ pub(super) fn page_editor(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: 
     // lá (a aba da ilha ou a página do widget).
     let back = p.editor.back_to(wid);
     let parent = match back {
-        Page::Island => s.get("island.title").to_string(),
+        Page::Island | Page::IslandOne(_) => s.get("island.title").to_string(),
         _ => model.config.widgets[index].name.clone(),
     };
     if crumb(ui, p, &parent, s.get("editor.title")) {

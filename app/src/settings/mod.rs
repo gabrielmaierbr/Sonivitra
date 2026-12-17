@@ -90,6 +90,8 @@ enum Page {
     Styles(u32, bool),
     /// Ilha dinâmica: opções próprias; o desenho abre na página do widget.
     Island,
+    /// Uma ilha, aberta da lista.
+    IslandOne(u32),
     Lyrics,
     Hotkeys,
     General,
@@ -487,7 +489,7 @@ impl Settings {
         // fixa à direita; senão, no alto da página.
         let has_hero = match self.page {
             Page::Widget(_) | Page::Part(..) => true,
-            Page::Island => model.config.islands().next().is_some(),
+            Page::IslandOne(_) => true,
             _ => false,
         };
         let hero_side = has_hero && view.w - 2.0 * PAD >= SIDE_MIN;
@@ -559,6 +561,7 @@ impl Settings {
                 pages::styles::page_styles(&mut ui, &mut page, model, wid, look)
             }
             Page::Island => page_island(&mut ui, &mut page, model),
+            Page::IslandOne(wid) => pages::island::page_island_one(&mut ui, &mut page, model, wid),
             Page::Lyrics => page_lyrics(&mut ui, &mut page, model),
             Page::Hotkeys => page_hotkeys(&mut ui, &mut page, model),
             Page::General => page_general(&mut ui, &mut page, model),
@@ -630,6 +633,7 @@ impl Settings {
             match self.page {
                 Page::Widget(wid) => target = Some(parent_page(model.config, wid)),
                 Page::Part(wid, part) => target = Some(part.back(wid)),
+                Page::IslandOne(_) => target = Some(Page::Island),
                 Page::Editor(wid) => target = Some(self.editor.back_to(wid)),
                 Page::Styles(wid, look) => {
                     target = Some(pages::styles::styles_back(model.config, wid, look))
@@ -785,7 +789,7 @@ fn parent_page(config: &sonivitra_storage::Config, wid: u32) -> Page {
         .iter()
         .any(|w| w.id == wid && w.placement.on_island())
     {
-        Page::Island
+        Page::IslandOne(wid)
     } else {
         Page::Widgets
     }

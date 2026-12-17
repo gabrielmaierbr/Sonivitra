@@ -47,9 +47,10 @@ fn new_island(model: &mut Model) -> Option<u32> {
     model.config.add(w).ok()
 }
 
-/// Aba Ilha dinâmica: as ilhas, cada uma com o jeito de ficar e de abrir.
+/// Página Ilha dinâmica: a lista das ilhas (como a dos widgets); cada uma
+/// abre na página dela.
 pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
-    use sonivitra_storage::{BUBBLE_SIZE, ISLAND_DELAY, ISLAND_GAP, ISLAND_TRACK, MAX_ISLANDS};
+    use sonivitra_storage::MAX_ISLANDS;
     let s = model.strings;
     let islands: Vec<(u32, String)> = model
         .config
@@ -67,11 +68,10 @@ pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         s.get("subtitle.island"),
         can_add.then(|| s.get("island.add")),
     );
-    // A lista acima ainda não tem a nova: mostra ela no próximo quadro.
     if add && let Some(id) = new_island(model) {
         *p.island = Some(id);
         p.changed();
-        ui.request_frame();
+        *p.target = Some(Page::IslandOne(id));
         return;
     }
     // Sem ilha: só o botão de ligar (cria a primeira).
@@ -89,36 +89,105 @@ pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         {
             *p.island = Some(id);
             p.changed();
-            ui.request_frame();
+            *p.target = Some(Page::IslandOne(id));
         }
         return;
     }
-    // A ilha mostrada: a escolhida ou a primeira.
-    let wid = p
-        .island
-        .filter(|id| islands.iter().any(|(i, _)| i == id))
-        .unwrap_or(islands[0].0);
-    *p.island = Some(wid);
-    let Some(index) = model.config.widgets.iter().position(|w| w.id == wid) else {
+    // Uma linha por ilha: abrir, mostrar ou esconder.
+    let mut toggle = None;
+    for (wid, name) in &islands {
+        let Some(index) = model.config.widgets.iter().position(|w| w.id == *wid) else {
+            continue;
+        };
+        let w = &model.config.widgets[index];
+        let card = Rect::new(p.x, p.y, p.w, 68.0);
+        let open_area = Rect::new(card.x, card.y, card.w - 40.0 - 44.0, card.h);
+        let r = ui.interact(id(&format!("island.card.{wid}")), open_area, true);
+        ui.card(card);
+        if r.hovered {
+            let fill = if r.held {
+                ui.theme.subtle_pressed
+            } else {
+                ui.theme.subtle_hover
+            };
+            ui.frame.fill_round_rect(card, 6.0, fill);
+        }
+        ui.focus_ring(r, card, 6.0);
+        ui.text(
+            icon::ISLAND,
+            &ui.st.icon,
+            Rect::new(p.x + 16.0, p.y, 24.0, 68.0),
+            ui.theme.text,
+        );
+        let text_w = p.w - 56.0 - 48.0 - 44.0;
+        ui.text(
+            name,
+            &ui.st.body,
+            Rect::new(p.x + 56.0, p.y + 14.0, text_w, 20.0),
+            ui.theme.text,
+        );
+        // Fonte, formato e estilo, para reconhecer cada uma.
+        let mut caption = source_summary(&w.source, s);
+        caption.push_str(" · ");
+        caption.push_str(s.get(&format!("island.mode.{}", w.island.mode)));
+        let style = crate::settings::pages::styles::current_label(model, index, true);
+        if !style.is_empty() {
+            caption.push_str(" · ");
+            caption.push_str(&style);
+        }
+        if w.hidden {
+            caption.push_str(" · ");
+            caption.push_str(s.get("widgets.hidden"));
+        }
+        ui.text(
+            &caption,
+            &ui.st.caption,
+            Rect::new(p.x + 56.0, p.y + 34.0, text_w, 18.0),
+            ui.theme.text2,
+        );
+        let hidden = model.config.widgets[index].hidden;
+        let eye = Rect::new(card.right() - 40.0 - 40.0, p.y + 16.0, 36.0, 36.0);
+        let glyph = if hidden { icon::HIDE } else { icon::VIEW };
+        if ui.icon_button(id(&format!("island.hide.{wid}")), eye, glyph) {
+            toggle = Some(index);
+        }
+        ui.text(
+            icon::CHEVRON_RIGHT,
+            &ui.st.icon_small,
+            Rect::new(card.right() - 40.0, p.y, 24.0, 68.0),
+            ui.theme.text2,
+        );
+        if r.clicked {
+            *p.island = Some(*wid);
+            *p.confirm_remove = None;
+            *p.target = Some(Page::IslandOne(*wid));
+        }
+        p.y += 68.0 + 8.0;
+    }
+    if let Some(index) = toggle {
+        let w = &mut model.config.widgets[index];
+        w.hidden = !w.hidden;
+        p.changed();
+    }
+}
+
+/// Uma ilha: o jeito de ficar e de abrir, o widget aberto e remover.
+pub(crate) fn page_island_one(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u32) {
+    use sonivitra_storage::{BUBBLE_SIZE, ISLAND_DELAY, ISLAND_GAP, ISLAND_TRACK};
+    let s = model.strings;
+    let Some(index) = model
+        .config
+        .widgets
+        .iter()
+        .position(|w| w.id == wid && w.placement.on_island())
+    else {
+        *p.target = Some(Page::Island);
         return;
     };
-    if islands.len() > 1 {
-        let names: Vec<String> = islands.iter().map(|(_, n)| n.clone()).collect();
-        let sel = islands.iter().position(|(i, _)| *i == wid).unwrap_or(0);
-        if let Some(i) = combo_setting(
-            ui,
-            p,
-            "island.pick",
-            icon::ISLAND,
-            s.get("island.pick"),
-            "",
-            &names,
-            sel,
-        ) {
-            *p.island = Some(islands[i].0);
-            *p.confirm_remove = None;
-            ui.request_frame();
-        }
+    *p.island = Some(wid);
+    let name = model.config.widgets[index].name.clone();
+    if crate::settings::modules::heading::crumb(ui, p, s.get("island.title"), &name) {
+        *p.target = Some(Page::Island);
     }
     {
         let w = model.config.widgets[index].clone();
@@ -896,6 +965,7 @@ pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
             *p.confirm_remove = None;
             *p.island = None;
             p.changed();
+            *p.target = Some(Page::Island);
         } else {
             *p.confirm_remove = Some(wid);
         }

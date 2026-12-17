@@ -86,7 +86,7 @@ pub(super) fn paint_nav(
 
     // Páginas.
     let on_island = match page {
-        Page::Island => true,
+        Page::Island | Page::IslandOne(_) => true,
         Page::Widget(w) | Page::Part(w, _) | Page::Editor(w) | Page::Styles(w, _) => {
             model.config.islands().any(|i| i.id == w)
         }
