@@ -260,7 +260,7 @@ impl Instance {
             from.w.min(from.h) / 2.0 * cfg.roundness
         };
         // Aparecendo ou sumindo (sem música, tela cheia, oculta): a linha
-        // nasce de um ponto no meio dela com a mesma animação de abrir.
+        // nasce de um ponto no meio dela e cresce até o tamanho dela.
         let appear = {
             let o = self.opacity.clamp(0.0, 1.0);
             o * o * (3.0 - 2.0 * o)
@@ -273,8 +273,18 @@ impl Instance {
                 dot,
                 dot,
             );
-            let f = island::open_frame(&cfg.anim, appear, seed, from, dot / 2.0, from_radius);
-            (f.rect, f.radius, f.fill, f.content)
+            // Cresce até o tamanho configurado sem passar dele (a mola da
+            // animação de abrir passava e voltava, parecendo um pulo).
+            let k = appear;
+            let rect = sonivitra_render::Rect::new(
+                seed.x + (from.x - seed.x) * k,
+                seed.y + (from.y - seed.y) * k,
+                seed.w + (from.w - seed.w) * k,
+                seed.h + (from.h - seed.h) * k,
+            );
+            let radius = dot / 2.0 + (from_radius - dot / 2.0) * k;
+            let content = ((k - 0.5) / 0.5).clamp(0.0, 1.0);
+            (rect, radius, 1.0, content)
         } else {
             (from, from_radius, 1.0, 1.0)
         };
