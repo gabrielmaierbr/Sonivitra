@@ -106,6 +106,8 @@ pub struct MediaWidget {
     pub bar_words: bool,
     /// Na barra: título e artista longos rolam para mostrar o resto.
     pub bar_marquee: bool,
+    /// Velocidade (DIP/s) e pausa nas pontas (s) do texto que rola.
+    pub marquee_speed: std::cell::Cell<(f32, f32)>,
     /// Início da rolagem do título e do artista (volta ao começo quando a
     /// música muda).
     pub(crate) marquee: std::cell::RefCell<(String, std::time::Instant)>,
@@ -184,6 +186,7 @@ impl MediaWidget {
             bar_order: BarOrder::default(),
             bar_words: false,
             bar_marquee: false,
+            marquee_speed: std::cell::Cell::new((30.0, 2.0)),
             marquee: std::cell::RefCell::new((String::new(), std::time::Instant::now())),
             controls: ControlsPlacement::default(),
             lyrics_at: std::cell::Cell::new(LyricsFrame::default()),

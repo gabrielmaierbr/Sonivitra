@@ -55,6 +55,28 @@ pub(crate) fn page_lyrics(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
             model.config.lyrics.source = keys[i].into();
             p.changed();
         }
+        // Atraso manual: para letras que chegam adiantadas ou atrasadas.
+        let off = model.config.lyrics.offset_ms;
+        let (lo, hi) = sonivitra_storage::LYRICS_OFFSET;
+        let label = if off == 0 {
+            s.get("lyrics_offset.none").to_string()
+        } else {
+            format!("{:+.1} s", off as f32 / 1000.0)
+        };
+        if let Some(v) = crate::settings::modules::number::number_setting(
+            ui,
+            p,
+            "lyrics_offset",
+            icon::STOPWATCH,
+            s.get("lyrics_offset.title"),
+            &label,
+            off as f32 / 1000.0,
+            (lo as f32 / 1000.0, hi as f32 / 1000.0),
+            0.1,
+        ) {
+            model.config.lyrics.offset_ms = ((v * 10.0).round() * 100.0) as i32;
+            p.changed();
+        }
         // Efeito por sílaba, trechos sem canto e desfoque: cada widget e a
         // ilha têm os seus.
         setting_card(

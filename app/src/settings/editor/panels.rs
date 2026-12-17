@@ -436,6 +436,17 @@ pub(super) fn properties(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index:
                 }
             }
         }
+        let fx = model.config.widgets[index].design.effects.progress.clone();
+        if let Some(e) = crate::settings::modules::color::fx_colors(
+            ui,
+            p,
+            s,
+            "fx.progress",
+            fx.as_ref(),
+            &sonivitra_storage::effects::PROGRESS,
+        ) {
+            change(p, model, index, move |d| d.effects.progress = Some(e));
+        }
         if let Some(v) = toggle_setting(
             ui,
             p,

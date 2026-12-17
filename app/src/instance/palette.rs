@@ -18,22 +18,25 @@ impl Instance {
             _ => source.now.palette,
         }
         .unwrap_or_else(Palette::brand);
-        // Modo claro: a ilha fica escura sempre (como um recorte da tela);
-        // na barra, segue o tema da barra; nos outros, o dos aplicativos.
-        let light = self.island.is_none()
-            && match self.theme.as_str() {
-                "light" => true,
-                "dark" => false,
-                _ if self.on_taskbar() => !self.appearance.taskbar_dark,
-                _ => !self.appearance.dark,
-            };
+        // Modo claro: a ilha é escura salvo quando o claro é escolhido
+        // (no automático, fica como um recorte da tela); na barra, segue o
+        // tema da barra; nos outros, o dos aplicativos.
+        let light = match self.theme.as_str() {
+            "light" => true,
+            "dark" => false,
+            _ if self.island.is_some() => false,
+            _ if self.on_taskbar() => !self.appearance.taskbar_dark,
+            _ => !self.appearance.dark,
+        };
         let palette = if light { palette.light() } else { palette };
         // A transparência do fundo é escolha do widget ("Fundo"): vale mesmo
         // com os efeitos de transparência do Windows desligados.
         let mut palette = palette.with_custom(&self.custom_colors);
         // Ilha com as cores da capa e sem fundo próprio: o widget aberto tem
         // o fundo da cor da ilha (preto, por padrão), como a linha.
+        // (No claro, o fundo claro fica: o texto escuro precisa dele.)
         if self.island.is_some()
+            && !light
             && self.custom_colors.background.is_empty()
             && self.colors == "cover"
         {

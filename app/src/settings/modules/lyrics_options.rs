@@ -58,6 +58,20 @@ pub(crate) fn lyrics_options(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, in
         }
         p.changed();
     }
+    let fx = model.config.widgets[index].design.effects.lyrics.clone();
+    if own.word_sync != "off"
+        && let Some(e) = crate::settings::modules::color::fx_colors(
+            ui,
+            p,
+            s,
+            "fx.lyrics",
+            fx.as_ref(),
+            &sonivitra_storage::effects::LYRICS,
+        )
+    {
+        model.config.widgets[index].design.effects.lyrics = Some(e);
+        p.changed();
+    }
     let modes = sonivitra_storage::LYRICS_GAPS;
     let options: Vec<String> = [
         "gaps.note",

@@ -221,3 +221,47 @@ pub(crate) fn color_setting(
     }
     chosen.filter(|v| v != value)
 }
+
+/// Cores A e B de um efeito dos componentes. "Automático" volta à cor do
+/// estilo (de `table`). Devolve o efeito mudado.
+pub(crate) fn fx_colors(
+    ui: &mut Ui,
+    p: &mut PageCtx,
+    s: &Strings,
+    key: &str,
+    fx: Option<&sonivitra_storage::effects::Effect>,
+    table: &[(&str, &str, &str)],
+) -> Option<sonivitra_storage::effects::Effect> {
+    let e = fx?;
+    let (_, da, db) = table.iter().find(|(k, _, _)| *k == e.style)?;
+    // Igual à cor do estilo: mostra como automática.
+    let shown = |v: &str, d: &str| {
+        if v.eq_ignore_ascii_case(d) {
+            String::new()
+        } else {
+            v.to_string()
+        }
+    };
+    let mut out = e.clone();
+    if let Some(v) = color_setting(
+        ui,
+        p,
+        s,
+        &format!("{key}.a"),
+        s.get("fx.color_a"),
+        &shown(&e.a, da),
+    ) {
+        out.a = if v.is_empty() { (*da).into() } else { v };
+    }
+    if let Some(v) = color_setting(
+        ui,
+        p,
+        s,
+        &format!("{key}.b"),
+        s.get("fx.color_b"),
+        &shown(&e.b, db),
+    ) {
+        out.b = if v.is_empty() { (*db).into() } else { v };
+    }
+    (out != *e).then_some(out)
+}

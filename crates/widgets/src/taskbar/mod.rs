@@ -174,7 +174,10 @@ impl MediaWidget {
                                 effect: at.words,
                                 still: at.still,
                                 one_line: true,
-                                fx: None,
+                                // O efeito de letra do desenho também vale aqui.
+                                fx: self.design.effects.lyrics.as_ref().and_then(
+                                    crate::modules::lyrics::sung::fx::LyricsFx::from_effect,
+                                ),
                             },
                             colors,
                         );

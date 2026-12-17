@@ -92,8 +92,8 @@ impl Previews {
         let light = match config.appearance.theme.as_str() {
             "light" => true,
             "dark" => false,
-            _ => self.system_light,
-        } && !config.placement.on_island();
+            _ => self.system_light && !config.placement.on_island(),
+        };
         let palette = if light {
             Palette::brand().light()
         } else {

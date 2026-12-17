@@ -50,6 +50,15 @@ pub struct Config {
     /// continua rolando a letra).
     #[serde(default = "yes")]
     pub wheel_volume: bool,
+    /// Quanto cada dente da roda muda o volume, em % (ver [`VOLUME_STEP`]).
+    #[serde(default = "default_volume_step")]
+    pub volume_step: f32,
+    /// Texto longo que rola (barra e ilha): velocidade em DIP/s e pausa
+    /// nas pontas em s (ver [`MARQUEE_SPEED`] e [`MARQUEE_PAUSE`]).
+    #[serde(default = "default_marquee_speed")]
+    pub marquee_speed: f32,
+    #[serde(default = "default_marquee_pause")]
+    pub marquee_pause: f32,
     /// Velocidade das animações de quando ela era uma só para todos; hoje
     /// cada widget tem a sua ([`WidgetConfig::animation_speed`]). Só lida,
     /// para os arquivos antigos.
@@ -95,6 +104,9 @@ impl Default for Config {
             fullscreen_pause: default_fullscreen(),
             snap: true,
             wheel_volume: true,
+            volume_step: default_volume_step(),
+            marquee_speed: default_marquee_speed(),
+            marquee_pause: default_marquee_pause(),
             animation_speed: 1.0,
             hotkeys: Hotkeys::default(),
             lyrics: LyricsConfig::default(),
@@ -204,6 +216,9 @@ pub struct LyricsConfig {
     pub blur_neighbors: bool,
     /// Intensidade do desfoque, de 0 a 1.
     pub blur_amount: f32,
+    /// Atraso manual da letra em ms: positivo atrasa, negativo adianta (ver
+    /// [`LYRICS_OFFSET`]).
+    pub offset_ms: i32,
 }
 
 impl Default for LyricsConfig {
@@ -220,6 +235,7 @@ impl Default for LyricsConfig {
             gaps: "note".into(),
             blur_neighbors: false,
             blur_amount: 0.5,
+            offset_ms: 0,
         }
     }
 }
@@ -346,6 +362,25 @@ fn default_theme() -> String {
 
 fn is_system_theme(theme: &String) -> bool {
     theme == "system"
+}
+
+/// Passo do volume pela roda (%), velocidade (DIP/s) e pausa (s) da
+/// rolagem de texto longo, e atraso da letra (ms).
+pub const VOLUME_STEP: (f32, f32) = (1.0, 20.0);
+pub const MARQUEE_SPEED: (f32, f32) = (10.0, 120.0);
+pub const MARQUEE_PAUSE: (f32, f32) = (0.0, 6.0);
+pub const LYRICS_OFFSET: (i32, i32) = (-5000, 5000);
+
+fn default_volume_step() -> f32 {
+    5.0
+}
+
+fn default_marquee_speed() -> f32 {
+    30.0
+}
+
+fn default_marquee_pause() -> f32 {
+    2.0
 }
 
 fn default_fullscreen() -> String {
@@ -1073,6 +1108,12 @@ impl Config {
         self.version = VERSION;
     }
 
+    /// Cópia de segurança: tudo (opções, widgets, ilhas, estilos salvos e
+    /// atalhos) num arquivo só, que [`Config::parse`] lê de volta.
+    pub fn backup_text(&self) -> Result<String, Error> {
+        toml::to_string_pretty(self).map_err(|e| Error::Parse(e.to_string()))
+    }
+
     /// Grava o geral e as partes, cada um de forma atômica (ver [`layout`]).
     pub fn save(&self, path: &Path) -> Result<(), Error> {
         layout::save(self, path)
@@ -1227,6 +1268,25 @@ mod tests {
         let text = toml::to_string_pretty(&c).unwrap();
         assert_eq!(Config::parse(&text).unwrap(), c);
         assert!(text.contains("[[widget]]"));
+    }
+
+    #[test]
+    fn copia_de_seguranca_volta_igual() {
+        let mut c = Config::default();
+        c.add(WidgetConfig::new(0, "Um", "Spotify.exe")).unwrap();
+        let mut ilha = WidgetConfig::new(0, "Ilha", "");
+        ilha.placement.surface = "island".into();
+        c.add(ilha).unwrap();
+        c.lyrics.offset_ms = -300;
+        c.volume_step = 10.0;
+        c.widgets[0].design.background.blur = false;
+        c.widgets[0].design.background.shadow = 0.4;
+        let back = Config::parse(&c.backup_text().unwrap()).unwrap();
+        assert_eq!(back.widgets.len(), 2);
+        assert_eq!(back.lyrics.offset_ms, -300);
+        assert_eq!(back.volume_step, 10.0);
+        assert_eq!(back.widgets[0].design.background.shadow, 0.4);
+        assert!(back.widgets[1].placement.on_island());
     }
 
     #[test]

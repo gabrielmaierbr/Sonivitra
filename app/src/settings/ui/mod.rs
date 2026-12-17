@@ -38,6 +38,8 @@ pub fn id(name: &str) -> Id {
 pub mod icon {
     pub const SETTINGS: &str = "\u{E713}";
     pub const INFO: &str = "\u{E946}";
+    pub const COPY: &str = "\u{E8C8}";
+    pub const WARNING: &str = "\u{E7BA}";
     pub const CHEVRON_DOWN: &str = "\u{E70D}";
     pub const CHEVRON_UP: &str = "\u{E70E}";
     pub const CHEVRON_RIGHT: &str = "\u{E76C}";

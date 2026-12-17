@@ -85,8 +85,13 @@ pub(super) const STEPS: &[(&str, f32)] = &[
 
 /// Campos que vieram depois dos primeiros arquivos: podem faltar (ficam no
 /// padrão).
-const OPTIONAL: [&str; 4] = [
+const OPTIONAL: [&str; 9] = [
     "COLOR_ROMAN",
+    "BG_INSET",
+    "BG_BORDER_WIDTH",
+    "BG_BORDER_COLOR",
+    "BG_BORDER_OPACITY",
+    "BG_SHADOW",
     "ISLAND_COVER_RIGHT",
     "ISLAND_SPECTRUM_LEFT",
     "ISLAND_LINE_MIDDLE",

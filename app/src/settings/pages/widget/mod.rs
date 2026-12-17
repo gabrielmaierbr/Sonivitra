@@ -237,8 +237,8 @@ pub(crate) fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: 
         model.config.widgets[index].appearance.colors = schemes[i].into();
         p.changed();
     }
-    // Claro ou escuro (a ilha é sempre escura).
-    if !island {
+    // Claro ou escuro (na ilha, o automático é escuro).
+    {
         let themes = sonivitra_storage::THEMES;
         let options: Vec<String> = themes
             .iter()

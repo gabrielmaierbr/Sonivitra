@@ -99,6 +99,7 @@ impl Design {
                 blur: true,
                 shape: "pill".into(),
                 inset: [0.0; 4],
+                ..Background::default()
             },
             cover: Cover {
                 rect: [10.0, 10.0, 52.0, 52.0],
@@ -185,6 +186,7 @@ impl Design {
                 blur: true,
                 shape: rounded(),
                 inset: [0.0; 4],
+                ..Background::default()
             },
             cover: Cover {
                 rect: [40.0, 24.0, 180.0, 180.0],
@@ -235,6 +237,7 @@ impl Design {
                 blur: true,
                 shape: "pill".into(),
                 inset: [0.0; 4],
+                ..Background::default()
             },
             cover: Cover {
                 rect: [12.0, 12.0, 96.0, 96.0],
@@ -338,6 +341,7 @@ impl Design {
                 blur: false,
                 shape: rounded(),
                 inset: [0.0; 4],
+                ..Background::default()
             },
             // Folga de 10 px em volta da capa para o brilho.
             cover: Cover {
@@ -389,6 +393,7 @@ impl Design {
                 blur: true,
                 shape: rounded(),
                 inset: [0.0; 4],
+                ..Background::default()
             },
             cover: Cover {
                 rect: [24.0, 20.0, 192.0, 192.0],
@@ -503,6 +508,7 @@ impl Design {
                 shape: rounded(),
                 // O cartão começa no meio da capa e é mais baixo que ela.
                 inset: [80.0, 26.0, 0.0, 26.0],
+                ..Background::default()
             },
             cover: Cover {
                 rect: [2.0, 2.0, 166.0, 166.0],
@@ -697,6 +703,7 @@ impl Design {
                 blur: false,
                 shape: rounded(),
                 inset: [0.0; 4],
+                ..Background::default()
             },
             cover: Cover {
                 rect: cover,
@@ -829,6 +836,7 @@ impl Design {
                 blur: false,
                 shape: rounded(),
                 inset: [0.0; 4],
+                ..Background::default()
             },
             cover: Cover {
                 visible: at("cover").is_some(),

@@ -160,6 +160,8 @@ pub struct Instance {
     pub(crate) pointer_at: Option<(f32, f32)>,
     /// Roda do mouse muda o volume (opção geral).
     pub wheel_volume: bool,
+    /// Atraso manual da letra, em ms.
+    pub lyrics_offset: i64,
     /// Aparece com o atalho "mostrar".
     pub(crate) accept_peek: bool,
     /// Por quanto tempo, em segundos.
@@ -170,7 +172,12 @@ pub struct Instance {
 
 /// Margem para os efeitos passarem das bordas (DIP do desenho).
 pub(crate) fn overflow_of(design: &Design) -> f32 {
-    if design.overflow { OVERFLOW } else { 0.0 }
+    // A sombra também precisa da margem para aparecer.
+    if design.overflow || design.background.shadow > 0.0 {
+        OVERFLOW
+    } else {
+        0.0
+    }
 }
 
 pub(crate) fn idle_after(config: &WidgetConfig) -> Option<Duration> {
@@ -329,6 +336,7 @@ impl Instance {
             seeking: None,
             pointer_at: None,
             wheel_volume: true,
+            lyrics_offset: 0,
             island,
         })
     }

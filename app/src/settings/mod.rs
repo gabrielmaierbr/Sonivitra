@@ -132,6 +132,8 @@ pub struct Settings {
     confirm_remove: Option<u32>,
     /// Ilha mostrada na aba Ilha dinâmica (sem escolha: a primeira).
     island: Option<u32>,
+    /// Sub-aba da página da ilha: 0 recolhida, 1 aberta, 2 comportamento.
+    island_tab: u8,
     /// Primeiro clique numa ação que pede confirmação (trocar um desenho editado).
     confirm: Option<String>,
     /// Aviso da última importação/exportação.
@@ -177,6 +179,7 @@ impl Settings {
             scroll_target: 0.0,
             content_height: 0.0,
             logo: None,
+            island_tab: 0,
             confirm_remove: None,
             island: None,
             confirm: None,
@@ -532,6 +535,7 @@ impl Settings {
             outcome: &mut outcome,
             confirm_remove: &mut self.confirm_remove,
             island: &mut self.island,
+            island_tab: &mut self.island_tab,
             target: &mut target,
             confirm: &mut self.confirm,
             notice: &mut self.notice,
@@ -663,6 +667,8 @@ struct PageCtx<'a> {
     y: f32,
     outcome: &'a mut Outcome,
     confirm_remove: &'a mut Option<u32>,
+    /// Sub-aba da página da ilha.
+    island_tab: &'a mut u8,
     /// Ilha mostrada na aba Ilha dinâmica.
     island: &'a mut Option<u32>,
     target: &'a mut Option<Page>,

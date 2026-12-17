@@ -36,7 +36,7 @@ pub(crate) fn styles_card(
 }
 
 /// Nome do estilo em uso (vazio depois de mudar algo à mão).
-fn current_label(model: &Model, index: usize, look: bool) -> String {
+pub(crate) fn current_label(model: &Model, index: usize, look: bool) -> String {
     let s = model.strings;
     let w = &model.config.widgets[index];
     let catalog_name = |key: &str| {

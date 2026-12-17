@@ -101,7 +101,18 @@ pub struct Background {
     /// em DIP: o que fica de fora (a capa, por exemplo) sai do cartão.
     #[serde(default, skip_serializing_if = "no_inset")]
     pub inset: [f32; 4],
+    /// Borda em volta do fundo, em DIP (0 = sem borda), a cor dela (vazia =
+    /// a cor de destaque) e a opacidade.
+    pub border_width: f32,
+    pub border_color: String,
+    pub border_opacity: f32,
+    /// Sombra em volta do fundo, de 0 (sem sombra) a 1.
+    pub shadow: f32,
 }
+
+/// Limites da borda (DIP) e da sombra.
+pub const BORDER_WIDTH: (f32, f32) = (0.0, 8.0);
+pub const SHADOW: (f32, f32) = (0.0, 1.0);
 
 fn no_inset(v: &[f32; 4]) -> bool {
     v.iter().all(|&x| x == 0.0)
@@ -452,6 +463,10 @@ impl Default for Background {
             blur: false,
             shape: rounded(),
             inset: [0.0; 4],
+            border_width: 0.0,
+            border_color: String::new(),
+            border_opacity: 0.6,
+            shadow: 0.0,
         }
     }
 }
@@ -510,6 +525,17 @@ impl Default for Part {
 }
 
 impl Design {
+    /// A capa é redonda (formato círculo ou o efeito Vinil): cabe o anel de
+    /// espectro em volta.
+    pub fn round_cover(&self) -> bool {
+        self.cover.shape == "circle"
+            || self
+                .effects
+                .cover
+                .as_ref()
+                .is_some_and(|e| e.style == "vinyl")
+    }
+
     /// `t` (título, artista ou letra) no tamanho mostrado, com
     /// [`Self::text_scale`].
     pub fn shown_text(&self, t: &Text) -> Text {
@@ -768,6 +794,13 @@ impl Design {
             self.size[i] = finite(self.size[i], 200.0).clamp(MIN_SIZE, MAX_SIZE);
         }
         let [w, h] = self.size;
+        let b = &mut self.background;
+        b.border_width = finite(b.border_width, 0.0).clamp(BORDER_WIDTH.0, BORDER_WIDTH.1);
+        b.border_opacity = finite(b.border_opacity, 0.6).clamp(0.0, 1.0);
+        b.shadow = finite(b.shadow, 0.0).clamp(SHADOW.0, SHADOW.1);
+        if crate::parse_hex(&b.border_color).is_none() {
+            b.border_color.clear();
+        }
         // A elipse saiu da lista; a pílula é a mais parecida.
         if self.background.shape == "ellipse" {
             self.background.shape = "pill".into();
@@ -775,6 +808,7 @@ impl Design {
         // O desfoque do Windows cobre a janela inteira, margem inclusive.
         if self.background.blur {
             self.overflow = false;
+            self.background.shadow = 0.0;
         }
         if !Background::SHAPES.contains(&self.background.shape.as_str()) {
             self.background.shape = rounded();

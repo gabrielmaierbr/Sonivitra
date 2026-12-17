@@ -185,7 +185,10 @@ impl MediaWidget {
                                 effect: words,
                                 still: at.still,
                                 one_line: true,
-                                fx: None,
+                                // O efeito de letra do desenho também vale aqui.
+                                fx: self.design.effects.lyrics.as_ref().and_then(
+                                    crate::modules::lyrics::sung::fx::LyricsFx::from_effect,
+                                ),
                             },
                             colors,
                         );
@@ -220,7 +223,15 @@ impl MediaWidget {
                 if at.still {
                     frame.text(&text, style, middle(&text, r), color);
                 } else {
-                    marquee_text(frame, &text, style, middle(&text, r), color, t);
+                    marquee_text(
+                        frame,
+                        &text,
+                        style,
+                        middle(&text, r),
+                        color,
+                        t,
+                        self.marquee_speed.get(),
+                    );
                 }
             }
         }

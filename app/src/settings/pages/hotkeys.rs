@@ -63,14 +63,17 @@ pub(crate) fn page_hotkeys(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
             ) {
                 Some(ui::HotkeyEdit::Set(mods, vk)) => {
                     let text = crate::hotkeys::format(mods, vk);
-                    // A mesma combinação não fica em duas ações.
-                    for other in sonivitra_storage::Hotkeys::ACTIONS {
-                        if model.config.hotkeys.get(other) == text {
-                            model.config.hotkeys.set(other, String::new());
-                        }
+                    // Já usada por outra ação: pergunta antes de passar.
+                    let owner = sonivitra_storage::Hotkeys::ACTIONS
+                        .into_iter()
+                        .find(|&o| o != action && model.config.hotkeys.get(o) == text);
+                    if let Some(owner) = owner {
+                        *p.confirm = Some(format!("hotkey\u{1}{action}\u{1}{owner}\u{1}{text}"));
+                    } else {
+                        *p.confirm = None;
+                        model.config.hotkeys.set(action, text);
+                        p.changed();
                     }
-                    model.config.hotkeys.set(action, text);
-                    p.changed();
                 }
                 Some(ui::HotkeyEdit::Clear) => {
                     model.config.hotkeys.set(action, String::new());
@@ -78,6 +81,60 @@ pub(crate) fn page_hotkeys(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
                 }
                 None => {}
             }
+            hotkey_conflict(ui, p, model, action);
         }
+    }
+}
+
+/// Combinação já usada por outra ação: aviso com "passar para cá" e
+/// "cancelar", embaixo da ação que pediu.
+fn hotkey_conflict(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, action: &str) {
+    let s = model.strings;
+    let Some(pending) = p.confirm.clone() else {
+        return;
+    };
+    let parts: Vec<&str> = pending.split('\u{1}').collect();
+    let [kind, who, owner, text] = parts[..] else {
+        return;
+    };
+    if kind != "hotkey" || who != action {
+        return;
+    }
+    let owner_name = s.get(&format!("hotkey.{owner}.title")).to_string();
+    let desc = s.fmt(
+        "hotkeys.conflict",
+        &[("combo", text), ("action", &owner_name)],
+    );
+    let move_label = s.get("hotkeys.move");
+    let cancel_label = s.get("hotkeys.cancel");
+    let mw = ui.st.body.measure(move_label, 400.0).0 + 28.0;
+    let cw = ui.st.body.measure(cancel_label, 400.0).0 + 28.0;
+    let (_, c) = setting_card(
+        ui,
+        p,
+        icon::WARNING,
+        s.get("hotkeys.conflict_title"),
+        &desc,
+        mw + cw + 8.0,
+    );
+    let y = c.y + (c.h - 32.0) / 2.0;
+    if ui.button(
+        id(&format!("hotkey.move.{action}")),
+        Rect::new(c.x, y, mw, 32.0),
+        move_label,
+        true,
+    ) {
+        model.config.hotkeys.set(owner, String::new());
+        model.config.hotkeys.set(action, text.to_string());
+        *p.confirm = None;
+        p.changed();
+    }
+    if ui.button(
+        id(&format!("hotkey.cancel.{action}")),
+        Rect::new(c.x + mw + 8.0, y, cw, 32.0),
+        cancel_label,
+        false,
+    ) {
+        *p.confirm = None;
     }
 }

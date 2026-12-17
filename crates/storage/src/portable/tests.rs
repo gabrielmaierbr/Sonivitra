@@ -322,8 +322,6 @@ fn desenhos_do_programa_exportam() {
             let mut expect = portable_part(&design);
             expect.preset = "custom".into();
             expect.controls = d.controls.clone();
-            // O recuo do fundo não existe no formato.
-            expect.background.inset = [0.0; 4];
             assert_eq!(diff(&d, &expect), "", "{preset}: desenho");
             assert_eq!(a, appearance, "{preset}: aparência");
         }

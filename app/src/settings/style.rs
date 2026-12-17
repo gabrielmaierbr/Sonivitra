@@ -88,6 +88,18 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
         });
         p.changed();
     }
+    let fx = model.config.widgets[index].design.effects.cover.clone();
+    if let Some(e) = crate::settings::modules::color::fx_colors(
+        ui,
+        p,
+        s,
+        "fx.cover",
+        fx.as_ref(),
+        &sonivitra_storage::effects::COVER,
+    ) {
+        edit(model, index, |d| d.effects.cover = Some(e));
+        p.changed();
+    }
 
     let d = &model.config.widgets[index].design;
     if d.cover.visible
@@ -106,7 +118,7 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
     }
     let d = &model.config.widgets[index].design;
     if d.cover.visible
-        && d.cover.shape == "circle"
+        && d.round_cover()
         && let Some(v) = toggle_setting(
             ui,
             p,
@@ -395,6 +407,78 @@ pub(super) fn background_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Mode
             p.changed();
         }
     }
+    // Borda e sombra (a barra não tem: ela parece parte da barra).
+    if !model.config.widgets[index].placement.on_taskbar() {
+        let bg = model.config.widgets[index].design.background.clone();
+        let (lo, hi) = sonivitra_storage::design::BORDER_WIDTH;
+        if let Some(v) = crate::settings::modules::number::number_setting(
+            ui,
+            p,
+            "bg_border",
+            icon::SHAPE,
+            s.get("border.width"),
+            &format!("{:.0} px", bg.border_width),
+            bg.border_width,
+            (lo, hi),
+            1.0,
+        ) {
+            edit(model, index, |d| d.background.border_width = v.round());
+            p.changed();
+        }
+        if bg.border_width > 0.0 {
+            if let Some(v) = crate::settings::modules::color::color_setting(
+                ui,
+                p,
+                s,
+                "bg_border_color",
+                s.get("border.color"),
+                &bg.border_color,
+            ) {
+                edit(model, index, |d| d.background.border_color = v);
+                p.changed();
+            }
+            let label = format!("{:.0}%", bg.border_opacity * 100.0);
+            if let Some(v) = slider_setting(
+                ui,
+                p,
+                "bg_border_opacity",
+                icon::SHAPE,
+                s.get("border.opacity"),
+                &label,
+                bg.border_opacity,
+                0.01,
+            ) {
+                edit(model, index, |d| {
+                    d.background.border_opacity = (v * 100.0).round() / 100.0
+                });
+                p.changed();
+            }
+        }
+        let label = if bg.shadow > 0.0 {
+            format!("{:.0}%", bg.shadow * 100.0)
+        } else {
+            s.get("shadow.off").to_string()
+        };
+        if let Some(v) = slider_setting(
+            ui,
+            p,
+            "bg_shadow",
+            icon::BACKGROUND,
+            s.get("shadow.title"),
+            &label,
+            bg.shadow,
+            0.05,
+        ) {
+            edit(model, index, |d| {
+                d.background.shadow = (v * 20.0).round() / 20.0;
+                // A sombra usa a margem, que o desfoque do Windows ocuparia.
+                if d.background.shadow > 0.0 {
+                    d.background.blur = false;
+                }
+            });
+            p.changed();
+        }
+    }
     // O desfoque do Windows ocuparia a margem toda: um ou outro.
     let d = &model.config.widgets[index].design;
     let overflow = d.overflow;
@@ -443,6 +527,7 @@ pub(super) fn background_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Mode
             d.background.blur = v;
             if v {
                 d.overflow = false;
+                d.background.shadow = 0.0;
             }
         });
         p.changed();

@@ -153,7 +153,8 @@ impl Instance {
             None => source.position_ms(),
         };
         self.view.lyrics_at.set(LyricsFrame {
-            position_ms,
+            // A letra com o atraso escolhido (o progresso fica como está).
+            position_ms: position_ms - self.lyrics_offset,
             duration_ms: source.duration_ms,
             still,
             romanization: self.romanization,

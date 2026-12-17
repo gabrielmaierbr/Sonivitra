@@ -118,3 +118,27 @@ fn start_in(dialog: &IFileDialog, folder: &std::path::Path) {
         }
     }
 }
+
+/// "Salvar como" uma cópia de segurança, sugerindo `file_name`.
+pub fn save_backup(owner: HWND, title: &str, kind: &str, file_name: &str) -> Option<PathBuf> {
+    unsafe {
+        let dialog: IFileSaveDialog =
+            CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+        let base: IFileDialog = dialog.cast().ok()?;
+        prepare_with(&base, title, kind, w!("*.sonivitra-backup")).ok()?;
+        base.SetDefaultExtension(w!("sonivitra-backup")).ok()?;
+        let _ = base.SetFileName(&HSTRING::from(file_name));
+        run(&base, owner)
+    }
+}
+
+/// "Abrir" uma cópia de segurança.
+pub fn open_backup(owner: HWND, title: &str, kind: &str) -> Option<PathBuf> {
+    unsafe {
+        let dialog: IFileOpenDialog =
+            CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+        let base: IFileDialog = dialog.cast().ok()?;
+        prepare_with(&base, title, kind, w!("*.sonivitra-backup")).ok()?;
+        run(&base, owner)
+    }
+}

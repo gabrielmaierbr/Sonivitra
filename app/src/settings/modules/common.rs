@@ -225,6 +225,11 @@ pub(crate) fn buttons_settings(
             None => fx = Effect::buttons(BUTTONS[i - BUTTON_STYLES.len()].0),
         }
     }
+    if let Some(e) =
+        crate::settings::modules::color::fx_colors(ui, p, s, "fx.buttons", fx.as_ref(), &BUTTONS)
+    {
+        fx = Some(e);
+    }
     if let Some(v) = number_setting(
         ui,
         p,

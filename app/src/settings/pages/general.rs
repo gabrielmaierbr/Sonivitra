@@ -128,6 +128,55 @@ pub(crate) fn page_general(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         model.config.wheel_volume = v;
         p.changed();
     }
+    if model.config.wheel_volume {
+        let step = model.config.volume_step;
+        if let Some(v) = crate::settings::modules::number::number_setting(
+            ui,
+            p,
+            "volume_step",
+            icon::AUDIO,
+            s.get("volume_step.title"),
+            &format!("{step:.0}%"),
+            step,
+            sonivitra_storage::VOLUME_STEP,
+            1.0,
+        ) {
+            model.config.volume_step = v.round();
+            p.changed();
+        }
+    }
+    let speed = model.config.marquee_speed;
+    if let Some(v) = crate::settings::modules::number::number_setting(
+        ui,
+        p,
+        "marquee_speed",
+        icon::SYNC,
+        s.get("marquee_speed.title"),
+        &s.fmt("marquee_speed.value", &[("n", &format!("{speed:.0}"))]),
+        speed,
+        sonivitra_storage::MARQUEE_SPEED,
+        5.0,
+    ) {
+        model.config.marquee_speed = v.round();
+        p.changed();
+    }
+    let pause = model.config.marquee_pause;
+    if let Some(v) = crate::settings::modules::number::number_setting(
+        ui,
+        p,
+        "marquee_pause",
+        icon::STOPWATCH,
+        s.get("marquee_pause.title"),
+        &format!("{pause:.1} s"),
+        pause,
+        sonivitra_storage::MARQUEE_PAUSE,
+        0.5,
+    ) {
+        model.config.marquee_pause = (v * 2.0).round() / 2.0;
+        p.changed();
+    }
+
+    backup_section(ui, p, model);
 
     let startup = sonivitra_platform::autostart::command().is_some();
     if let Some(v) = toggle_setting(
@@ -142,6 +191,90 @@ pub(crate) fn page_general(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         let cmd = v.then(|| crate::startup_command(model.config_path));
         if let Err(e) = sonivitra_platform::autostart::set(cmd.as_deref()) {
             eprintln!("não foi possível mudar a inicialização com o Windows: {e}");
+        }
+    }
+}
+
+/// Cópia de segurança: salvar tudo num arquivo e restaurar (substitui
+/// tudo, com confirmação).
+fn backup_section(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
+    use sonivitra_render::Rect;
+    let s = model.strings;
+    section(ui, p, s.get("backup.title"));
+    let confirming = p.confirm.as_deref() == Some("backup.restore");
+    let save_label = s.get("backup.save");
+    let restore_label = if confirming {
+        s.get("backup.restore_confirm")
+    } else {
+        s.get("backup.restore")
+    };
+    let sw = ui.st.body.measure(save_label, 400.0).0 + 28.0;
+    let rw = ui.st.body.measure(restore_label, 400.0).0 + 28.0;
+    // O aviso da última cópia (limpo ao sair da página) ou a explicação.
+    let notice = p.notice.clone();
+    let desc = if confirming {
+        s.get("backup.restore_desc")
+    } else {
+        notice.as_deref().unwrap_or(s.get("backup.desc"))
+    };
+    let (_, c) = crate::settings::modules::card::setting_card(
+        ui,
+        p,
+        icon::SAVE,
+        s.get("backup.card"),
+        desc,
+        sw + rw + 8.0,
+    );
+    let y = c.y + (c.h - 32.0) / 2.0;
+    if ui.button(
+        crate::settings::ui::id("backup.save"),
+        Rect::new(c.x, y, sw, 32.0),
+        save_label,
+        false,
+    ) {
+        *p.confirm = None;
+        if let Some(path) = crate::settings::files::save_backup(
+            p.hwnd,
+            save_label,
+            s.get("backup.kind"),
+            "Sonivitra.sonivitra-backup",
+        ) {
+            let result = model
+                .config
+                .backup_text()
+                .map_err(|e| e.to_string())
+                .and_then(|t| std::fs::write(&path, t).map_err(|e| e.to_string()));
+            *p.notice = Some(match result {
+                Ok(()) => s.fmt("backup.saved", &[("file", &path.display().to_string())]),
+                Err(e) => s.fmt("share.error", &[("error", &e)]),
+            });
+        }
+    }
+    if ui.button(
+        crate::settings::ui::id("backup.restore"),
+        Rect::new(c.x + sw + 8.0, y, rw, 32.0),
+        restore_label,
+        confirming,
+    ) {
+        if !confirming {
+            *p.confirm = Some("backup.restore".into());
+        } else {
+            *p.confirm = None;
+            if let Some(path) =
+                crate::settings::files::open_backup(p.hwnd, restore_label, s.get("backup.kind"))
+            {
+                let read = std::fs::read_to_string(&path)
+                    .map_err(|e| e.to_string())
+                    .and_then(|t| sonivitra_storage::Config::parse(&t).map_err(|e| e.to_string()));
+                match read {
+                    Ok(config) => {
+                        *model.config = config;
+                        p.changed();
+                        *p.notice = Some(s.get("backup.restored").to_string());
+                    }
+                    Err(e) => *p.notice = Some(s.fmt("share.error", &[("error", &e)])),
+                }
+            }
         }
     }
 }

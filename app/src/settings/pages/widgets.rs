@@ -96,6 +96,7 @@ pub(crate) fn page_widgets(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
     // Ações da linha, feitas depois do laço (ele só lê os widgets).
     let mut toggle_hidden = None;
     let mut remove = None;
+    let mut duplicate = None;
     let confirm = *p.confirm_remove;
     for wc in model
         .config
@@ -112,7 +113,7 @@ pub(crate) fn page_widgets(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         } else {
             36.0
         };
-        let actions_w = 36.0 + 4.0 + del_w + 8.0;
+        let actions_w = 36.0 + 4.0 + 36.0 + 4.0 + del_w + 8.0;
         let open_area = Rect::new(card.x, card.y, card.w - 40.0 - actions_w, card.h);
         let r: Response = ui.interact(id(&format!("widget.card.{}", wc.id)), open_area, true);
         ui.card(card);
@@ -147,8 +148,26 @@ pub(crate) fn page_widgets(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
             Rect::new(p.x + 56.0, p.y + 14.0, text_w, 20.0),
             ui.theme.text,
         );
+        // Fonte, lugar e estilo, para reconhecer cada widget.
+        let index = model
+            .config
+            .widgets
+            .iter()
+            .position(|w| w.id == wc.id)
+            .unwrap_or(0);
+        let place = if wc.placement.on_taskbar() {
+            s.get("place.taskbar")
+        } else {
+            s.get("place.desktop")
+        };
+        let style = crate::settings::pages::styles::current_label(model, index, false);
+        let mut caption = format!("{} · {place}", source_summary(&wc.source, s));
+        if !style.is_empty() {
+            caption.push_str(" · ");
+            caption.push_str(&style);
+        }
         ui.text(
-            &source_summary(&wc.source, s),
+            &caption,
             &ui.st.caption,
             Rect::new(p.x + 56.0, p.y + 34.0, text_w, 18.0),
             ui.theme.text2,
@@ -178,7 +197,11 @@ pub(crate) fn page_widgets(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         if ui.icon_button(id(&format!("widget.hide.{}", wc.id)), eye, glyph) {
             toggle_hidden = Some(wc.id);
         }
-        let del = Rect::new(eye.right() + 4.0, p.y + 18.0, del_w, 32.0);
+        let copy = Rect::new(eye.right() + 4.0, p.y + 16.0, 36.0, 36.0);
+        if ui.icon_button(id(&format!("widget.copy.{}", wc.id)), copy, icon::COPY) {
+            duplicate = Some(wc.id);
+        }
+        let del = Rect::new(copy.right() + 4.0, p.y + 18.0, del_w, 32.0);
         if confirming {
             if ui.button(
                 id(&format!("widget.remove.{}", wc.id)),
@@ -206,6 +229,20 @@ pub(crate) fn page_widgets(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
     {
         w.hidden = !w.hidden;
         p.changed();
+    }
+    if let Some(wid) = duplicate
+        && let Some(w) = model.config.widgets.iter().find(|w| w.id == wid)
+    {
+        // A cópia nasce um pouco deslocada, para não cobrir o original.
+        let mut copy = w.clone();
+        copy.id = 0;
+        copy.name = s.fmt("widgets.copy_name", &[("name", &w.name)]);
+        copy.placement.offset[0] += 32.0;
+        copy.placement.offset[1] += 32.0;
+        if let Ok(new_id) = model.config.add(copy) {
+            p.changed();
+            *p.target = Some(Page::Widget(new_id));
+        }
     }
     if let Some(wid) = remove {
         model.config.widgets.retain(|w| w.id != wid);

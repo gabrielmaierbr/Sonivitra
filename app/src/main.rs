@@ -561,7 +561,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                         .source_key
                         .as_ref()
                         .and_then(|k| sources.get_mut(k))
-                        .and_then(|s| s.change_volume(notches * 0.05))
+                        .and_then(|s| {
+                            let step = config.volume_step.clamp(
+                                sonivitra_storage::VOLUME_STEP.0,
+                                sonivitra_storage::VOLUME_STEP.1,
+                            );
+                            s.change_volume(notches * step / 100.0)
+                        })
                     {
                         w.show_volume(level);
                     }
@@ -755,6 +761,17 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             sonivitra_widgets::widget::Romanization::parse(&config.lyrics.romanization);
         for w in &mut widgets {
             w.wheel_volume = config.wheel_volume;
+            w.lyrics_offset = config.lyrics.offset_ms as i64;
+            w.view.marquee_speed.set((
+                config.marquee_speed.clamp(
+                    sonivitra_storage::MARQUEE_SPEED.0,
+                    sonivitra_storage::MARQUEE_SPEED.1,
+                ),
+                config.marquee_pause.clamp(
+                    sonivitra_storage::MARQUEE_PAUSE.0,
+                    sonivitra_storage::MARQUEE_PAUSE.1,
+                ),
+            ));
             let romanization = if w.romanize {
                 romanization
             } else {

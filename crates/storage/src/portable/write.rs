@@ -90,8 +90,9 @@ fn fit_number(key: &str, mut n: f32) -> f32 {
 /// efeitos vêm do desenho e de `effects` (o que não mora nele, como o
 /// movimento da ilha); com efeitos, o arquivo é da versão 2.
 ///
-/// O recuo do fundo (`background.inset`) não existe no formato: um desenho
-/// com recuo volta com o fundo inteiro.
+/// Os campos opcionais mais novos (recuo, borda e sombra do fundo, lados e
+/// centro da ilha) só são escritos quando usados: sem eles, o arquivo abre
+/// também nas versões anteriores.
 pub fn write(
     name: &str,
     design: &Design,
@@ -190,8 +191,35 @@ pub fn write_with_picture(
         {
             continue;
         }
+        // Opcionais no valor de sempre: ficam de fora.
+        let bg = &design.background;
+        let unused = match key {
+            "BG_INSET" => bg.inset == [0.0; 4],
+            "BG_BORDER_WIDTH" | "BG_BORDER_COLOR" | "BG_BORDER_OPACITY" => bg.border_width <= 0.0,
+            "BG_SHADOW" => bg.shadow <= 0.0,
+            "ISLAND_COVER_RIGHT" => !island.is_some_and(|i| i.cover_right),
+            "ISLAND_SPECTRUM_LEFT" => !island.is_some_and(|i| i.spectrum_left),
+            "ISLAND_LINE_MIDDLE" => !island.is_some_and(|i| i.line_middle),
+            _ => false,
+        };
+        if unused {
+            continue;
+        }
         // Campos da versão 3 que não moram num caminho da configuração.
         let special = match key {
+            // O recuo é [esquerda, cima, direita, baixo], não um retângulo.
+            "BG_INSET" => Some(format!(
+                "[{}]",
+                bg.inset
+                    .iter()
+                    .enumerate()
+                    .map(|(i, v)| {
+                        let v = if v.is_finite() { *v } else { 0.0 };
+                        decimal(v.clamp(0.0, size[i % 2]))
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )),
             "LAYERS" if design.layers.is_empty() => continue,
             "LAYERS" => Some(format!(
                 "\"{}\"",

@@ -61,6 +61,18 @@ impl MediaWidget {
                     .collect::<Vec<_>>()
             });
         let bare = self.bare.get();
+        // Sombra em volta do fundo (só aparece com margem: recuo ou efeitos
+        // além das bordas, que a sombra liga sozinha).
+        if !bare && d.background.shadow > 0.0 && d.preset != "taskbar" {
+            paint_shadow(
+                frame,
+                card,
+                bg_radius,
+                shape.as_deref(),
+                d.background.shadow,
+                opacity,
+            );
+        }
         let clipped = match &shape {
             Some(points) => {
                 if !bare {
@@ -70,7 +82,7 @@ impl MediaWidget {
                     frame.stroke_polygon(points, 4.0, fade(palette.outline));
                 }
                 // Efeitos além das bordas (ou fundo recuado): nada de recorte.
-                self.overflow <= 0.0 && !inset && frame.push_shape_clip(points)
+                !d.overflow && !inset && frame.push_shape_clip(points)
             }
             None => {
                 if !bare {
@@ -84,6 +96,28 @@ impl MediaWidget {
             .as_ref()
             .filter(|_| !inset)
             .map(|_| self.content_fit());
+        // Borda escolhida (no lugar do contorno do alto contraste).
+        let bw = d.background.border_width;
+        if !bare && bw > 0.0 && palette.outline.a == 0.0 && d.preset != "taskbar" {
+            let c = sonivitra_storage::parse_hex(&d.background.border_color)
+                .map(|(r, g, b)| Color::rgba(r, g, b, 1.0))
+                .unwrap_or(palette.bar_high);
+            let c = fade(c.with_alpha(d.background.border_opacity));
+            match &shape {
+                Some(points) => frame.stroke_polygon(points, bw * 2.0, c),
+                None => frame.stroke_round_rect(
+                    Rect::new(
+                        card.x + bw / 2.0,
+                        card.y + bw / 2.0,
+                        card.w - bw,
+                        card.h - bw,
+                    ),
+                    (bg_radius - bw / 2.0).max(0.0),
+                    bw,
+                    c,
+                ),
+            }
+        }
         let before = fit.map(|(k, cx, cy)| frame.push_scale(k, cx, cy));
         if shape.is_none() && palette.outline.a > 0.0 {
             frame.stroke_round_rect(
@@ -96,7 +130,7 @@ impl MediaWidget {
 
         let mut cover = rect(d.cover.rect);
         let mut cover_radius = self.cover_radius();
-        let ring = d.cover.ring && d.cover.shape == "circle";
+        let ring = d.cover.ring && d.round_cover();
         let mut ring_len = 0.0;
         if ring {
             // A capa encolhe o que for preciso para o anel caber no widget.
@@ -127,7 +161,7 @@ impl MediaWidget {
             None
         };
         let text_line = |text: &str, style: &TextStyle, r: Rect, color: Color| match since {
-            Some(t) => marquee_text(frame, text, style, r, color, t),
+            Some(t) => marquee_text(frame, text, style, r, color, t, self.marquee_speed.get()),
             None => frame.text(text, style, r, color),
         };
         // O escurecido sobre a capa, embaixo dos botões que ficam nela (uma
@@ -459,5 +493,49 @@ impl MediaWidget {
             .as_ref()
             .and_then(progress::fx::ProgressFx::from_effect)
             .map(|fx| (fx, pointer))
+    }
+}
+
+/// Sombra suave em volta de `card` (ou do contorno `shape`), um pouco
+/// abaixo, com força `k` (0 a 1).
+fn paint_shadow(
+    frame: &Frame<'_>,
+    card: Rect,
+    radius: f32,
+    shape: Option<&[(f32, f32)]>,
+    k: f32,
+    opacity: f32,
+) {
+    const STEPS: usize = 10;
+    let spread = 6.0 + 14.0 * k;
+    let drop = 2.0 + 4.0 * k;
+    for i in 0..STEPS {
+        let t = (i as f32 + 0.5) / STEPS as f32;
+        let by = spread * t;
+        let a = 0.22 * k * (1.0 - t) * (1.0 - t) * opacity;
+        let c = Color::rgba(0, 0, 0, a);
+        let w = spread / STEPS as f32 + 0.5;
+        match shape {
+            Some(points) => {
+                let (cx, cy) = (card.x + card.w / 2.0, card.y + card.h / 2.0);
+                let (sx, sy) = (1.0 + by / (card.w / 2.0), 1.0 + by / (card.h / 2.0));
+                let grown: Vec<(f32, f32)> = points
+                    .iter()
+                    .map(|&(x, y)| (cx + (x - cx) * sx, cy + drop + (y - cy) * sy))
+                    .collect();
+                frame.stroke_polygon(&grown, w, c);
+            }
+            None => frame.stroke_round_rect(
+                Rect::new(
+                    card.x - by,
+                    card.y - by + drop,
+                    card.w + 2.0 * by,
+                    card.h + 2.0 * by,
+                ),
+                radius + by,
+                w,
+                c,
+            ),
+        }
     }
 }
