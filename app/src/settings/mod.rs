@@ -487,11 +487,10 @@ impl Settings {
         let view = ui::inset(panel, 1.0);
         // Páginas com prévia grande: numa janela larga ela vai numa coluna
         // fixa à direita; senão, no alto da página.
-        let has_hero = match self.page {
-            Page::Widget(_) | Page::Part(..) => true,
-            Page::IslandOne(_) => true,
-            _ => false,
-        };
+        let has_hero = matches!(
+            self.page,
+            Page::Widget(_) | Page::Part(..) | Page::IslandOne(_)
+        );
         let hero_side = has_hero && view.w - 2.0 * PAD >= SIDE_MIN;
         // A coluna da prévia cresce com a janela (as opções param em
         // `CONTENT_MAX`).
