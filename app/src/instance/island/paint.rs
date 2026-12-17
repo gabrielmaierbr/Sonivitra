@@ -238,7 +238,9 @@ impl Instance {
         let card_bg = self.palette.background.with_alpha(d.background.opacity);
         let base = sonivitra_widgets::palette::mix(line_bg, card_bg, t.clamp(0.0, 1.0));
         let fill = base.with_alpha(base.a * self.opacity);
-        let card_radius = d.background.radius.min(d.size[1] / 2.0) * cfg.roundness;
+        // Os cantos do widget aberto são os dele (em px); o arredondamento
+        // da ilha vale só para a linha recolhida.
+        let card_radius = d.background.radius.min(d.size[1] / 2.0);
         let from = g.collapsed;
         // Embaixo na tela, a linha cresce para cima.
         let grow = ROMAN_GROW * roman;
@@ -306,11 +308,9 @@ impl Instance {
             }
         };
         // Contorno do widget aberto no formato escolhido para o fundo
-        // (squircle, pílula…); `None` é o retângulo arredondado.
+        // (squircle, pílula…), também no notch; `None` é o retângulo
+        // arredondado (ou o notch).
         let card_outline = |r: sonivitra_render::Rect, radius: f32| {
-            if notch {
-                return None;
-            }
             sonivitra_widgets::modules::shapes::outline(&bg_shape, r.w, r.h, radius).map(|p| {
                 p.into_iter()
                     .map(|(x, y)| (x + r.x, y + r.y))
@@ -343,9 +343,28 @@ impl Instance {
             1.0
         };
         let card_fill = fill.with_alpha(fill.a * grow * a.fill);
+        // Quando o widget cresce da linha, ela começa com o formato da
+        // linha e passa aos poucos ao do widget: recolhida, a ilha nunca tem
+        // o formato do widget aberto.
+        let shaped = if a.morph {
+            let k = ((t - 0.1) / 0.5).clamp(0.0, 1.0);
+            k * k * (3.0 - 2.0 * k)
+        } else {
+            1.0
+        };
         match card_outline(a.rect, a.radius) {
-            Some(points) if card_fill.a > 0.0 => frame.fill_polygon(&points, card_fill),
-            Some(_) => {}
+            Some(points) => {
+                if shaped < 1.0 {
+                    shape(
+                        a.rect,
+                        a.radius,
+                        card_fill.with_alpha(card_fill.a * (1.0 - shaped)),
+                    );
+                }
+                if shaped > 0.0 && card_fill.a > 0.0 {
+                    frame.fill_polygon(&points, card_fill.with_alpha(card_fill.a * shaped));
+                }
+            }
             None => shape(a.rect, a.radius, card_fill),
         }
         let motion_paint = island::motion::Paint {
@@ -408,11 +427,10 @@ impl Instance {
         }
         let open_alpha = a.content * self.opacity;
         if open_alpha > 0.0 {
-            let outline = if notch {
-                island::notch_outline(a.rect, a.radius, g.top, g.bottom)
-            } else {
-                card_outline(a.rect, a.radius)
-                    .unwrap_or_else(|| island::outline_of(a.rect, a.radius))
+            let outline = match card_outline(a.rect, a.radius) {
+                Some(points) if shaped >= 0.5 => points,
+                _ if notch => island::notch_outline(a.rect, a.radius, g.top, g.bottom),
+                _ => island::outline_of(a.rect, a.radius),
             };
             let clipped = frame.push_shape_clip(&outline);
             frame.set_transform(a.scale, a.origin.0, a.origin.1);

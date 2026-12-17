@@ -197,6 +197,9 @@ pub fn write_with_picture(
             "BG_INSET" => bg.inset == [0.0; 4],
             "BG_BORDER_WIDTH" | "BG_BORDER_COLOR" | "BG_BORDER_OPACITY" => bg.border_width <= 0.0,
             "BG_SHADOW" => bg.shadow <= 0.0,
+            "UI_MARQUEE_SPEED" | "UI_MARQUEE_PAUSE" => {
+                appearance.marquee_speed == 30.0 && appearance.marquee_pause == 2.0
+            }
             "ISLAND_COVER_RIGHT" => !island.is_some_and(|i| i.cover_right),
             "ISLAND_SPECTRUM_LEFT" => !island.is_some_and(|i| i.spectrum_left),
             "ISLAND_LINE_MIDDLE" => !island.is_some_and(|i| i.line_middle),

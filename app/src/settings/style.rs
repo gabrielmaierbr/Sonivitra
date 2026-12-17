@@ -183,6 +183,7 @@ pub(super) fn section_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
         model.config.widgets[index].design.text_scale = v;
         p.changed();
     }
+    crate::settings::modules::common::marquee_settings(ui, p, model, index);
 
     // Espectro.
     section(ui, p, s.get("section.spectrum"));

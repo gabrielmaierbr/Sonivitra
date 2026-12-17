@@ -108,6 +108,8 @@ pub struct MediaWidget {
     pub bar_marquee: bool,
     /// Velocidade (DIP/s) e pausa nas pontas (s) do texto que rola.
     pub marquee_speed: std::cell::Cell<(f32, f32)>,
+    /// Trechos sem canto na ilha recolhida (a aberta usa os da letra).
+    pub line_gaps: std::cell::Cell<crate::modules::lyrics::options::Gaps>,
     /// Início da rolagem do título e do artista (volta ao começo quando a
     /// música muda).
     pub(crate) marquee: std::cell::RefCell<(String, std::time::Instant)>,
@@ -187,6 +189,7 @@ impl MediaWidget {
             bar_words: false,
             bar_marquee: false,
             marquee_speed: std::cell::Cell::new((30.0, 2.0)),
+            line_gaps: std::cell::Cell::new(Default::default()),
             marquee: std::cell::RefCell::new((String::new(), std::time::Instant::now())),
             controls: ControlsPlacement::default(),
             lyrics_at: std::cell::Cell::new(LyricsFrame::default()),

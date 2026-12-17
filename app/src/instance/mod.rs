@@ -267,6 +267,10 @@ impl Instance {
         view.bar_order = BarOrder::parse(&config.appearance.bar_order).unwrap_or_default();
         view.bar_words = config.placement.taskbar_lyrics_words;
         view.bar_marquee = config.placement.taskbar_marquee;
+        view.marquee_speed.set((
+            config.appearance.marquee_speed,
+            config.appearance.marquee_pause,
+        ));
         view.controls = controls;
         let blur = config.design.background.blur
             && !config.design.background.shaped()
@@ -433,6 +437,10 @@ impl Instance {
         self.view.bar_order = BarOrder::parse(&config.appearance.bar_order).unwrap_or_default();
         self.view.bar_words = config.placement.taskbar_lyrics_words;
         self.view.bar_marquee = config.placement.taskbar_marquee;
+        self.view.marquee_speed.set((
+            config.appearance.marquee_speed,
+            config.appearance.marquee_pause,
+        ));
         self.view.controls = controls_for(config);
         self.taskbar = taskbar_request(config);
         let (items, lyrics, style) = (

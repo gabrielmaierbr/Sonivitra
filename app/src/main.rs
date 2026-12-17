@@ -762,16 +762,6 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         for w in &mut widgets {
             w.wheel_volume = config.wheel_volume;
             w.lyrics_offset = config.lyrics.offset_ms as i64;
-            w.view.marquee_speed.set((
-                config.marquee_speed.clamp(
-                    sonivitra_storage::MARQUEE_SPEED.0,
-                    sonivitra_storage::MARQUEE_SPEED.1,
-                ),
-                config.marquee_pause.clamp(
-                    sonivitra_storage::MARQUEE_PAUSE.0,
-                    sonivitra_storage::MARQUEE_PAUSE.1,
-                ),
-            ));
             let romanization = if w.romanize {
                 romanization
             } else {
@@ -787,6 +777,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             let word_sync = sonivitra_widgets::widget::WordSync::parse(&own.word_sync);
             let line_word_sync = sonivitra_widgets::widget::WordSync::parse(own.line_words());
             let gaps = sonivitra_widgets::widget::Gaps::parse(&own.gaps);
+            let line_gaps = sonivitra_widgets::widget::Gaps::parse(own.line_gaps());
+            if w.view.line_gaps.get() != line_gaps {
+                w.view.line_gaps.set(line_gaps);
+                w.invalidate();
+            }
             let blur = own.blur();
             if w.romanization != romanization
                 || w.word_sync != word_sync

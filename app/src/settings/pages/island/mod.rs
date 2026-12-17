@@ -438,6 +438,10 @@ pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
             model.config.widgets[index].island = next;
             p.changed();
         }
+        // Texto longo da linha recolhida: rola com a velocidade da ilha.
+        if !isl.bubble() && isl.line_text {
+            crate::settings::modules::common::marquee_settings(ui, p, model, index);
+        }
         // Letra na linha recolhida: destaque próprio (a ilha aberta tem o dela,
         // na página do widget).
         if model.config.lyrics.enabled && !isl.bubble() && isl.line_text {
@@ -466,6 +470,36 @@ pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
                     String::new()
                 } else {
                     keys[i - 1].into()
+                };
+                p.changed();
+            }
+            // Trechos sem canto na linha recolhida.
+            let modes = sonivitra_storage::LYRICS_GAPS;
+            let mut options = vec![s.get("words.same").to_string()];
+            options.extend(
+                modes
+                    .iter()
+                    .map(|m| s.get(&format!("gaps.{m}")).to_string()),
+            );
+            let own = model.config.widgets[index].lyrics();
+            let sel = modes
+                .iter()
+                .position(|m| *m == own.line_gaps)
+                .map_or(0, |i| i + 1);
+            if let Some(i) = combo_setting(
+                ui,
+                p,
+                "island.line_gaps",
+                icon::MUSIC,
+                s.get("gaps.title"),
+                s.get("island.line_gaps.desc"),
+                &options,
+                sel,
+            ) {
+                model.config.widgets[index].lyrics_mut().line_gaps = if i == 0 {
+                    String::new()
+                } else {
+                    modes[i - 1].into()
                 };
                 p.changed();
             }
@@ -557,19 +591,31 @@ pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
                 p.changed();
             }
         }
-        let round = model.config.widgets[index].island.roundness;
-        if let Some(v) = number_setting(
-            ui,
-            p,
-            "island.roundness",
-            icon::SHAPE,
-            s.get("island.roundness"),
-            &format!("{:.0}%", round * 100.0),
-            round,
-            (0.0, 1.0),
-            0.05,
-        ) {
-            model.config.widgets[index].island.roundness = v;
+        // Em px, como os cantos do widget: o maior é o da pílula (ou o do
+        // notch); guardado como fração dele.
+        let isl_now = &model.config.widgets[index].island;
+        let (lw, lh) = isl_now.collapsed_size();
+        let most = if isl_now.notch() {
+            (lh * 0.45).min(14.0)
+        } else {
+            lw.min(lh) / 2.0
+        }
+        .max(1.0);
+        let px = (isl_now.roundness * most).round();
+        if !isl_now.bubble()
+            && let Some(v) = number_setting(
+                ui,
+                p,
+                "island.roundness",
+                icon::SHAPE,
+                s.get("island.roundness"),
+                &format!("{px:.0} px"),
+                px,
+                (0.0, most.round()),
+                1.0,
+            )
+        {
+            model.config.widgets[index].island.roundness = (v.round() / most).clamp(0.0, 1.0);
             p.changed();
         }
         // Animações de sempre e, depois, os movimentos dos componentes (com as

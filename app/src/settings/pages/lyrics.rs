@@ -77,16 +77,6 @@ pub(crate) fn page_lyrics(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
             model.config.lyrics.offset_ms = ((v * 10.0).round() * 100.0) as i32;
             p.changed();
         }
-        // Efeito por sílaba, trechos sem canto e desfoque: cada widget e a
-        // ilha têm os seus.
-        setting_card(
-            ui,
-            p,
-            icon::LYRICS,
-            s.get("lyrics.per_widget.title"),
-            "",
-            0.0,
-        );
         romanization_section(ui, p, model);
     }
     lyrics_credits(ui, p, s);

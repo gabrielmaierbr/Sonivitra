@@ -567,7 +567,6 @@
 "words.marker" = "Highlighter"
 "words.underline" = "Underline"
 
-"lyrics.per_widget.title" = "Effect and parts without singing"
 "island.line_words.title" = "Highlight on the collapsed line"
 "island.line_words.desc" = "How the sung line lights up while the island is closed"
 "words.same" = "Same as the open island"
@@ -878,7 +877,6 @@
 
 "backup.title" = "Backup"
 "backup.card" = "Everything in one file"
-"backup.desc" = "Widgets, islands, saved styles, shortcuts and options. Chosen pictures stay where they are."
 "backup.save" = "Save backup…"
 "backup.restore" = "Restore…"
 "backup.restore_confirm" = "Choose and replace"
@@ -890,3 +888,5 @@
 "island.tab.collapsed" = "Collapsed"
 "island.tab.opened" = "Opened"
 "island.tab.behavior" = "Behavior"
+
+"island.line_gaps.desc" = "What the closed island shows while nobody sings"

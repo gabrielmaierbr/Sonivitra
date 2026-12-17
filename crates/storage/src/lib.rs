@@ -53,12 +53,6 @@ pub struct Config {
     /// Quanto cada dente da roda muda o volume, em % (ver [`VOLUME_STEP`]).
     #[serde(default = "default_volume_step")]
     pub volume_step: f32,
-    /// Texto longo que rola (barra e ilha): velocidade em DIP/s e pausa
-    /// nas pontas em s (ver [`MARQUEE_SPEED`] e [`MARQUEE_PAUSE`]).
-    #[serde(default = "default_marquee_speed")]
-    pub marquee_speed: f32,
-    #[serde(default = "default_marquee_pause")]
-    pub marquee_pause: f32,
     /// Velocidade das animações de quando ela era uma só para todos; hoje
     /// cada widget tem a sua ([`WidgetConfig::animation_speed`]). Só lida,
     /// para os arquivos antigos.
@@ -105,8 +99,6 @@ impl Default for Config {
             snap: true,
             wheel_volume: true,
             volume_step: default_volume_step(),
-            marquee_speed: default_marquee_speed(),
-            marquee_pause: default_marquee_pause(),
             animation_speed: 1.0,
             hotkeys: Hotkeys::default(),
             lyrics: LyricsConfig::default(),
@@ -261,6 +253,10 @@ pub struct WidgetLyrics {
     /// Ilha: destaque na linha recolhida; vazio = o mesmo da ilha aberta.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub line_word_sync: String,
+    /// Ilha: trechos sem canto na linha recolhida (um de [`LYRICS_GAPS`]);
+    /// vazio = os mesmos da ilha aberta.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub line_gaps: String,
 }
 
 impl Default for WidgetLyrics {
@@ -278,6 +274,7 @@ impl WidgetLyrics {
             blur_neighbors: l.blur_neighbors,
             blur_amount: l.blur_amount,
             line_word_sync: String::new(),
+            line_gaps: String::new(),
         }
     }
 
@@ -301,9 +298,21 @@ impl WidgetLyrics {
         }
     }
 
+    /// Trechos sem canto da linha recolhida da ilha.
+    pub fn line_gaps(&self) -> &str {
+        if self.line_gaps.is_empty() {
+            &self.gaps
+        } else {
+            &self.line_gaps
+        }
+    }
+
     fn sanitize(&mut self) {
         if !LYRICS_GAPS.contains(&self.gaps.as_str()) {
             self.gaps = "note".into();
+        }
+        if !self.line_gaps.is_empty() && !LYRICS_GAPS.contains(&self.line_gaps.as_str()) {
+            self.line_gaps.clear();
         }
         if !self.blur_amount.is_finite() {
             self.blur_amount = 0.5;
@@ -373,14 +382,6 @@ pub const LYRICS_OFFSET: (i32, i32) = (-5000, 5000);
 
 fn default_volume_step() -> f32 {
     5.0
-}
-
-fn default_marquee_speed() -> f32 {
-    30.0
-}
-
-fn default_marquee_pause() -> f32 {
-    2.0
 }
 
 fn default_fullscreen() -> String {
@@ -732,6 +733,10 @@ pub struct Appearance {
     /// Cor própria de cada elemento (`#RRGGBB`); vazio segue `colors`.
     #[serde(default)]
     pub custom: ElementColors,
+    /// Título, artista ou linha que não cabem rolam: velocidade em DIP/s e
+    /// pausa nas pontas em s (ver [`MARQUEE_SPEED`] e [`MARQUEE_PAUSE`]).
+    pub marquee_speed: f32,
+    pub marquee_pause: f32,
 }
 
 /// Claro ou escuro (ver [`Appearance::theme`]).
@@ -836,6 +841,11 @@ impl Appearance {
                 self.custom.set(key, String::new());
             }
         }
+        let fit = |v: f32, (lo, hi): (f32, f32), d: f32| {
+            if v.is_finite() { v.clamp(lo, hi) } else { d }
+        };
+        self.marquee_speed = fit(self.marquee_speed, MARQUEE_SPEED, d.marquee_speed);
+        self.marquee_pause = fit(self.marquee_pause, MARQUEE_PAUSE, d.marquee_pause);
     }
 }
 
@@ -847,6 +857,8 @@ impl Default for Appearance {
             colors: "cover".into(),
             theme: "auto".into(),
             custom: ElementColors::default(),
+            marquee_speed: 30.0,
+            marquee_pause: 2.0,
         }
     }
 }

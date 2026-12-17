@@ -3,7 +3,8 @@
 
 use sonivitra_render::{Color, Frame, Rect, TextStyle};
 
-use crate::modules::lyrics::options::{Romanization, WordSync};
+use crate::modules::lyrics::gaps;
+use crate::modules::lyrics::options::{Gaps, Romanization, WordSync};
 use crate::modules::lyrics::sung::{self, SungColors, SungLook};
 use crate::modules::marquee::marquee_text;
 use crate::palette::{Palette, mix};
@@ -48,7 +49,9 @@ impl MediaWidget {
             .filter(|l| l.sync != sonivitra_lyrics::Sync::None)?;
         let i = l.current(pos)?;
         let line = &l.lines[i];
-        if line.text.trim().is_empty() || l.gap(pos) > 0.5 {
+        // Sem tratamento de trecho sem canto: a última linha fica.
+        let quiet = self.line_gaps.get() != Gaps::Off && l.gap(pos) > 0.5;
+        if line.text.trim().is_empty() || quiet {
             return None;
         }
         let (text, roman) = match (at.romanization, line.roman.as_deref()) {
@@ -206,6 +209,57 @@ impl MediaWidget {
                 }
             }
             None => {
+                // Trecho sem canto, tocando: o símbolo escolhido, sumir, ou o
+                // nome da música apagado.
+                let gap = now
+                    .lyrics
+                    .as_deref()
+                    .filter(|l| playing && l.sync != sonivitra_lyrics::Sync::None)
+                    .map(|l| (l.gap(pos), l.gap_progress(pos)))
+                    .filter(|&(k, _)| k > 0.0);
+                let mode = self.line_gaps.get();
+                let mut look = self.design.lyrics.clone();
+                look.size = 12.0;
+                look.align = if center { "center" } else { "left" }.into();
+                let area = r;
+                let mut dim = 1.0;
+                match (mode, gap) {
+                    (Gaps::Note | Gaps::Dots, Some((k, _))) => {
+                        gaps::paint_note(
+                            frame,
+                            style,
+                            &look,
+                            palette,
+                            area,
+                            pos,
+                            alpha * if at.still { k.round() } else { k },
+                            at.still,
+                            mode == Gaps::Note,
+                        );
+                        frame.pop_clip();
+                        return;
+                    }
+                    (Gaps::Countdown, Some((k, frac))) => {
+                        gaps::paint_countdown(
+                            frame,
+                            style,
+                            &look,
+                            palette,
+                            area,
+                            frac.unwrap_or(0.0),
+                            alpha * k,
+                        );
+                        frame.pop_clip();
+                        return;
+                    }
+                    (Gaps::Hide, Some(_)) => {
+                        frame.pop_clip();
+                        return;
+                    }
+                    (Gaps::Dim, Some((k, _))) => dim = 1.0 - 0.6 * k,
+                    _ => {}
+                }
+                let alpha = alpha * dim;
                 let text = if now.artist.is_empty() {
                     now.title.clone()
                 } else {

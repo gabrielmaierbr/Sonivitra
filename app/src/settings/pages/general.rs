@@ -145,37 +145,6 @@ pub(crate) fn page_general(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
             p.changed();
         }
     }
-    let speed = model.config.marquee_speed;
-    if let Some(v) = crate::settings::modules::number::number_setting(
-        ui,
-        p,
-        "marquee_speed",
-        icon::SYNC,
-        s.get("marquee_speed.title"),
-        &s.fmt("marquee_speed.value", &[("n", &format!("{speed:.0}"))]),
-        speed,
-        sonivitra_storage::MARQUEE_SPEED,
-        5.0,
-    ) {
-        model.config.marquee_speed = v.round();
-        p.changed();
-    }
-    let pause = model.config.marquee_pause;
-    if let Some(v) = crate::settings::modules::number::number_setting(
-        ui,
-        p,
-        "marquee_pause",
-        icon::STOPWATCH,
-        s.get("marquee_pause.title"),
-        &format!("{pause:.1} s"),
-        pause,
-        sonivitra_storage::MARQUEE_PAUSE,
-        0.5,
-    ) {
-        model.config.marquee_pause = (v * 2.0).round() / 2.0;
-        p.changed();
-    }
-
     backup_section(ui, p, model);
 
     let startup = sonivitra_platform::autostart::command().is_some();
@@ -215,7 +184,7 @@ fn backup_section(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
     let desc = if confirming {
         s.get("backup.restore_desc")
     } else {
-        notice.as_deref().unwrap_or(s.get("backup.desc"))
+        notice.as_deref().unwrap_or("")
     };
     let (_, c) = crate::settings::modules::card::setting_card(
         ui,

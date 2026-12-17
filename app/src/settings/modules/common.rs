@@ -245,3 +245,39 @@ pub(crate) fn buttons_settings(
     }
     (b != *current || fx != design.effects.buttons).then_some((b, fx))
 }
+
+/// Texto que não cabe (título, artista, linha da ilha): velocidade e pausa
+/// nas pontas, de cada widget e de cada ilha.
+pub(crate) fn marquee_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    let s = model.strings;
+    let a = &model.config.widgets[index].appearance;
+    let (speed, pause) = (a.marquee_speed, a.marquee_pause);
+    if let Some(v) = number_setting(
+        ui,
+        p,
+        "marquee_speed",
+        icon::SYNC,
+        s.get("marquee_speed.title"),
+        &s.fmt("marquee_speed.value", &[("n", &format!("{speed:.0}"))]),
+        speed,
+        sonivitra_storage::MARQUEE_SPEED,
+        5.0,
+    ) {
+        model.config.widgets[index].appearance.marquee_speed = v.round();
+        p.changed();
+    }
+    if let Some(v) = number_setting(
+        ui,
+        p,
+        "marquee_pause",
+        icon::STOPWATCH,
+        s.get("marquee_pause.title"),
+        &format!("{pause:.1} s"),
+        pause,
+        sonivitra_storage::MARQUEE_PAUSE,
+        0.5,
+    ) {
+        model.config.widgets[index].appearance.marquee_pause = (v * 2.0).round() / 2.0;
+        p.changed();
+    }
+}

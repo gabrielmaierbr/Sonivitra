@@ -40,6 +40,8 @@ pub const FIELDS: &[(&str, &str, Ty)] = &[
     ("UI_COLORS", "appearance.colors", Ty::Str),
     ("UI_BAR_ORDER", "appearance.bar_order", Ty::Str),
     ("UI_CONTROLS", "appearance.controls", Ty::Str),
+    ("UI_MARQUEE_SPEED", "appearance.marquee_speed", Ty::F32),
+    ("UI_MARQUEE_PAUSE", "appearance.marquee_pause", Ty::F32),
     ("COLOR_BACKGROUND", "appearance.custom.background", Ty::Str),
     ("COLOR_TEXT", "appearance.custom.text", Ty::Str),
     ("COLOR_TITLE", "appearance.custom.title", Ty::Str),

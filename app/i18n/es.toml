@@ -567,7 +567,6 @@
 "words.marker" = "Marcador"
 "words.underline" = "Subrayado"
 
-"lyrics.per_widget.title" = "Efecto y partes sin canto"
 "island.line_words.title" = "Resaltado en la línea recogida"
 "island.line_words.desc" = "Cómo se ilumina la línea cantada con la isla cerrada"
 "words.same" = "Igual que la isla abierta"
@@ -878,7 +877,6 @@
 
 "backup.title" = "Copia de seguridad"
 "backup.card" = "Todo en un archivo"
-"backup.desc" = "Widgets, islas, estilos guardados, atajos y opciones. Las imágenes elegidas quedan donde están."
 "backup.save" = "Guardar copia…"
 "backup.restore" = "Restaurar…"
 "backup.restore_confirm" = "Elegir y reemplazar"
@@ -890,3 +888,5 @@
 "island.tab.collapsed" = "Recogida"
 "island.tab.opened" = "Abierta"
 "island.tab.behavior" = "Comportamiento"
+
+"island.line_gaps.desc" = "Qué muestra la isla cerrada cuando nadie canta"
