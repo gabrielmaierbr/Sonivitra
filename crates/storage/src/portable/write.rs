@@ -203,6 +203,7 @@ pub fn write_with_picture(
             "ISLAND_COVER_RIGHT" => !island.is_some_and(|i| i.cover_right),
             "ISLAND_SPECTRUM_LEFT" => !island.is_some_and(|i| i.spectrum_left),
             "ISLAND_LINE_MIDDLE" => !island.is_some_and(|i| i.line_middle),
+            "ISLAND_HEIGHT" => !island.is_some_and(|i| i.height > 0.0),
             _ => false,
         };
         if unused {

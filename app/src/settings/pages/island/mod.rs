@@ -262,6 +262,34 @@ pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
             model.config.widgets[index].island.width = v;
             p.changed();
         }
+        // Altura: a de sempre (automática) até a escolhida, em px.
+        let isl_h = &model.config.widgets[index].island;
+        if !isl_h.bubble() {
+            let mut auto = isl_h.clone();
+            auto.height = 0.0;
+            let base = auto.collapsed_size().1;
+            let now = isl_h.collapsed_size().1;
+            let label = if isl_h.height > 0.0 {
+                format!("{now:.0} px")
+            } else {
+                s.get("island.height.auto").to_string()
+            };
+            if let Some(v) = number_setting(
+                ui,
+                p,
+                "island.height",
+                icon::RESIZE,
+                s.get("island.height"),
+                &label,
+                now,
+                (base, sonivitra_storage::ISLAND_HEIGHT.1),
+                1.0,
+            ) {
+                let v = v.round();
+                model.config.widgets[index].island.height = if v <= base { 0.0 } else { v };
+                p.changed();
+            }
+        }
         let isl = model.config.widgets[index].island.clone();
         let mut next = isl.clone();
         let toggle =

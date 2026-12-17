@@ -90,6 +90,9 @@ pub struct Island {
     /// Largura da linha (ou do notch) recolhida, de `ISLAND_WIDTH.0` a
     /// `ISLAND_WIDTH.1`; 1 = normal. Diferente da escala, só estica.
     pub width: f32,
+    /// Altura da linha (ou do notch) recolhida em DIP; 0 = a de sempre (que
+    /// cresce sozinha para a romanização). Até `ISLAND_HEIGHT.1`.
+    pub height: f32,
     /// Cores da linha recolhida (`#RRGGBB`; vazio = automática): a letra (e
     /// o nome da música) e o destaque por sílaba (no brilho, o halo).
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -134,6 +137,8 @@ pub const ISLAND_SPECTRUM_COLORS: [&str; 3] = ["auto", "text", "accent"];
 pub const ISLAND_SCALE: (f32, f32) = (0.5, 2.0);
 /// Limites da largura da linha recolhida.
 pub const ISLAND_WIDTH: (f32, f32) = (0.5, 3.0);
+/// Altura escolhida da ilha recolhida, em DIP (0 = automática).
+pub const ISLAND_HEIGHT: (f32, f32) = (0.0, 96.0);
 /// Limites da opacidade da ilha recolhida.
 /// Distância até a borda da tela (DIP).
 pub const ISLAND_GAP: (f32, f32) = (0.0, 120.0);
@@ -198,6 +203,7 @@ impl Default for Island {
             collapsed_opacity: 1.0,
             scale: 1.0,
             width: 1.0,
+            height: 0.0,
             gap: 5.0,
             text_color: String::new(),
             highlight_color: String::new(),
@@ -262,6 +268,7 @@ impl Island {
             (false, true) => (210.0, 30.0),
             (false, false) => (150.0, 7.0),
         };
+        let h = if self.height > h { self.height } else { h };
         (w * self.width, h)
     }
 
@@ -356,6 +363,11 @@ impl Island {
         } else {
             1.0
         };
+        self.height = if self.height.is_finite() {
+            self.height.clamp(ISLAND_HEIGHT.0, ISLAND_HEIGHT.1)
+        } else {
+            0.0
+        };
         self.width = if self.width.is_finite() {
             self.width.clamp(ISLAND_WIDTH.0, ISLAND_WIDTH.1)
         } else {
@@ -403,5 +415,30 @@ impl Island {
                 24.0
             };
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn altura_escolhida_da_linha_recolhida() {
+        let mut i = Island {
+            line_text: true,
+            ..Island::default()
+        };
+        let auto = i.collapsed_size().1;
+        i.height = 46.0;
+        assert_eq!(i.collapsed_size().1, 46.0);
+        // Menor que a de sempre: fica a de sempre.
+        i.height = 10.0;
+        assert_eq!(i.collapsed_size().1, auto);
+        i.height = f32::NAN;
+        i.sanitize();
+        assert_eq!(i.height, 0.0);
+        i.height = 500.0;
+        i.sanitize();
+        assert_eq!(i.height, ISLAND_HEIGHT.1);
     }
 }

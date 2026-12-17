@@ -53,6 +53,8 @@ pub(crate) struct IslandState {
 
 /// Quanto a linha recolhida cresce para mostrar a romanização, em DIP.
 pub(crate) const ROMAN_GROW: f32 = 14.0;
+/// Altura de sempre da linha recolhida com capa, espectro ou texto.
+pub(crate) const TALL_LINE: f32 = 30.0;
 
 impl IslandState {
     /// A configuração como aparece: sem música há um tempo, com a opção

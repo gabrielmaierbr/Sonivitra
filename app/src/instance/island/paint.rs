@@ -10,6 +10,7 @@ use sonivitra_widgets::widget::LyricsFrame;
 
 use crate::instance::{
     Instance, PALETTE_TAU, controls::animate, island::ISLAND_FADE, island::ROMAN_GROW,
+    island::TALL_LINE,
 };
 use crate::modules::island_line::line_spectrum;
 use crate::source::Source;
@@ -243,7 +244,8 @@ impl Instance {
         let card_radius = d.background.radius.min(d.size[1] / 2.0);
         let from = g.collapsed;
         // Embaixo na tela, a linha cresce para cima.
-        let grow = ROMAN_GROW * roman;
+        // Com a altura escolhida, só cresce o que falta para a romanização.
+        let grow = (TALL_LINE + ROMAN_GROW - from.h).clamp(0.0, ROMAN_GROW) * roman;
         let from = if cfg.at_bottom() {
             sonivitra_render::Rect::new(from.x, from.y - grow, from.w, from.h + grow)
         } else {

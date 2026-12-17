@@ -143,6 +143,7 @@ pub const FIELDS: &[(&str, &str, Ty)] = &[
     ("ISLAND_POSITION", "island.position", Ty::Str),
     ("ISLAND_SCALE", "island.scale", Ty::F32),
     ("ISLAND_WIDTH", "island.width", Ty::F32),
+    ("ISLAND_HEIGHT", "island.height", Ty::F32),
     ("ISLAND_ROUNDNESS", "island.roundness", Ty::F32),
     ("ISLAND_COLOR", "island.color", Ty::Str),
     (

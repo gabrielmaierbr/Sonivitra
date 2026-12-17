@@ -53,6 +53,7 @@ pub(super) const RANGES: &[(&str, f32, f32)] = &[
     ("SPECTRUM_SENSITIVITY", 0.25, 3.0),
     ("ISLAND_SCALE", 0.5, 2.0),
     ("ISLAND_WIDTH", 0.5, 3.0),
+    ("ISLAND_HEIGHT", 0.0, 96.0),
     ("ISLAND_ROUNDNESS", 0.0, 1.0),
     ("ISLAND_COLLAPSED_OPACITY", 0.1, 1.0),
     ("ISLAND_SPECTRUM_BARS", 3.0, 12.0),
@@ -87,8 +88,9 @@ pub(super) const STEPS: &[(&str, f32)] = &[
 
 /// Campos que vieram depois dos primeiros arquivos: podem faltar (ficam no
 /// padrão).
-const OPTIONAL: [&str; 11] = [
+const OPTIONAL: [&str; 12] = [
     "COLOR_ROMAN",
+    "ISLAND_HEIGHT",
     "UI_MARQUEE_SPEED",
     "UI_MARQUEE_PAUSE",
     "BG_INSET",

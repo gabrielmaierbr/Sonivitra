@@ -890,3 +890,6 @@
 "island.tab.behavior" = "Comportamento"
 
 "island.line_gaps.desc" = "O que a ilha fechada mostra quando ninguém canta"
+
+"island.height" = "Altura"
+"island.height.auto" = "Automática"
