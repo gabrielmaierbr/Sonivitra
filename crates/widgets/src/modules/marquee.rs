@@ -6,7 +6,8 @@ use super::easing::smoothstep;
 
 /// Texto numa linha que, sem caber, vai e volta devagar para mostrar o resto:
 /// parado 2 s no começo, anda até o fim, parado 2 s e volta. `t` é o tempo
-/// desde que o texto apareceu, em segundos.
+/// desde que o texto apareceu, em segundos. Velocidade 0: não rola (o que
+/// não cabe termina em reticências).
 pub fn marquee_text(
     frame: &Frame<'_>,
     text: &str,
@@ -16,6 +17,10 @@ pub fn marquee_text(
     t: f32,
     (speed, pause): (f32, f32),
 ) {
+    if speed <= 0.0 {
+        frame.text(text, style, r, color);
+        return;
+    }
     let (speed, pause) = (speed.max(1.0), pause.max(0.0));
     let full = style.measure(text, 100_000.0).0;
     let overflow = full - r.w;

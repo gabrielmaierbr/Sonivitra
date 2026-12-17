@@ -10,6 +10,33 @@ use crate::settings::{Model, PageCtx};
 /// Seção "Letra" do widget `index`.
 pub(crate) fn lyrics_options(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let s = model.strings;
+    // Seguir o padrão da página Letra: as opções abaixo somem (ficam
+    // guardadas para quando deixar de seguir).
+    let standard = model.config.widgets[index].lyrics().standard;
+    if let Some(v) = toggle_setting(
+        ui,
+        p,
+        "lyrics_standard",
+        icon::LYRICS,
+        s.get("lyrics_standard.title"),
+        s.get("lyrics_standard.desc"),
+        standard,
+    ) {
+        let general = model.config.lyrics_of(&model.config.widgets[index]);
+        let l = model.config.widgets[index].lyrics_mut();
+        if !v {
+            // Deixando de seguir: começa do padrão de agora.
+            l.word_sync = general.word_sync;
+            l.gaps = general.gaps;
+            l.blur_neighbors = general.blur_neighbors;
+            l.blur_amount = general.blur_amount;
+        }
+        l.standard = v;
+        p.changed();
+    }
+    if standard {
+        return;
+    }
     let own = model.config.widgets[index].lyrics();
     // Os efeitos de sempre e, depois, os efeitos de letra dos componentes
     // (estes ficam no desenho, com as cores deles).

@@ -87,7 +87,7 @@
 
 "about.title" = "About"
 "about.version" = "Version {version}"
-"about.tagline" = "Music widgets for the Windows 11 desktop."
+"about.tagline" = "Music widgets for the Windows 10 and 11 desktop."
 "about.license" = "Free software under the GNU General Public License, version 3 or later."
 
 "tray.settings" = "Settings"
@@ -893,3 +893,16 @@
 
 "island.height" = "Height"
 "island.height.auto" = "Automatic"
+
+"lyrics_standard.title" = "Follow the Lyrics page defaults"
+"lyrics_standard.desc" = "Syllable effect, parts without singing and blur same as the other widgets"
+"lyrics_defaults.title" = "Widget defaults"
+"lyrics_defaults.open" = "Customize"
+"lyrics_defaults.follows" = "Follows the defaults"
+"lyrics_defaults.own" = "Own options"
+
+"widgets.add_where" = "Where does the new widget go?"
+"widgets.add_desktop" = "Desktop"
+"widgets.add_taskbar" = "Taskbar"
+
+"marquee_speed.off" = "Off"

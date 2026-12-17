@@ -87,7 +87,7 @@
 
 "about.title" = "Acerca de"
 "about.version" = "Versión {version}"
-"about.tagline" = "Widgets de música para el escritorio de Windows 11."
+"about.tagline" = "Widgets de música para el escritorio de Windows 10 y 11."
 "about.license" = "Software libre bajo la Licencia Pública General de GNU, versión 3 o posterior."
 
 "tray.settings" = "Configuración"
@@ -893,3 +893,16 @@
 
 "island.height" = "Altura"
 "island.height.auto" = "Automática"
+
+"lyrics_standard.title" = "Seguir lo predeterminado de la página Letra"
+"lyrics_standard.desc" = "Efecto por sílaba, partes sin canto y desenfoque iguales a los demás widgets"
+"lyrics_defaults.title" = "Predeterminado de los widgets"
+"lyrics_defaults.open" = "Personalizar"
+"lyrics_defaults.follows" = "Sigue lo predeterminado"
+"lyrics_defaults.own" = "Opciones propias"
+
+"widgets.add_where" = "¿Dónde va el widget nuevo?"
+"widgets.add_desktop" = "Escritorio"
+"widgets.add_taskbar" = "Barra de tareas"
+
+"marquee_speed.off" = "Desactivada"

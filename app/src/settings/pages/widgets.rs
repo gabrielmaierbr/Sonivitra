@@ -22,6 +22,43 @@ pub(crate) fn page_widgets(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
     // Atualizações: a pergunta da primeira vez e a versão nova oferecida.
     update_cards(ui, p, model, false);
 
+    // "Adicionar widget": primeiro escolher onde ele fica.
+    if add {
+        *p.confirm = Some("widgets.add".into());
+    }
+    let mut create = None;
+    if p.confirm.as_deref() == Some("widgets.add") {
+        let labels = [
+            s.get("widgets.add_desktop"),
+            s.get("widgets.add_taskbar"),
+            s.get("hotkeys.cancel"),
+        ];
+        let ws: Vec<f32> = labels
+            .iter()
+            .map(|l| ui.st.body.measure(l, 400.0).0 + 32.0)
+            .collect();
+        let (_, c) = crate::settings::modules::card::setting_card(
+            ui,
+            p,
+            icon::TILES,
+            s.get("widgets.add_where"),
+            "",
+            ws.iter().sum::<f32>() + 16.0,
+        );
+        let mut x = c.x;
+        for (i, (l, w)) in labels.iter().zip(&ws).enumerate() {
+            if ui.button(
+                id(&format!("widgets.add.{i}")),
+                Rect::new(x, c.y + (c.h - 32.0) / 2.0, *w, 32.0),
+                l,
+                i < 2,
+            ) {
+                *p.confirm = None;
+                create = [Some("desktop"), Some("taskbar"), None][i];
+            }
+            x += w + 8.0;
+        }
+    }
     let used = model.config.slots_used();
     let slots = if used == 1 {
         s.get("widgets.count_one").to_string()
@@ -35,7 +72,7 @@ pub(crate) fn page_widgets(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         ui.theme.text2,
     );
     {
-        if add {
+        if let Some(surface) = create {
             let n = model.config.widgets.iter().map(|w| w.id).max().unwrap_or(0) + 1;
             let app = model
                 .apps
@@ -85,6 +122,7 @@ pub(crate) fn page_widgets(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
                     },
                 ];
             }
+            widget.placement.surface = surface.into();
             if let Ok(new_id) = model.config.add(widget) {
                 p.changed();
                 *p.target = Some(Page::Widget(new_id));

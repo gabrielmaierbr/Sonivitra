@@ -252,19 +252,32 @@ pub(crate) fn marquee_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, 
     let s = model.strings;
     let a = &model.config.widgets[index].appearance;
     let (speed, pause) = (a.marquee_speed, a.marquee_pause);
-    if let Some(v) = number_setting(
+    // "Desligada" à parte: o texto que não cabe termina em reticências.
+    let off = speed <= 0.0;
+    let (lo, hi) = sonivitra_storage::MARQUEE_SPEED;
+    let shown = if off { 30.0 } else { speed };
+    use crate::settings::modules::slider::{AutoSlider, auto_slider_setting};
+    if let Some(change) = auto_slider_setting(
         ui,
         p,
         "marquee_speed",
         icon::SYNC,
         s.get("marquee_speed.title"),
+        s.get("marquee_speed.off"),
         &s.fmt("marquee_speed.value", &[("n", &format!("{speed:.0}"))]),
-        speed,
-        sonivitra_storage::MARQUEE_SPEED,
-        5.0,
+        off,
+        (shown - lo) / (hi - lo),
+        5.0 / (hi - lo),
     ) {
-        model.config.widgets[index].appearance.marquee_speed = v.round();
+        model.config.widgets[index].appearance.marquee_speed = match change {
+            AutoSlider::Auto(true) => 0.0,
+            AutoSlider::Auto(false) => 30.0,
+            AutoSlider::Value(v) => ((lo + v * (hi - lo)) / 5.0).round() * 5.0,
+        };
         p.changed();
+    }
+    if off {
+        return;
     }
     if let Some(v) = number_setting(
         ui,

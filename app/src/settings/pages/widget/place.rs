@@ -135,36 +135,23 @@ pub(crate) fn section_place(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
         model.config.widgets[index].placement.taskbar_cover_ring = v;
         p.changed();
     }
-    // Tamanho da capa: começo do slider = automático; depois, de 40% a 100%.
+    // Tamanho da capa: automático, ou de 40% a 100%.
     let wp = &model.config.widgets[index].placement;
     if wp.taskbar_items.iter().any(|k| k == "cover") {
-        let (lo, hi) = sonivitra_storage::BAR_COVER;
-        const STEP: f32 = 5.0;
-        let span = (hi - lo) / STEP + 1.0;
         let size = wp.taskbar_cover_size;
-        let label = if size > 0.0 {
-            format!("{size:.0}%")
-        } else {
-            s.get("bar_font.auto").to_string()
-        };
-        let pos = if size > 0.0 {
-            ((size - lo) / STEP + 1.0) / span
-        } else {
-            0.0
-        };
-        if let Some(v) = slider_setting(
+        if let Some(v) = bar_auto(
             ui,
             p,
+            s,
             "bar_cover_size",
             icon::PICTURE,
             s.get("bar_cover_size.title"),
-            &label,
-            pos,
-            1.0 / span,
+            size,
+            sonivitra_storage::BAR_COVER,
+            5.0,
+            "%",
         ) {
-            let n = (v * span).round();
-            model.config.widgets[index].placement.taskbar_cover_size =
-                if n < 1.0 { 0.0 } else { lo + (n - 1.0) * STEP };
+            model.config.widgets[index].placement.taskbar_cover_size = v;
             p.changed();
         }
     }
@@ -259,61 +246,44 @@ pub(crate) fn section_place(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
                 model.config.widgets[index].placement.taskbar_lyrics_align = aligns[i].into();
                 p.changed();
             }
-            // Largura do título e do artista: começo do slider = automática.
-            let (lo, hi) = sonivitra_storage::BAR_INFO;
-            const STEP: f32 = 10.0;
-            let span = (hi - lo) / STEP + 1.0;
+            // Largura do título e do artista: automática, ou em px.
             let width = model.config.widgets[index].placement.taskbar_info_width;
-            let label = if width > 0.0 {
-                format!("{width:.0} px")
-            } else {
-                s.get("bar_font.auto").to_string()
-            };
-            let pos = if width > 0.0 {
-                ((width - lo) / STEP + 1.0) / span
-            } else {
-                0.0
-            };
-            if let Some(v) = slider_setting(
+            if let Some(v) = bar_auto(
                 ui,
                 p,
+                s,
                 "bar_info_width",
                 icon::RESIZE,
                 s.get("bar_info_width.title"),
-                &label,
-                pos,
-                1.0 / span,
+                width,
+                sonivitra_storage::BAR_INFO,
+                10.0,
+                " px",
             ) {
-                let n = (v * span).round();
-                model.config.widgets[index].placement.taskbar_info_width =
-                    if n < 1.0 { 0.0 } else { lo + (n - 1.0) * STEP };
+                model.config.widgets[index].placement.taskbar_info_width = v;
                 p.changed();
             }
         }
     }
-    // Fontes: o começo do slider é "automático"; depois, de 8 a 22.
-    let (lo, hi) = sonivitra_storage::BAR_FONT;
+    // Fontes: automáticas, ou de 8 a 22 px.
     for (i, key) in ["bar_font.title", "bar_font.artist", "bar_font.lyrics"]
         .into_iter()
         .enumerate()
     {
         let size = model.config.widgets[index].placement.taskbar_fonts[i];
-        let label = if size > 0.0 {
-            format!("{size:.0} px")
-        } else {
-            s.get("bar_font.auto").to_string()
-        };
-        let span = hi - lo + 1.0;
-        let pos = if size > 0.0 {
-            (size - lo + 1.0) / span
-        } else {
-            0.0
-        };
-        if let Some(v) = slider_setting(ui, p, key, icon::FONT, s.get(key), &label, pos, 1.0 / span)
-        {
-            let n = (v * span).round();
-            model.config.widgets[index].placement.taskbar_fonts[i] =
-                if n < 1.0 { 0.0 } else { lo + n - 1.0 };
+        if let Some(v) = bar_auto(
+            ui,
+            p,
+            s,
+            key,
+            icon::FONT,
+            s.get(key),
+            size,
+            sonivitra_storage::BAR_FONT,
+            1.0,
+            " px",
+        ) {
+            model.config.widgets[index].placement.taskbar_fonts[i] = v;
             p.changed();
         }
     }
@@ -403,5 +373,44 @@ pub(crate) fn bar_items(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: 
             None => items.push(key),
         }
         p.changed();
+    }
+}
+
+/// Um tamanho da barra que pode ser automático (`0`): botão "Automático" e o
+/// controle de `lo` a `hi` em passos de `step`. Devolve o valor novo.
+#[allow(clippy::too_many_arguments)]
+fn bar_auto(
+    ui: &mut Ui,
+    p: &mut PageCtx,
+    s: &crate::i18n::Strings,
+    key: &str,
+    glyph: &str,
+    title: &str,
+    value: f32,
+    (lo, hi): (f32, f32),
+    step: f32,
+    unit: &str,
+) -> Option<f32> {
+    use crate::settings::modules::slider::{AutoSlider, auto_slider_setting};
+    let auto = value <= 0.0;
+    // Automático: o controle fica no meio, pronto para ajustar dali.
+    let shown = if auto { (lo + hi) / 2.0 } else { value };
+    let pos = ((shown - lo) / (hi - lo)).clamp(0.0, 1.0);
+    let label = format!("{value:.0}{unit}");
+    match auto_slider_setting(
+        ui,
+        p,
+        key,
+        glyph,
+        title,
+        s.get("bar_font.auto"),
+        &label,
+        auto,
+        pos,
+        step / (hi - lo),
+    )? {
+        AutoSlider::Auto(true) => Some(0.0),
+        AutoSlider::Auto(false) => Some(((lo + hi) / 2.0 / step).round() * step),
+        AutoSlider::Value(v) => Some((((lo + v * (hi - lo)) / step).round() * step).clamp(lo, hi)),
     }
 }

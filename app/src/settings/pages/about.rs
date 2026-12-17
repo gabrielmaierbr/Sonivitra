@@ -3,7 +3,9 @@
 use sonivitra_render::{Image, Rect};
 
 use crate::settings::modules::card::setting_card;
-use crate::settings::modules::heading::page_header;
+use crate::settings::modules::heading::{page_header, section};
+use crate::settings::modules::toggle::toggle_setting;
+use crate::settings::modules::updates::update_cards;
 use crate::settings::ui::{Ui, icon};
 use crate::settings::{Model, PageCtx};
 
@@ -53,4 +55,21 @@ pub(crate) fn page_about(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, logo: 
         s.get("about.data_desc"),
         0.0,
     );
+
+    // Atualizações: procurar sozinho e a versão nova, quando houver.
+    section(ui, p, s.get("section.updates"));
+    let on = model.config.updates.check == "on";
+    if let Some(v) = toggle_setting(
+        ui,
+        p,
+        "updates",
+        icon::UPDATE,
+        s.get("update.title"),
+        s.get("update.desc"),
+        on,
+    ) {
+        model.config.updates.check = if v { "on" } else { "off" }.into();
+        p.changed();
+    }
+    update_cards(ui, p, model, true);
 }

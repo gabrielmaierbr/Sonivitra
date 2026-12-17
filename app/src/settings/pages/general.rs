@@ -1,33 +1,16 @@
-//! Página Geral: atualizações, idioma, tema e início com o Windows.
+//! Página Geral: idioma, tema, roda do mouse, cópia de segurança e início
+//! com o Windows (as atualizações ficam em Sobre).
 
 use crate::i18n::Lang;
 use crate::settings::modules::combo::combo_setting;
 use crate::settings::modules::heading::{page_header, section};
 use crate::settings::modules::toggle::toggle_setting;
-use crate::settings::modules::updates::update_cards;
 use crate::settings::ui::{Ui, icon};
 use crate::settings::{Model, PageCtx};
 
 pub(crate) fn page_general(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
     let s = model.strings;
     page_header(ui, p, s.get("general.title"), "", None);
-
-    // Atualizações primeiro.
-    section(ui, p, s.get("section.updates"));
-    let on = model.config.updates.check == "on";
-    if let Some(v) = toggle_setting(
-        ui,
-        p,
-        "updates",
-        icon::UPDATE,
-        s.get("update.title"),
-        s.get("update.desc"),
-        on,
-    ) {
-        model.config.updates.check = if v { "on" } else { "off" }.into();
-        p.changed();
-    }
-    update_cards(ui, p, model, true);
 
     section(ui, p, s.get("section.general_options"));
 

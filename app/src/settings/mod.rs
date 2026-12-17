@@ -246,9 +246,9 @@ impl Settings {
         self.window.show();
     }
 
-    /// Vai para a aba Geral (onde fica a atualização).
-    pub fn show_general(&mut self) {
-        self.go(Page::General);
+    /// Vai para a aba Sobre (onde fica a atualização).
+    pub fn show_updates(&mut self) {
+        self.go(Page::About);
         self.needs_frame = true;
         self.window.show();
     }

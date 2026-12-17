@@ -255,7 +255,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                         }
                     }
                     if let Some(s) = &mut settings {
-                        s.show_general();
+                        s.show_updates();
                     }
                 }
                 TrayEvent::OpenSettings => match &settings {
@@ -772,7 +772,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 .widgets
                 .iter()
                 .find(|c| c.id == w.id)
-                .map(|c| c.lyrics())
+                .map(|c| config.lyrics_of(c))
                 .unwrap_or_default();
             let word_sync = sonivitra_widgets::widget::WordSync::parse(&own.word_sync);
             let line_word_sync = sonivitra_widgets::widget::WordSync::parse(own.line_words());

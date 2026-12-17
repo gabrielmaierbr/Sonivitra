@@ -63,142 +63,9 @@ pub(crate) fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: 
         }
     }
 
-    // Fonte.
-    section(ui, p, s.get("section.source"));
-    let modes = [
-        s.get("source.mode.fixed").to_string(),
-        s.get("source.mode.filtered").to_string(),
-        s.get("source.mode.general").to_string(),
-    ];
-    let source = model.config.widgets[index].source.clone();
-    let mode = match source {
-        SourceConfig::Fixed { .. } => 0,
-        SourceConfig::Filtered { .. } => 1,
-        SourceConfig::General => 2,
-    };
-    if let Some(m) = combo_setting(
-        ui,
-        p,
-        "source.mode",
-        icon::MUSIC,
-        s.get("source.mode"),
-        s.get("source.mode.desc"),
-        &modes,
-        mode,
-    ) {
-        // Ao trocar de modo, aproveita o que já estava escolhido.
-        let current: Vec<String> = match &source {
-            SourceConfig::Fixed { app } => vec![app.clone()],
-            SourceConfig::Filtered { apps } => apps.clone(),
-            SourceConfig::General => Vec::new(),
-        };
-        model.config.widgets[index].source = match m {
-            0 => SourceConfig::Fixed {
-                app: current
-                    .first()
-                    .or(model.apps.first())
-                    .cloned()
-                    .unwrap_or_else(|| "Spotify.exe".into()),
-            },
-            1 => SourceConfig::Filtered { apps: current },
-            _ => SourceConfig::General,
-        };
-        p.changed();
-    }
-
-    // Aplicativos conhecidos: os abertos agora mais os já escolhidos.
-    let mut known: Vec<(String, bool)> = model.apps.iter().map(|a| (a.clone(), true)).collect();
-    let chosen: Vec<String> = match &model.config.widgets[index].source {
-        SourceConfig::Fixed { app } => vec![app.clone()],
-        SourceConfig::Filtered { apps } => apps.clone(),
-        SourceConfig::General => Vec::new(),
-    };
-    for c in &chosen {
-        if !known.iter().any(|(k, _)| k.eq_ignore_ascii_case(c)) {
-            known.push((c.clone(), false));
-        }
-    }
-    let label = |(app, open): &(String, bool)| {
-        if *open {
-            app_label(app)
-        } else {
-            s.fmt("source.not_open", &[("app", &app_label(app))])
-        }
-    };
-    match model.config.widgets[index].source.clone() {
-        SourceConfig::Fixed { app } => {
-            let options: Vec<String> = known.iter().map(label).collect();
-            let selected = known
-                .iter()
-                .position(|(k, _)| k.eq_ignore_ascii_case(&app))
-                .unwrap_or(0);
-            if let Some(i) = combo_setting(
-                ui,
-                p,
-                "source.app",
-                icon::APPS,
-                s.get("source.app"),
-                s.get("source.app.desc"),
-                &options,
-                selected,
-            ) {
-                model.config.widgets[index].source = SourceConfig::Fixed {
-                    app: known[i].0.clone(),
-                };
-                p.changed();
-            }
-        }
-        SourceConfig::Filtered { apps } => {
-            let rows = known.len().max(1) as f32;
-            let (head_h, text_w) = card_height(ui, p.w, s.get("source.apps.desc"), 0.0);
-            // A lista entra no mesmo cartão, abaixo do texto.
-            let full = Rect::new(p.x, p.y, p.w, head_h + rows * 36.0 + 12.0);
-            ui.card(full);
-            let card = Rect::new(p.x, p.y, p.w, head_h);
-            card_text(
-                ui,
-                card,
-                icon::APPS,
-                s.get("source.apps"),
-                s.get("source.apps.desc"),
-                text_w,
-            );
-            let mut y = card.bottom();
-            ui.frame.line(
-                (card.x + 1.0, y),
-                (card.right() - 1.0, y),
-                1.0,
-                ui.theme.divider,
-            );
-            y += 6.0;
-            if known.is_empty() {
-                ui.text(
-                    s.get("source.none_open"),
-                    &ui.st.body,
-                    Rect::new(card.x + 56.0, y, card.w - 72.0, 36.0),
-                    ui.theme.text2,
-                );
-            }
-            for app in &known {
-                let on = apps.iter().any(|a| a.eq_ignore_ascii_case(&app.0));
-                let r = Rect::new(card.x + 56.0, y, card.w - 72.0, 36.0);
-                if let Some(v) =
-                    ui.checkbox(id(&format!("source.apps.{}", app.0)), r, &label(app), on)
-                {
-                    let mut list = apps.clone();
-                    if v {
-                        list.push(app.0.clone());
-                    } else {
-                        list.retain(|a| !a.eq_ignore_ascii_case(&app.0));
-                    }
-                    model.config.widgets[index].source = SourceConfig::Filtered { apps: list };
-                    p.changed();
-                }
-                y += 36.0;
-            }
-            p.y = full.bottom() + 4.0;
-        }
-        SourceConfig::General => {}
+    // Fonte (a da ilha fica na página dela, à vista).
+    if !island {
+        source_section(ui, p, model, index);
     }
 
     // Na barra o desenho segue a altura da barra: sem galeria nem editor.
@@ -453,5 +320,146 @@ pub(crate) fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: 
         } else {
             *p.confirm_remove = Some(wid);
         }
+    }
+}
+
+/// "O que seguir": um app, alguns ou o que o Windows tocar (widget e ilha).
+pub(crate) fn source_section(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    let s = model.strings;
+    section(ui, p, s.get("section.source"));
+    let modes = [
+        s.get("source.mode.fixed").to_string(),
+        s.get("source.mode.filtered").to_string(),
+        s.get("source.mode.general").to_string(),
+    ];
+    let source = model.config.widgets[index].source.clone();
+    let mode = match source {
+        SourceConfig::Fixed { .. } => 0,
+        SourceConfig::Filtered { .. } => 1,
+        SourceConfig::General => 2,
+    };
+    if let Some(m) = combo_setting(
+        ui,
+        p,
+        "source.mode",
+        icon::MUSIC,
+        s.get("source.mode"),
+        s.get("source.mode.desc"),
+        &modes,
+        mode,
+    ) {
+        // Ao trocar de modo, aproveita o que já estava escolhido.
+        let current: Vec<String> = match &source {
+            SourceConfig::Fixed { app } => vec![app.clone()],
+            SourceConfig::Filtered { apps } => apps.clone(),
+            SourceConfig::General => Vec::new(),
+        };
+        model.config.widgets[index].source = match m {
+            0 => SourceConfig::Fixed {
+                app: current
+                    .first()
+                    .or(model.apps.first())
+                    .cloned()
+                    .unwrap_or_else(|| "Spotify.exe".into()),
+            },
+            1 => SourceConfig::Filtered { apps: current },
+            _ => SourceConfig::General,
+        };
+        p.changed();
+    }
+
+    // Aplicativos conhecidos: os abertos agora mais os já escolhidos.
+    let mut known: Vec<(String, bool)> = model.apps.iter().map(|a| (a.clone(), true)).collect();
+    let chosen: Vec<String> = match &model.config.widgets[index].source {
+        SourceConfig::Fixed { app } => vec![app.clone()],
+        SourceConfig::Filtered { apps } => apps.clone(),
+        SourceConfig::General => Vec::new(),
+    };
+    for c in &chosen {
+        if !known.iter().any(|(k, _)| k.eq_ignore_ascii_case(c)) {
+            known.push((c.clone(), false));
+        }
+    }
+    let label = |(app, open): &(String, bool)| {
+        if *open {
+            app_label(app)
+        } else {
+            s.fmt("source.not_open", &[("app", &app_label(app))])
+        }
+    };
+    match model.config.widgets[index].source.clone() {
+        SourceConfig::Fixed { app } => {
+            let options: Vec<String> = known.iter().map(label).collect();
+            let selected = known
+                .iter()
+                .position(|(k, _)| k.eq_ignore_ascii_case(&app))
+                .unwrap_or(0);
+            if let Some(i) = combo_setting(
+                ui,
+                p,
+                "source.app",
+                icon::APPS,
+                s.get("source.app"),
+                s.get("source.app.desc"),
+                &options,
+                selected,
+            ) {
+                model.config.widgets[index].source = SourceConfig::Fixed {
+                    app: known[i].0.clone(),
+                };
+                p.changed();
+            }
+        }
+        SourceConfig::Filtered { apps } => {
+            let rows = known.len().max(1) as f32;
+            let (head_h, text_w) = card_height(ui, p.w, s.get("source.apps.desc"), 0.0);
+            // A lista entra no mesmo cartão, abaixo do texto.
+            let full = Rect::new(p.x, p.y, p.w, head_h + rows * 36.0 + 12.0);
+            ui.card(full);
+            let card = Rect::new(p.x, p.y, p.w, head_h);
+            card_text(
+                ui,
+                card,
+                icon::APPS,
+                s.get("source.apps"),
+                s.get("source.apps.desc"),
+                text_w,
+            );
+            let mut y = card.bottom();
+            ui.frame.line(
+                (card.x + 1.0, y),
+                (card.right() - 1.0, y),
+                1.0,
+                ui.theme.divider,
+            );
+            y += 6.0;
+            if known.is_empty() {
+                ui.text(
+                    s.get("source.none_open"),
+                    &ui.st.body,
+                    Rect::new(card.x + 56.0, y, card.w - 72.0, 36.0),
+                    ui.theme.text2,
+                );
+            }
+            for app in &known {
+                let on = apps.iter().any(|a| a.eq_ignore_ascii_case(&app.0));
+                let r = Rect::new(card.x + 56.0, y, card.w - 72.0, 36.0);
+                if let Some(v) =
+                    ui.checkbox(id(&format!("source.apps.{}", app.0)), r, &label(app), on)
+                {
+                    let mut list = apps.clone();
+                    if v {
+                        list.push(app.0.clone());
+                    } else {
+                        list.retain(|a| !a.eq_ignore_ascii_case(&app.0));
+                    }
+                    model.config.widgets[index].source = SourceConfig::Filtered { apps: list };
+                    p.changed();
+                }
+                y += 36.0;
+            }
+            p.y = full.bottom() + 4.0;
+        }
+        SourceConfig::General => {}
     }
 }

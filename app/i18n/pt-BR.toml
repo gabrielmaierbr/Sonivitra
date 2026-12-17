@@ -87,7 +87,7 @@
 
 "about.title" = "Sobre"
 "about.version" = "Versão {version}"
-"about.tagline" = "Widgets de música para a área de trabalho do Windows 11."
+"about.tagline" = "Widgets de música para a área de trabalho do Windows 10 e 11."
 "about.license" = "Software livre sob a Licença Pública Geral GNU, versão 3 ou posterior."
 
 "tray.settings" = "Configurações"
@@ -893,3 +893,16 @@
 
 "island.height" = "Altura"
 "island.height.auto" = "Automática"
+
+"lyrics_standard.title" = "Seguir o padrão da página Letra"
+"lyrics_standard.desc" = "Efeito por sílaba, trechos sem canto e desfoque iguais aos dos outros widgets"
+"lyrics_defaults.title" = "Padrão dos widgets"
+"lyrics_defaults.open" = "Personalizar"
+"lyrics_defaults.follows" = "Segue o padrão"
+"lyrics_defaults.own" = "Opções próprias"
+
+"widgets.add_where" = "Onde o widget novo fica?"
+"widgets.add_desktop" = "Área de trabalho"
+"widgets.add_taskbar" = "Barra de tarefas"
+
+"marquee_speed.off" = "Desligada"

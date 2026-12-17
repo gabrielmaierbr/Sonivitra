@@ -43,7 +43,7 @@ pub(super) const RANGES: &[(&str, f32, f32)] = &[
     ("ARTIST_SIZE", 8.0, 72.0),
     ("LYRICS_SIZE", 8.0, 72.0),
     ("BG_OPACITY", 0.0, 1.0),
-    ("UI_MARQUEE_SPEED", 10.0, 120.0),
+    ("UI_MARQUEE_SPEED", 0.0, 120.0),
     ("UI_MARQUEE_PAUSE", 0.0, 6.0),
     ("BG_RADIUS", 0.0, 64.0),
     ("COVER_RADIUS", 0.0, 200.0),

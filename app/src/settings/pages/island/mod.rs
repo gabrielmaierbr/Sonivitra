@@ -178,6 +178,9 @@ pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         )
     };
 
+    // O que a ilha segue: à vista, antes das sub-abas.
+    crate::settings::pages::widget::source_section(ui, p, model, index);
+
     // Sub-abas: a linha recolhida, o widget aberto e o comportamento.
     let tab = island_tabs(ui, p, s);
     if tab == 0 {

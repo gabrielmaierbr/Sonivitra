@@ -67,7 +67,7 @@ pub(crate) fn update_lyrics(
         }
         // Tempos por palavra quando algum widget acende as sílabas.
         let prefer_words = config.widgets.iter().any(|w| {
-            let l = w.lyrics();
+            let l = config.lyrics_of(w);
             l.word_sync != "off" || l.line_words() != "off"
         });
         let q = s.lyrics_query().map(|q| sonivitra_lyrics::Query {

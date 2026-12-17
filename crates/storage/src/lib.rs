@@ -250,6 +250,11 @@ pub struct WidgetLyrics {
     pub blur_neighbors: bool,
     /// Intensidade do desfoque, de 0 a 1.
     pub blur_amount: f32,
+    /// Segue o padrão da página Letra (efeito por sílaba, trechos sem canto
+    /// e desfoque); os valores acima ficam guardados para quando deixar de
+    /// seguir. Ver [`Config::lyrics_of`].
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub standard: bool,
     /// Ilha: destaque na linha recolhida; vazio = o mesmo da ilha aberta.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub line_word_sync: String,
@@ -273,6 +278,7 @@ impl WidgetLyrics {
             gaps: l.gaps.clone(),
             blur_neighbors: l.blur_neighbors,
             blur_amount: l.blur_amount,
+            standard: false,
             line_word_sync: String::new(),
             line_gaps: String::new(),
         }
@@ -735,6 +741,7 @@ pub struct Appearance {
     pub custom: ElementColors,
     /// Título, artista ou linha que não cabem rolam: velocidade em DIP/s e
     /// pausa nas pontas em s (ver [`MARQUEE_SPEED`] e [`MARQUEE_PAUSE`]).
+    /// Velocidade 0: não rola (reticências).
     pub marquee_speed: f32,
     pub marquee_pause: f32,
 }
@@ -844,7 +851,11 @@ impl Appearance {
         let fit = |v: f32, (lo, hi): (f32, f32), d: f32| {
             if v.is_finite() { v.clamp(lo, hi) } else { d }
         };
-        self.marquee_speed = fit(self.marquee_speed, MARQUEE_SPEED, d.marquee_speed);
+        self.marquee_speed = if self.marquee_speed == 0.0 {
+            0.0
+        } else {
+            fit(self.marquee_speed, MARQUEE_SPEED, d.marquee_speed)
+        };
         self.marquee_pause = fit(self.marquee_pause, MARQUEE_PAUSE, d.marquee_pause);
     }
 }
@@ -1120,6 +1131,21 @@ impl Config {
         self.version = VERSION;
     }
 
+    /// Opções de letra que valem para o widget: as dele ou, se ele segue o
+    /// padrão, as da página Letra (o destaque e os trechos da linha
+    /// recolhida da ilha são sempre os dele).
+    pub fn lyrics_of(&self, w: &WidgetConfig) -> WidgetLyrics {
+        let mut l = w.lyrics();
+        if l.standard {
+            let g = WidgetLyrics::from_general(&self.lyrics);
+            l.word_sync = g.word_sync;
+            l.gaps = g.gaps;
+            l.blur_neighbors = g.blur_neighbors;
+            l.blur_amount = g.blur_amount;
+        }
+        l
+    }
+
     /// Cópia de segurança: tudo (opções, widgets, ilhas, estilos salvos e
     /// atalhos) num arquivo só, que [`Config::parse`] lê de volta.
     pub fn backup_text(&self) -> Result<String, Error> {
@@ -1161,7 +1187,11 @@ impl Config {
         }
         widget.id = self.widgets.iter().map(|w| w.id).max().unwrap_or(0) + 1;
         if widget.lyrics.is_none() {
-            widget.lyrics = Some(WidgetLyrics::default());
+            // Novos seguem o padrão da página Letra.
+            widget.lyrics = Some(WidgetLyrics {
+                standard: true,
+                ..WidgetLyrics::from_general(&self.lyrics)
+            });
         }
         let id = widget.id;
         self.widgets.push(widget);
@@ -1280,6 +1310,40 @@ mod tests {
         let text = toml::to_string_pretty(&c).unwrap();
         assert_eq!(Config::parse(&text).unwrap(), c);
         assert!(text.contains("[[widget]]"));
+    }
+
+    #[test]
+    fn widget_novo_segue_o_padrao_da_letra() {
+        let mut c = Config::default();
+        c.lyrics.gaps = "dim".into();
+        let id = c.add(WidgetConfig::new(0, "Um", "Spotify.exe")).unwrap();
+        let w = c.widgets.iter().find(|w| w.id == id).unwrap().clone();
+        assert!(w.lyrics().standard);
+        assert_eq!(c.lyrics_of(&w).gaps, "dim");
+        // Mudando o padrão, ele acompanha.
+        c.lyrics.gaps = "hide".into();
+        assert_eq!(c.lyrics_of(&w).gaps, "hide");
+        // Com opções próprias, fica com as dele.
+        let mut own = w.clone();
+        own.lyrics_mut().standard = false;
+        own.lyrics_mut().gaps = "off".into();
+        assert_eq!(c.lyrics_of(&own).gaps, "off");
+        // Gravado e lido de novo, continua seguindo.
+        let back = Config::parse(&c.backup_text().unwrap()).unwrap();
+        assert!(back.widgets[0].lyrics().standard);
+    }
+
+    #[test]
+    fn texto_que_rola_desligado_fica_desligado() {
+        let mut a = Appearance {
+            marquee_speed: 0.0,
+            ..Appearance::default()
+        };
+        a.sanitize();
+        assert_eq!(a.marquee_speed, 0.0);
+        a.marquee_speed = 3.0;
+        a.sanitize();
+        assert_eq!(a.marquee_speed, MARQUEE_SPEED.0);
     }
 
     #[test]

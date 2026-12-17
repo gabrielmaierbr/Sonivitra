@@ -77,6 +77,7 @@ pub(crate) fn page_lyrics(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
             model.config.lyrics.offset_ms = ((v * 10.0).round() * 100.0) as i32;
             p.changed();
         }
+        defaults_section(ui, p, model);
         romanization_section(ui, p, model);
     }
     lyrics_credits(ui, p, s);
@@ -217,5 +218,113 @@ pub(crate) fn lyrics_credits(ui: &mut Ui, p: &mut PageCtx, s: &Strings) {
             crate::modules::links::open_url(url);
         }
         x += w + 8.0;
+    }
+}
+
+/// "Padrão dos widgets": efeito por sílaba, trechos sem canto e desfoque que
+/// valem para quem segue o padrão; embaixo, um atalho para cada widget e
+/// ilha (os que têm opções próprias aparecem marcados).
+fn defaults_section(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
+    let s = model.strings;
+    section(ui, p, s.get("lyrics_defaults.title"));
+    let keys = sonivitra_widgets::widget::WordSync::KEYS;
+    let options: Vec<String> = keys
+        .iter()
+        .map(|k| s.get(&format!("words.{k}")).to_string())
+        .collect();
+    let l = model.config.lyrics.clone();
+    let sel = keys.iter().position(|k| *k == l.word_sync).unwrap_or(1);
+    if let Some(i) = combo_setting(
+        ui,
+        p,
+        "default_word_sync",
+        icon::LYRICS,
+        s.get("words.title"),
+        s.get("words.desc"),
+        &options,
+        sel,
+    ) {
+        model.config.lyrics.word_sync = keys[i].into();
+        p.changed();
+    }
+    let modes = sonivitra_storage::LYRICS_GAPS;
+    let options: Vec<String> = modes
+        .iter()
+        .map(|m| s.get(&format!("gaps.{m}")).to_string())
+        .collect();
+    let sel = modes.iter().position(|m| *m == l.gaps).unwrap_or(0);
+    if let Some(i) = combo_setting(
+        ui,
+        p,
+        "default_gaps",
+        icon::MUSIC,
+        s.get("gaps.title"),
+        s.get("gaps.desc"),
+        &options,
+        sel,
+    ) {
+        model.config.lyrics.gaps = modes[i].into();
+        p.changed();
+    }
+    if let Some(v) = toggle_setting(
+        ui,
+        p,
+        "default_blur",
+        icon::LYRICS,
+        s.get("lyrics_blur.title"),
+        s.get("lyrics_blur.desc"),
+        l.blur_neighbors,
+    ) {
+        model.config.lyrics.blur_neighbors = v;
+        p.changed();
+    }
+    if l.blur_neighbors {
+        let amount = l.blur_amount.clamp(0.05, 1.0);
+        if let Some(v) = crate::settings::modules::slider::slider_setting(
+            ui,
+            p,
+            "default_blur_amount",
+            icon::LYRICS,
+            s.get("lyrics_blur.amount"),
+            &format!("{:.0}%", amount * 100.0),
+            amount,
+            0.05,
+        ) {
+            model.config.lyrics.blur_amount = ((v * 20.0).round() / 20.0).max(0.05);
+            p.changed();
+        }
+    }
+    // Atalhos: cada widget e cada ilha.
+    let open = s.get("lyrics_defaults.open");
+    let bw = ui.st.body.measure(open, 400.0).0 + 32.0;
+    let items: Vec<(u32, String, bool, bool)> = model
+        .config
+        .widgets
+        .iter()
+        .map(|w| {
+            (
+                w.id,
+                w.name.clone(),
+                w.lyrics().standard,
+                w.placement.on_island(),
+            )
+        })
+        .collect();
+    for (wid, name, standard, island) in items {
+        let desc = if standard {
+            s.get("lyrics_defaults.follows")
+        } else {
+            s.get("lyrics_defaults.own")
+        };
+        let glyph = if island { icon::ISLAND } else { icon::TILES };
+        let (_, c) = setting_card(ui, p, glyph, &name, desc, bw);
+        if ui.button(
+            id(&format!("lyrics_defaults.open.{wid}")),
+            Rect::new(c.x, c.y + (c.h - 32.0) / 2.0, c.w, 32.0),
+            open,
+            false,
+        ) {
+            *p.target = Some(crate::settings::Page::Widget(wid));
+        }
     }
 }
