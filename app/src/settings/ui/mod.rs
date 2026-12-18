@@ -323,6 +323,14 @@ impl<'f, 'a> Ui<'f, 'a> {
         self.clip = clip;
     }
 
+    /// `true` se alguma parte de `rect` aparece na área recortada (a página
+    /// rolada): o que está fora não precisa ser desenhado.
+    pub fn visible(&self, rect: Rect) -> bool {
+        self.clip.is_none_or(|c| {
+            rect.right() > c.x && rect.x < c.right() && rect.bottom() > c.y && rect.y < c.bottom()
+        })
+    }
+
     fn mouse_in(&self, rect: Rect) -> bool {
         !self.blocked
             && self

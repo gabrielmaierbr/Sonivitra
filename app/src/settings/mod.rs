@@ -298,6 +298,7 @@ impl Settings {
             self.turn = 0.0;
             self.turn_dir = (page.depth() - self.page.depth()).signum() as f32;
             self.page = page;
+            self.previews.forget_thumbs();
             self.scroll = 0.0;
             self.scroll_target = 0.0;
             self.confirm_remove = None;

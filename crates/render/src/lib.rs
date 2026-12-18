@@ -15,15 +15,15 @@ pub use text::{Align, FontWeight, TextStyle};
 
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Direct2D::Common::{
-    D2D_RECT_F, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_FIGURE_BEGIN_FILLED,
+    D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_FIGURE_BEGIN_FILLED,
     D2D1_FIGURE_END_CLOSED, D2D1_GRADIENT_STOP, D2D1_PIXEL_FORMAT,
 };
 use windows::Win32::Graphics::Direct2D::{
     D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1_BITMAP_OPTIONS_TARGET,
     D2D1_BITMAP_PROPERTIES1, D2D1_DEBUG_LEVEL_NONE, D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_ELLIPSE,
     D2D1_EXTEND_MODE_CLAMP, D2D1_FACTORY_OPTIONS, D2D1_FACTORY_TYPE_SINGLE_THREADED,
-    D2D1_GAMMA_2_2, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, D2D1_LAYER_OPTIONS1_NONE,
-    D2D1_LAYER_PARAMETERS1, D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES,
+    D2D1_GAMMA_2_2, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, D2D1_INTERPOLATION_MODE_LINEAR,
+    D2D1_LAYER_OPTIONS1_NONE, D2D1_LAYER_PARAMETERS1, D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES,
     D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES, D2D1_ROUNDED_RECT, D2D1CreateFactory, ID2D1Bitmap1,
     ID2D1Device, ID2D1DeviceContext, ID2D1Factory1, ID2D1GradientStopCollection, ID2D1RenderTarget,
     ID2D1SolidColorBrush,
@@ -216,6 +216,59 @@ impl Graphics {
             };
             surface.bind_target()?;
             Ok(surface)
+        }
+    }
+
+    /// Desenha `draw` numa imagem de `w × h` DIP no `dpi` dado, fora da
+    /// tela (num contexto próprio: pode ser chamado no meio de um quadro).
+    pub fn snapshot(
+        &self,
+        w: f32,
+        h: f32,
+        dpi: f32,
+        draw: impl FnOnce(&Frame<'_>),
+    ) -> Result<Snapshot> {
+        let px = |v: f32| ((v * dpi / 96.0).ceil() as u32).max(1);
+        unsafe {
+            let dc = self
+                .d2d_device
+                .CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)?;
+            let props = D2D1_BITMAP_PROPERTIES1 {
+                pixelFormat: D2D1_PIXEL_FORMAT {
+                    format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                    alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+                },
+                dpiX: dpi,
+                dpiY: dpi,
+                bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET,
+                ..Default::default()
+            };
+            let size = D2D_SIZE_U {
+                width: px(w),
+                height: px(h),
+            };
+            let bitmap = dc.CreateBitmap(size, None, 0, &props)?;
+            dc.SetTarget(&bitmap);
+            dc.SetDpi(dpi, dpi);
+            let brush = dc.CreateSolidColorBrush(&Color::WHITE.d2d(), None)?;
+            dc.BeginDraw();
+            dc.Clear(Some(&Color::TRANSPARENT.d2d()));
+            draw(&Frame {
+                dc: &dc,
+                brush: &brush,
+                factory: &self.d2d_factory,
+                swapchain: None,
+            });
+            dc.EndDraw(None, None)?;
+            dc.SetTarget(None);
+            // Em DIP, o tamanho exato da imagem (pixels inteiros): copiada
+            // sem reescalar.
+            let k = dpi / 96.0;
+            Ok(Snapshot {
+                bitmap,
+                w: size.width as f32 / k,
+                h: size.height as f32 / k,
+            })
         }
     }
 
@@ -566,6 +619,15 @@ pub struct Image {
     pub height: u32,
 }
 
+/// Desenho guardado numa imagem (desenhado uma vez, copiado depois): para
+/// prévias paradas que custam caro a cada quadro.
+pub struct Snapshot {
+    bitmap: ID2D1Bitmap1,
+    /// Tamanho em DIP.
+    pub w: f32,
+    pub h: f32,
+}
+
 /// Imagem com um ou mais quadros e quanto cada um fica na tela (ms; 0 =
 /// estática).
 pub struct Animation {
@@ -672,7 +734,7 @@ impl Surface {
             dc: &self.dc,
             brush: &self.brush,
             factory: &graphics.d2d_factory,
-            swapchain: &self.swapchain,
+            swapchain: Some(&self.swapchain),
         }
     }
 }
@@ -682,7 +744,8 @@ pub struct Frame<'a> {
     dc: &'a ID2D1DeviceContext,
     brush: &'a ID2D1SolidColorBrush,
     factory: &'a ID2D1Factory1,
-    swapchain: &'a IDXGISwapChain1,
+    /// `None` no desenho de uma [`Snapshot`] (não vai para a tela).
+    swapchain: Option<&'a IDXGISwapChain1>,
 }
 
 impl Frame<'_> {
@@ -1057,11 +1120,39 @@ impl Frame<'_> {
         style.draw(self.dc, self.brush, text, rect.d2d());
     }
 
+    /// Copia uma [`Snapshot`] com o canto em (`x`, `y`).
+    pub fn snapshot(&self, s: &Snapshot, x: f32, y: f32) {
+        // No pixel inteiro da tela: a imagem fica tão nítida quanto o
+        // desenho direto.
+        let k = self.dpi() / 96.0;
+        let (x, y) = ((x * k).round() / k, (y * k).round() / k);
+        unsafe {
+            self.dc.DrawBitmap(
+                &s.bitmap,
+                Some(&Rect::new(x, y, s.w, s.h).d2d()),
+                1.0,
+                D2D1_INTERPOLATION_MODE_LINEAR,
+                None,
+                None,
+            );
+        }
+    }
+
+    /// DPI do desenho (para guardar uma [`Snapshot`] na mesma nitidez).
+    pub fn dpi(&self) -> f32 {
+        let (mut x, mut y) = (0.0, 0.0);
+        unsafe { self.dc.GetDpi(&mut x, &mut y) };
+        x
+    }
+
     /// Termina o quadro e apresenta, esperando a próxima atualização da tela.
     pub fn present(self) -> Result<()> {
         unsafe {
             self.dc.EndDraw(None, None)?;
-            self.swapchain.Present(1, DXGI_PRESENT(0)).ok()
+            match self.swapchain {
+                Some(swapchain) => swapchain.Present(1, DXGI_PRESENT(0)).ok(),
+                None => Ok(()),
+            }
         }
     }
 }

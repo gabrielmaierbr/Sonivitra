@@ -21,6 +21,9 @@ pub struct Previews {
     pub levels: Vec<f32>,
     /// Windows em modo claro (para a prévia de quem segue o Windows).
     pub system_light: bool,
+    /// Prévias das galerias já desenhadas, por (galeria, índice): o que as
+    /// gerou (tamanho, nitidez, tema e textos) e a imagem.
+    thumbs: std::collections::HashMap<(u8, usize), (String, sonivitra_render::Snapshot)>,
 }
 
 impl Previews {
@@ -49,7 +52,57 @@ impl Previews {
             levels,
             system_light: false,
             lyrics_sample: None,
+            thumbs: std::collections::HashMap::new(),
         })
+    }
+
+    /// Prévia do widget `j` do catálogo, guardada numa imagem e só copiada
+    /// nos quadros seguintes (desenhar dezenas de widgets inteiros a cada
+    /// quadro deixava a galeria lenta). Refeita se o tamanho, a nitidez, o
+    /// tema ou os textos mudam.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_catalog(
+        &mut self,
+        graphics: &Graphics,
+        frame: &Frame<'_>,
+        j: usize,
+        palette: &Palette,
+        dark: bool,
+        area: Rect,
+        title: &str,
+        artist: &str,
+    ) {
+        let lyrics = self
+            .lyrics_sample
+            .as_ref()
+            .map_or(String::new(), |(t, _)| t.clone());
+        let sig = format!("{dark}|{title}|{artist}|{lyrics}");
+        // O mapa sai por um momento: o desenho usa o resto de `self`.
+        let mut thumbs = std::mem::take(&mut self.thumbs);
+        cached_in(&mut thumbs, graphics, frame, (0, j), &sig, area, |f, r| {
+            self.draw(f, &self.catalog_widgets[j], palette, r, title, artist, 1.0);
+        });
+        self.thumbs = thumbs;
+    }
+
+    /// Desenha `draw` em `area` por uma imagem guardada em `slot`, refeita só
+    /// quando o tamanho, a nitidez ou `sig` (o resto que muda o desenho)
+    /// mudam. Sem a imagem, desenha direto.
+    pub fn cached(
+        &mut self,
+        graphics: &Graphics,
+        frame: &Frame<'_>,
+        slot: (u8, usize),
+        sig: &str,
+        area: Rect,
+        draw: impl Fn(&Frame<'_>, Rect),
+    ) {
+        cached_in(&mut self.thumbs, graphics, frame, slot, sig, area, draw);
+    }
+
+    /// Solta as prévias guardadas (ao sair da galeria).
+    pub fn forget_thumbs(&mut self) {
+        self.thumbs.clear();
     }
 
     /// Cores de um estilo do catálogo: as dele, no claro ou no escuro
@@ -331,5 +384,34 @@ impl Previews {
         view.paint(frame, palette, &now, &self.levels, &peaks, &controls, 1.0);
         frame.reset_transform();
         (scale, ox, oy)
+    }
+}
+
+/// Ver [`Previews::cached`].
+fn cached_in(
+    thumbs: &mut std::collections::HashMap<(u8, usize), (String, sonivitra_render::Snapshot)>,
+    graphics: &Graphics,
+    frame: &Frame<'_>,
+    slot: (u8, usize),
+    sig: &str,
+    area: Rect,
+    draw: impl Fn(&Frame<'_>, Rect),
+) {
+    let dpi = frame.dpi();
+    let sig = format!("{:.1}x{:.1}@{dpi}|{sig}", area.w, area.h);
+    if thumbs.get(&slot).is_none_or(|(s, _)| *s != sig) {
+        let local = Rect::new(0.0, 0.0, area.w, area.h);
+        match graphics.snapshot(area.w, area.h, dpi, |f| draw(f, local)) {
+            Ok(snap) => {
+                thumbs.insert(slot, (sig, snap));
+            }
+            Err(_) => {
+                draw(frame, area);
+                return;
+            }
+        }
+    }
+    if let Some((_, snap)) = thumbs.get(&slot) {
+        frame.snapshot(snap, area.x, area.y);
     }
 }

@@ -67,7 +67,7 @@ pub(crate) fn paint_hero(
     r: Rect,
 ) {
     let s = model.strings;
-    paint_scenery(ui, r, radius::CARD);
+    paint_scenery(ui.frame, r, radius::CARD);
     previews.set_lyrics_sample(s.get("preview.lyrics"));
     // A ilha aparece como fica na tela, recolhida (o widget aberto tem a
     // página dele, onde ela aparece aberta); a prévia faz o papel do

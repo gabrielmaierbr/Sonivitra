@@ -685,53 +685,65 @@ pub(super) fn gallery(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: us
             let preset = catalog::full_key(entry.key);
             let key = format!("catalog.{}", entry.key);
             let r = ui.interact(id(&key), tile, true);
-            ui.card(tile);
-            if r.hovered {
-                ui.frame.fill_round_rect(tile, 6.0, ui.theme.subtle_hover);
-            }
             let selected = current == preset;
-            if selected {
-                ui.frame
-                    .stroke_round_rect(super::ui::inset(tile, 1.0), 6.0, 2.0, ui.theme.accent);
-            }
-            let area = Rect::new(
-                tile.x + 10.0,
-                tile.y + 10.0,
-                tile.w - 20.0,
-                preview_h - 14.0,
-            );
-            p.previews.set_lyrics_sample(s.get("preview.lyrics"));
-            let tile_palette =
-                super::preview::Previews::catalog_palette(&entry.file.appearance, ui.theme.dark);
-            p.previews.draw(
-                ui.frame,
-                &p.previews.catalog_widgets[j],
-                &tile_palette,
-                area,
-                s.get("preview.title"),
-                s.get("preview.artist"),
-                1.0,
-            );
             let confirming = p.confirm.as_deref() == Some(key.as_str());
-            let label = if confirming {
-                s.get("preset.replace").to_string()
-            } else {
-                s.get(&key).to_string()
-            };
-            let color = if confirming {
-                ui.theme.accent
-            } else {
-                ui.theme.text
-            };
-            let ly = tile.bottom() - LABEL_H - 4.0;
-            radio_mark(ui, tile.x + 22.0, ly + LABEL_H / 2.0, selected);
-            ui.text(
-                &label,
-                &ui.st.body,
-                Rect::new(tile.x + 40.0, ly, tile.w - 48.0, LABEL_H),
-                color,
-            );
-            ui.focus_ring(r, tile, 6.0);
+            // Fora da parte rolada à vista, só a interação (o foco por
+            // teclado rola até ele); desenhar as dezenas de prévias a cada
+            // quadro deixava a página lenta.
+            if ui.visible(tile) {
+                ui.card(tile);
+                if r.hovered {
+                    ui.frame.fill_round_rect(tile, 6.0, ui.theme.subtle_hover);
+                }
+                if selected {
+                    ui.frame.stroke_round_rect(
+                        super::ui::inset(tile, 1.0),
+                        6.0,
+                        2.0,
+                        ui.theme.accent,
+                    );
+                }
+                let area = Rect::new(
+                    tile.x + 10.0,
+                    tile.y + 10.0,
+                    tile.w - 20.0,
+                    preview_h - 14.0,
+                );
+                p.previews.set_lyrics_sample(s.get("preview.lyrics"));
+                let tile_palette = super::preview::Previews::catalog_palette(
+                    &entry.file.appearance,
+                    ui.theme.dark,
+                );
+                p.previews.draw_catalog(
+                    p.graphics,
+                    ui.frame,
+                    j,
+                    &tile_palette,
+                    ui.theme.dark,
+                    area,
+                    s.get("preview.title"),
+                    s.get("preview.artist"),
+                );
+                let label = if confirming {
+                    s.get("preset.replace").to_string()
+                } else {
+                    s.get(&key).to_string()
+                };
+                let color = if confirming {
+                    ui.theme.accent
+                } else {
+                    ui.theme.text
+                };
+                let ly = tile.bottom() - LABEL_H - 4.0;
+                radio_mark(ui, tile.x + 22.0, ly + LABEL_H / 2.0, selected);
+                ui.text(
+                    &label,
+                    &ui.st.body,
+                    Rect::new(tile.x + 40.0, ly, tile.w - 48.0, LABEL_H),
+                    color,
+                );
+                ui.focus_ring(r, tile, 6.0);
+            }
             if r.clicked && !selected {
                 // Um desenho editado só é trocado depois de confirmar.
                 if current == "custom" && !confirming {

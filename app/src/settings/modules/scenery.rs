@@ -2,9 +2,7 @@
 //! prévias (a ilha e os widgets ficam por cima, como na área de trabalho).
 //! Sempre a mesma: nada é sorteado.
 
-use sonivitra_render::{Color, Rect};
-
-use crate::settings::ui::Ui;
+use sonivitra_render::{Color, Frame, Rect};
 
 fn rgb(hex: u32) -> Color {
     Color::rgba((hex >> 16) as u8, (hex >> 8) as u8, hex as u8, 1.0)
@@ -39,8 +37,7 @@ fn ridge(r: Rect, base: f32, bottom: f32, peaks: &[(f32, f32)]) -> Vec<(f32, f32
 }
 
 /// Desenha a paisagem em `r`, de cantos com raio `radius`.
-pub(crate) fn paint_scenery(ui: &Ui, r: Rect, radius: f32) {
-    let f = &ui.frame;
+pub(crate) fn paint_scenery(f: &Frame<'_>, r: Rect, radius: f32) {
     let clipped = f.push_shape_clip(&rounded_outline(r, radius));
     let horizon = r.y + r.h * 0.7;
 
