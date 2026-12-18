@@ -122,6 +122,9 @@ pub struct MediaWidget {
     /// Quem captura mistura a transparência em luz linear (o OBS): o fundo
     /// compensa, para ficar com a mesma força que teria na tela.
     pub linear_blend: bool,
+    /// A opacidade do widget inteiro é aplicada na janela (com o desfoque do
+    /// Windows, que não é desenhado aqui).
+    pub window_fade: bool,
     /// Margem em volta do widget onde os efeitos podem desenhar (DIP); 0 =
     /// tudo fica dentro das bordas.
     pub overflow: f32,
@@ -192,6 +195,7 @@ impl MediaWidget {
             bar_words: false,
             bar_marquee: false,
             linear_blend: false,
+            window_fade: false,
             marquee_speed: std::cell::Cell::new((30.0, 2.0)),
             line_gaps: std::cell::Cell::new(Default::default()),
             marquee: std::cell::RefCell::new((String::new(), std::time::Instant::now())),

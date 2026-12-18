@@ -194,6 +194,7 @@ pub fn write_with_picture(
         // Opcionais no valor de sempre: ficam de fora.
         let bg = &design.background;
         let unused = match key {
+            "OPACITY" => design.opacity >= 1.0,
             "BG_INSET" => bg.inset == [0.0; 4],
             "BG_BORDER_WIDTH" | "BG_BORDER_COLOR" | "BG_BORDER_OPACITY" => bg.border_width <= 0.0,
             "BG_SHADOW" => bg.shadow <= 0.0,

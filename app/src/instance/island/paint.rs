@@ -300,6 +300,12 @@ impl Instance {
         };
         let frame = self.surface.begin(graphics, Color::TRANSPARENT);
         frame.reset_transform();
+        // A opacidade do widget inteiro vale para ele aberto; a linha
+        // recolhida tem a dela.
+        let whole = 1.0 + (self.view.whole_opacity(&self.palette) - 1.0) * t.clamp(0.0, 1.0);
+        if whole < 1.0 {
+            frame.push_fade(whole);
+        }
         // O notch fica preso à borda de cima: nada aparece acima dela.
         if notch {
             let keep = if g.bottom {
@@ -471,6 +477,9 @@ impl Instance {
         }
         if notch {
             frame.pop_clip();
+        }
+        if whole < 1.0 {
+            frame.pop_fade();
         }
         frame.present()?;
         self.host.set_visible(true);

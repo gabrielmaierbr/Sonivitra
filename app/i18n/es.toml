@@ -116,7 +116,7 @@
 "bands.value" = "{n} barras"
 "peaks.title" = "Marcas de pico"
 "peaks.desc" = ""
-"background.title" = "Opacidad"
+"background.title" = "Opacidad del fondo"
 "background.desc" = ""
 "background.value" = "{n}% opaco"
 "shape.title" = "Forma"
@@ -1014,3 +1014,5 @@
 "obs.how.window" = "En Ventana, elige \"[Sonivitra.exe]: {window}\". Deja el método de captura en Automático."
 "obs.how.hdr" = "Marca \"Forzar SDR\": un monitor está en HDR y, sin eso, los colores salen grisáceos."
 "obs.how.game" = "En los juegos, prefiere el modo ventana sin bordes. En pantalla completa exclusiva, el widget puede congelarse en la transmisión."
+
+"opacity.title" = "Opacidad"

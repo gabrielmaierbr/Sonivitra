@@ -172,6 +172,8 @@ pub struct Host {
     body: Vec<(f32, f32)>,
     /// Cliques atravessando: pedido do usuário e, agora, o cursor na margem.
     through_user: bool,
+    /// Opacidade da janela inteira, com o desfoque do Windows (1 = cheia).
+    fade: f32,
     through_now: bool,
     /// Sempre por cima: escolha do usuário e, por um tempo, o atalho "mostrar".
     top_user: bool,
@@ -382,6 +384,7 @@ impl Host {
                 margin_dip: 0.0,
                 body: Vec::new(),
                 through_user: false,
+                fade: 1.0,
                 through_now: false,
                 top_user: false,
                 top_peek: false,
@@ -874,15 +877,28 @@ impl Host {
         }
     }
 
+    /// Opacidade da janela inteira, com o desfoque que o Windows põe atrás.
+    pub fn set_fade(&mut self, fade: f32) {
+        if self.fade != fade {
+            self.fade = fade;
+            self.apply_through(self.through_user || self.through_now);
+        }
+    }
+
     fn apply_through(&self, on: bool) {
         unsafe {
             let style = GetWindowLongPtrW(self.hwnd, GWL_EXSTYLE);
             let flags = (WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0) as isize;
-            let style = if on { style | flags } else { style & !flags };
+            let mut style = if on { style | flags } else { style & !flags };
+            let layered = on || self.fade < 1.0;
+            if layered {
+                style |= WS_EX_LAYERED.0 as isize;
+            }
             SetWindowLongPtrW(self.hwnd, GWL_EXSTYLE, style);
-            if on {
+            if layered {
+                let alpha = (self.fade * 255.0).round() as u8;
                 // Janela em camadas precisa de opacidade definida para continuar visível.
-                let _ = SetLayeredWindowAttributes(self.hwnd, COLORREF(0), 255, LWA_ALPHA);
+                let _ = SetLayeredWindowAttributes(self.hwnd, COLORREF(0), alpha, LWA_ALPHA);
             }
         }
     }

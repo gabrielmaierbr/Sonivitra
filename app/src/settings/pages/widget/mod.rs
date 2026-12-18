@@ -269,6 +269,7 @@ fn style_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
         return;
     }
     style::style_header(ui, p, model, index);
+    style::opacity_setting(ui, p, model, index);
     style::size_setting(ui, p, model, index);
     section(ui, p, s.get("part.components"));
     let wid = model.config.widgets[index].id;

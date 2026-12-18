@@ -116,7 +116,7 @@
 "bands.value" = "{n} bars"
 "peaks.title" = "Peak marks"
 "peaks.desc" = ""
-"background.title" = "Opacity"
+"background.title" = "Background opacity"
 "background.desc" = ""
 "background.value" = "{n}% opaque"
 "shape.title" = "Shape"
@@ -1014,3 +1014,5 @@
 "obs.how.window" = "In Window, choose \"[Sonivitra.exe]: {window}\". Leave the capture method on Automatic."
 "obs.how.hdr" = "Check \"Force SDR\": a monitor is in HDR and colors look grayish without it."
 "obs.how.game" = "In games, prefer borderless windowed mode. In exclusive fullscreen, the widget may freeze on stream."
+
+"opacity.title" = "Opacity"

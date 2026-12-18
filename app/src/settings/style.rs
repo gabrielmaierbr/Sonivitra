@@ -311,6 +311,29 @@ pub(crate) fn spectrum_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model,
     }
 }
 
+/// Opacidade do widget inteiro, fundo e conteúdo juntos. É escolha do
+/// usuário (como a fonte): não tira o desenho da lista.
+pub(crate) fn opacity_setting(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    let s = model.strings;
+    let (lo, hi) = sonivitra_storage::design::OPACITY;
+    let opacity = model.config.widgets[index].design.opacity;
+    let label = format!("{:.0}%", opacity * 100.0);
+    if let Some(v) = slider_setting(
+        ui,
+        p,
+        "opacity",
+        icon::BACKGROUND,
+        s.get("opacity.title"),
+        &label,
+        (opacity - lo) / (hi - lo),
+        0.01 / (hi - lo),
+    ) {
+        let v = ((lo + v * (hi - lo)) * 100.0).round() / 100.0;
+        model.config.widgets[index].design.opacity = v;
+        p.changed();
+    }
+}
+
 /// Tamanho: o widget inteiro, nas mesmas proporções.
 pub(crate) fn size_setting(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let s = model.strings;
@@ -777,11 +800,13 @@ pub(crate) fn apply_catalog(
 ) {
     let font = w.design.font.clone();
     let text_scale = w.design.text_scale;
+    let opacity = w.design.opacity;
     w.design = entry.file.design.clone();
     if w.design.font.is_empty() {
         w.design.font = font;
     }
     w.design.text_scale = text_scale;
+    w.design.opacity = opacity;
     w.design.preset = sonivitra_storage::portable::catalog::full_key(entry.key);
     w.appearance = entry.file.appearance.clone();
 }

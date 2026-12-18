@@ -61,6 +61,11 @@ pub struct Design {
     /// como a fonte: fica ao trocar de desenho.
     #[serde(default = "one", skip_serializing_if = "is_one")]
     pub text_scale: f32,
+    /// Opacidade do widget inteiro (fundo e conteúdo juntos), de
+    /// [`OPACITY`]`.0` a 1. A do fundo, à parte, é [`Background::opacity`].
+    /// Escolha do usuário: fica ao trocar de desenho.
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub opacity: f32,
     /// Efeitos animados das partes (letra, progresso, botões, capa).
     #[serde(default, skip_serializing_if = "crate::effects::Effects::is_empty")]
     pub effects: crate::effects::Effects,
@@ -76,6 +81,9 @@ pub struct Design {
 
 /// Limites de [`Design::text_scale`].
 pub const TEXT_SCALE: (f32, f32) = (0.6, 1.6);
+
+/// Limites de [`Design::opacity`]: abaixo disso o widget sumiria da tela.
+pub const OPACITY: (f32, f32) = (0.1, 1.0);
 
 fn one() -> f32 {
     1.0
@@ -919,6 +927,7 @@ impl Design {
         };
         s.gap = finite(s.gap, 2.0).clamp(0.0, 16.0);
         self.effects.sanitize();
+        self.opacity = finite(self.opacity, 1.0).clamp(OPACITY.0, OPACITY.1);
         self.text_scale = if self.text_scale.is_finite() {
             (self.text_scale * 20.0)
                 .round()

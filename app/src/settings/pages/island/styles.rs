@@ -183,11 +183,13 @@ pub(crate) fn apply_island_style(
 ) {
     let font = w.design.font.clone();
     let text_scale = w.design.text_scale;
+    let opacity = w.design.opacity;
     w.design = e.file.design.clone();
     if w.design.font.is_empty() {
         w.design.font = font;
     }
     w.design.text_scale = text_scale;
+    w.design.opacity = opacity;
     w.appearance = e.file.appearance.clone();
     w.island = crate::settings::import::merge_island(&w.island, e.file.island.clone());
     w.island.style = sonivitra_storage::portable::catalog::full_key(e.key);

@@ -36,6 +36,7 @@ pub const FIELDS: &[(&str, &str, Ty)] = &[
     ("NAME", "name", Ty::Str),
     ("SIZE", "design.size", Ty::Pair),
     ("FONT", "design.font", Ty::Str),
+    ("OPACITY", "design.opacity", Ty::F32),
     ("UI_THEME", "appearance.theme", Ty::Str),
     ("UI_COLORS", "appearance.colors", Ty::Str),
     ("UI_BAR_ORDER", "appearance.bar_order", Ty::Str),

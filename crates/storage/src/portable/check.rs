@@ -38,6 +38,7 @@ pub(super) const RANGES: &[(&str, f32, f32)] = &[
     ("TITLE_SIZE", 8.0, 72.0),
     ("ARTIST_SIZE", 8.0, 72.0),
     ("LYRICS_SIZE", 8.0, 72.0),
+    ("OPACITY", 0.1, 1.0),
     ("BG_OPACITY", 0.0, 1.0),
     ("UI_MARQUEE_SPEED", 0.0, 120.0),
     ("UI_MARQUEE_PAUSE", 0.0, 6.0),
@@ -84,7 +85,8 @@ pub(super) const STEPS: &[(&str, f32)] = &[
 
 /// Campos que vieram depois dos primeiros arquivos: podem faltar (ficam no
 /// padrão).
-const OPTIONAL: [&str; 14] = [
+const OPTIONAL: [&str; 15] = [
+    "OPACITY",
     "COLOR_ROMAN",
     "ISLAND_HEIGHT",
     "UI_MARQUEE_SPEED",

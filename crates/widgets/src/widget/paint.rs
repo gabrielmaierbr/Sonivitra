@@ -12,9 +12,51 @@ use crate::palette::Palette;
 use crate::widget::{MediaWidget, NowPlaying, VOLUME_SECONDS};
 
 impl MediaWidget {
+    /// Opacidade escolhida para o widget inteiro. Na barra e no alto
+    /// contraste (a paleta com contorno), sempre inteira.
+    pub fn whole_opacity(&self, palette: &Palette) -> f32 {
+        if self.design.preset == "taskbar" || palette.outline.a > 0.0 {
+            1.0
+        } else {
+            self.design.opacity
+        }
+    }
+
     /// Desenha o widget inteiro. `opacity` (0..1) permite aparecer e sumir suavemente.
     #[allow(clippy::too_many_arguments)]
     pub fn paint(
+        &self,
+        frame: &Frame<'_>,
+        palette: &Palette,
+        now: &NowPlaying,
+        levels: &[f32],
+        peaks: &[f32],
+        controls: &ControlsView,
+        opacity: f32,
+    ) {
+        // Numa camada só: o que fica embaixo (o fundo atrás da capa) não
+        // aparece através do que está em cima. Na ilha, quem desenha o fundo
+        // é ela, e a camada também.
+        let whole = if self.bare.get() || self.window_fade {
+            1.0
+        } else {
+            self.whole_opacity(palette)
+        };
+        if whole >= 1.0 {
+            self.paint_full(frame, palette, now, levels, peaks, controls, opacity);
+            return;
+        }
+        frame.push_fade(if self.linear_blend {
+            linear_whole(palette.background, whole)
+        } else {
+            whole
+        });
+        self.paint_full(frame, palette, now, levels, peaks, controls, opacity);
+        frame.pop_fade();
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn paint_full(
         &self,
         frame: &Frame<'_>,
         palette: &Palette,
@@ -46,7 +88,7 @@ impl MediaWidget {
         } else {
             let alpha = d.background.opacity;
             palette.background.with_alpha(if self.linear_blend {
-                linear_alpha(palette.background, alpha)
+                linear_inner(palette.background, alpha, self.whole_opacity(palette))
             } else {
                 alpha
             })
@@ -557,6 +599,23 @@ fn linear_alpha(c: Color, alpha: f32) -> f32 {
     dark + (a.powf(GAMMA) - dark) * light
 }
 
+/// O mesmo para a opacidade do widget inteiro. Nunca abaixo da escolhida: com
+/// fundo claro, a conta do fundo sozinha apagaria os textos.
+fn linear_whole(c: Color, whole: f32) -> f32 {
+    linear_alpha(c, whole).max(whole)
+}
+
+/// Opacidade do fundo dentro da camada de [`linear_whole`].
+fn linear_inner(c: Color, alpha: f32, whole: f32) -> f32 {
+    if whole >= 1.0 {
+        return linear_alpha(c, alpha);
+    }
+    // A opacidade que o fundo teria na tela, tirada a que a camada já dá.
+    let light = (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b).clamp(0.0, 1.0);
+    let dark = linear_alpha(c, alpha * whole) / linear_whole(c, whole).max(f32::EPSILON);
+    (dark + (linear_alpha(c, alpha) - dark) * light).clamp(0.0, 1.0)
+}
+
 #[cfg(test)]
 mod linear_tests {
     use super::*;
@@ -569,6 +628,12 @@ mod linear_tests {
             assert_eq!(linear_alpha(c, 0.0), 0.0);
             assert!((linear_alpha(c, 1.0) - 1.0).abs() < 1e-6);
         }
+        // Widget inteiro a 50%: o fundo preto fica como um fundo a 50%, e o
+        // claro não passa da opacidade escolhida para baixo.
+        let total = linear_whole(black, 0.5) * linear_inner(black, 1.0, 0.5);
+        assert!((total - linear_alpha(black, 0.5)).abs() < 1e-4);
+        assert_eq!(linear_whole(white, 0.5), 0.5);
+        assert!((linear_inner(white, 1.0, 0.5) - 1.0).abs() < 1e-4);
         // Preto a 50% sobre 190: na tela, 95.
         let a = linear_alpha(black, 0.5);
         let linear = (1.0 - a) * (190.0f32 / 255.0).powf(2.2);

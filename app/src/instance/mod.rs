@@ -317,6 +317,10 @@ impl Instance {
             && taskbar.is_none();
         if blur {
             host.set_blur(true);
+            view.window_fade = true;
+            if appearance.high_contrast.is_none() {
+                host.set_fade(config.design.opacity);
+            }
         }
         Ok(Self {
             id: config.id,
@@ -419,6 +423,7 @@ impl Instance {
         // Na barra, a altura é a da barra: o texto do Windows não muda o tamanho.
         let rescale = appearance.text_scale != self.appearance.text_scale && self.taskbar.is_none();
         self.appearance = *appearance;
+        self.fade_window();
         self.drawn_settled = false;
         self.next_frame = Instant::now();
         if self.island.is_some() {
@@ -529,12 +534,24 @@ impl Instance {
             self.blur = blur;
             self.host.set_blur(blur);
         }
+        self.view.window_fade = blur;
+        self.fade_window();
         self.colors = config.appearance.colors.clone();
         self.custom_colors = config.appearance.custom.clone();
         self.theme = config.appearance.theme.clone();
         self.next_frame = Instant::now();
         self.drawn_settled = false;
         self.layout_island()
+    }
+
+    /// Com o desfoque do Windows, a opacidade do widget inteiro vai na janela.
+    fn fade_window(&mut self) {
+        let fade = if self.blur && self.appearance.high_contrast.is_none() {
+            self.view.design().opacity
+        } else {
+            1.0
+        };
+        self.host.set_fade(fade);
     }
 
     pub fn apply_changes(&mut self, changes: Changes) -> windows::core::Result<()> {

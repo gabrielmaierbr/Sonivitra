@@ -370,6 +370,24 @@ fn escala_do_texto_vai_nos_tamanhos() {
     assert_eq!(w.design.lyrics.size, design.lyrics.size * 1.5);
 }
 
+/// A opacidade do widget inteiro só vai no arquivo quando foi mudada, e
+/// volta igual; a do fundo não muda com ela.
+#[test]
+fn opacidade_do_widget_vai_e_volta() {
+    let mut design = Design::preset("fluent").unwrap();
+    let file = |d: &Design| write("x", d, &crate::Appearance::default(), None, &[]).unwrap();
+    assert!(!file(&design).contains("const OPACITY"));
+    design.opacity = 0.4;
+    let Portable::Widget(w) = parse(&file(&design)).unwrap() else {
+        unreachable!()
+    };
+    assert_eq!(w.design.opacity, 0.4);
+    assert_eq!(w.design.background.opacity, design.background.opacity);
+    design.opacity = 0.0;
+    design.sanitize();
+    assert_eq!(design.opacity, crate::design::OPACITY.0);
+}
+
 #[test]
 fn versao_3_leva_camadas_giro_extras_e_imagem() {
     use crate::design::PartId;
