@@ -26,9 +26,9 @@ pub const COLOR_BUTTONS: &str = "#FF1E42";
 
 // Fundo
 pub const BG_OPACITY: f32 = 1.0;
-pub const BG_RADIUS: f32 = 24.0;
+pub const BG_RADIUS: f32 = 20.0;
 pub const BG_BLUR: bool = false;
-pub const BG_SHAPE: &str = "squircle";
+pub const BG_SHAPE: &str = "rounded";
 pub const BG_BORDER_WIDTH: f32 = 1.0;
 pub const BG_BORDER_COLOR: &str = "#FF1E42";
 pub const BG_BORDER_OPACITY: f32 = 0.22;
@@ -138,7 +138,7 @@ pub const FX_BUTTONS_PERIOD: f32 = 4.0;
 pub const FX_PROGRESS: &str = "braid";
 pub const FX_PROGRESS_A: &str = "#FF1E42";
 pub const FX_PROGRESS_B: &str = "#FF8A00";
-pub const FX_PROGRESS_PERIOD: f32 = 4.5;
+pub const FX_PROGRESS_PERIOD: f32 = 4.0;
 pub const FX_MOTION: &str = "eclipse";
 pub const FX_MOTION_A: &str = "#FF1E42";
 pub const FX_MOTION_B: &str = "#FF6B6B";

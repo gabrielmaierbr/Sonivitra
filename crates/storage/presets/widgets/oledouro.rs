@@ -28,6 +28,9 @@ pub const BG_OPACITY: f32 = 1.0;
 pub const BG_RADIUS: f32 = 20.0;
 pub const BG_BLUR: bool = false;
 pub const BG_SHAPE: &str = "rounded";
+pub const BG_BORDER_WIDTH: f32 = 1.0;
+pub const BG_BORDER_COLOR: &str = "#FFD000";
+pub const BG_BORDER_OPACITY: f32 = 0.22;
 
 // Capa
 pub const COVER_VISIBLE: bool = true;
@@ -90,12 +93,12 @@ pub const NEXT_RECT: [f32; 4] = [384.0, 16.0, 38.0, 38.0];
 pub const FX_BUTTONS: &str = "wing";
 pub const FX_BUTTONS_A: &str = "#FFD000";
 pub const FX_BUTTONS_B: &str = "#FF9500";
-pub const FX_BUTTONS_PERIOD: f32 = 4.5;
+pub const FX_BUTTONS_PERIOD: f32 = 4.0;
 pub const FX_PROGRESS: &str = "stars";
 pub const FX_PROGRESS_A: &str = "#FFD000";
 pub const FX_PROGRESS_B: &str = "#FFFFFF";
-pub const FX_PROGRESS_PERIOD: f32 = 5.0;
+pub const FX_PROGRESS_PERIOD: f32 = 4.0;
 pub const FX_COVER: &str = "vinyl";
 pub const FX_COVER_A: &str = "#FFD000";
 pub const FX_COVER_B: &str = "#FF9500";
-pub const FX_COVER_PERIOD: f32 = 6.0;
+pub const FX_COVER_PERIOD: f32 = 4.0;

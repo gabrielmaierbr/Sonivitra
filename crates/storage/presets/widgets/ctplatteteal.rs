@@ -4,7 +4,7 @@
 pub const SONIVITRA: u32 = 2;
 pub const KIND: &str = "widget";
 pub const NAME: &str = "Latte Teal 3 Linhas";
-pub const SIZE: [f32; 2] = [424.0, 218.0];
+pub const SIZE: [f32; 2] = [424.0, 246.0];
 pub const FONT: &str = "";
 
 // Tema e controles
@@ -20,6 +20,7 @@ pub const COLOR_TITLE: &str = "";
 pub const COLOR_ARTIST: &str = "#6C6F85";
 pub const COLOR_LYRICS: &str = "#4C4F69";
 pub const COLOR_HIGHLIGHT: &str = "#179299";
+pub const COLOR_ROMAN: &str = "#209FB5";
 pub const COLOR_SPECTRUM: &str = "#209FB5";
 pub const COLOR_BUTTONS: &str = "#179299";
 
@@ -54,7 +55,7 @@ pub const ARTIST_BOLD: bool = false;
 
 // Letra
 pub const LYRICS_VISIBLE: bool = true;
-pub const LYRICS_RECT: [f32; 4] = [16.0, 84.0, 392.0, 88.0];
+pub const LYRICS_RECT: [f32; 4] = [16.0, 84.0, 392.0, 116.0];
 pub const LYRICS_SIZE: f32 = 17.0;
 pub const LYRICS_ALIGN: &str = "left";
 pub const LYRICS_BOLD: bool = true;
@@ -71,7 +72,7 @@ pub const SPECTRUM_SENSITIVITY: f32 = 1.0;
 
 // Progresso
 pub const PROGRESS_VISIBLE: bool = true;
-pub const PROGRESS_RECT: [f32; 4] = [16.0, 180.0, 392.0, 26.0];
+pub const PROGRESS_RECT: [f32; 4] = [16.0, 208.0, 392.0, 26.0];
 pub const PROGRESS_STYLE: &str = "line";
 pub const PROGRESS_KNOB: bool = true;
 pub const PROGRESS_TIMES: bool = true;
@@ -94,8 +95,8 @@ pub const FX_BUTTONS_PERIOD: f32 = 4.0;
 pub const FX_PROGRESS: &str = "ctp_latte_progress";
 pub const FX_PROGRESS_A: &str = "#179299";
 pub const FX_PROGRESS_B: &str = "#209FB5";
-pub const FX_PROGRESS_PERIOD: f32 = 5.0;
+pub const FX_PROGRESS_PERIOD: f32 = 4.0;
 pub const FX_LYRICS: &str = "ctp_latte_lyrics";
 pub const FX_LYRICS_A: &str = "#179299";
 pub const FX_LYRICS_B: &str = "#04A5E5";
-pub const FX_LYRICS_PERIOD: f32 = 4.5;
+pub const FX_LYRICS_PERIOD: f32 = 4.0;

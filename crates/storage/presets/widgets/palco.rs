@@ -63,7 +63,7 @@ pub const LYRICS_SINGLE: bool = true;
 // Espectro
 pub const SPECTRUM_VISIBLE: bool = true;
 pub const SPECTRUM_RECT: [f32; 4] = [18.0, 62.0, 372.0, 58.0];
-pub const SPECTRUM_STYLE: &str = "mirrored";
+pub const SPECTRUM_STYLE: &str = "reflection";
 pub const SPECTRUM_BANDS: u32 = 48;
 pub const SPECTRUM_GAP: f32 = 2.0;
 pub const SPECTRUM_PEAKS: bool = false;

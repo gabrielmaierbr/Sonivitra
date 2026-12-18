@@ -4,7 +4,7 @@
 pub const SONIVITRA: u32 = 2;
 pub const KIND: &str = "island";
 pub const NAME: &str = "Ilha Material 3 Linhas";
-pub const SIZE: [f32; 2] = [446.0, 198.0];
+pub const SIZE: [f32; 2] = [446.0, 230.0];
 pub const FONT: &str = "";
 
 // Tema e controles
@@ -20,14 +20,15 @@ pub const COLOR_TITLE: &str = "";
 pub const COLOR_ARTIST: &str = "#C7C4CC";
 pub const COLOR_LYRICS: &str = "#F3F2FF";
 pub const COLOR_HIGHLIGHT: &str = "#D0BCFF";
+pub const COLOR_ROMAN: &str = "#C7C4CC";
 pub const COLOR_SPECTRUM: &str = "#D0BCFF";
 pub const COLOR_BUTTONS: &str = "#D0BCFF";
 
 // Fundo
 pub const BG_OPACITY: f32 = 1.0;
-pub const BG_RADIUS: f32 = 34.0;
+pub const BG_RADIUS: f32 = 26.0;
 pub const BG_BLUR: bool = false;
-pub const BG_SHAPE: &str = "squircle";
+pub const BG_SHAPE: &str = "rounded";
 
 // Capa
 pub const COVER_VISIBLE: bool = true;
@@ -54,7 +55,7 @@ pub const ARTIST_BOLD: bool = false;
 
 // Letra
 pub const LYRICS_VISIBLE: bool = true;
-pub const LYRICS_RECT: [f32; 4] = [150.0, 66.0, 280.0, 84.0];
+pub const LYRICS_RECT: [f32; 4] = [150.0, 66.0, 280.0, 116.0];
 pub const LYRICS_SIZE: f32 = 16.5;
 pub const LYRICS_ALIGN: &str = "left";
 pub const LYRICS_BOLD: bool = true;
@@ -71,7 +72,7 @@ pub const SPECTRUM_SENSITIVITY: f32 = 1.0;
 
 // Progresso
 pub const PROGRESS_VISIBLE: bool = true;
-pub const PROGRESS_RECT: [f32; 4] = [16.0, 158.0, 414.0, 24.0];
+pub const PROGRESS_RECT: [f32; 4] = [16.0, 190.0, 414.0, 24.0];
 pub const PROGRESS_STYLE: &str = "wavy";
 pub const PROGRESS_KNOB: bool = false;
 pub const PROGRESS_TIMES: bool = false;
@@ -92,6 +93,7 @@ pub const ISLAND_ANIM: &str = "spring";
 pub const ISLAND_POSITION: &str = "top";
 pub const ISLAND_SCALE: f32 = 1.0;
 pub const ISLAND_WIDTH: f32 = 1.3;
+pub const ISLAND_HEIGHT: f32 = 40.0;
 pub const ISLAND_ROUNDNESS: f32 = 1.0;
 pub const ISLAND_COLOR: &str = "black";
 pub const ISLAND_COLLAPSED_OPACITY: f32 = 1.0;
@@ -104,6 +106,7 @@ pub const ISLAND_SPECTRUM_STYLE: &str = "dots";
 pub const ISLAND_SPECTRUM_COLOR: &str = "accent";
 pub const ISLAND_LINE_TEXT: bool = true;
 pub const ISLAND_LINE_CENTER: bool = true;
+pub const ISLAND_LINE_MIDDLE: bool = true;
 pub const ISLAND_TEXT_COLOR: &str = "#F3F2FF";
 pub const ISLAND_HIGHLIGHT_COLOR: &str = "#D0BCFF";
 pub const ISLAND_SPIN: bool = false;

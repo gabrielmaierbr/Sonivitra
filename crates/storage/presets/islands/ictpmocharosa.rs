@@ -25,9 +25,9 @@ pub const COLOR_BUTTONS: &str = "#F5C2E7";
 
 // Fundo
 pub const BG_OPACITY: f32 = 0.98;
-pub const BG_RADIUS: f32 = 30.0;
+pub const BG_RADIUS: f32 = 24.0;
 pub const BG_BLUR: bool = false;
-pub const BG_SHAPE: &str = "squircle";
+pub const BG_SHAPE: &str = "rounded";
 
 // Capa
 pub const COVER_VISIBLE: bool = true;
@@ -130,11 +130,11 @@ pub const FX_BUTTONS_PERIOD: f32 = 4.0;
 pub const FX_PROGRESS: &str = "ctp_mocha_progress";
 pub const FX_PROGRESS_A: &str = "#F5C2E7";
 pub const FX_PROGRESS_B: &str = "#94E2D5";
-pub const FX_PROGRESS_PERIOD: f32 = 4.5;
+pub const FX_PROGRESS_PERIOD: f32 = 4.0;
 pub const FX_COVER: &str = "ctp_mocha_cover";
 pub const FX_COVER_A: &str = "#F5C2E7";
 pub const FX_COVER_B: &str = "#CBA6F7";
-pub const FX_COVER_PERIOD: f32 = 6.0;
+pub const FX_COVER_PERIOD: f32 = 4.0;
 pub const FX_MOTION: &str = "ctp_mocha_motion";
 pub const FX_MOTION_A: &str = "#F5C2E7";
 pub const FX_MOTION_B: &str = "#CBA6F7";

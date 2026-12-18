@@ -18,7 +18,7 @@ pub const GROUPS: [&str; 6] = ["generic", "os", "themes", "oled", "catppuccin", 
 
 /// Chave, grupo e texto de cada estilo, na ordem da galeria. Um widget e
 /// uma ilha de mesma chave combinam.
-pub(crate) const WIDGETS: [(&str, &str, &str); 58] = [
+pub(crate) const WIDGETS: [(&str, &str, &str); 83] = [
     (
         "padrao",
         "generic",
@@ -75,16 +75,126 @@ pub(crate) const WIDGETS: [(&str, &str, &str); 58] = [
         include_str!("../../presets/widgets/fluent-11.rs"),
     ),
     (
+        "fluentacrilico",
+        "os",
+        include_str!("../../presets/widgets/fluentacrilico.rs"),
+    ),
+    (
+        "fluentcompacto",
+        "os",
+        include_str!("../../presets/widgets/fluentcompacto.rs"),
+    ),
+    (
+        "fluentonda",
+        "os",
+        include_str!("../../presets/widgets/fluentonda.rs"),
+    ),
+    (
+        "fluentcapa",
+        "os",
+        include_str!("../../presets/widgets/fluentcapa.rs"),
+    ),
+    (
+        "fluentletras",
+        "os",
+        include_str!("../../presets/widgets/fluentletras.rs"),
+    ),
+    (
+        "fluentmica",
+        "os",
+        include_str!("../../presets/widgets/fluentmica.rs"),
+    ),
+    (
+        "fluentvertical",
+        "os",
+        include_str!("../../presets/widgets/fluentvertical.rs"),
+    ),
+    (
         "metro",
         "os",
         include_str!("../../presets/widgets/metro.rs"),
+    ),
+    (
+        "metrocapa",
+        "os",
+        include_str!("../../presets/widgets/metrocapa.rs"),
+    ),
+    (
+        "metroclaro",
+        "os",
+        include_str!("../../presets/widgets/metroclaro.rs"),
+    ),
+    (
+        "metroletras",
+        "os",
+        include_str!("../../presets/widgets/metroletras.rs"),
+    ),
+    (
+        "metrotile",
+        "os",
+        include_str!("../../presets/widgets/metrotile.rs"),
+    ),
+    (
+        "metrozune",
+        "os",
+        include_str!("../../presets/widgets/metrozune.rs"),
     ),
     (
         "material",
         "os",
         include_str!("../../presets/widgets/material-you.rs"),
     ),
+    (
+        "materialinvertido",
+        "os",
+        include_str!("../../presets/widgets/materialinvertido.rs"),
+    ),
+    (
+        "materialcapa",
+        "os",
+        include_str!("../../presets/widgets/materialcapa.rs"),
+    ),
+    (
+        "materialexpressivo",
+        "os",
+        include_str!("../../presets/widgets/materialexpressivo.rs"),
+    ),
+    (
+        "materialmatcha",
+        "os",
+        include_str!("../../presets/widgets/materialmatcha.rs"),
+    ),
+    (
+        "materialpessego",
+        "os",
+        include_str!("../../presets/widgets/materialpessego.rs"),
+    ),
     ("aqua", "os", include_str!("../../presets/widgets/aqua.rs")),
+    (
+        "aquacurva",
+        "os",
+        include_str!("../../presets/widgets/aquacurva.rs"),
+    ),
+    (
+        "aquacapa",
+        "os",
+        include_str!("../../presets/widgets/aquacapa.rs"),
+    ),
+    (
+        "aqualiquid",
+        "os",
+        include_str!("../../presets/widgets/aqualiquid.rs"),
+    ),
+    (
+        "aquasonoma",
+        "os",
+        include_str!("../../presets/widgets/aquasonoma.rs"),
+    ),
+    (
+        "aquaios",
+        "os",
+        include_str!("../../presets/widgets/aquaios.rs"),
+    ),
     (
         "aurora",
         "themes",
@@ -276,6 +386,21 @@ pub(crate) const WIDGETS: [(&str, &str, &str); 58] = [
         include_str!("../../presets/widgets/ctpmochalavanda.rs"),
     ),
     (
+        "oledminimallimpo",
+        "oled",
+        include_str!("../../presets/widgets/oledminimallimpo.rs"),
+    ),
+    (
+        "oledminimalhover",
+        "oled",
+        include_str!("../../presets/widgets/oledminimalhover.rs"),
+    ),
+    (
+        "oledminimalletras",
+        "oled",
+        include_str!("../../presets/widgets/oledminimalletras.rs"),
+    ),
+    (
         "oledmonocromo",
         "oled",
         include_str!("../../presets/widgets/oledmonocromo.rs"),
@@ -307,7 +432,7 @@ pub(crate) const WIDGETS: [(&str, &str, &str); 58] = [
     ),
 ];
 
-pub(crate) const ISLANDS: [(&str, &str, &str); 64] = [
+pub(crate) const ISLANDS: [(&str, &str, &str); 67] = [
     (
         "iadaptativa",
         "generic",
@@ -563,6 +688,21 @@ pub(crate) const ISLANDS: [(&str, &str, &str); 64] = [
         "ictpmochacereja",
         "catppuccin",
         include_str!("../../presets/islands/ictpmochacereja.rs"),
+    ),
+    (
+        "ioledminpilula",
+        "oled",
+        include_str!("../../presets/islands/ioledminpilula.rs"),
+    ),
+    (
+        "ioledminnotch",
+        "oled",
+        include_str!("../../presets/islands/ioledminnotch.rs"),
+    ),
+    (
+        "ioledminletras",
+        "oled",
+        include_str!("../../presets/islands/ioledminletras.rs"),
     ),
     (
         "ioledcapsula",

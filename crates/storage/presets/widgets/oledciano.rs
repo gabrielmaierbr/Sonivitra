@@ -28,6 +28,9 @@ pub const BG_OPACITY: f32 = 1.0;
 pub const BG_RADIUS: f32 = 18.0;
 pub const BG_BLUR: bool = false;
 pub const BG_SHAPE: &str = "rounded";
+pub const BG_BORDER_WIDTH: f32 = 1.0;
+pub const BG_BORDER_COLOR: &str = "#00F5FF";
+pub const BG_BORDER_OPACITY: f32 = 0.24;
 
 // Capa
 pub const COVER_VISIBLE: bool = true;
@@ -63,7 +66,7 @@ pub const LYRICS_SINGLE: bool = true;
 // Espectro
 pub const SPECTRUM_VISIBLE: bool = true;
 pub const SPECTRUM_RECT: [f32; 4] = [144.0, 64.0, 276.0, 42.0];
-pub const SPECTRUM_STYLE: &str = "mirrored";
+pub const SPECTRUM_STYLE: &str = "reflection";
 pub const SPECTRUM_BANDS: u32 = 38;
 pub const SPECTRUM_GAP: f32 = 2.0;
 pub const SPECTRUM_PEAKS: bool = false;
@@ -98,4 +101,4 @@ pub const FX_PROGRESS_PERIOD: f32 = 4.0;
 pub const FX_COVER: &str = "gem";
 pub const FX_COVER_A: &str = "#00F5FF";
 pub const FX_COVER_B: &str = "#0088FF";
-pub const FX_COVER_PERIOD: f32 = 6.0;
+pub const FX_COVER_PERIOD: f32 = 4.0;

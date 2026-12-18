@@ -25,9 +25,12 @@ pub const COLOR_BUTTONS: &str = "#C77DFF";
 
 // Fundo
 pub const BG_OPACITY: f32 = 1.0;
-pub const BG_RADIUS: f32 = 30.0;
+pub const BG_RADIUS: f32 = 24.0;
 pub const BG_BLUR: bool = false;
-pub const BG_SHAPE: &str = "squircle";
+pub const BG_SHAPE: &str = "rounded";
+pub const BG_BORDER_WIDTH: f32 = 1.0;
+pub const BG_BORDER_COLOR: &str = "#C77DFF";
+pub const BG_BORDER_OPACITY: f32 = 0.24;
 
 // Capa
 pub const COVER_VISIBLE: bool = true;
@@ -90,15 +93,15 @@ pub const NEXT_RECT: [f32; 4] = [168.0, 306.0, 44.0, 38.0];
 pub const FX_BUTTONS: &str = "satellite";
 pub const FX_BUTTONS_A: &str = "#C77DFF";
 pub const FX_BUTTONS_B: &str = "#FF4DCD";
-pub const FX_BUTTONS_PERIOD: f32 = 4.5;
+pub const FX_BUTTONS_PERIOD: f32 = 4.0;
 pub const FX_PROGRESS: &str = "braid";
 pub const FX_PROGRESS_A: &str = "#C77DFF";
 pub const FX_PROGRESS_B: &str = "#00F5FF";
-pub const FX_PROGRESS_PERIOD: f32 = 4.5;
+pub const FX_PROGRESS_PERIOD: f32 = 4.0;
 pub const FX_COVER: &str = "rosette";
 pub const FX_COVER_A: &str = "#C77DFF";
 pub const FX_COVER_B: &str = "#FF4DCD";
-pub const FX_COVER_PERIOD: f32 = 6.0;
+pub const FX_COVER_PERIOD: f32 = 4.0;
 pub const FX_LYRICS: &str = "glow";
 pub const FX_LYRICS_A: &str = "#C77DFF";
 pub const FX_LYRICS_B: &str = "#FF4DCD";

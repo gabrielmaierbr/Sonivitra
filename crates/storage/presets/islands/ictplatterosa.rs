@@ -20,6 +20,7 @@ pub const COLOR_TITLE: &str = "";
 pub const COLOR_ARTIST: &str = "#6C6F85";
 pub const COLOR_LYRICS: &str = "#4C4F69";
 pub const COLOR_HIGHLIGHT: &str = "#EA76CB";
+pub const COLOR_ROMAN: &str = "#209FB5";
 pub const COLOR_SPECTRUM: &str = "#E64553";
 pub const COLOR_BUTTONS: &str = "#E64553";
 
@@ -130,7 +131,7 @@ pub const FX_BUTTONS_PERIOD: f32 = 4.0;
 pub const FX_PROGRESS: &str = "ctp_latte_progress";
 pub const FX_PROGRESS_A: &str = "#EA76CB";
 pub const FX_PROGRESS_B: &str = "#E64553";
-pub const FX_PROGRESS_PERIOD: f32 = 4.5;
+pub const FX_PROGRESS_PERIOD: f32 = 4.0;
 pub const FX_MOTION: &str = "ctp_latte_motion";
 pub const FX_MOTION_A: &str = "#EA76CB";
 pub const FX_MOTION_B: &str = "#E64553";

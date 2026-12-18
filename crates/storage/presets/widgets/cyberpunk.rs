@@ -63,7 +63,7 @@ pub const LYRICS_SINGLE: bool = true;
 // Espectro
 pub const SPECTRUM_VISIBLE: bool = true;
 pub const SPECTRUM_RECT: [f32; 4] = [24.0, 82.0, 388.0, 46.0];
-pub const SPECTRUM_STYLE: &str = "blocks";
+pub const SPECTRUM_STYLE: &str = "led_matrix";
 pub const SPECTRUM_BANDS: u32 = 44;
 pub const SPECTRUM_GAP: f32 = 2.0;
 pub const SPECTRUM_PEAKS: bool = true;

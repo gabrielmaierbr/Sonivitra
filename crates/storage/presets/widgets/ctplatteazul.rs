@@ -20,14 +20,15 @@ pub const COLOR_TITLE: &str = "";
 pub const COLOR_ARTIST: &str = "#6C6F85";
 pub const COLOR_LYRICS: &str = "#4C4F69";
 pub const COLOR_HIGHLIGHT: &str = "#1E66F5";
+pub const COLOR_ROMAN: &str = "#209FB5";
 pub const COLOR_SPECTRUM: &str = "#04A5E5";
 pub const COLOR_BUTTONS: &str = "#1E66F5";
 
 // Fundo
 pub const BG_OPACITY: f32 = 0.98;
-pub const BG_RADIUS: f32 = 28.0;
+pub const BG_RADIUS: f32 = 24.0;
 pub const BG_BLUR: bool = false;
-pub const BG_SHAPE: &str = "squircle";
+pub const BG_SHAPE: &str = "rounded";
 
 // Capa
 pub const COVER_VISIBLE: bool = true;
@@ -98,7 +99,7 @@ pub const FX_PROGRESS_PERIOD: f32 = 4.0;
 pub const FX_COVER: &str = "ctp_latte_cover";
 pub const FX_COVER_A: &str = "#1E66F5";
 pub const FX_COVER_B: &str = "#04A5E5";
-pub const FX_COVER_PERIOD: f32 = 6.0;
+pub const FX_COVER_PERIOD: f32 = 4.0;
 pub const FX_LYRICS: &str = "ctp_latte_lyrics";
 pub const FX_LYRICS_A: &str = "#1E66F5";
 pub const FX_LYRICS_B: &str = "#04A5E5";

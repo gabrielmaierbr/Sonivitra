@@ -25,9 +25,9 @@ pub const COLOR_BUTTONS: &str = "#FFFFFF";
 
 // Fundo
 pub const BG_OPACITY: f32 = 1.0;
-pub const BG_RADIUS: f32 = 34.0;
+pub const BG_RADIUS: f32 = 28.0;
 pub const BG_BLUR: bool = false;
-pub const BG_SHAPE: &str = "squircle";
+pub const BG_SHAPE: &str = "rounded";
 
 // Capa
 pub const COVER_VISIBLE: bool = true;

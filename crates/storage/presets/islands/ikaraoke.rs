@@ -4,7 +4,7 @@
 pub const SONIVITRA: u32 = 2;
 pub const KIND: &str = "island";
 pub const NAME: &str = "Ilha Karaokê Canto";
-pub const SIZE: [f32; 2] = [468.0, 196.0];
+pub const SIZE: [f32; 2] = [468.0, 228.0];
 pub const FONT: &str = "";
 
 // Tema e controles
@@ -20,6 +20,7 @@ pub const COLOR_TITLE: &str = "";
 pub const COLOR_ARTIST: &str = "#C8BFE0";
 pub const COLOR_LYRICS: &str = "#F6F2FF";
 pub const COLOR_HIGHLIGHT: &str = "#FF8EC7";
+pub const COLOR_ROMAN: &str = "#C8BFE0";
 pub const COLOR_SPECTRUM: &str = "#8CC8FF";
 pub const COLOR_BUTTONS: &str = "#FFB2D9";
 
@@ -54,7 +55,7 @@ pub const ARTIST_BOLD: bool = false;
 
 // Letra
 pub const LYRICS_VISIBLE: bool = true;
-pub const LYRICS_RECT: [f32; 4] = [16.0, 78.0, 436.0, 84.0];
+pub const LYRICS_RECT: [f32; 4] = [16.0, 78.0, 436.0, 116.0];
 pub const LYRICS_SIZE: f32 = 19.0;
 pub const LYRICS_ALIGN: &str = "center";
 pub const LYRICS_BOLD: bool = true;
@@ -71,7 +72,7 @@ pub const SPECTRUM_SENSITIVITY: f32 = 1.0;
 
 // Progresso
 pub const PROGRESS_VISIBLE: bool = true;
-pub const PROGRESS_RECT: [f32; 4] = [16.0, 170.0, 436.0, 14.0];
+pub const PROGRESS_RECT: [f32; 4] = [16.0, 202.0, 436.0, 14.0];
 pub const PROGRESS_STYLE: &str = "wavy";
 pub const PROGRESS_KNOB: bool = false;
 pub const PROGRESS_TIMES: bool = false;
@@ -92,6 +93,7 @@ pub const ISLAND_ANIM: &str = "unfold";
 pub const ISLAND_POSITION: &str = "top_left";
 pub const ISLAND_SCALE: f32 = 1.0;
 pub const ISLAND_WIDTH: f32 = 1.42;
+pub const ISLAND_HEIGHT: f32 = 40.0;
 pub const ISLAND_ROUNDNESS: f32 = 1.0;
 pub const ISLAND_COLOR: &str = "black";
 pub const ISLAND_COLLAPSED_OPACITY: f32 = 0.95;
@@ -104,6 +106,7 @@ pub const ISLAND_SPECTRUM_STYLE: &str = "pill";
 pub const ISLAND_SPECTRUM_COLOR: &str = "text";
 pub const ISLAND_LINE_TEXT: bool = true;
 pub const ISLAND_LINE_CENTER: bool = false;
+pub const ISLAND_LINE_MIDDLE: bool = true;
 pub const ISLAND_TEXT_COLOR: &str = "#FFF0F8";
 pub const ISLAND_HIGHLIGHT_COLOR: &str = "#FF8EC7";
 pub const ISLAND_SPIN: bool = false;
@@ -130,7 +133,7 @@ pub const FX_BUTTONS_PERIOD: f32 = 4.0;
 pub const FX_PROGRESS: &str = "softwave";
 pub const FX_PROGRESS_A: &str = "#FF8EC7";
 pub const FX_PROGRESS_B: &str = "#8CC8FF";
-pub const FX_PROGRESS_PERIOD: f32 = 4.5;
+pub const FX_PROGRESS_PERIOD: f32 = 4.0;
 pub const FX_MOTION: &str = "horizon";
 pub const FX_MOTION_A: &str = "#FF8EC7";
 pub const FX_MOTION_B: &str = "#8CC8FF";
@@ -138,4 +141,4 @@ pub const FX_MOTION_PERIOD: f32 = 4.0;
 pub const FX_LYRICS: &str = "wash";
 pub const FX_LYRICS_A: &str = "#FF8EC7";
 pub const FX_LYRICS_B: &str = "#8CC8FF";
-pub const FX_LYRICS_PERIOD: f32 = 4.5;
+pub const FX_LYRICS_PERIOD: f32 = 4.0;

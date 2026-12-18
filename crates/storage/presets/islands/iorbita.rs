@@ -25,9 +25,9 @@ pub const COLOR_BUTTONS: &str = "#C4B5FD";
 
 // Fundo
 pub const BG_OPACITY: f32 = 0.97;
-pub const BG_RADIUS: f32 = 30.0;
+pub const BG_RADIUS: f32 = 24.0;
 pub const BG_BLUR: bool = false;
-pub const BG_SHAPE: &str = "squircle";
+pub const BG_SHAPE: &str = "rounded";
 
 // Capa
 pub const COVER_VISIBLE: bool = true;
@@ -126,7 +126,7 @@ pub const ISLAND_IDLE_SECONDS: f32 = 8.0;
 pub const FX_BUTTONS: &str = "satellite";
 pub const FX_BUTTONS_A: &str = "#A78BFA";
 pub const FX_BUTTONS_B: &str = "#38BDF8";
-pub const FX_BUTTONS_PERIOD: f32 = 4.5;
+pub const FX_BUTTONS_PERIOD: f32 = 4.0;
 pub const FX_PROGRESS: &str = "comet";
 pub const FX_PROGRESS_A: &str = "#38BDF8";
 pub const FX_PROGRESS_B: &str = "#A78BFA";

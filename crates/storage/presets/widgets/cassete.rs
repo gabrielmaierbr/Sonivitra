@@ -98,4 +98,4 @@ pub const FX_PROGRESS_PERIOD: f32 = 4.0;
 pub const FX_COVER: &str = "vinyl";
 pub const FX_COVER_A: &str = "#FBBF24";
 pub const FX_COVER_B: &str = "#B45309";
-pub const FX_COVER_PERIOD: f32 = 8.0;
+pub const FX_COVER_PERIOD: f32 = 4.0;

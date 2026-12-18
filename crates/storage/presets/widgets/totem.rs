@@ -4,7 +4,7 @@
 pub const SONIVITRA: u32 = 2;
 pub const KIND: &str = "widget";
 pub const NAME: &str = "Totem Karaokê";
-pub const SIZE: [f32; 2] = [268.0, 388.0];
+pub const SIZE: [f32; 2] = [268.0, 408.0];
 pub const FONT: &str = "";
 
 // Tema e controles
@@ -20,14 +20,15 @@ pub const COLOR_TITLE: &str = "";
 pub const COLOR_ARTIST: &str = "#C7B9E0";
 pub const COLOR_LYRICS: &str = "#FAF5FF";
 pub const COLOR_HIGHLIGHT: &str = "#F472B6";
+pub const COLOR_ROMAN: &str = "#C7B9E0";
 pub const COLOR_SPECTRUM: &str = "#60CDFF";
 pub const COLOR_BUTTONS: &str = "#E8B8FF";
 
 // Fundo
 pub const BG_OPACITY: f32 = 0.94;
-pub const BG_RADIUS: f32 = 28.0;
+pub const BG_RADIUS: f32 = 24.0;
 pub const BG_BLUR: bool = true;
-pub const BG_SHAPE: &str = "squircle";
+pub const BG_SHAPE: &str = "rounded";
 
 // Capa
 pub const COVER_VISIBLE: bool = true;
@@ -54,7 +55,7 @@ pub const ARTIST_BOLD: bool = false;
 
 // Letra
 pub const LYRICS_VISIBLE: bool = true;
-pub const LYRICS_RECT: [f32; 4] = [16.0, 202.0, 236.0, 96.0];
+pub const LYRICS_RECT: [f32; 4] = [16.0, 202.0, 236.0, 116.0];
 pub const LYRICS_SIZE: f32 = 16.5;
 pub const LYRICS_ALIGN: &str = "center";
 pub const LYRICS_BOLD: bool = true;
@@ -71,7 +72,7 @@ pub const SPECTRUM_SENSITIVITY: f32 = 1.0;
 
 // Progresso
 pub const PROGRESS_VISIBLE: bool = true;
-pub const PROGRESS_RECT: [f32; 4] = [22.0, 304.0, 224.0, 22.0];
+pub const PROGRESS_RECT: [f32; 4] = [22.0, 324.0, 224.0, 22.0];
 pub const PROGRESS_STYLE: &str = "wavy";
 pub const PROGRESS_KNOB: bool = false;
 pub const PROGRESS_TIMES: bool = false;
@@ -80,26 +81,26 @@ pub const PROGRESS_TIMES: bool = false;
 pub const BUTTONS_STYLE: &str = "fluent";
 pub const BUTTONS_SIZE: f32 = 100.0;
 pub const PREVIOUS_VISIBLE: bool = true;
-pub const PREVIOUS_RECT: [f32; 4] = [56.0, 334.0, 44.0, 40.0];
+pub const PREVIOUS_RECT: [f32; 4] = [56.0, 354.0, 44.0, 40.0];
 pub const PLAY_VISIBLE: bool = true;
-pub const PLAY_RECT: [f32; 4] = [112.0, 332.0, 44.0, 42.0];
+pub const PLAY_RECT: [f32; 4] = [112.0, 352.0, 44.0, 42.0];
 pub const NEXT_VISIBLE: bool = true;
-pub const NEXT_RECT: [f32; 4] = [168.0, 334.0, 44.0, 40.0];
+pub const NEXT_RECT: [f32; 4] = [168.0, 354.0, 44.0, 40.0];
 
 // Efeitos: estilo, cores A e B e período em segundos
 pub const FX_BUTTONS: &str = "satellite";
 pub const FX_BUTTONS_A: &str = "#F472B6";
 pub const FX_BUTTONS_B: &str = "#60CDFF";
-pub const FX_BUTTONS_PERIOD: f32 = 4.5;
+pub const FX_BUTTONS_PERIOD: f32 = 4.0;
 pub const FX_PROGRESS: &str = "braid";
 pub const FX_PROGRESS_A: &str = "#F472B6";
 pub const FX_PROGRESS_B: &str = "#60CDFF";
-pub const FX_PROGRESS_PERIOD: f32 = 5.0;
+pub const FX_PROGRESS_PERIOD: f32 = 4.0;
 pub const FX_COVER: &str = "arch";
 pub const FX_COVER_A: &str = "#F472B6";
 pub const FX_COVER_B: &str = "#A78BFA";
-pub const FX_COVER_PERIOD: f32 = 6.0;
+pub const FX_COVER_PERIOD: f32 = 4.0;
 pub const FX_LYRICS: &str = "wash";
 pub const FX_LYRICS_A: &str = "#F472B6";
 pub const FX_LYRICS_B: &str = "#60CDFF";
-pub const FX_LYRICS_PERIOD: f32 = 4.5;
+pub const FX_LYRICS_PERIOD: f32 = 4.0;

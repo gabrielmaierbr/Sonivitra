@@ -98,4 +98,4 @@ pub const FX_PROGRESS_PERIOD: f32 = 4.0;
 pub const FX_COVER: &str = "ctp_frappe_cover";
 pub const FX_COVER_A: &str = "#EF9F76";
 pub const FX_COVER_B: &str = "#EEBEBE";
-pub const FX_COVER_PERIOD: f32 = 6.0;
+pub const FX_COVER_PERIOD: f32 = 4.0;

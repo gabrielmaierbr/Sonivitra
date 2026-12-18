@@ -63,7 +63,7 @@ pub const LYRICS_SINGLE: bool = true;
 // Espectro
 pub const SPECTRUM_VISIBLE: bool = true;
 pub const SPECTRUM_RECT: [f32; 4] = [146.0, 64.0, 274.0, 44.0];
-pub const SPECTRUM_STYLE: &str = "mirrored";
+pub const SPECTRUM_STYLE: &str = "ridge_layers";
 pub const SPECTRUM_BANDS: u32 = 38;
 pub const SPECTRUM_GAP: f32 = 2.0;
 pub const SPECTRUM_PEAKS: bool = false;
@@ -98,4 +98,4 @@ pub const FX_PROGRESS_PERIOD: f32 = 4.0;
 pub const FX_COVER: &str = "gem";
 pub const FX_COVER_A: &str = "#FF2A85";
 pub const FX_COVER_B: &str = "#00F5FF";
-pub const FX_COVER_PERIOD: f32 = 6.0;
+pub const FX_COVER_PERIOD: f32 = 4.0;

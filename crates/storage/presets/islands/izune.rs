@@ -138,4 +138,4 @@ pub const FX_COVER_PERIOD: f32 = 4.0;
 pub const FX_MOTION: &str = "shutter";
 pub const FX_MOTION_A: &str = "#FF6A00";
 pub const FX_MOTION_B: &str = "#D91A6B";
-pub const FX_MOTION_PERIOD: f32 = 4.5;
+pub const FX_MOTION_PERIOD: f32 = 4.0;

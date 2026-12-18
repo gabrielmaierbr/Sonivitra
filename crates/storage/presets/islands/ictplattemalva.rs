@@ -20,14 +20,15 @@ pub const COLOR_TITLE: &str = "";
 pub const COLOR_ARTIST: &str = "#6C6F85";
 pub const COLOR_LYRICS: &str = "#4C4F69";
 pub const COLOR_HIGHLIGHT: &str = "#8839EF";
+pub const COLOR_ROMAN: &str = "#209FB5";
 pub const COLOR_SPECTRUM: &str = "#7287FD";
 pub const COLOR_BUTTONS: &str = "#8839EF";
 
 // Fundo
 pub const BG_OPACITY: f32 = 0.97;
-pub const BG_RADIUS: f32 = 24.0;
+pub const BG_RADIUS: f32 = 18.0;
 pub const BG_BLUR: bool = true;
-pub const BG_SHAPE: &str = "squircle";
+pub const BG_SHAPE: &str = "rounded";
 
 // Capa
 pub const COVER_VISIBLE: bool = true;
@@ -130,11 +131,11 @@ pub const FX_BUTTONS_PERIOD: f32 = 4.0;
 pub const FX_PROGRESS: &str = "ctp_latte_progress";
 pub const FX_PROGRESS_A: &str = "#8839EF";
 pub const FX_PROGRESS_B: &str = "#179299";
-pub const FX_PROGRESS_PERIOD: f32 = 4.5;
+pub const FX_PROGRESS_PERIOD: f32 = 4.0;
 pub const FX_COVER: &str = "ctp_latte_cover";
 pub const FX_COVER_A: &str = "#8839EF";
 pub const FX_COVER_B: &str = "#EA76CB";
-pub const FX_COVER_PERIOD: f32 = 6.0;
+pub const FX_COVER_PERIOD: f32 = 4.0;
 pub const FX_MOTION: &str = "ctp_latte_motion";
 pub const FX_MOTION_A: &str = "#8839EF";
 pub const FX_MOTION_B: &str = "#7287FD";
@@ -142,4 +143,4 @@ pub const FX_MOTION_PERIOD: f32 = 4.0;
 pub const FX_LYRICS: &str = "ctp_latte_lyrics";
 pub const FX_LYRICS_A: &str = "#8839EF";
 pub const FX_LYRICS_B: &str = "#7287FD";
-pub const FX_LYRICS_PERIOD: f32 = 4.5;
+pub const FX_LYRICS_PERIOD: f32 = 4.0;

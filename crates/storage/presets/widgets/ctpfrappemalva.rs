@@ -4,7 +4,7 @@
 pub const SONIVITRA: u32 = 2;
 pub const KIND: &str = "widget";
 pub const NAME: &str = "Frappé Malva 3 Linhas";
-pub const SIZE: [f32; 2] = [432.0, 198.0];
+pub const SIZE: [f32; 2] = [432.0, 232.0];
 pub const FONT: &str = "";
 
 // Tema e controles
@@ -20,14 +20,15 @@ pub const COLOR_TITLE: &str = "";
 pub const COLOR_ARTIST: &str = "#B5BFE2";
 pub const COLOR_LYRICS: &str = "#F2D5CF";
 pub const COLOR_HIGHLIGHT: &str = "#CA9EE6";
+pub const COLOR_ROMAN: &str = "#99D1DB";
 pub const COLOR_SPECTRUM: &str = "#F4B8E4";
 pub const COLOR_BUTTONS: &str = "#CA9EE6";
 
 // Fundo
 pub const BG_OPACITY: f32 = 0.96;
-pub const BG_RADIUS: f32 = 24.0;
+pub const BG_RADIUS: f32 = 20.0;
 pub const BG_BLUR: bool = true;
-pub const BG_SHAPE: &str = "squircle";
+pub const BG_SHAPE: &str = "rounded";
 
 // Capa
 pub const COVER_VISIBLE: bool = true;
@@ -54,7 +55,7 @@ pub const ARTIST_BOLD: bool = false;
 
 // Letra
 pub const LYRICS_VISIBLE: bool = true;
-pub const LYRICS_RECT: [f32; 4] = [148.0, 64.0, 268.0, 82.0];
+pub const LYRICS_RECT: [f32; 4] = [148.0, 64.0, 268.0, 116.0];
 pub const LYRICS_SIZE: f32 = 16.5;
 pub const LYRICS_ALIGN: &str = "left";
 pub const LYRICS_BOLD: bool = true;
@@ -71,7 +72,7 @@ pub const SPECTRUM_SENSITIVITY: f32 = 1.0;
 
 // Progresso
 pub const PROGRESS_VISIBLE: bool = true;
-pub const PROGRESS_RECT: [f32; 4] = [16.0, 154.0, 400.0, 28.0];
+pub const PROGRESS_RECT: [f32; 4] = [16.0, 188.0, 400.0, 28.0];
 pub const PROGRESS_STYLE: &str = "wavy";
 pub const PROGRESS_KNOB: bool = false;
 pub const PROGRESS_TIMES: bool = true;
@@ -94,12 +95,12 @@ pub const FX_BUTTONS_PERIOD: f32 = 4.0;
 pub const FX_PROGRESS: &str = "ctp_frappe_progress";
 pub const FX_PROGRESS_A: &str = "#CA9EE6";
 pub const FX_PROGRESS_B: &str = "#81C8BE";
-pub const FX_PROGRESS_PERIOD: f32 = 4.5;
+pub const FX_PROGRESS_PERIOD: f32 = 4.0;
 pub const FX_COVER: &str = "ctp_frappe_cover";
 pub const FX_COVER_A: &str = "#CA9EE6";
 pub const FX_COVER_B: &str = "#F4B8E4";
-pub const FX_COVER_PERIOD: f32 = 6.0;
+pub const FX_COVER_PERIOD: f32 = 4.0;
 pub const FX_LYRICS: &str = "ctp_frappe_lyrics";
 pub const FX_LYRICS_A: &str = "#CA9EE6";
 pub const FX_LYRICS_B: &str = "#F4B8E4";
-pub const FX_LYRICS_PERIOD: f32 = 4.5;
+pub const FX_LYRICS_PERIOD: f32 = 4.0;

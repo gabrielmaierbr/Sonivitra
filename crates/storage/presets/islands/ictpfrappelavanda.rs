@@ -20,6 +20,7 @@ pub const COLOR_TITLE: &str = "";
 pub const COLOR_ARTIST: &str = "#A5ADCE";
 pub const COLOR_LYRICS: &str = "#C6D0F5";
 pub const COLOR_HIGHLIGHT: &str = "#BABBF1";
+pub const COLOR_ROMAN: &str = "#99D1DB";
 pub const COLOR_SPECTRUM: &str = "#8CAAEE";
 pub const COLOR_BUTTONS: &str = "#BABBF1";
 
@@ -134,7 +135,7 @@ pub const FX_PROGRESS_PERIOD: f32 = 4.0;
 pub const FX_COVER: &str = "ctp_frappe_cover";
 pub const FX_COVER_A: &str = "#BABBF1";
 pub const FX_COVER_B: &str = "#8CAAEE";
-pub const FX_COVER_PERIOD: f32 = 6.0;
+pub const FX_COVER_PERIOD: f32 = 4.0;
 pub const FX_MOTION: &str = "ctp_frappe_motion";
 pub const FX_MOTION_A: &str = "#BABBF1";
 pub const FX_MOTION_B: &str = "#8CAAEE";

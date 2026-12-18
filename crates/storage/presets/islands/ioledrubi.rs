@@ -28,6 +28,9 @@ pub const BG_OPACITY: f32 = 1.0;
 pub const BG_RADIUS: f32 = 14.0;
 pub const BG_BLUR: bool = false;
 pub const BG_SHAPE: &str = "rounded";
+pub const BG_BORDER_WIDTH: f32 = 1.0;
+pub const BG_BORDER_COLOR: &str = "#FF1E42";
+pub const BG_BORDER_OPACITY: f32 = 0.24;
 
 // Capa
 pub const COVER_VISIBLE: bool = true;
@@ -63,7 +66,7 @@ pub const LYRICS_SINGLE: bool = true;
 // Espectro
 pub const SPECTRUM_VISIBLE: bool = true;
 pub const SPECTRUM_RECT: [f32; 4] = [14.0, 78.0, 420.0, 40.0];
-pub const SPECTRUM_STYLE: &str = "blocks";
+pub const SPECTRUM_STYLE: &str = "led_matrix";
 pub const SPECTRUM_BANDS: u32 = 38;
 pub const SPECTRUM_GAP: f32 = 2.0;
 pub const SPECTRUM_PEAKS: bool = true;

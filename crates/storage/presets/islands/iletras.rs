@@ -4,7 +4,7 @@
 pub const SONIVITRA: u32 = 1;
 pub const KIND: &str = "island";
 pub const NAME: &str = "Notch Letras Limpo";
-pub const SIZE: [f32; 2] = [460.0, 184.0];
+pub const SIZE: [f32; 2] = [460.0, 218.0];
 pub const FONT: &str = "";
 
 // Tema e controles
@@ -54,7 +54,7 @@ pub const ARTIST_BOLD: bool = false;
 
 // Letra
 pub const LYRICS_VISIBLE: bool = true;
-pub const LYRICS_RECT: [f32; 4] = [16.0, 74.0, 428.0, 82.0];
+pub const LYRICS_RECT: [f32; 4] = [16.0, 74.0, 428.0, 116.0];
 pub const LYRICS_SIZE: f32 = 18.0;
 pub const LYRICS_ALIGN: &str = "left";
 pub const LYRICS_BOLD: bool = true;
@@ -71,7 +71,7 @@ pub const SPECTRUM_SENSITIVITY: f32 = 1.0;
 
 // Progresso
 pub const PROGRESS_VISIBLE: bool = true;
-pub const PROGRESS_RECT: [f32; 4] = [16.0, 164.0, 428.0, 10.0];
+pub const PROGRESS_RECT: [f32; 4] = [16.0, 198.0, 428.0, 10.0];
 pub const PROGRESS_STYLE: &str = "line";
 pub const PROGRESS_KNOB: bool = false;
 pub const PROGRESS_TIMES: bool = false;
@@ -92,6 +92,7 @@ pub const ISLAND_ANIM: &str = "slide";
 pub const ISLAND_POSITION: &str = "top";
 pub const ISLAND_SCALE: f32 = 1.0;
 pub const ISLAND_WIDTH: f32 = 1.34;
+pub const ISLAND_HEIGHT: f32 = 40.0;
 pub const ISLAND_ROUNDNESS: f32 = 0.9;
 pub const ISLAND_COLOR: &str = "black";
 pub const ISLAND_COLLAPSED_OPACITY: f32 = 1.0;
@@ -104,6 +105,7 @@ pub const ISLAND_SPECTRUM_STYLE: &str = "pill";
 pub const ISLAND_SPECTRUM_COLOR: &str = "text";
 pub const ISLAND_LINE_TEXT: bool = true;
 pub const ISLAND_LINE_CENTER: bool = true;
+pub const ISLAND_LINE_MIDDLE: bool = true;
 pub const ISLAND_TEXT_COLOR: &str = "";
 pub const ISLAND_HIGHLIGHT_COLOR: &str = "";
 pub const ISLAND_SPIN: bool = false;

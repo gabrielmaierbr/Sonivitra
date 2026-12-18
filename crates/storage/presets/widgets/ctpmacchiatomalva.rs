@@ -20,14 +20,15 @@ pub const COLOR_TITLE: &str = "";
 pub const COLOR_ARTIST: &str = "#B8C0E0";
 pub const COLOR_LYRICS: &str = "#F4DBD6";
 pub const COLOR_HIGHLIGHT: &str = "#C6A0F6";
+pub const COLOR_ROMAN: &str = "#91D7E3";
 pub const COLOR_SPECTRUM: &str = "#F5BDE6";
 pub const COLOR_BUTTONS: &str = "#C6A0F6";
 
 // Fundo
 pub const BG_OPACITY: f32 = 0.96;
-pub const BG_RADIUS: f32 = 30.0;
+pub const BG_RADIUS: f32 = 24.0;
 pub const BG_BLUR: bool = true;
-pub const BG_SHAPE: &str = "squircle";
+pub const BG_SHAPE: &str = "rounded";
 
 // Capa
 pub const COVER_VISIBLE: bool = true;
@@ -90,15 +91,15 @@ pub const NEXT_RECT: [f32; 4] = [168.0, 310.0, 44.0, 38.0];
 pub const FX_BUTTONS: &str = "ctp_macchiato_buttons";
 pub const FX_BUTTONS_A: &str = "#C6A0F6";
 pub const FX_BUTTONS_B: &str = "#F5BDE6";
-pub const FX_BUTTONS_PERIOD: f32 = 4.5;
+pub const FX_BUTTONS_PERIOD: f32 = 4.0;
 pub const FX_PROGRESS: &str = "ctp_macchiato_progress";
 pub const FX_PROGRESS_A: &str = "#C6A0F6";
 pub const FX_PROGRESS_B: &str = "#8BD5CA";
-pub const FX_PROGRESS_PERIOD: f32 = 4.5;
+pub const FX_PROGRESS_PERIOD: f32 = 4.0;
 pub const FX_COVER: &str = "ctp_macchiato_cover";
 pub const FX_COVER_A: &str = "#C6A0F6";
 pub const FX_COVER_B: &str = "#F5BDE6";
-pub const FX_COVER_PERIOD: f32 = 6.0;
+pub const FX_COVER_PERIOD: f32 = 4.0;
 pub const FX_LYRICS: &str = "ctp_macchiato_lyrics";
 pub const FX_LYRICS_A: &str = "#C6A0F6";
 pub const FX_LYRICS_B: &str = "#F5BDE6";
