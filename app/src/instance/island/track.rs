@@ -81,19 +81,17 @@ impl Instance {
                 && py <= strip.bottom();
             in_strip || in_rounded(line, radius, px, py)
         };
-        // Aberta, vale o widget e tudo até a borda da tela (a área que abre
-        // inclusive): o mouse parado na borda não fecha e reabre sem parar.
-        let reach = {
-            let (x0, y0) = (g.card.x.min(g.hot.x), g.card.y.min(g.hot.y));
-            let (x1, y1) = (
-                g.card.right().max(g.hot.right()),
-                g.card.bottom().max(g.hot.bottom()),
-            );
-            sonivitra_render::Rect::new(x0, y0, x1 - x0, y1 - y0)
+        // Aberta, vale o widget e a linha (o widget nem sempre cobre a
+        // linha inteira) e, com a linha quase na borda, a faixa até ela: o
+        // mouse parado na borda não fecha e reabre sem parar. O vão entre
+        // a borda e uma linha afastada dela não segura a ilha aberta.
+        let reach = |px: f32, py: f32| {
+            let c = g.card;
+            (px >= c.x && px <= c.right() && py >= c.y && py <= c.bottom()) || on_line(px, py)
         };
         let over = cursor
             && self.opacity > 0.0
-            && (dragging || if open { inside(reach) } else { on_line(x, y) });
+            && (dragging || if open { reach(x, y) } else { on_line(x, y) });
         let now = Instant::now();
         if over {
             st.away_since = None;
@@ -137,7 +135,7 @@ impl Instance {
             && self.opacity > 0.0
             && (dragging
                 || if open {
-                    inside(reach)
+                    reach(x, y)
                 } else {
                     // No modo manual, os cliques passam pela linha.
                     (st.cfg.open != "manual" && inside(g.collapsed)) || (catches && on_line(x, y))

@@ -1064,6 +1064,11 @@ fn cursor_in_rect(hwnd: HWND) -> bool {
     }
 }
 
+/// Os cliques atravessam a janela agora?
+fn passing(hwnd: HWND) -> bool {
+    unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TRANSPARENT.0 as isize != 0 }
+}
+
 fn cursor_inside(hwnd: HWND) -> bool {
     use windows::Win32::UI::WindowsAndMessaging::WindowFromPoint;
     unsafe {
@@ -1114,7 +1119,14 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
                 let inside = cursor_inside(hwnd);
                 let topmost = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST.0 as isize != 0;
                 log_mouse(format_args!("WM_MOUSELEAVE, cursor dentro: {inside}"));
-                if inside {
+                if passing(hwnd) {
+                    // Deixando os cliques passarem (a ilha recolhida, por
+                    // exemplo), a saída é de verdade: sem isso, a janela se
+                    // punha por cima de novo a cada instante enquanto o
+                    // mouse estivesse no retângulo dela.
+                    let _ = KillTimer(Some(hwnd), LEAVE_TIMER);
+                    push_mouse(hwnd, Mouse::Leave);
+                } else if inside {
                     track_leave(hwnd);
                 } else if topmost && cursor_in_rect(hwnd) {
                     // Na barra de tarefas: o Explorer pôs a barra por cima por um
@@ -1129,7 +1141,10 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
                 LRESULT(0)
             }
             WM_TIMER if wp.0 == LEAVE_TIMER => {
-                if cursor_inside(hwnd) {
+                if passing(hwnd) {
+                    let _ = KillTimer(Some(hwnd), LEAVE_TIMER);
+                    push_mouse(hwnd, Mouse::Leave);
+                } else if cursor_inside(hwnd) {
                     let _ = KillTimer(Some(hwnd), LEAVE_TIMER);
                     track_leave(hwnd);
                 } else if cursor_in_rect(hwnd) {
