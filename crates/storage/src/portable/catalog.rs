@@ -14,11 +14,11 @@ pub const PREFIX: &str = "catalog:";
 
 /// Grupos da galeria, na ordem em que aparecem. Os essenciais são os
 /// genéricos (cores da capa, sem tema fixo).
-pub const GROUPS: [&str; 5] = ["generic", "os", "themes", "catppuccin", "creative"];
+pub const GROUPS: [&str; 6] = ["generic", "os", "themes", "oled", "catppuccin", "creative"];
 
 /// Chave, grupo e texto de cada estilo, na ordem da galeria. Um widget e
 /// uma ilha de mesma chave combinam.
-pub(crate) const WIDGETS: [(&str, &str, &str); 52] = [
+pub(crate) const WIDGETS: [(&str, &str, &str); 58] = [
     (
         "padrao",
         "generic",
@@ -275,9 +275,39 @@ pub(crate) const WIDGETS: [(&str, &str, &str); 52] = [
         "catppuccin",
         include_str!("../../presets/widgets/ctpmochalavanda.rs"),
     ),
+    (
+        "oledmonocromo",
+        "oled",
+        include_str!("../../presets/widgets/oledmonocromo.rs"),
+    ),
+    (
+        "oledciano",
+        "oled",
+        include_str!("../../presets/widgets/oledciano.rs"),
+    ),
+    (
+        "oledrubi",
+        "oled",
+        include_str!("../../presets/widgets/oledrubi.rs"),
+    ),
+    (
+        "oledesmeralda",
+        "oled",
+        include_str!("../../presets/widgets/oledesmeralda.rs"),
+    ),
+    (
+        "oledvioleta",
+        "oled",
+        include_str!("../../presets/widgets/oledvioleta.rs"),
+    ),
+    (
+        "oledouro",
+        "oled",
+        include_str!("../../presets/widgets/oledouro.rs"),
+    ),
 ];
 
-pub(crate) const ISLANDS: [(&str, &str, &str); 52] = [
+pub(crate) const ISLANDS: [(&str, &str, &str); 64] = [
     (
         "iadaptativa",
         "generic",
@@ -533,6 +563,66 @@ pub(crate) const ISLANDS: [(&str, &str, &str); 52] = [
         "ictpmochacereja",
         "catppuccin",
         include_str!("../../presets/islands/ictpmochacereja.rs"),
+    ),
+    (
+        "ioledcapsula",
+        "oled",
+        include_str!("../../presets/islands/ioledcapsula.rs"),
+    ),
+    (
+        "ioledrubi",
+        "oled",
+        include_str!("../../presets/islands/ioledrubi.rs"),
+    ),
+    (
+        "ioledbolha",
+        "oled",
+        include_str!("../../presets/islands/ioledbolha.rs"),
+    ),
+    (
+        "ioledkaraoke",
+        "oled",
+        include_str!("../../presets/islands/ioledkaraoke.rs"),
+    ),
+    (
+        "iolededitorial",
+        "oled",
+        include_str!("../../presets/islands/iolededitorial.rs"),
+    ),
+    (
+        "ioledcinema",
+        "oled",
+        include_str!("../../presets/islands/ioledcinema.rs"),
+    ),
+    (
+        "ioledpalco",
+        "oled",
+        include_str!("../../presets/islands/ioledpalco.rs"),
+    ),
+    (
+        "ioledrubiltr",
+        "oled",
+        include_str!("../../presets/islands/ioledrubiltr.rs"),
+    ),
+    (
+        "ioledsakura",
+        "oled",
+        include_str!("../../presets/islands/ioledsakura.rs"),
+    ),
+    (
+        "ioledtokyo",
+        "oled",
+        include_str!("../../presets/islands/ioledtokyo.rs"),
+    ),
+    (
+        "ioledesmeroman",
+        "oled",
+        include_str!("../../presets/islands/ioledesmeroman.rs"),
+    ),
+    (
+        "ioledouroroman",
+        "oled",
+        include_str!("../../presets/islands/ioledouroroman.rs"),
     ),
 ];
 
