@@ -455,11 +455,13 @@ pub fn open_frame(
             let h = from.h + (card.h - from.h) * down;
             let x = cx + (card.x + card.w / 2.0 - cx) * open - w / 2.0;
             let y = top + (card.y - top) * down;
+            // Sai dos cantos da ilha recolhida e fica redonda ao se recolher.
+            let round = from_radius + (w.min(h) / 2.0 - from_radius) * pinch;
             riding(
                 OpenFrame {
                     morph: true,
                     rect: Rect::new(x, y, w.max(1.0), h.max(1.0)),
-                    radius: (w.min(h) / 2.0) + (card_radius - w.min(h) / 2.0) * ramp(0.6, 1.0),
+                    radius: round + (card_radius - round) * ramp(0.6, 1.0),
                     fill: 1.0,
                     content: ramp(0.55, 0.9),
                     collapsed: 1.0 - ramp(0.0, 0.15),
@@ -485,7 +487,8 @@ pub fn open_frame(
             let side0 = from.w + (side - from.w) * pinch;
             let w = side0 + (card.w - side0) * widen;
             let (x, y) = (ic.0 + (cc.0 - ic.0) * grow, ic.1 + (cc.1 - ic.1) * grow);
-            let round = w.min(side) / 2.0;
+            // Sai dos cantos da ilha recolhida e vira o círculo.
+            let round = from_radius + (w.min(side) / 2.0 - from_radius) * pinch;
             riding(
                 OpenFrame {
                     morph: true,
@@ -501,7 +504,7 @@ pub fn open_frame(
             )
         }
         "capsule" => {
-            // A ilha incha como cápsula (sempre redonda nas pontas) e só
+            // A ilha incha como cápsula (dos cantos dela às pontas redondas) e só
             // então vira o widget, passando um pouco do tamanho e voltando;
             // o conteúdo cresce junto, dentro dela.
             let l = |a: f32, b: f32, k: f32| a + (b - a) * k;
@@ -522,11 +525,12 @@ pub fn open_frame(
             } else {
                 l(from.bottom(), card.bottom(), settle) - h
             };
+            let round = l(from_radius, w.min(h) / 2.0, swell);
             riding(
                 OpenFrame {
                     morph: true,
                     rect: Rect::new(mid - w / 2.0, y, w, h),
-                    radius: l(w.min(h) / 2.0, card_radius, settle),
+                    radius: l(round, card_radius, settle),
                     fill: 1.0,
                     content: ramp(0.35, 0.8),
                     collapsed: 1.0 - ramp(0.0, 0.2),
@@ -682,6 +686,20 @@ mod tests {
                         && (r.h - from.h).abs() < 0.5,
                     "{anim}: {r:?}"
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn fechada_mantem_os_cantos_da_ilha() {
+        let from = Rect::new(100.0, 8.0, 300.0, 36.0);
+        let card = Rect::new(60.0, 4.0, 380.0, 150.0);
+        for anim in sonivitra_storage::ISLAND_ANIMS {
+            for radius in [0.0, 6.0, 18.0] {
+                let f = open_frame(anim, 0.0, from, card, radius, 28.0);
+                if f.morph {
+                    assert!((f.radius - radius).abs() < 1e-3, "{anim}: {}", f.radius);
+                }
             }
         }
     }

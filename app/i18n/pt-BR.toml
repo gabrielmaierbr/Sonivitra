@@ -443,7 +443,6 @@
 "island.open_close" = "Abrir e fechar"
 "island.fullscreen_section" = "Esconder"
 
-"island.spectrum" = "Espectro"
 "island.spin" = "Capa girando"
 "island.dock.title" = "Lugar da bolha"
 "island.dock.desc" = ""
@@ -776,7 +775,6 @@
 "catalog.group.themes" = "Temas de cores"
 "catalog.group.creative" = "Criativos"
 
-"island.spectrum_left" = "Espectro à esquerda"
 "island.line_align.title" = "Posição do texto"
 "island.line_align.desc" = ""
 "island.line_align.start" = "No começo"
@@ -985,3 +983,9 @@
 "island.cover_shape.rounded" = "Cantos arredondados"
 "island.cover_shape.square" = "Quadrada"
 "island.cover_ring" = "Espectro em volta da capa"
+
+"island.spectrum_side.title" = "Espectro"
+"island.spectrum_side.desc" = ""
+"island.spectrum_side.off" = "Sem espectro"
+"island.spectrum_side.left" = "À esquerda"
+"island.spectrum_side.right" = "À direita"

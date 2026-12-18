@@ -634,20 +634,17 @@ fn collapsed_options(
                 next.spin = v;
             }
         }
-        if let Some(v) = toggle(ui, p, "island.spectrum", icon::BARS, "", isl.spectrum) {
-            next.spectrum = v;
-        }
-        if isl.spectrum
-            && let Some(v) = toggle(
-                ui,
-                p,
-                "island.spectrum_left",
-                icon::BARS,
-                "",
-                isl.spectrum_left,
-            )
-        {
-            next.spectrum_left = v;
+        // Espectro: sem, à esquerda ou à direita, como a capa.
+        let side = match (isl.spectrum, isl.spectrum_left) {
+            (false, _) => "off",
+            (true, true) => "left",
+            (true, false) => "right",
+        };
+        if let Some(i) = island_combo(ui, p, s, "spectrum_side", icon::BARS, &sides, side) {
+            next.spectrum = i != 0;
+            if i != 0 {
+                next.spectrum_left = i == 1;
+            }
         }
         if isl.spectrum {
             let (lo, hi) = sonivitra_storage::ISLAND_SPECTRUM_BARS;
