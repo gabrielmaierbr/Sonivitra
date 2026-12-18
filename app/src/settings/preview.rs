@@ -133,12 +133,13 @@ impl Previews {
         artist: &str,
         max_scale: f32,
     ) -> windows::core::Result<(f32, f32, f32)> {
+        let design = config.drawn_design();
         let mut view = match self.current.take() {
             Some(mut v) => {
-                v.set_design(graphics, &config.design)?;
+                v.set_design(graphics, &design)?;
                 v
             }
-            None => MediaWidget::new(graphics, &config.design)?,
+            None => MediaWidget::new(graphics, &design)?,
         };
         view.bar_order = BarOrder::parse(&config.appearance.bar_order).unwrap_or_default();
         view.controls = ControlsPlacement::parse(&config.appearance.controls).unwrap_or_default();

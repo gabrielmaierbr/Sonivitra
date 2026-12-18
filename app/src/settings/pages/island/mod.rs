@@ -390,6 +390,28 @@ fn island_combo(
 pub(crate) fn collapsed_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let s = model.strings;
     let wid = model.config.widgets[index].id;
+    let before = model.config.widgets[index].island.clone();
+    collapsed_options(ui, p, model, index, wid, s);
+    // Mexeu em qualquer coisa da recolhida: deixa de ser o estilo pronto
+    // (fica "personalizada").
+    let isl = &mut model.config.widgets[index].island;
+    if !isl.style.is_empty() {
+        let mut now = isl.clone();
+        now.style = before.style.clone();
+        if now != before {
+            isl.style.clear();
+        }
+    }
+}
+
+fn collapsed_options(
+    ui: &mut Ui,
+    p: &mut PageCtx,
+    model: &mut Model,
+    index: usize,
+    wid: u32,
+    s: &crate::i18n::Strings,
+) {
     crate::settings::pages::styles::styles_card(ui, p, model, index, true);
     section(ui, p, s.get("island.place"));
     let modes = sonivitra_storage::ISLAND_MODES;

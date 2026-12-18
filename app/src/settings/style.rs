@@ -378,9 +378,11 @@ pub(crate) fn background_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Mode
     }
     // Cantos: no retângulo e nos cantos pequenos da folha. Com o fundo
     // desfocado o Windows fixa 8 px; mexer no slider desliga o desfoque.
+    // Na ilha não há o desfoque do Windows: os cantos são os gravados.
+    let island = model.config.widgets[index].placement.on_island();
     let bg = &model.config.widgets[index].design.background;
     if matches!(bg.shape.as_str(), "rounded" | "leaf") {
-        let radius = if bg.blur {
+        let radius = if bg.blur && !island {
             8.0
         } else {
             bg.radius.clamp(0.0, 64.0)
@@ -398,7 +400,9 @@ pub(crate) fn background_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Mode
         ) {
             edit(model, index, |d| {
                 d.background.radius = (v * 64.0).round();
-                d.background.blur = false;
+                if !island {
+                    d.background.blur = false;
+                }
             });
             p.changed();
         }

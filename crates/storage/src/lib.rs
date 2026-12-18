@@ -456,6 +456,16 @@ impl Default for WidgetConfig {
 }
 
 impl WidgetConfig {
+    /// O desenho como ele aparece: na ilha não há o desfoque do Windows
+    /// (nem os cantos de 8 px que vêm com ele), então ele sai.
+    pub fn drawn_design(&self) -> Design {
+        let mut d = self.design.clone();
+        if self.placement.on_island() {
+            d.background.blur = false;
+        }
+        d
+    }
+
     /// Põe os valores dentro dos limites.
     pub fn sanitize(&mut self) {
         self.design.sanitize();

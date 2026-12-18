@@ -210,7 +210,7 @@ impl Instance {
             .then(|| IslandState::new(config));
         let (mut view, mut host) = match taskbar {
             _ if island.is_some() => {
-                let view = MediaWidget::new(graphics, &config.design)?;
+                let view = MediaWidget::new(graphics, &config.drawn_design())?;
                 let mut host = Host::create_fixed()?;
                 host.set_margin_dip(ISLAND_MARGIN);
                 (view, host)
@@ -392,8 +392,9 @@ impl Instance {
             st.saved = config.island.clone();
             st.cfg = st.shown();
             st.monitor = config.placement.monitor.clone();
-            if config.design != *self.view.design() {
-                self.view.set_design(graphics, &config.design)?;
+            let design = config.drawn_design();
+            if design != *self.view.design() {
+                self.view.set_design(graphics, &design)?;
             }
         } else if self.taskbar.is_none() && config.design != *self.view.design() {
             let overflow = overflow_of(&config.design);
