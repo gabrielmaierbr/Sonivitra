@@ -95,6 +95,7 @@ impl IslandState {
                 card: sonivitra_render::Rect::new(0.0, 0.0, 1.0, 1.0),
                 collapsed: sonivitra_render::Rect::new(0.0, 0.0, 1.0, 1.0),
                 hot: sonivitra_render::Rect::new(0.0, 0.0, 1.0, 1.0),
+                pointer: sonivitra_render::Rect::new(0.0, 0.0, 1.0, 1.0),
                 top: 0.0,
                 bottom: false,
             },

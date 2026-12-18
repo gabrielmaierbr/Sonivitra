@@ -12,6 +12,11 @@ pub(crate) struct IslandGeom {
     pub(crate) card: sonivitra_render::Rect,
     pub(crate) collapsed: sonivitra_render::Rect,
     pub(crate) hot: sonivitra_render::Rect,
+    /// Onde o mouse abre a ilha: a linha como ela é, mais a faixa entre
+    /// ela e a borda da tela (o mouse jogado na borda acha a ilha). Sem a
+    /// folga do lado e sem a altura da romanização, que só conta quando a
+    /// linha cresce.
+    pub(crate) pointer: sonivitra_render::Rect,
     /// Borda onde o notch fica preso (a de cima do monitor ou, com
     /// `bottom`, a de baixo da área útil).
     pub(crate) top: f32,
@@ -44,7 +49,7 @@ impl IslandState {
         let c = &self.cfg;
         let margin = ISLAND_MARGIN;
         // Tudo em DIP a partir de `base` (canto da área útil ou do monitor).
-        let (base, card, collapsed, hot, edge) = if c.bubble_free() {
+        let (base, card, collapsed, hot, pointer, edge) = if c.bubble_free() {
             let w = &m.work;
             let (ww, wh) = ((w.right - w.left) as f32 / s, (w.bottom - w.top) as f32 / s);
             let size = c.bubble_size;
@@ -70,6 +75,7 @@ impl IslandState {
             (
                 (w.left, w.top),
                 Rect::new(cx, cy, cw, ch),
+                bubble,
                 bubble,
                 bubble,
                 0.0,
@@ -174,8 +180,31 @@ impl IslandState {
                 (line.y - 10.0, line.bottom() + grow + 10.0)
             };
             let hot = Rect::new(hx0, hy0, hx1 - hx0, hy1 - hy0);
+            let (px0, px1) = (
+                if left && !top && !bottom { wl } else { line.x },
+                if right && !top && !bottom {
+                    wr
+                } else {
+                    line.right()
+                },
+            );
+            let (py0, py1) = if top {
+                (0.0, line.bottom())
+            } else if bottom {
+                (line.y, wb)
+            } else {
+                (line.y, line.bottom())
+            };
+            let pointer = Rect::new(px0, py0, px1 - px0, py1 - py0);
             let edge = if bottom { wb } else { 0.0 };
-            ((b.left, b.top), Rect::new(cx, cy, cw, ch), line, hot, edge)
+            (
+                (b.left, b.top),
+                Rect::new(cx, cy, cw, ch),
+                line,
+                hot,
+                pointer,
+                edge,
+            )
         };
         let ux = card.x.min(collapsed.x).min(hot.x);
         let uy = card.y.min(collapsed.y).min(hot.y);
@@ -196,6 +225,7 @@ impl IslandState {
             card: local(card),
             collapsed: local(collapsed),
             hot: local(hot),
+            pointer: local(pointer),
             top: edge - oy,
             bottom: c.notch() && c.at_bottom(),
         }

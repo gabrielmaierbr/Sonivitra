@@ -4,6 +4,7 @@
 use std::time::Instant;
 
 use crate::instance::Instance;
+use crate::instance::island::{ROMAN_GROW, TALL_LINE};
 
 impl Instance {
     /// Ilha: confere o mouse (ela recolhida deixa os cliques passarem, então
@@ -51,6 +52,17 @@ impl Instance {
         let inside =
             |r: sonivitra_render::Rect| x >= r.x && x <= r.right() && y >= r.y && y <= r.bottom();
         let open = st.t > 0.5;
+        // Recolhida, só a linha desenhada (crescida pela romanização quando
+        // ela aparece) e a faixa até a borda abrem a ilha.
+        let pointer = {
+            let r = g.pointer;
+            let grow = (TALL_LINE + ROMAN_GROW - g.collapsed.h).clamp(0.0, ROMAN_GROW) * st.roman;
+            if st.cfg.at_bottom() {
+                sonivitra_render::Rect::new(r.x, r.y - grow, r.w, r.h + grow)
+            } else {
+                sonivitra_render::Rect::new(r.x, r.y, r.w, r.h + grow)
+            }
+        };
         // Aberta, vale o widget e tudo até a borda da tela (a área que abre
         // inclusive): o mouse parado na borda não fecha e reabre sem parar.
         let reach = {
@@ -63,7 +75,7 @@ impl Instance {
         };
         let over = cursor
             && self.opacity > 0.0
-            && (dragging || if open { inside(reach) } else { inside(g.hot) });
+            && (dragging || if open { inside(reach) } else { inside(pointer) });
         let now = Instant::now();
         if over {
             st.away_since = None;
@@ -85,7 +97,10 @@ impl Instance {
                     (d.x - g.window.left) as f32 / g.scale,
                     (d.y - g.window.top) as f32 / g.scale,
                 );
-                dx >= g.hot.x && dx <= g.hot.right() && dy >= g.hot.y && dy <= g.hot.bottom()
+                dx >= pointer.x
+                    && dx <= pointer.right()
+                    && dy >= pointer.y
+                    && dy <= pointer.bottom()
             });
         match st.cfg.open.as_str() {
             "hover" if held(st.over_since, st.cfg.open_delay) => st.by_pointer = true,
@@ -110,7 +125,7 @@ impl Instance {
                     inside(reach)
                 } else {
                     // No modo manual, os cliques passam pela linha.
-                    (st.cfg.open != "manual" && inside(g.collapsed)) || (catches && inside(g.hot))
+                    (st.cfg.open != "manual" && inside(g.collapsed)) || (catches && inside(pointer))
                 });
         // Com a passagem de cliques, só os botões de reprodução do widget
         // aberto seguram o clique.
