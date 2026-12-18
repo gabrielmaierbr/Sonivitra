@@ -1010,9 +1010,12 @@
 "obs.remove" = "Quitar ventana"
 "obs.remove_desc" = "Borra esta ventana y todas sus opciones"
 "obs.how.title" = "Cómo añadirla a OBS"
-"obs.how.source" = "En Fuentes, haz clic en + y elige \"Captura de ventana\"."
-"obs.how.window" = "En Ventana, elige \"[Sonivitra.exe]: {window}\". Deja el método de captura en Automático."
-"obs.how.hdr" = "Marca \"Forzar SDR\": un monitor está en HDR y, sin eso, los colores salen grisáceos."
-"obs.how.game" = "En los juegos, prefiere el modo ventana sin bordes. En pantalla completa exclusiva, el widget puede congelarse en la transmisión."
+"obs.how.source" = "Añade la fuente \"Captura de ventana\"."
+"obs.how.window" = "En Ventana, elige \"{window}\"."
+"obs.how.hdr" = "Marca \"Forzar SDR\" (tu monitor está en HDR)."
+"obs.how.game" = "Juega en ventana sin bordes: en pantalla completa, el widget puede congelarse."
 
 "opacity.title" = "Opacidad"
+
+"cover.spin.vinyl" = "El vinilo gira siempre"
+"obs.how.name" = "nombre de la ventana"

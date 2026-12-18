@@ -1010,9 +1010,12 @@
 "obs.remove" = "Remove window"
 "obs.remove_desc" = "Deletes this window and all its settings"
 "obs.how.title" = "How to add it to OBS"
-"obs.how.source" = "In Sources, click + and choose \"Window Capture\"."
-"obs.how.window" = "In Window, choose \"[Sonivitra.exe]: {window}\". Leave the capture method on Automatic."
-"obs.how.hdr" = "Check \"Force SDR\": a monitor is in HDR and colors look grayish without it."
-"obs.how.game" = "In games, prefer borderless windowed mode. In exclusive fullscreen, the widget may freeze on stream."
+"obs.how.source" = "Add a \"Window Capture\" source."
+"obs.how.window" = "In Window, choose \"{window}\"."
+"obs.how.hdr" = "Check \"Force SDR\" (your monitor is in HDR)."
+"obs.how.game" = "Play in borderless windowed mode: in fullscreen, the widget may freeze."
 
 "opacity.title" = "Opacity"
+
+"cover.spin.vinyl" = "Vinyl always spins"
+"obs.how.name" = "window name"

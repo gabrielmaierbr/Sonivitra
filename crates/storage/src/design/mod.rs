@@ -560,12 +560,16 @@ impl Design {
     /// A capa é redonda (formato círculo ou o efeito Vinil): cabe o anel de
     /// espectro em volta.
     pub fn round_cover(&self) -> bool {
-        self.cover.shape == "circle"
-            || self
-                .effects
-                .cover
-                .as_ref()
-                .is_some_and(|e| e.style == "vinyl")
+        self.cover.shape == "circle" || self.vinyl_cover()
+    }
+
+    /// Capa com o efeito Vinil, que gira sempre, sem depender de
+    /// [`Cover::spin`].
+    pub fn vinyl_cover(&self) -> bool {
+        self.effects
+            .cover
+            .as_ref()
+            .is_some_and(|e| e.style == "vinyl")
     }
 
     /// `t` (título, artista ou letra) no tamanho mostrado, com

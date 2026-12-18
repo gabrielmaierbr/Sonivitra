@@ -9,7 +9,7 @@ use super::modules::card::setting_card;
 use super::modules::combo::combo_setting;
 use super::modules::heading::{radio_mark, section};
 use super::modules::slider::slider_setting;
-use super::modules::toggle::toggle_setting;
+use super::modules::toggle::{toggle_locked, toggle_setting};
 use super::ui::{Ui, icon, id};
 use super::{Model, Page, PageCtx};
 
@@ -104,7 +104,18 @@ pub(crate) fn cover_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, in
     }
 
     let d = &model.config.widgets[index].design;
-    if d.cover.visible
+    // O vinil gira sempre: a opção aparece ligada e travada. Os outros
+    // efeitos não giram, e nela nada mudaria.
+    if d.cover.visible && d.vinyl_cover() {
+        toggle_locked(
+            ui,
+            p,
+            icon::SYNC,
+            s.get("cover.spin"),
+            s.get("cover.spin.vinyl"),
+        );
+    } else if d.cover.visible
+        && d.effects.cover.is_none()
         && let Some(v) = toggle_setting(
             ui,
             p,

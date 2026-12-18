@@ -282,12 +282,7 @@ pub(crate) fn page_obs(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
 fn how_to(ui: &mut Ui, p: &mut PageCtx, model: &Model) {
     let s = model.strings;
     section(ui, p, s.get("obs.how.title"));
-    let name = model
-        .config
-        .obs_windows()
-        .next()
-        .map_or_else(|| s.fmt("obs.name_n", &[("n", "1")]), |w| w.name.clone());
-    let title = crate::host::obs_title(&name);
+    let title = crate::host::obs_title(s.get("obs.how.name"));
     let mut steps = vec![
         s.get("obs.how.source").to_string(),
         s.fmt("obs.how.window", &[("window", &title)]),

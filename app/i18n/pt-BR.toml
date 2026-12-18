@@ -1010,9 +1010,12 @@
 "obs.remove" = "Remover janela"
 "obs.remove_desc" = "Apaga esta janela e todas as opções dela"
 "obs.how.title" = "Como colocar no OBS"
-"obs.how.source" = "Em Fontes, clique em + e escolha \"Captura de janela\"."
-"obs.how.window" = "Em Janela, escolha \"[Sonivitra.exe]: {window}\". Deixe o método de captura em Automático."
-"obs.how.hdr" = "Marque \"Forçar SDR\": um monitor está em HDR e, sem isso, as cores saem acinzentadas."
-"obs.how.game" = "Nos jogos, prefira o modo janela sem bordas. Em tela cheia exclusiva, o widget pode parar na transmissão."
+"obs.how.source" = "Adicione a fonte \"Captura de janela\"."
+"obs.how.window" = "Em Janela, escolha \"{window}\"."
+"obs.how.hdr" = "Marque \"Forçar SDR\" (seu monitor está em HDR)."
+"obs.how.game" = "Jogue em janela sem bordas: em tela cheia, o widget pode parar."
 
 "opacity.title" = "Opacidade"
+
+"cover.spin.vinyl" = "O vinil gira sempre"
+"obs.how.name" = "nome da janela"

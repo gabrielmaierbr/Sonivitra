@@ -62,4 +62,14 @@ impl<'f, 'a> Ui<'f, 'a> {
         self.focus_ring(r, track, 10.0);
         r.clicked.then_some(!value)
     }
+
+    /// Interruptor ligado e apagado, que não responde ao mouse.
+    pub fn toggle_locked(&mut self, right: f32, cy: f32) {
+        let track = Rect::new(right - TOGGLE_W, cy - 10.0, TOGGLE_W, 20.0);
+        self.frame.push_fade(0.45);
+        self.frame.fill_round_rect(track, 10.0, self.theme.accent);
+        self.frame
+            .fill_circle(track.x + 30.0, cy, 6.0, self.theme.on_accent);
+        self.frame.pop_fade();
+    }
 }

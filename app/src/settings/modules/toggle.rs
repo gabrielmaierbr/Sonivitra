@@ -17,3 +17,9 @@ pub(crate) fn toggle_setting(
     let (_, c) = setting_card(ui, p, glyph, title, desc, TOGGLE_W);
     ui.toggle(id(key), c.right(), c.y + c.h / 2.0, value, "")
 }
+
+/// Opção sempre ligada, que não dá para desligar (`desc` diz por quê).
+pub(crate) fn toggle_locked(ui: &mut Ui, p: &mut PageCtx, glyph: &str, title: &str, desc: &str) {
+    let (_, c) = setting_card(ui, p, glyph, title, desc, TOGGLE_W);
+    ui.toggle_locked(c.right(), c.y + c.h / 2.0);
+}
