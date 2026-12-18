@@ -92,6 +92,10 @@ enum Page {
     Island,
     /// Uma ilha, aberta da lista.
     IslandOne(u32),
+    /// Integração OBS: as janelas que o OBS captura.
+    Obs,
+    /// Uma janela para o OBS, aberta da lista.
+    ObsOne(u32),
     Lyrics,
     Hotkeys,
     General,
@@ -103,7 +107,7 @@ impl Page {
     /// lado a troca de página anda.
     fn depth(self) -> i32 {
         match self {
-            Page::Widget(_) | Page::IslandOne(_) => 1,
+            Page::Widget(_) | Page::IslandOne(_) | Page::ObsOne(_) => 1,
             Page::Part(_, part) if part.in_style() => 3,
             Page::Part(..) => 2,
             Page::Editor(_) | Page::Styles(..) => 3,
@@ -517,7 +521,7 @@ impl Settings {
         // fixa à direita; senão, no alto da página.
         let has_hero = matches!(
             self.page,
-            Page::Widget(_) | Page::Part(..) | Page::IslandOne(_)
+            Page::Widget(_) | Page::Part(..) | Page::IslandOne(_) | Page::ObsOne(_)
         );
         let hero_side = has_hero && view.w - 2.0 * PAD >= SIDE_MIN;
         // A coluna da prévia cresce com a janela (as opções param em
@@ -609,6 +613,8 @@ impl Settings {
             }
             Page::Island => page_island(&mut ui, &mut page, model),
             Page::IslandOne(wid) => pages::island::page_island_one(&mut ui, &mut page, model, wid),
+            Page::Obs => pages::obs::page_obs(&mut ui, &mut page, model),
+            Page::ObsOne(wid) => pages::obs::page_obs_one(&mut ui, &mut page, model, wid),
             Page::Lyrics => page_lyrics(&mut ui, &mut page, model),
             Page::Hotkeys => page_hotkeys(&mut ui, &mut page, model),
             Page::General => page_general(&mut ui, &mut page, model),
@@ -691,6 +697,7 @@ impl Settings {
                 Page::Widget(wid) => target = Some(parent_page(model.config, wid)),
                 Page::Part(wid, part) => target = Some(part.back(model.config, wid)),
                 Page::IslandOne(_) => target = Some(Page::Island),
+                Page::ObsOne(_) => target = Some(Page::Obs),
                 Page::Editor(wid) => target = Some(self.editor.back_to(wid)),
                 Page::Styles(wid, look) => {
                     target = Some(pages::styles::styles_back(model.config, wid, look))
@@ -856,13 +863,9 @@ impl Part {
 }
 
 fn parent_page(config: &sonivitra_storage::Config, wid: u32) -> Page {
-    if config
-        .widgets
-        .iter()
-        .any(|w| w.id == wid && w.placement.on_island())
-    {
-        Page::IslandOne(wid)
-    } else {
-        Page::Widgets
+    match config.widgets.iter().find(|w| w.id == wid) {
+        Some(w) if w.placement.on_island() => Page::IslandOne(wid),
+        Some(w) if w.placement.on_obs() => Page::ObsOne(wid),
+        _ => Page::Widgets,
     }
 }

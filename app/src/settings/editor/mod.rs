@@ -149,6 +149,9 @@ fn part_name(part: PartId) -> &'static str {
 
 /// Os botões só se editam quando ficam no lugar do próprio elemento.
 fn controls_shown(model: &Model, index: usize, d: &Design) -> bool {
+    if model.config.widgets[index].placement.on_obs() {
+        return false;
+    }
     match model.config.widgets[index].appearance.controls.as_str() {
         "inline" | "hover" => true,
         "cover" => !d.cover.visible,
@@ -199,6 +202,7 @@ pub(super) fn page_editor(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: 
     let back = p.editor.back_to(wid);
     let parent = match back {
         Page::Island | Page::IslandOne(_) => s.get("island.title").to_string(),
+        Page::Obs | Page::ObsOne(_) => s.get("nav.obs").to_string(),
         _ => model.config.widgets[index].name.clone(),
     };
     if crumb(ui, p, &parent, s.get("editor.title")) {

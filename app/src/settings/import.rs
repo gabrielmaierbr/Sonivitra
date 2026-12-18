@@ -230,7 +230,14 @@ pub(crate) fn pending_buttons(
         true,
     ) && let Some(pending) = p.pending.take()
     {
-        model.config.widgets[index] = pending.config;
+        if model.config.widgets[index].placement.on_obs() {
+            // Só o estilo: o resto da janela pode ter mudado enquanto isso.
+            let w = &mut model.config.widgets[index];
+            w.design = pending.config.design;
+            w.appearance = pending.config.appearance;
+        } else {
+            model.config.widgets[index] = pending.config;
+        }
         let id = model.config.widgets[index].id;
         model.config.settle_island(id);
         *p.notice = Some(pending.applied);
@@ -286,6 +293,22 @@ mod tests {
         assert!(i.config.island.click_through);
         // Uma ilha também serve de desenho para um widget.
         assert!(read(&s, &file("i.rs", ISLAND), &current, Target::Widget).is_ok());
+    }
+
+    #[test]
+    fn na_janela_do_obs_entra_so_o_estilo() {
+        let s = Strings::new(Lang::PtBr);
+        let mut current = WidgetConfig::new(3, "Live", "Spotify.exe");
+        current.placement.surface = "obs".into();
+        current.obs.scale = 1.5;
+        for (name, text) in [("obs-w.rs", WIDGET), ("obs-i.rs", ISLAND)] {
+            let r = read(&s, &file(name, text), &current, Target::Widget).unwrap();
+            assert_ne!(r.config.design, current.design);
+            assert!(r.config.placement.on_obs());
+            assert_eq!(r.config.obs, current.obs);
+            assert_eq!(r.config.source, current.source);
+            assert_eq!(r.config.name, "Live");
+        }
     }
 
     #[test]

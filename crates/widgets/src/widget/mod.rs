@@ -119,6 +119,9 @@ pub struct MediaWidget {
     /// Imagem do elemento Imagem (arquivo e quadros) e desde quando anima.
     pub(crate) picture: Option<(String, sonivitra_render::Animation)>,
     pub(crate) picture_start: std::time::Instant,
+    /// Quem captura mistura a transparência em luz linear (o OBS): o fundo
+    /// compensa, para ficar com a mesma força que teria na tela.
+    pub linear_blend: bool,
     /// Margem em volta do widget onde os efeitos podem desenhar (DIP); 0 =
     /// tudo fica dentro das bordas.
     pub overflow: f32,
@@ -188,6 +191,7 @@ impl MediaWidget {
             bar_order: BarOrder::default(),
             bar_words: false,
             bar_marquee: false,
+            linear_blend: false,
             marquee_speed: std::cell::Cell::new((30.0, 2.0)),
             line_gaps: std::cell::Cell::new(Default::default()),
             marquee: std::cell::RefCell::new((String::new(), std::time::Instant::now())),

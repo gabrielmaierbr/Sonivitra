@@ -93,16 +93,23 @@ pub(crate) fn hide_idle_setting(ui: &mut Ui, p: &mut PageCtx, model: &mut Model,
 /// de abrir e fechar).
 pub(crate) fn fps_setting(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let s = model.strings;
-    const FPS: [u32; 8] = [30, 60, 120, 144, 165, 180, 240, 0];
+    const SCREEN: [u32; 8] = [30, 60, 120, 144, 165, 180, 240, 0];
+    // A transmissão não segue a tela: só os valores que o OBS usa.
+    const STREAM: [u32; 3] = [30, 60, 120];
     let wc = &model.config.widgets[index];
-    let options: Vec<String> = FPS
+    let values: &[u32] = if wc.placement.on_obs() {
+        &STREAM
+    } else {
+        &SCREEN
+    };
+    let options: Vec<String> = values
         .iter()
         .map(|&f| match f {
             0 => s.get("fps.display").to_string(),
             n => s.fmt("fps.value", &[("n", &n.to_string())]),
         })
         .collect();
-    let sel = FPS.iter().position(|&f| f == wc.fps).unwrap_or(1);
+    let sel = values.iter().position(|&f| f == wc.fps).unwrap_or(1);
     if let Some(i) = combo_setting(
         ui,
         p,
@@ -113,7 +120,7 @@ pub(crate) fn fps_setting(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index
         &options,
         sel,
     ) {
-        model.config.widgets[index].fps = FPS[i];
+        model.config.widgets[index].fps = values[i];
         p.changed();
     }
 }

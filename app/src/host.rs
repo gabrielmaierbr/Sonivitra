@@ -269,7 +269,7 @@ impl Host {
 
     /// Título da janela para o OBS: é por ele que o OBS a encontra de novo.
     pub fn set_title(&self, name: &str) {
-        let title = windows::core::HSTRING::from(format!("Sonivitra OBS - {name}"));
+        let title = windows::core::HSTRING::from(obs_title(name));
         unsafe {
             let _ = SetWindowTextW(self.hwnd, &title);
         }
@@ -1286,4 +1286,9 @@ pub fn cursor_pos() -> (bool, windows::Win32::Foundation::POINT) {
     }
     let ok = unsafe { GetCursorPos(&mut p).is_ok() };
     (ok, p)
+}
+
+/// Título da janela para o OBS: é por ele que o OBS a encontra na lista.
+pub fn obs_title(name: &str) -> String {
+    format!("Sonivitra OBS - {name}")
 }

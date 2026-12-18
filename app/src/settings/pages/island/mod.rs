@@ -12,6 +12,7 @@ use crate::settings::modules::common::{
 };
 use crate::settings::modules::heading::{page_header, section};
 use crate::settings::modules::hero::preview_hero;
+use crate::settings::modules::list::{Row, RowAction, choice_card, item_row};
 use crate::settings::modules::number::number_setting;
 use crate::settings::modules::position::position_picker;
 use crate::settings::modules::source::source_summary;
@@ -78,40 +79,20 @@ pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
             s.get("share.import"),
             s.get("hotkeys.cancel"),
         ];
-        let ws: Vec<f32> = labels
-            .iter()
-            .map(|l| ui.st.body.measure(l, 400.0).0 + 32.0)
-            .collect();
-        let (_, c) = setting_card(
-            ui,
-            p,
-            icon::ISLAND,
-            s.get("island.add_how"),
-            "",
-            ws.iter().sum::<f32>() + 16.0,
-        );
-        let mut x = c.x;
-        for (i, (l, w)) in labels.iter().zip(&ws).enumerate() {
-            if ui.button(
-                id(&format!("island.add.{i}")),
-                Rect::new(x, c.y + (c.h - 32.0) / 2.0, *w, 32.0),
-                l,
-                i == 0,
-            ) {
-                *p.confirm = None;
-                match i {
-                    0 => {
-                        if let Some(id) = new_island(model) {
-                            *p.island = Some(id);
-                            p.changed();
-                            *p.target = Some(Page::IslandOne(id));
-                        }
+        let title = s.get("island.add_how");
+        if let Some(i) = choice_card(ui, p, "island.add", icon::ISLAND, title, &labels) {
+            *p.confirm = None;
+            match i {
+                0 => {
+                    if let Some(id) = new_island(model) {
+                        *p.island = Some(id);
+                        p.changed();
+                        *p.target = Some(Page::IslandOne(id));
                     }
-                    1 => crate::settings::pages::widgets::import_widget(p, model),
-                    _ => {}
                 }
+                1 => crate::settings::pages::widgets::import_widget(p, model),
+                _ => {}
             }
-            x += w + 8.0;
         }
     }
     if let Some(notice) = p.notice.clone().filter(|_| islands.is_empty()) {
@@ -130,41 +111,6 @@ pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
             continue;
         };
         let w = &model.config.widgets[index];
-        let card = Rect::new(p.x, p.y, p.w, 68.0);
-        // Mostrar/esconder, duplicar e remover, à direita, antes da seta.
-        let confirming = *p.confirm_remove == Some(*wid);
-        let confirm_label = s.get("remove.confirm");
-        let del_w = if confirming {
-            ui.st.body.measure(confirm_label, 400.0).0 + 28.0
-        } else {
-            36.0
-        };
-        let actions_w = 36.0 + 4.0 + 36.0 + 4.0 + del_w + 8.0;
-        let open_area = Rect::new(card.x, card.y, card.w - 40.0 - actions_w, card.h);
-        let r = ui.interact(id(&format!("island.card.{wid}")), open_area, true);
-        ui.card(card);
-        if r.hovered {
-            let fill = if r.held {
-                ui.theme.subtle_pressed
-            } else {
-                ui.theme.subtle_hover
-            };
-            ui.frame.fill_round_rect(card, 6.0, fill);
-        }
-        ui.focus_ring(r, card, 6.0);
-        ui.text(
-            icon::ISLAND,
-            &ui.st.icon,
-            Rect::new(p.x + 16.0, p.y, 24.0, 68.0),
-            ui.theme.text,
-        );
-        let text_w = p.w - 56.0 - 48.0 - actions_w;
-        ui.text(
-            name,
-            &ui.st.body,
-            Rect::new(p.x + 56.0, p.y + 14.0, text_w, 20.0),
-            ui.theme.text,
-        );
         // Fonte, formato e estilo, para reconhecer cada uma.
         let mut caption = source_summary(&w.source, s);
         caption.push_str(" · ");
@@ -178,51 +124,23 @@ pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
             caption.push_str(" · ");
             caption.push_str(s.get("widgets.hidden"));
         }
-        ui.text(
-            &caption,
-            &ui.st.caption,
-            Rect::new(p.x + 56.0, p.y + 34.0, text_w, 18.0),
-            ui.theme.text2,
-        );
-        let hidden = model.config.widgets[index].hidden;
-        let eye = Rect::new(card.right() - 40.0 - actions_w, p.y + 16.0, 36.0, 36.0);
-        let glyph = if hidden { icon::HIDE } else { icon::VIEW };
-        if ui.icon_button(id(&format!("island.hide.{wid}")), eye, glyph) {
-            toggle = Some(index);
-        }
-        let copy = Rect::new(eye.right() + 4.0, p.y + 16.0, 36.0, 36.0);
-        if ui.icon_button(id(&format!("island.copy.{wid}")), copy, icon::COPY) {
-            duplicate = Some(index);
-        }
-        let del = Rect::new(copy.right() + 4.0, p.y + 18.0, del_w, 32.0);
-        if confirming {
-            if ui.button(
-                id(&format!("island.remove.{wid}")),
-                del,
-                confirm_label,
-                true,
-            ) {
-                remove = Some(*wid);
+        let row = Row {
+            wid: *wid,
+            glyph: icon::ISLAND,
+            name,
+            caption: &caption,
+            hidden: w.hidden,
+        };
+        match item_row(ui, p, "island", &row, s.get("remove.confirm")) {
+            Some(RowAction::Open) => {
+                *p.island = Some(*wid);
+                *p.target = Some(Page::IslandOne(*wid));
             }
-        } else if ui.icon_button(
-            id(&format!("island.remove.{wid}")),
-            Rect::new(del.x, p.y + 16.0, 36.0, 36.0),
-            icon::DELETE,
-        ) {
-            *p.confirm_remove = Some(*wid);
+            Some(RowAction::Toggle) => toggle = Some(index),
+            Some(RowAction::Duplicate) => duplicate = Some(index),
+            Some(RowAction::Remove) => remove = Some(*wid),
+            None => {}
         }
-        ui.text(
-            icon::CHEVRON_RIGHT,
-            &ui.st.icon_small,
-            Rect::new(card.right() - 40.0, p.y, 24.0, 68.0),
-            ui.theme.text2,
-        );
-        if r.clicked {
-            *p.island = Some(*wid);
-            *p.confirm_remove = None;
-            *p.target = Some(Page::IslandOne(*wid));
-        }
-        p.y += 68.0 + 8.0;
     }
     if let Some(index) = toggle {
         let w = &mut model.config.widgets[index];

@@ -44,7 +44,12 @@ impl MediaWidget {
         } else if palette.background.a >= 1.0 {
             palette.background
         } else {
-            palette.background.with_alpha(d.background.opacity)
+            let alpha = d.background.opacity;
+            palette.background.with_alpha(if self.linear_blend {
+                linear_alpha(palette.background, alpha)
+            } else {
+                alpha
+            })
         };
         // Fundo recuado: um cartão menor que o widget; o que fica fora dele
         // (a capa, por exemplo) sai do cartão.
@@ -537,5 +542,36 @@ fn paint_shadow(
                 c,
             ),
         }
+    }
+}
+
+/// Opacidade de um fundo `c` para quem mistura em luz linear, de modo que o
+/// resultado pareça o da tela com `alpha`. A conta exata depende do que está
+/// atrás; vale para um fundo preto e para um branco, e entre eles vai pela
+/// claridade da cor.
+fn linear_alpha(c: Color, alpha: f32) -> f32 {
+    const GAMMA: f32 = 2.2;
+    let a = alpha.clamp(0.0, 1.0);
+    let light = (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b).clamp(0.0, 1.0);
+    let dark = 1.0 - (1.0 - a).powf(GAMMA);
+    dark + (a.powf(GAMMA) - dark) * light
+}
+
+#[cfg(test)]
+mod linear_tests {
+    use super::*;
+
+    #[test]
+    fn fundo_compensado_para_mistura_linear() {
+        let black = Color::rgba(0, 0, 0, 1.0);
+        let white = Color::rgba(255, 255, 255, 1.0);
+        for c in [black, white] {
+            assert_eq!(linear_alpha(c, 0.0), 0.0);
+            assert!((linear_alpha(c, 1.0) - 1.0).abs() < 1e-6);
+        }
+        // Preto a 50% sobre 190: na tela, 95.
+        let a = linear_alpha(black, 0.5);
+        let linear = (1.0 - a) * (190.0f32 / 255.0).powf(2.2);
+        assert!((linear.powf(1.0 / 2.2) * 255.0 - 95.0).abs() < 1.0);
     }
 }

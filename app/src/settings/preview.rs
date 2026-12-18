@@ -142,7 +142,11 @@ impl Previews {
             None => MediaWidget::new(graphics, &design)?,
         };
         view.bar_order = BarOrder::parse(&config.appearance.bar_order).unwrap_or_default();
-        view.controls = ControlsPlacement::parse(&config.appearance.controls).unwrap_or_default();
+        view.controls = if config.placement.on_obs() {
+            ControlsPlacement::None
+        } else {
+            ControlsPlacement::parse(&config.appearance.controls).unwrap_or_default()
+        };
         view.bar_marquee = config.placement.taskbar_marquee;
         view.marquee_speed.set((
             config.appearance.marquee_speed,

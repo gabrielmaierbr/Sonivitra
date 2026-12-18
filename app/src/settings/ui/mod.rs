@@ -97,6 +97,7 @@ pub mod icon {
     pub const NEXT: &str = "\u{E893}";
     pub const PREVIOUS: &str = "\u{E892}";
     pub const ISLAND: &str = "\u{E7F4}";
+    pub const STREAM: &str = "\u{E93E}";
     pub const CHROME_MINIMIZE: &str = "\u{E921}";
     pub const CHROME_MAXIMIZE: &str = "\u{E922}";
     pub const CHROME_RESTORE: &str = "\u{E923}";

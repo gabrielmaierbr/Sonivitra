@@ -36,6 +36,10 @@ pub(crate) fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: 
         *p.target = Some(Page::IslandOne(wid));
         return;
     }
+    if model.config.widgets[index].placement.on_obs() {
+        *p.target = Some(Page::ObsOne(wid));
+        return;
+    }
     // Trilha "Widgets > nome": o primeiro item volta à lista.
     let name = model.config.widgets[index].name.clone();
     if crumb(ui, p, s.get("widgets.title"), &name) {
@@ -124,6 +128,8 @@ pub(crate) fn page_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u3
     let island = model.config.widgets[index].placement.on_island();
     let (root, root_page, home) = if island {
         (s.get("island.title"), Page::Island, Page::IslandOne(wid))
+    } else if model.config.widgets[index].placement.on_obs() {
+        (s.get("nav.obs"), Page::Obs, Page::ObsOne(wid))
     } else {
         (s.get("widgets.title"), Page::Widgets, Page::Widget(wid))
     };
@@ -267,6 +273,10 @@ fn style_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     section(ui, p, s.get("part.components"));
     let wid = model.config.widgets[index].id;
     for part in Part::COMPONENTS {
+        // Ninguém clica na janela do OBS: ela não tem botões.
+        if part == Part::Buttons && model.config.widgets[index].placement.on_obs() {
+            continue;
+        }
         if nav_card(
             ui,
             p,

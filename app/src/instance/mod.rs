@@ -204,9 +204,14 @@ fn frame_interval(config: &WidgetConfig) -> Option<Duration> {
 /// tamanho do texto do Windows e a escala da tela não entram: na transmissão
 /// ela é sempre igual.
 fn obs_size(view: &MediaWidget, scale: f32) -> (i32, i32) {
-    let (w, h) = view.size();
-    let px = |v: f32| ((v + 2.0 * view.overflow) * scale).round().max(1.0) as i32;
-    (px(w), px(h))
+    obs_pixels(view.design(), scale)
+}
+
+/// Como [`obs_size`], a partir do desenho.
+pub(crate) fn obs_pixels(design: &Design, scale: f32) -> (i32, i32) {
+    let margin = 2.0 * overflow_of(design);
+    let px = |v: f32| ((v + margin) * scale).round().max(1.0) as i32;
+    (px(design.size[0]), px(design.size[1]))
 }
 
 /// Tamanho do widget com o tamanho do texto do Windows aplicado.
@@ -237,6 +242,7 @@ impl Instance {
                 let design = config.drawn_design();
                 let mut view = MediaWidget::new(graphics, &design)?;
                 view.overflow = overflow_of(&design);
+                view.linear_blend = true;
                 (view, Host::create_for_obs(&config.name)?)
             }
             _ if island.is_some() => {

@@ -378,8 +378,9 @@ pub(crate) fn background_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Mode
     }
     // Cantos: no retângulo e nos cantos pequenos da folha. Com o fundo
     // desfocado o Windows fixa 8 px; mexer no slider desliga o desfoque.
-    // Na ilha não há o desfoque do Windows: os cantos são os gravados.
-    let island = model.config.widgets[index].placement.on_island();
+    // Na ilha e na janela do OBS não há o desfoque do Windows: os cantos
+    // são os gravados.
+    let island = !model.config.widgets[index].placement.is_widget();
     let bg = &model.config.widgets[index].design.background;
     if matches!(bg.shape.as_str(), "rounded" | "leaf") {
         let radius = if bg.blur && !island {
@@ -482,8 +483,8 @@ pub(crate) fn background_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Mode
     // O desfoque do Windows ocuparia a margem toda: um ou outro.
     let d = &model.config.widgets[index].design;
     let overflow = d.overflow;
-    // Na ilha o desfoque não existe: nada fica indisponível por ele.
-    let desc = if d.background.blur && !model.config.widgets[index].placement.on_island() {
+    // Na ilha e no OBS o desfoque não existe: nada fica indisponível por ele.
+    let desc = if d.background.blur && model.config.widgets[index].placement.is_widget() {
         "overflow.blur"
     } else {
         "overflow.desc"
@@ -508,8 +509,9 @@ pub(crate) fn background_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Mode
         p.changed();
     }
     // O acrílico do Windows é retangular: só com o formato de sempre. A
-    // ilha não tem: ela abre e fecha mudando de forma.
-    let island = model.config.widgets[index].placement.surface == "island";
+    // ilha não tem (ela abre e fecha mudando de forma), nem a janela do OBS
+    // (ele só captura o desenho).
+    let island = !model.config.widgets[index].placement.is_widget();
     let bg = &model.config.widgets[index].design.background;
     let blur = bg.blur;
     if !bg.shaped()

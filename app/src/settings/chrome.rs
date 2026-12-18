@@ -92,7 +92,15 @@ pub(super) fn paint_nav(
         }
         _ => false,
     };
+    let on_obs = match page {
+        Page::Obs | Page::ObsOne(_) => true,
+        Page::Widget(w) | Page::Part(w, _) | Page::Editor(w) | Page::Styles(w, _) => {
+            model.config.obs_windows().any(|i| i.id == w)
+        }
+        _ => false,
+    };
     let on_widgets = !on_island
+        && !on_obs
         && matches!(
             page,
             Page::Widgets | Page::Widget(_) | Page::Part(..) | Page::Styles(..) | Page::Editor(_)
@@ -112,6 +120,7 @@ pub(super) fn paint_nav(
             Page::Island,
             on_island,
         ),
+        ("nav.obs", icon::STREAM, s.get("nav.obs"), Page::Obs, on_obs),
         (
             "nav.lyrics",
             icon::LYRICS,

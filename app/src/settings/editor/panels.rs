@@ -76,7 +76,14 @@ pub(super) fn elements(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: u
     let s = model.strings;
     section(ui, p, s.get("editor.elements"));
     let d = model.config.widgets[index].design.clone();
-    let parts: Vec<PartId> = d.layers().into_iter().rev().collect();
+    // A janela do OBS não tem botões.
+    let obs = model.config.widgets[index].placement.on_obs();
+    let parts: Vec<PartId> = d
+        .layers()
+        .into_iter()
+        .rev()
+        .filter(|p| !(obs && is_button(*p)))
+        .collect();
     let controls_on = model.config.widgets[index].appearance.controls != "none";
     let row_h = (36.0 * ui.st.k).max(40.0);
     let card = Rect::new(p.x, p.y, p.w, (parts.len() + 1) as f32 * row_h + 8.0);
