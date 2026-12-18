@@ -26,12 +26,7 @@ pub fn point_in(poly: &[(f32, f32)], (x, y): (f32, f32)) -> bool {
 /// Contorno do widget `w × h` num formato além do retângulo arredondado
 /// (`None` para ele). Usado no desenho e na área que recebe cliques.
 pub fn outline(shape: &str, w: f32, h: f32, radius: f32) -> Option<Vec<(f32, f32)>> {
-    use std::f32::consts::TAU;
     let m = w.min(h);
-    let ring = |n: usize, f: &dyn Fn(f32) -> (f32, f32)| -> Vec<(f32, f32)> {
-        (0..n).map(|i| f(i as f32 * TAU / n as f32)).collect()
-    };
-    let (cx, cy, a, b) = (w / 2.0, h / 2.0, w / 2.0, h / 2.0);
     Some(match shape {
         "pill" => corners(w, h, [m / 2.0; 4]),
         "leaf" => {
@@ -39,14 +34,6 @@ pub fn outline(shape: &str, w: f32, h: f32, radius: f32) -> Option<Vec<(f32, f32
             let small = radius.clamp(0.0, m * 0.2);
             corners(w, h, [big, small, big, small])
         }
-        "squircle" => ring(128, &|t| {
-            // Superelipse de expoente 4: lados retos e cantos bem suaves.
-            let (c, s) = (t.cos(), t.sin());
-            (
-                cx + a * c.signum() * c.abs().sqrt(),
-                cy + b * s.signum() * s.abs().sqrt(),
-            )
-        }),
         "hexagon" => {
             let k = (h * 0.29).min(w * 0.25);
             vec![

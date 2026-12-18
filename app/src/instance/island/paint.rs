@@ -320,7 +320,7 @@ impl Instance {
             }
         };
         // Contorno do widget aberto no formato escolhido para o fundo
-        // (squircle, pílula…), também no notch; `None` é o retângulo
+        // (pílula, hexágono…), também no notch; `None` é o retângulo
         // arredondado (ou o notch).
         let card_outline = |r: sonivitra_render::Rect, radius: f32| {
             sonivitra_widgets::modules::shapes::outline(&bg_shape, r.w, r.h, radius).map(|p| {

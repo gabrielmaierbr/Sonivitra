@@ -93,8 +93,8 @@ pub struct Background {
     pub radius: f32,
     /// Desfoca o que está atrás do widget (acrílico) em vez de cor sólida.
     pub blur: bool,
-    /// Formato: `rounded` (retângulo com `radius`), `pill`, `squircle`,
-    /// `hexagon` ou `leaf`.
+    /// Formato: `rounded` (retângulo com `radius`), `pill`, `hexagon` ou
+    /// `leaf`.
     #[serde(default = "rounded")]
     pub shape: String,
     /// Recuo do fundo em relação ao widget (esquerda, cima, direita, baixo),
@@ -145,7 +145,10 @@ pub struct BarStyle {
 }
 
 impl Background {
-    pub const SHAPES: [&str; 5] = ["rounded", "pill", "squircle", "hexagon", "leaf"];
+    pub const SHAPES: [&str; 4] = ["rounded", "pill", "hexagon", "leaf"];
+    /// Formatos aceitos ao ler um arquivo: os de [`Self::SHAPES`] e o
+    /// `squircle` antigo, que vira `rounded` ao carregar.
+    pub const READ_SHAPES: [&str; 5] = ["rounded", "pill", "hexagon", "leaf", "squircle"];
 
     /// Formato além do retângulo arredondado de sempre?
     pub fn shaped(&self) -> bool {
@@ -826,6 +829,11 @@ impl Design {
         if self.background.shape == "ellipse" {
             self.background.shape = "pill".into();
         }
+        // A superelipse esticada no cartão inteiro curvava os lados e
+        // encolhia o conteúdo: vira o retângulo arredondado.
+        if self.background.shape == "squircle" {
+            self.background.shape = rounded();
+        }
         // O desfoque do Windows cobre a janela inteira, margem inclusive.
         if self.background.blur {
             self.overflow = false;
@@ -1132,5 +1140,16 @@ mod tests {
         assert!(
             PresetFile::parse("format = \"x\"\nversion = 1\nname = \"a\"\n[design]\n").is_err()
         );
+    }
+
+    #[test]
+    fn squircle_vira_retangulo_arredondado() {
+        let mut d = Design::ambient();
+        d.background.shape = "squircle".into();
+        d.background.radius = 24.0;
+        d.sanitize();
+        assert_eq!(d.background.shape, "rounded");
+        assert_eq!(d.background.radius, 24.0);
+        assert!(!Background::SHAPES.contains(&"squircle"));
     }
 }

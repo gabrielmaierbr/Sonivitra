@@ -123,7 +123,6 @@
 "shape.desc" = "Clicks only count inside it"
 "shape.rounded" = "Rectangle"
 "shape.pill" = "Pill"
-"shape.squircle" = "Squircle"
 "shape.hexagon" = "Hexagon"
 "shape.leaf" = "Leaf"
 "radius.title" = "Corner radius"

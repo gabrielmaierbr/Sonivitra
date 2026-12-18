@@ -123,7 +123,6 @@
 "shape.desc" = "Los clics solo cuentan dentro de ella"
 "shape.rounded" = "Rectángulo"
 "shape.pill" = "Píldora"
-"shape.squircle" = "Squircle"
 "shape.hexagon" = "Hexágono"
 "shape.leaf" = "Hoja"
 "radius.title" = "Redondeo de las esquinas"
