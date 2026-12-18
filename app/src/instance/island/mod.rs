@@ -65,6 +65,9 @@ impl IslandState {
             c.cover = false;
             c.spectrum = false;
             c.line_text = false;
+            // A altura escolhida é para a linha com conteúdo; encolhida,
+            // ela fica fina também na altura, não só mais estreita.
+            c.height = 0.0;
             c.bubble_ring = false;
             c.bubble_size = (c.bubble_size * 0.5).max(sonivitra_storage::BUBBLE_SIZE.0 * 0.75);
         }
