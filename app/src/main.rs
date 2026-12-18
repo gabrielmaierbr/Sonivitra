@@ -371,10 +371,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     let on = !config
                         .widgets
                         .iter()
-                        .filter(|w| !w.placement.on_island())
+                        .filter(|w| w.placement.is_widget())
                         .any(|w| w.placement.click_through);
                     for w in &mut config.widgets {
-                        if !w.placement.on_island() {
+                        if w.placement.is_widget() {
                             w.placement.click_through = on;
                         }
                     }
@@ -388,7 +388,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 "show_hide" => {
                     all_hidden = !all_hidden;
                     for w in &mut widgets {
-                        w.global_hidden = all_hidden;
+                        w.global_hidden = all_hidden && !w.is_obs();
                     }
                 }
                 _ => {}
@@ -470,7 +470,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
             sync_widgets(&mut widgets, &config, &graphics, &mut sources, &appearance)?;
             for w in &mut widgets {
-                w.global_hidden = all_hidden;
+                w.global_hidden = all_hidden && !w.is_obs();
             }
             reselect = true;
             if let Some(s) = &mut settings {
@@ -720,7 +720,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 w.set_island_covered(occupied == m, maximized == m);
             }
             let mut changed = 0;
-            for w in widgets.iter_mut().filter(|w| !w.is_island()) {
+            // A janela para o OBS segue desenhando: é com o jogo em tela
+            // cheia que ela é vista.
+            for w in widgets.iter_mut().filter(|w| w.is_widget()) {
                 let pause = match (fullscreen_pause, occupied) {
                     (FullscreenPause::Off, _) => false,
                     (_, None) => false,
@@ -1019,7 +1021,8 @@ fn sync_widgets(
         if let Some(i) = widgets.iter().position(|w| {
             w.id == c.id
                 && (w.on_taskbar() != c.placement.on_taskbar()
-                    || w.is_island() != c.placement.on_island())
+                    || w.is_island() != c.placement.on_island()
+                    || w.is_obs() != c.placement.on_obs())
         }) {
             widgets[i] = Instance::new(graphics, c, appearance)?;
             println!(
@@ -1027,6 +1030,8 @@ fn sync_widgets(
                 c.name,
                 if c.placement.on_taskbar() {
                     "na barra de tarefas"
+                } else if c.placement.on_obs() {
+                    "numa janela para o OBS"
                 } else {
                     "na área de trabalho"
                 }

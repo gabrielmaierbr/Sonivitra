@@ -8,12 +8,12 @@ use crate::instance::Instance;
 impl Instance {
     /// Efeitos além das bordas: a margem deixa os cliques passarem.
     pub fn overflows(&self) -> bool {
-        self.view.overflow > 0.0 && self.taskbar.is_none()
+        self.view.overflow > 0.0 && self.taskbar.is_none() && !self.is_obs()
     }
 
     /// Widget da área de trabalho com a passagem de cliques ligada.
     pub fn passes_clicks(&self) -> bool {
-        self.click_through && self.island.is_none() && self.taskbar.is_none()
+        self.click_through && self.is_widget() && self.taskbar.is_none()
     }
 
     /// Passagem de cliques num widget da área de trabalho: os cliques
@@ -84,7 +84,7 @@ impl Instance {
             self.next_frame = Instant::now();
             return;
         }
-        if self.taskbar.is_some() || self.hidden || !self.accept_peek {
+        if self.taskbar.is_some() || self.is_obs() || self.hidden || !self.accept_peek {
             return;
         }
         if !self.on_top && self.peek_until.is_none() {

@@ -168,6 +168,10 @@ pub struct Instance {
     pub peek_seconds: f32,
     /// É a ilha (recolhida até o mouse passar).
     pub(crate) island: Option<IslandState>,
+    /// Janela para o OBS: o tamanho dela (pixels por DIP do desenho).
+    pub(crate) obs: Option<f32>,
+    /// A janela para o OBS está aberta e vazia (nada tocando).
+    pub(crate) obs_blank: bool,
 }
 
 /// Margem para os efeitos passarem das bordas (DIP do desenho).
@@ -184,6 +188,25 @@ pub(crate) fn idle_after(config: &WidgetConfig) -> Option<Duration> {
     // A ilha tem o próprio "sem música" (encolher ou sumir).
     (config.hide_idle > 0.0 && !config.placement.on_island())
         .then(|| Duration::from_secs_f32(config.hide_idle))
+}
+
+/// Intervalo entre quadros; `None` = a frequência do monitor. Na janela para
+/// o OBS ela não serve de medida: sem escolha, 60 por segundo.
+fn frame_interval(config: &WidgetConfig) -> Option<Duration> {
+    let fps = match config.fps {
+        0 if config.placement.on_obs() => 60,
+        n => n,
+    };
+    (fps > 0).then(|| Duration::from_secs_f64(1.0 / fps as f64))
+}
+
+/// Tamanho da janela para o OBS em pixels, com a margem dos efeitos. O
+/// tamanho do texto do Windows e a escala da tela não entram: na transmissão
+/// ela é sempre igual.
+fn obs_size(view: &MediaWidget, scale: f32) -> (i32, i32) {
+    let (w, h) = view.size();
+    let px = |v: f32| ((v + 2.0 * view.overflow) * scale).round().max(1.0) as i32;
+    (px(w), px(h))
 }
 
 /// Tamanho do widget com o tamanho do texto do Windows aplicado.
@@ -208,7 +231,14 @@ impl Instance {
             .placement
             .on_island()
             .then(|| IslandState::new(config));
+        let obs = config.placement.on_obs().then_some(config.obs.scale);
         let (mut view, mut host) = match taskbar {
+            _ if obs.is_some() => {
+                let design = config.drawn_design();
+                let mut view = MediaWidget::new(graphics, &design)?;
+                view.overflow = overflow_of(&design);
+                (view, Host::create_for_obs(&config.name)?)
+            }
             _ if island.is_some() => {
                 let view = MediaWidget::new(graphics, &config.drawn_design())?;
                 let mut host = Host::create_fixed()?;
@@ -242,10 +272,12 @@ impl Instance {
             host.set_fixed(st.geom.window);
             host.set_snap_body(st.geom.snap_body());
             host.set_click_through(true);
+        } else if let Some(scale) = obs {
+            host.set_offscreen(obs_size(&view, scale));
         } else {
             host.set_click_through(config.placement.click_through);
         }
-        if taskbar.is_none() && island.is_none() {
+        if taskbar.is_none() && island.is_none() && obs.is_none() {
             host.set_on_top(config.placement.on_top);
         }
         let r = host.target_rect();
@@ -256,6 +288,7 @@ impl Instance {
         };
         let dpi = match &island {
             Some(st) => st.geom.scale * 96.0,
+            None if obs.is_some() => obs.unwrap_or(1.0) * 96.0,
             None => host.monitor().dpi as f32 * text_scale,
         };
         let surface = graphics.surface(
@@ -274,7 +307,7 @@ impl Instance {
         view.controls = controls;
         let blur = config.design.background.blur
             && !config.design.background.shaped()
-            && config.placement.surface != "island"
+            && config.placement.is_widget()
             && taskbar.is_none();
         if blur {
             host.set_blur(true);
@@ -295,7 +328,7 @@ impl Instance {
             surface,
             view,
             opacity: 0.0,
-            interval: (config.fps > 0).then(|| Duration::from_secs_f64(1.0 / config.fps as f64)),
+            interval: frame_interval(config),
             next_frame: Instant::now(),
             drawn_settled: false,
             frames: 0,
@@ -342,6 +375,8 @@ impl Instance {
             wheel_volume: true,
             lyrics_offset: 0,
             island,
+            obs,
+            obs_blank: false,
         })
     }
 
@@ -353,6 +388,16 @@ impl Instance {
     /// É a ilha?
     pub fn is_island(&self) -> bool {
         self.island.is_some()
+    }
+
+    /// É uma janela para o OBS?
+    pub fn is_obs(&self) -> bool {
+        self.obs.is_some()
+    }
+
+    /// Widget comum, na área de trabalho ou na barra?
+    pub fn is_widget(&self) -> bool {
+        !self.is_island() && !self.is_obs()
     }
 
     /// Onde o widget aberto começa na janela, em DIP.
@@ -396,11 +441,11 @@ impl Instance {
             if design != *self.view.design() {
                 self.view.set_design(graphics, &design)?;
             }
-        } else if self.taskbar.is_none() && config.design != *self.view.design() {
-            let overflow = overflow_of(&config.design);
-            let resize =
-                config.design.size != self.view.design().size || overflow != self.view.overflow;
-            self.view.set_design(graphics, &config.design)?;
+        } else if self.taskbar.is_none() && config.drawn_design() != *self.view.design() {
+            let design = config.drawn_design();
+            let overflow = overflow_of(&design);
+            let resize = design.size != self.view.design().size || overflow != self.view.overflow;
+            self.view.set_design(graphics, &design)?;
             self.view.overflow = overflow;
             if resize {
                 self.host
@@ -408,6 +453,15 @@ impl Instance {
                 self.host
                     .set_size_dip(scaled(self.view.size(), &self.appearance));
                 self.apply_changes(Changes::default())?;
+            }
+        }
+        if self.obs.is_some() {
+            if self.obs != Some(config.obs.scale) {
+                self.obs = Some(config.obs.scale);
+                self.apply_changes(Changes::default())?;
+            }
+            if self.name != config.name {
+                self.host.set_title(&config.name);
             }
         }
         self.name = config.name.clone();
@@ -422,7 +476,7 @@ impl Instance {
         self.locked = config.placement.locked
             || self.taskbar.is_some()
             || (self.island.is_some() && !config.island.bubble_free());
-        if self.island.is_none() {
+        if self.is_widget() {
             self.click_through = config.placement.click_through;
             self.through_pass = self.click_through;
             self.host.set_click_through(config.placement.click_through);
@@ -432,7 +486,7 @@ impl Instance {
         self.anim_speed = config.animation_speed();
         self.accept_peek = config.placement.peek;
         self.peek_seconds = config.peek_seconds;
-        if self.taskbar.is_none() && self.island.is_none() {
+        if self.taskbar.is_none() && self.is_widget() {
             self.host.set_on_top(self.on_top);
         }
         self.view.bar_order = BarOrder::parse(&config.appearance.bar_order).unwrap_or_default();
@@ -459,11 +513,11 @@ impl Instance {
                 self.view.set_design(graphics, &fresh)?;
             }
         }
-        self.interval = (config.fps > 0).then(|| Duration::from_secs_f64(1.0 / config.fps as f64));
+        self.interval = frame_interval(config);
         // O acrílico do Windows é retangular: só com o formato de sempre.
         let blur = config.design.background.blur
             && !config.design.background.shaped()
-            && config.placement.surface != "island"
+            && config.placement.is_widget()
             && self.taskbar.is_none();
         if blur != self.blur {
             self.blur = blur;
@@ -480,6 +534,13 @@ impl Instance {
     pub fn apply_changes(&mut self, changes: Changes) -> windows::core::Result<()> {
         if self.island.is_some() {
             return self.layout_island();
+        }
+        if let Some(scale) = self.obs {
+            let (w, h) = obs_size(&self.view, scale);
+            self.host.set_offscreen((w, h));
+            self.drawn_settled = false;
+            self.obs_blank = false;
+            return self.surface.resize(w as u32, h as u32, scale * 96.0);
         }
         self.host.apply(changes);
         if self.taskbar.is_some() {

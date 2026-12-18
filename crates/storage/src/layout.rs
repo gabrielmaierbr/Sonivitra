@@ -4,7 +4,8 @@
 //! - `hotkeys/hotkeys.toml`: as teclas de atalho;
 //! - `widgets/widget-N.toml`: um arquivo por widget (área de trabalho e barra);
 //! - `widgets/styles/NN.toml`: os estilos salvos pelo usuário;
-//! - `dynamic_island/island.toml` (e `island-N.toml`): as ilhas.
+//! - `dynamic_island/island.toml` (e `island-N.toml`): as ilhas;
+//! - `obs/obs-N.toml`: as janelas para o OBS.
 //!
 //! Arquivos antigos, com tudo junto no `config.toml`, continuam sendo lidos;
 //! ao gravar de novo, tudo vai para o lugar certo.
@@ -20,6 +21,7 @@ pub const HOTKEYS_DIR: &str = "hotkeys";
 pub const WIDGETS_DIR: &str = "widgets";
 pub const STYLES_DIR: &str = "styles";
 pub const ISLAND_DIR: &str = "dynamic_island";
+pub const OBS_DIR: &str = "obs";
 const HOTKEYS_FILE: &str = "hotkeys.toml";
 const ISLAND_FILE: &str = "island.toml";
 
@@ -98,7 +100,7 @@ pub(crate) fn save(config: &Config, path: &Path) -> Result<(), Error> {
     )?;
     let widgets = dir.join(WIDGETS_DIR);
     let mut keep = Vec::new();
-    for w in config.widgets.iter().filter(|w| !w.placement.on_island()) {
+    for w in config.widgets.iter().filter(|w| w.placement.is_widget()) {
         let name = format!("widget-{}.toml", w.id);
         write(&widgets.join(&name), &to_text(w)?)?;
         keep.push(name);
@@ -125,6 +127,14 @@ pub(crate) fn save(config: &Config, path: &Path) -> Result<(), Error> {
         keep.push(name);
     }
     prune(&islands, &keep);
+    let obs = dir.join(OBS_DIR);
+    let mut keep = Vec::new();
+    for w in config.obs_windows() {
+        let name = format!("obs-{}.toml", w.id);
+        write(&obs.join(&name), &to_text(w)?)?;
+        keep.push(name);
+    }
+    prune(&obs, &keep);
     let general = Config {
         hotkeys: Hotkeys::default(),
         widgets: Vec::new(),
@@ -147,7 +157,7 @@ pub(crate) fn fill(config: &mut Config, path: &Path) {
         let mut widgets: Vec<WidgetConfig> = tomls(&dir.join(WIDGETS_DIR))
             .iter()
             .filter_map(|p| read_part(p))
-            .filter(|w: &WidgetConfig| !w.placement.on_island())
+            .filter(|w: &WidgetConfig| w.placement.is_widget())
             .collect();
         widgets.sort_by_key(|w| w.id);
         // A primeira ilha (`island.toml`) vem antes das outras.
@@ -161,6 +171,13 @@ pub(crate) fn fill(config: &mut Config, path: &Path) {
             .collect();
         islands.sort_by_key(|(later, id, _)| (*later, *id));
         widgets.extend(islands.into_iter().map(|(_, _, w)| w));
+        let mut obs: Vec<WidgetConfig> = tomls(&dir.join(OBS_DIR))
+            .iter()
+            .filter_map(|p| read_part(p))
+            .filter(|w: &WidgetConfig| w.placement.on_obs())
+            .collect();
+        obs.sort_by_key(|w| w.id);
+        widgets.extend(obs);
         // Ids repetidos (arquivos copiados à mão): renumera.
         let mut seen = std::collections::HashSet::new();
         let mut next = widgets.iter().map(|w| w.id).max().unwrap_or(0) + 1;

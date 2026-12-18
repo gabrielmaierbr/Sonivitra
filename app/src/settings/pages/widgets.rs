@@ -144,7 +144,7 @@ pub(crate) fn page_widgets(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         .config
         .widgets
         .iter()
-        .filter(|w| !w.placement.on_island())
+        .filter(|w| w.placement.is_widget())
     {
         let card = Rect::new(p.x, p.y, p.w, 68.0);
         // Mostrar/esconder e remover, à direita, antes da seta.

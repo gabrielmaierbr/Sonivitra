@@ -20,20 +20,29 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, GWL_EXSTYLE, GetCursorPos, GetWindowLongPtrW, GetWindowRect,
-    HTCLIENT, HWND_BOTTOM, HWND_TOPMOST, IDC_ARROW, IDC_HAND, IDC_SIZEALL, KillTimer, LWA_ALPHA,
-    LoadCursorW, MA_NOACTIVATE, RegisterClassW, RegisterWindowMessageW, SPI_SETWORKAREA, SW_HIDE,
-    SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetCursor,
-    SetLayeredWindowAttributes, SetTimer, SetWindowLongPtrW, SetWindowPos, ShowWindow, WINDOWPOS,
-    WM_DISPLAYCHANGE, WM_DPICHANGED, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE,
-    WM_MOUSEWHEEL, WM_SETCURSOR, WM_SETTINGCHANGE, WM_TIMER, WM_WINDOWPOSCHANGING, WNDCLASSW,
-    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
-    WS_EX_TRANSPARENT, WS_POPUP,
+    CreateWindowExW, DefWindowProcW, GWL_EXSTYLE, GetCursorPos, GetSystemMetrics,
+    GetWindowLongPtrW, GetWindowRect, HTCLIENT, HWND_BOTTOM, HWND_TOPMOST, IDC_ARROW, IDC_HAND,
+    IDC_SIZEALL, KillTimer, LWA_ALPHA, LoadCursorW, MA_NOACTIVATE, RegisterClassW,
+    RegisterWindowMessageW, SM_CXVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
+    SPI_SETWORKAREA, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    SWP_NOZORDER, SetCursor, SetLayeredWindowAttributes, SetTimer, SetWindowLongPtrW, SetWindowPos,
+    SetWindowTextW, ShowWindow, WINDOWPOS, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_LBUTTONDOWN,
+    WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_SETCURSOR, WM_SETTINGCHANGE,
+    WM_TIMER, WM_WINDOWPOSCHANGING, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+    WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
 };
-use windows::core::{Result, w};
+use windows::core::{PCWSTR, Result, w};
 
 /// Pedido por `TrackMouseEvent` (definido em `UI::Controls`, que não usamos).
 const WM_MOUSELEAVE: u32 = 0x02A3;
+
+const WIDGET_CLASS: PCWSTR = w!("SonivitraWidget");
+/// Classe da janela para o OBS. O método "Automático" da captura de janela
+/// decide pelo nome da classe: com este, ele usa a captura que preserva a
+/// transparência; com um nome próprio, usaria a antiga, sem ela.
+const OBS_CLASS: PCWSTR = w!("WinUIDesktopWin32WindowClass");
+/// Distância da borda dos monitores à janela para o OBS, em pixels.
+const OFFSCREEN_GAP: i32 = 400;
 
 static TASKBAR_CREATED: AtomicU32 = AtomicU32::new(0);
 static CLASS_REGISTERED: AtomicBool = AtomicBool::new(false);
@@ -173,6 +182,9 @@ pub struct Host {
     /// Parte da janela que encosta nas bordas ao arrastar (pixels a partir
     /// do canto da janela); sem ela, a janela menos a margem dos efeitos.
     snap_body: Option<RECT>,
+    /// Janela para o OBS: no lugar fixo dela, mas fora da tela e sem ficar
+    /// por cima.
+    offscreen: bool,
 }
 
 /// Lugar na barra de tarefas, em pixels de tela com a barra exibida.
@@ -231,6 +243,59 @@ impl Host {
         Ok(host)
     }
 
+    /// Janela para o OBS capturar: fica fora da área visível, não recebe o
+    /// mouse e não é "janela de ferramenta" (o OBS não lista essas).
+    pub fn create_for_obs(name: &str) -> Result<Self> {
+        let placement = Placement {
+            monitor: None,
+            anchor: Anchor::default(),
+            offset_dip: (0.0, 0.0),
+        };
+        let mut host = Self::new_window_as(OBS_CLASS, (1.0, 1.0), placement, false)?;
+        unsafe {
+            let style = GetWindowLongPtrW(host.hwnd, GWL_EXSTYLE);
+            SetWindowLongPtrW(
+                host.hwnd,
+                GWL_EXSTYLE,
+                style & !(WS_EX_TOOLWINDOW.0 as isize),
+            );
+        }
+        host.offscreen = true;
+        host.set_click_through(true);
+        host.set_title(name);
+        host.set_offscreen((1, 1));
+        Ok(host)
+    }
+
+    /// Título da janela para o OBS: é por ele que o OBS a encontra de novo.
+    pub fn set_title(&self, name: &str) {
+        let title = windows::core::HSTRING::from(format!("Sonivitra OBS - {name}"));
+        unsafe {
+            let _ = SetWindowTextW(self.hwnd, &title);
+        }
+    }
+
+    /// Tamanho (pixels) da janela para o OBS; ela vai para logo depois da
+    /// borda direita de todos os monitores.
+    pub fn set_offscreen(&mut self, (w, h): (i32, i32)) {
+        let (left, top) = unsafe {
+            (
+                GetSystemMetrics(SM_XVIRTUALSCREEN) + GetSystemMetrics(SM_CXVIRTUALSCREEN),
+                GetSystemMetrics(SM_YVIRTUALSCREEN),
+            )
+        };
+        let left = left + OFFSCREEN_GAP;
+        self.fixed = Some(RECT {
+            left,
+            top,
+            right: left + w,
+            bottom: top + h,
+        });
+        if self.shown() {
+            self.show();
+        }
+    }
+
     /// Novo lugar da janela fixa, em pixels de tela.
     pub fn set_fixed(&mut self, rect: RECT) {
         if self.fixed.is_none() || self.fixed == Some(rect) {
@@ -262,6 +327,15 @@ impl Host {
     }
 
     fn new_window(size_dip: (f32, f32), placement: Placement, topmost: bool) -> Result<Self> {
+        Self::new_window_as(WIDGET_CLASS, size_dip, placement, topmost)
+    }
+
+    fn new_window_as(
+        class: PCWSTR,
+        size_dip: (f32, f32),
+        placement: Placement,
+        topmost: bool,
+    ) -> Result<Self> {
         unsafe {
             let instance = GetModuleHandleW(None)?;
             if !CLASS_REGISTERED.swap(true, Ordering::Relaxed) {
@@ -269,13 +343,15 @@ impl Host {
                     RegisterWindowMessageW(w!("TaskbarCreated")),
                     Ordering::Relaxed,
                 );
-                RegisterClassW(&WNDCLASSW {
-                    lpfnWndProc: Some(window_proc),
-                    hInstance: instance.into(),
-                    lpszClassName: w!("SonivitraWidget"),
-                    hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(),
-                    ..Default::default()
-                });
+                for name in [WIDGET_CLASS, OBS_CLASS] {
+                    RegisterClassW(&WNDCLASSW {
+                        lpfnWndProc: Some(window_proc),
+                        hInstance: instance.into(),
+                        lpszClassName: name,
+                        hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(),
+                        ..Default::default()
+                    });
+                }
             }
             let mut ex = WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_NOREDIRECTIONBITMAP;
             if topmost {
@@ -283,7 +359,7 @@ impl Host {
             }
             let hwnd = CreateWindowExW(
                 ex,
-                w!("SonivitraWidget"),
+                class,
                 w!("Sonivitra"),
                 WS_POPUP,
                 0,
@@ -311,6 +387,7 @@ impl Host {
                 top_peek: false,
                 fixed: None,
                 snap_body: None,
+                offscreen: false,
             })
         }
     }
@@ -830,8 +907,10 @@ impl Host {
         unsafe {
             if self.shown() {
                 let r = self.target_rect();
-                let top = (self.taskbar.is_some() || self.fixed.is_some() || self.on_top())
-                    .then_some(HWND_TOPMOST);
+                let top = (self.taskbar.is_some()
+                    || (self.fixed.is_some() && !self.offscreen)
+                    || self.on_top())
+                .then_some(HWND_TOPMOST);
                 let _ = SetWindowPos(
                     self.hwnd,
                     top,

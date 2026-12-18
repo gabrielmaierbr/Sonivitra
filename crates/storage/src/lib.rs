@@ -15,9 +15,11 @@ pub mod design;
 pub mod effects;
 mod island;
 pub mod layout;
+mod obs;
 pub mod portable;
 pub use design::{Design, PartId, PresetFile};
 pub use island::*;
+pub use obs::*;
 
 /// Versão atual do formato do arquivo.
 pub const VERSION: u32 = 1;
@@ -447,6 +449,9 @@ pub struct WidgetConfig {
     /// Ilha (só com `placement.surface = "island"`).
     #[serde(skip_serializing_if = "Island::is_default")]
     pub island: Island,
+    /// Janela para o OBS (só com `placement.surface = "obs"`).
+    #[serde(skip_serializing_if = "ObsWindow::is_default")]
+    pub obs: ObsWindow,
 }
 
 impl Default for WidgetConfig {
@@ -456,11 +461,12 @@ impl Default for WidgetConfig {
 }
 
 impl WidgetConfig {
-    /// O desenho como ele aparece: na ilha não há o desfoque do Windows
-    /// (nem os cantos de 8 px que vêm com ele), então ele sai.
+    /// O desenho como ele aparece: na ilha e na janela para o OBS não há o
+    /// desfoque do Windows (nem os cantos de 8 px que vêm com ele), então
+    /// ele sai.
     pub fn drawn_design(&self) -> Design {
         let mut d = self.design.clone();
-        if self.placement.on_island() {
+        if !self.placement.is_widget() {
             d.background.blur = false;
         }
         d
@@ -472,6 +478,7 @@ impl WidgetConfig {
         self.appearance.sanitize();
         self.placement.sanitize();
         self.island.sanitize();
+        self.obs.sanitize();
         if let Some(l) = &mut self.lyrics {
             l.sanitize();
         }
@@ -501,6 +508,7 @@ impl WidgetConfig {
             lyrics: None,
             animation_speed: None,
             island: Island::default(),
+            obs: ObsWindow::default(),
         }
     }
 
@@ -673,6 +681,17 @@ impl Placement {
         self.surface == "island"
     }
 
+    /// Janela para o OBS: fora da tela, sem mouse.
+    pub fn on_obs(&self) -> bool {
+        self.surface == "obs"
+    }
+
+    /// Widget comum, na área de trabalho ou na barra (nem ilha, nem janela
+    /// para o OBS).
+    pub fn is_widget(&self) -> bool {
+        !self.on_island() && !self.on_obs()
+    }
+
     /// Opções do texto no widget da barra.
     pub fn bar_style(&self) -> design::BarStyle {
         design::BarStyle {
@@ -690,8 +709,13 @@ impl Placement {
     /// Valores desconhecidos voltam ao padrão.
     pub fn sanitize(&mut self) {
         let d = Self::default();
-        if !["desktop", "taskbar", "island"].contains(&self.surface.as_str()) {
+        if !["desktop", "taskbar", "island", "obs"].contains(&self.surface.as_str()) {
             self.surface = d.surface;
+        }
+        if self.on_obs() {
+            // Fora da tela, nada disto existe.
+            self.click_through = false;
+            self.on_top = false;
         }
         if !["beside", "below"].contains(&self.taskbar_lyrics_place.as_str()) {
             self.taskbar_lyrics_place = beside();
@@ -1031,13 +1055,30 @@ pub fn data_dir(dir: &Path) -> PathBuf {
     new
 }
 
+/// Quantos cabem, conforme o lugar (widgets, ilhas ou janelas para o OBS).
+fn limit_of(placement: &Placement) -> usize {
+    if placement.on_island() {
+        MAX_ISLANDS
+    } else if placement.on_obs() {
+        MAX_OBS
+    } else {
+        MAX_WIDGETS
+    }
+}
+
 impl Config {
-    /// Widgets da área de trabalho e da barra (sem a ilha), que ocupam vagas.
+    /// Widgets da área de trabalho e da barra (sem as ilhas e as janelas
+    /// para o OBS), que ocupam vagas.
     pub fn slots_used(&self) -> usize {
         self.widgets
             .iter()
-            .filter(|w| !w.placement.on_island())
+            .filter(|w| w.placement.is_widget())
             .count()
+    }
+
+    /// As janelas para o OBS, na ordem em que foram criadas.
+    pub fn obs_windows(&self) -> impl Iterator<Item = &WidgetConfig> {
+        self.widgets.iter().filter(|w| w.placement.on_obs())
     }
 
     /// A primeira ilha, se existe.
@@ -1141,20 +1182,18 @@ impl Config {
         if !APP_THEMES.contains(&config.theme.as_str()) {
             config.theme = default_theme();
         }
-        // Ilhas e widgets, até o limite de cada um.
-        let (mut widgets, mut islands) = (0, 0);
+        // Ilhas, janelas para o OBS e widgets, até o limite de cada um.
+        let (mut widgets, mut islands, mut obs) = (0, 0, 0);
         config.widgets.retain(|w| {
-            let n = if w.placement.surface == "island" {
+            let n = if w.placement.on_island() {
                 &mut islands
+            } else if w.placement.on_obs() {
+                &mut obs
             } else {
                 &mut widgets
             };
             *n += 1;
-            *n <= if w.placement.surface == "island" {
-                MAX_ISLANDS
-            } else {
-                MAX_WIDGETS
-            }
+            *n <= limit_of(&w.placement)
         });
         config.hotkeys.sanitize();
         // Arquivos de antes das opções de letra por widget: cada um fica com
@@ -1235,9 +1274,12 @@ impl Config {
         let same = self
             .widgets
             .iter()
-            .filter(|w| w.placement.on_island() == island)
+            .filter(|w| {
+                w.placement.on_island() == island
+                    && w.placement.on_obs() == widget.placement.on_obs()
+            })
             .count();
-        if same >= if island { MAX_ISLANDS } else { MAX_WIDGETS } {
+        if same >= limit_of(&widget.placement) {
             return Err(Error::LimitReached);
         }
         // Uma ilha nova vai para um lugar livre da tela.
@@ -1536,6 +1578,52 @@ mod tests {
                 .exists()
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn janela_do_obs_fica_a_parte() {
+        let mut c = Config::default();
+        let w = c.add(WidgetConfig::new(0, "a", "Spotify.exe")).unwrap();
+        let mut obs = WidgetConfig::new(0, "live", "Spotify.exe");
+        obs.placement.surface = "obs".into();
+        obs.placement.click_through = true;
+        obs.obs.scale = 99.0;
+        obs.sanitize();
+        assert_eq!(obs.obs.scale, OBS_SCALE.1);
+        assert!(!obs.placement.click_through);
+        obs.obs.scale = 1.5;
+        let id = c.add(obs.clone()).unwrap();
+        // Não conta como widget e não ocupa vaga dele.
+        assert_eq!(c.slots_used(), 1);
+        assert_eq!(c.obs_windows().count(), 1);
+        let dir = std::env::temp_dir().join(format!("sonivitra-obs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("config.toml");
+        c.save(&path).unwrap();
+        let file = dir.join("obs").join(format!("obs-{id}.toml"));
+        assert!(file.is_file());
+        assert!(
+            dir.join("widgets")
+                .join(format!("widget-{w}.toml"))
+                .is_file()
+        );
+        assert!(
+            !dir.join("widgets")
+                .join(format!("widget-{id}.toml"))
+                .exists()
+        );
+        assert_eq!(Config::load(&path).unwrap(), c);
+        // Também vai na cópia de segurança.
+        assert_eq!(Config::parse(&c.backup_text().unwrap()).unwrap(), c);
+        // Removida, o arquivo dela some.
+        c.widgets.retain(|w| !w.placement.on_obs());
+        c.save(&path).unwrap();
+        assert!(!file.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+        for _ in 0..MAX_OBS {
+            c.add(obs.clone()).unwrap();
+        }
+        assert!(matches!(c.add(obs), Err(Error::LimitReached)));
     }
 
     #[test]

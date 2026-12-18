@@ -23,6 +23,10 @@ pub(crate) fn controls_for(config: &WidgetConfig) -> ControlsPlacement {
             ControlsPlacement::None
         };
     }
+    if config.placement.on_obs() {
+        // Quem assiste não clica.
+        return ControlsPlacement::None;
+    }
     ControlsPlacement::parse(&config.appearance.controls).unwrap_or_default()
 }
 

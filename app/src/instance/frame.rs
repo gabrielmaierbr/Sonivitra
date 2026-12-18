@@ -82,6 +82,18 @@ impl Instance {
             self.peek_until = None;
             self.host.set_peek(false);
         }
+        if self.opacity <= 0.0 && self.is_obs() && !self.hidden {
+            // Nada tocando: a janela continua aberta, vazia, para o OBS não
+            // a perder.
+            if !self.obs_blank {
+                self.surface.begin(graphics, Color::TRANSPARENT).present()?;
+                self.host.set_visible(true);
+                self.obs_blank = true;
+            }
+            self.drawn_settled = false;
+            return Ok(None);
+        }
+        self.obs_blank = false;
         if self.opacity <= 0.0 {
             // Sem fonte: nada na tela, nada desenhado.
             self.host.set_visible(false);
@@ -184,7 +196,7 @@ impl Instance {
                 self.shown.hover[0], self.shown.hover[1], self.shown.hover[2]
             ));
         }
-        if self.taskbar.is_none() {
+        if self.taskbar.is_none() && !self.is_obs() {
             let b = &self.view.design().background;
             let [w, h] = self.view.design().size;
             // Fundo recuado: o que sai do cartão (a capa) também recebe cliques.

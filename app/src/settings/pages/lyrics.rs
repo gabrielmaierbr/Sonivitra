@@ -301,6 +301,7 @@ fn defaults_section(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         .config
         .widgets
         .iter()
+        .filter(|w| !w.placement.on_obs())
         .map(|w| {
             (
                 w.id,
