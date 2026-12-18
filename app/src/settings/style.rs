@@ -482,7 +482,8 @@ pub(crate) fn background_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Mode
     // O desfoque do Windows ocuparia a margem toda: um ou outro.
     let d = &model.config.widgets[index].design;
     let overflow = d.overflow;
-    let desc = if d.background.blur {
+    // Na ilha o desfoque não existe: nada fica indisponível por ele.
+    let desc = if d.background.blur && !model.config.widgets[index].placement.on_island() {
         "overflow.blur"
     } else {
         "overflow.desc"
