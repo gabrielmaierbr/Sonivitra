@@ -32,6 +32,10 @@ pub struct Collapsed {
     pub look: LineSpectrum,
     /// Bolha com o espectro em volta.
     pub ring: bool,
+    /// Linha: formato da capa (`circle`, `rounded` ou `square`) e o
+    /// espectro em volta dela (só na redonda).
+    pub cover_shape: &'static str,
+    pub cover_ring: bool,
     /// Ângulo da capa girando, em graus (0 = parada).
     pub angle: f32,
 }
@@ -178,13 +182,37 @@ pub fn paint_collapsed(
     // tocando música (ou trocados de lado).
     let slots = Slots::of(c);
     let side = r.h - 2.0 * slots.pad;
-    if let Some(cover) = slots.cover {
+    if let Some(slot) = slots.cover {
+        let circle = c.cover_shape == "circle";
+        let (cx, cy) = (slot.x + side / 2.0, slot.y + side / 2.0);
+        // Com o anel, a capa encolhe e o espectro gira em volta dela.
+        let cover = if circle && c.cover_ring {
+            let small = side / 2.0 * 0.66;
+            let inner = Rect::new(cx - small, cy - small, small * 2.0, small * 2.0);
+            ring::paint(
+                frame,
+                palette,
+                inner,
+                side / 2.0 - small - 1.0,
+                levels,
+                1.0,
+                alpha,
+            );
+            inner
+        } else {
+            slot
+        };
+        let radius = match c.cover_shape {
+            "rounded" => cover.w * 0.22,
+            "square" => cover.w * 0.06,
+            _ => cover.w / 2.0,
+        };
         let draw = || match &now.cover {
-            Some(image) => frame.image(image, cover, side / 2.0, alpha),
-            None => frame.fill_round_rect(cover, side / 2.0, palette.placeholder.with_alpha(alpha)),
+            Some(image) => frame.image(image, cover, radius, alpha),
+            None => frame.fill_round_rect(cover, radius, palette.placeholder.with_alpha(alpha)),
         };
         if c.angle != 0.0 {
-            frame.rotated(c.angle, cover.x + side / 2.0, cover.y + side / 2.0, draw);
+            frame.rotated(c.angle, cx, cy, draw);
         } else {
             draw();
         }

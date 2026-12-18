@@ -57,6 +57,10 @@ pub struct Island {
     pub spectrum: bool,
     /// A capa vai para a direita da linha (em vez da esquerda).
     pub cover_right: bool,
+    /// Formato da capa na linha recolhida: um de [`ISLAND_COVER_SHAPES`].
+    pub cover_shape: String,
+    /// Espectro em volta da capa redonda da linha recolhida.
+    pub cover_ring: bool,
     /// O espectro vai para a esquerda da linha (em vez da direita).
     pub spectrum_left: bool,
     /// Esse espectro: quantas barras, o estilo (um de
@@ -133,6 +137,8 @@ pub const ISLAND_ANIMS: [&str; 12] = [
 pub const ISLAND_SPECTRUM_BARS: (u32, u32) = (3, 12);
 pub const ISLAND_SPECTRUM_STYLES: [&str; 4] = ["pill", "rise", "dots", "blocks"];
 pub const ISLAND_SPECTRUM_COLORS: [&str; 3] = ["auto", "text", "accent"];
+/// Formatos da capa na linha recolhida.
+pub const ISLAND_COVER_SHAPES: [&str; 3] = ["circle", "rounded", "square"];
 /// Limites da escala da ilha.
 pub const ISLAND_SCALE: (f32, f32) = (0.5, 2.0);
 /// Limites da largura da linha recolhida.
@@ -197,6 +203,8 @@ impl Default for Island {
             line_center: false,
             line_middle: false,
             cover_right: false,
+            cover_shape: "circle".into(),
+            cover_ring: false,
             spectrum_left: false,
             spin: false,
             color: "black".into(),
@@ -220,6 +228,15 @@ impl Default for Island {
 }
 
 impl Island {
+    /// O formato da capa da linha, como texto fixo.
+    pub fn cover_shape_static(&self) -> &'static str {
+        ISLAND_COVER_SHAPES
+            .iter()
+            .copied()
+            .find(|s| *s == self.cover_shape)
+            .unwrap_or("circle")
+    }
+
     pub(crate) fn is_default(&self) -> bool {
         *self == Self::default()
     }
@@ -342,6 +359,9 @@ impl Island {
         self.spectrum_bars = self
             .spectrum_bars
             .clamp(ISLAND_SPECTRUM_BARS.0, ISLAND_SPECTRUM_BARS.1);
+        if !ISLAND_COVER_SHAPES.contains(&self.cover_shape.as_str()) {
+            self.cover_shape = d.cover_shape.clone();
+        }
         if !ISLAND_SPECTRUM_STYLES.contains(&self.spectrum_style.as_str()) {
             self.spectrum_style = d.spectrum_style.clone();
         }

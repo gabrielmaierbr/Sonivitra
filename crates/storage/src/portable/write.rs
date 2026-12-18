@@ -201,6 +201,8 @@ pub fn write_with_picture(
                 appearance.marquee_speed == 30.0 && appearance.marquee_pause == 2.0
             }
             "ISLAND_COVER_RIGHT" => !island.is_some_and(|i| i.cover_right),
+            "ISLAND_COVER_SHAPE" => island.is_none_or(|i| i.cover_shape == "circle"),
+            "ISLAND_COVER_RING" => !island.is_some_and(|i| i.cover_ring),
             "ISLAND_SPECTRUM_LEFT" => !island.is_some_and(|i| i.spectrum_left),
             "ISLAND_LINE_MIDDLE" => !island.is_some_and(|i| i.line_middle),
             "ISLAND_HEIGHT" => !island.is_some_and(|i| i.height > 0.0),

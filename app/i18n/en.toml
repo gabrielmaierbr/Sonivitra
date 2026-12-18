@@ -443,7 +443,6 @@
 "island.open_close" = "Opening and closing"
 "island.fullscreen_section" = "Hiding"
 
-"island.cover" = "Cover"
 "island.spectrum" = "Spectrum"
 "island.spin" = "Spinning cover"
 "island.dock.title" = "Bubble position"
@@ -777,7 +776,6 @@
 "catalog.group.themes" = "Color themes"
 "catalog.group.creative" = "Creative"
 
-"island.cover_right" = "Cover on the right"
 "island.spectrum_left" = "Spectrum on the left"
 "island.line_align.title" = "Text position"
 "island.line_align.desc" = ""
@@ -975,3 +973,15 @@
 "catalog.ioledminpilula" = "Minimal Pill"
 "catalog.ioledminnotch" = "Minimal Notch"
 "catalog.ioledminletras" = "Minimal Lyrics"
+
+"island.cover_side.title" = "Cover"
+"island.cover_side.desc" = ""
+"island.cover_side.off" = "No cover"
+"island.cover_side.left" = "On the left"
+"island.cover_side.right" = "On the right"
+"island.cover_shape.title" = "Cover shape"
+"island.cover_shape.desc" = ""
+"island.cover_shape.circle" = "Round"
+"island.cover_shape.rounded" = "Rounded corners"
+"island.cover_shape.square" = "Square"
+"island.cover_ring" = "Spectrum around the cover"

@@ -263,6 +263,8 @@ impl Previews {
             spectrum_left: isl.spectrum_left,
             look,
             ring: isl.bubble_ring,
+            cover_shape: isl.cover_shape_static(),
+            cover_ring: isl.cover_ring,
             angle: 0.0,
         };
         let fill = if isl.bubble() && !notch {

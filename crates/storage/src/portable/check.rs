@@ -24,6 +24,7 @@ pub(super) const OPTIONS: &[(&str, &[&str])] = &[
     ("ISLAND_POSITION", &crate::ISLAND_POSITIONS),
     ("ISLAND_COLOR", &crate::ISLAND_COLORS),
     ("ISLAND_SPECTRUM_STYLE", &crate::ISLAND_SPECTRUM_STYLES),
+    ("ISLAND_COVER_SHAPE", &crate::ISLAND_COVER_SHAPES),
     ("ISLAND_SPECTRUM_COLOR", &crate::ISLAND_SPECTRUM_COLORS),
     ("ISLAND_BUBBLE_DOCK", &crate::BUBBLE_DOCKS),
     ("ISLAND_BUBBLE_OPEN", &crate::BUBBLE_OPENS),
@@ -83,7 +84,7 @@ pub(super) const STEPS: &[(&str, f32)] = &[
 
 /// Campos que vieram depois dos primeiros arquivos: podem faltar (ficam no
 /// padrão).
-const OPTIONAL: [&str; 12] = [
+const OPTIONAL: [&str; 14] = [
     "COLOR_ROMAN",
     "ISLAND_HEIGHT",
     "UI_MARQUEE_SPEED",
@@ -96,6 +97,8 @@ const OPTIONAL: [&str; 12] = [
     "ISLAND_COVER_RIGHT",
     "ISLAND_SPECTRUM_LEFT",
     "ISLAND_LINE_MIDDLE",
+    "ISLAND_COVER_SHAPE",
+    "ISLAND_COVER_RING",
 ];
 
 pub(super) fn is_hex_color(c: &str) -> bool {

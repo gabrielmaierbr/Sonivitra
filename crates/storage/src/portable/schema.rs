@@ -154,6 +154,8 @@ pub const FIELDS: &[(&str, &str, Ty)] = &[
     ("ISLAND_COVER", "island.cover", Ty::Bool),
     ("ISLAND_SPECTRUM", "island.spectrum", Ty::Bool),
     ("ISLAND_COVER_RIGHT", "island.cover_right", Ty::Bool),
+    ("ISLAND_COVER_SHAPE", "island.cover_shape", Ty::Str),
+    ("ISLAND_COVER_RING", "island.cover_ring", Ty::Bool),
     ("ISLAND_SPECTRUM_LEFT", "island.spectrum_left", Ty::Bool),
     ("ISLAND_SPECTRUM_BARS", "island.spectrum_bars", Ty::U32),
     ("ISLAND_SPECTRUM_STYLE", "island.spectrum_style", Ty::Str),

@@ -12,16 +12,19 @@ pub(crate) struct IslandGeom {
     pub(crate) card: sonivitra_render::Rect,
     pub(crate) collapsed: sonivitra_render::Rect,
     pub(crate) hot: sonivitra_render::Rect,
-    /// Onde o mouse abre a ilha: a linha como ela é, mais a faixa entre
-    /// ela e a borda da tela (o mouse jogado na borda acha a ilha). Sem a
-    /// folga do lado e sem a altura da romanização, que só conta quando a
-    /// linha cresce.
+    /// Faixa entre a linha e a borda da tela que também abre a ilha (o
+    /// mouse jogado na borda acha a linha), só com a linha quase encostada
+    /// nela; vazia nos outros casos. A linha em si é conferida pela forma.
     pub(crate) pointer: sonivitra_render::Rect,
     /// Borda onde o notch fica preso (a de cima do monitor ou, com
     /// `bottom`, a de baixo da área útil).
     pub(crate) top: f32,
     pub(crate) bottom: bool,
 }
+
+/// Distância da borda (DIP) até a qual o vão entre ela e a linha também
+/// abre a ilha.
+const EDGE_REACH: f32 = 6.0;
 
 impl IslandGeom {
     /// A bolha, em pixels a partir do canto da janela (o ímã encosta ela).
@@ -77,7 +80,7 @@ impl IslandState {
                 Rect::new(cx, cy, cw, ch),
                 bubble,
                 bubble,
-                bubble,
+                Rect::new(bx, by, 0.0, 0.0),
                 0.0,
             )
         } else {
@@ -180,22 +183,20 @@ impl IslandState {
                 (line.y - 10.0, line.bottom() + grow + 10.0)
             };
             let hot = Rect::new(hx0, hy0, hx1 - hx0, hy1 - hy0);
-            let (px0, px1) = (
-                if left && !top && !bottom { wl } else { line.x },
-                if right && !top && !bottom {
-                    wr
-                } else {
-                    line.right()
-                },
-            );
-            let (py0, py1) = if top {
-                (0.0, line.bottom())
+            // Longe da borda, o vão entre ela e a linha não abre a ilha.
+            let pointer = if !notch && c.gap > EDGE_REACH {
+                Rect::new(line.x, line.y, 0.0, 0.0)
+            } else if top {
+                Rect::new(line.x, 0.0, line.w, line.y)
             } else if bottom {
-                (line.y, wb)
+                Rect::new(line.x, line.bottom(), line.w, wb - line.bottom())
+            } else if left {
+                Rect::new(wl, line.y, line.x - wl, line.h)
+            } else if right {
+                Rect::new(line.right(), line.y, wr - line.right(), line.h)
             } else {
-                (line.y, line.bottom())
+                Rect::new(line.x, line.y, 0.0, 0.0)
             };
-            let pointer = Rect::new(px0, py0, px1 - px0, py1 - py0);
             let edge = if bottom { wb } else { 0.0 };
             (
                 (b.left, b.top),

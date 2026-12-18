@@ -52,16 +52,34 @@ impl Instance {
         let inside =
             |r: sonivitra_render::Rect| x >= r.x && x <= r.right() && y >= r.y && y <= r.bottom();
         let open = st.t > 0.5;
-        // Recolhida, só a linha desenhada (crescida pela romanização quando
-        // ela aparece) e a faixa até a borda abrem a ilha.
-        let pointer = {
-            let r = g.pointer;
-            let grow = (TALL_LINE + ROMAN_GROW - g.collapsed.h).clamp(0.0, ROMAN_GROW) * st.roman;
+        // Recolhida, abre só sobre a forma desenhada da linha (cantos
+        // arredondados inclusive, crescida pela romanização quando ela
+        // aparece) e, com a linha quase na borda, no vão até ela.
+        let line = {
+            let r = g.collapsed;
+            let grow = (TALL_LINE + ROMAN_GROW - r.h).clamp(0.0, ROMAN_GROW) * st.roman;
             if st.cfg.at_bottom() {
                 sonivitra_render::Rect::new(r.x, r.y - grow, r.w, r.h + grow)
             } else {
                 sonivitra_render::Rect::new(r.x, r.y, r.w, r.h + grow)
             }
+        };
+        let radius = if st.cfg.bubble() {
+            line.w / 2.0
+        } else if st.cfg.notch() {
+            (line.h * 0.45).min(14.0) * st.cfg.roundness
+        } else {
+            line.w.min(line.h) / 2.0 * st.cfg.roundness
+        };
+        let strip = g.pointer;
+        let on_line = |px: f32, py: f32| {
+            let in_strip = strip.w > 0.0
+                && strip.h > 0.0
+                && px >= strip.x
+                && px <= strip.right()
+                && py >= strip.y
+                && py <= strip.bottom();
+            in_strip || in_rounded(line, radius, px, py)
         };
         // Aberta, vale o widget e tudo até a borda da tela (a área que abre
         // inclusive): o mouse parado na borda não fecha e reabre sem parar.
@@ -75,7 +93,7 @@ impl Instance {
         };
         let over = cursor
             && self.opacity > 0.0
-            && (dragging || if open { inside(reach) } else { inside(pointer) });
+            && (dragging || if open { inside(reach) } else { on_line(x, y) });
         let now = Instant::now();
         if over {
             st.away_since = None;
@@ -97,10 +115,7 @@ impl Instance {
                     (d.x - g.window.left) as f32 / g.scale,
                     (d.y - g.window.top) as f32 / g.scale,
                 );
-                dx >= pointer.x
-                    && dx <= pointer.right()
-                    && dy >= pointer.y
-                    && dy <= pointer.bottom()
+                on_line(dx, dy)
             });
         match st.cfg.open.as_str() {
             "hover" if held(st.over_since, st.cfg.open_delay) => st.by_pointer = true,
@@ -125,7 +140,7 @@ impl Instance {
                     inside(reach)
                 } else {
                     // No modo manual, os cliques passam pela linha.
-                    (st.cfg.open != "manual" && inside(g.collapsed)) || (catches && inside(pointer))
+                    (st.cfg.open != "manual" && inside(g.collapsed)) || (catches && on_line(x, y))
                 });
         // Com a passagem de cliques, só os botões de reprodução do widget
         // aberto seguram o clique.
@@ -167,5 +182,35 @@ impl Instance {
             self.next_frame = self.next_frame.min(now);
         }
         Ok(())
+    }
+}
+
+/// `true` se (`x`, `y`) está dentro de `r` com cantos de raio `radius`.
+fn in_rounded(r: sonivitra_render::Rect, radius: f32, x: f32, y: f32) -> bool {
+    if x < r.x || x > r.right() || y < r.y || y > r.bottom() {
+        return false;
+    }
+    let k = radius.clamp(0.0, r.w.min(r.h) / 2.0);
+    let cx = x.clamp(r.x + k, r.right() - k);
+    let cy = y.clamp(r.y + k, r.bottom() - k);
+    (x - cx).powi(2) + (y - cy).powi(2) <= k * k
+}
+
+#[cfg(test)]
+mod tests {
+    use super::in_rounded;
+    use sonivitra_render::Rect;
+
+    #[test]
+    fn canto_arredondado_fora_da_forma() {
+        // Pílula 200 × 40: raio 20.
+        let r = Rect::new(0.0, 0.0, 200.0, 40.0);
+        assert!(in_rounded(r, 20.0, 100.0, 20.0));
+        assert!(in_rounded(r, 20.0, 20.0, 1.0));
+        // Canto do retângulo, fora do arco.
+        assert!(!in_rounded(r, 20.0, 2.0, 2.0));
+        // Fora da caixa.
+        assert!(!in_rounded(r, 20.0, 100.0, 41.0));
+        assert!(!in_rounded(r, 20.0, -1.0, 20.0));
     }
 }

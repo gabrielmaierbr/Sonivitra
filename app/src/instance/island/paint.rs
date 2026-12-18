@@ -409,6 +409,8 @@ impl Instance {
             spectrum_left: cfg.spectrum_left,
             look,
             ring: cfg.bubble_ring,
+            cover_shape: cfg.cover_shape_static(),
+            cover_ring: cfg.cover_ring,
             angle: if spin { angle } else { 0.0 },
         };
         // O fundo já foi desenhado acima: aqui só o que vai dentro dele.

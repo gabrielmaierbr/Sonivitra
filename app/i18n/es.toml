@@ -443,7 +443,6 @@
 "island.open_close" = "Abrir y cerrar"
 "island.fullscreen_section" = "Ocultar"
 
-"island.cover" = "Portada"
 "island.spectrum" = "Espectro"
 "island.spin" = "Portada girando"
 "island.dock.title" = "Lugar de la burbuja"
@@ -777,7 +776,6 @@
 "catalog.group.themes" = "Temas de color"
 "catalog.group.creative" = "Creativos"
 
-"island.cover_right" = "Portada a la derecha"
 "island.spectrum_left" = "Espectro a la izquierda"
 "island.line_align.title" = "Posición del texto"
 "island.line_align.desc" = ""
@@ -975,3 +973,15 @@
 "catalog.ioledminpilula" = "Minimal Píldora"
 "catalog.ioledminnotch" = "Notch Minimal"
 "catalog.ioledminletras" = "Minimal Letra"
+
+"island.cover_side.title" = "Portada"
+"island.cover_side.desc" = ""
+"island.cover_side.off" = "Sin portada"
+"island.cover_side.left" = "A la izquierda"
+"island.cover_side.right" = "A la derecha"
+"island.cover_shape.title" = "Forma de la portada"
+"island.cover_shape.desc" = ""
+"island.cover_shape.circle" = "Redonda"
+"island.cover_shape.rounded" = "Esquinas redondeadas"
+"island.cover_shape.square" = "Cuadrada"
+"island.cover_ring" = "Espectro alrededor de la portada"

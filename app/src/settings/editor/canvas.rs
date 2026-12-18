@@ -617,21 +617,35 @@ fn apply_drag(drag: &mut Drag, (dx, dy): (f32, f32), th: f32, mouse: (f32, f32),
         }
         (Target::Background, mode) => {
             let (gx, gy) = (guides(start, &[], 0), guides(start, &[], 1));
-            let (r, g) = resize(
-                bg_rect(start),
-                sides(mode),
-                (dx, dy),
-                within,
-                (&gx, &gy),
-                th,
-            );
+            // Sem o limite do widget: a borda puxada para fora dele aumenta
+            // o widget (antes só dava para encolher pelas bordas).
+            let far = [-MAX_SIZE, -MAX_SIZE, 2.0 * MAX_SIZE, 2.0 * MAX_SIZE];
+            let (r, g) = resize(bg_rect(start), sides(mode), (dx, dy), far, (&gx, &gy), th);
             drag.guides = g;
-            let (lx, ly) = (sw / 3.0, sh / 3.0);
+            let [x, y, w, h] = r;
+            let grow_r = (x + w - sw).max(0.0).round();
+            let grow_b = (y + h - sh).max(0.0).round();
+            let grow_l = (-x).max(0.0).round().min(MAX_SIZE - sw - grow_r).max(0.0);
+            let grow_t = (-y).max(0.0).round().min(MAX_SIZE - sh - grow_b).max(0.0);
+            let nw = (sw + grow_l + grow_r).clamp(MIN_SIZE, MAX_SIZE);
+            let nh = (sh + grow_t + grow_b).clamp(MIN_SIZE, MAX_SIZE);
+            // Crescendo pela esquerda ou por cima, os elementos andam junto
+            // e ficam onde estavam em relação ao fundo.
+            if grow_l > 0.0 || grow_t > 0.0 {
+                for part in PartId::ALL {
+                    let pr = d.rect_mut(part);
+                    pr[0] += grow_l;
+                    pr[1] += grow_t;
+                }
+            }
+            d.size = [nw, nh];
+            let (x, y) = (x + grow_l, y + grow_t);
+            let (lx, ly) = (nw / 3.0, nh / 3.0);
             d.background.inset = [
-                r[0].clamp(0.0, lx),
-                r[1].clamp(0.0, ly),
-                (sw - r[0] - r[2]).clamp(0.0, lx),
-                (sh - r[1] - r[3]).clamp(0.0, ly),
+                x.clamp(0.0, lx),
+                y.clamp(0.0, ly),
+                (nw - x - w).clamp(0.0, lx),
+                (nh - y - h).clamp(0.0, ly),
             ];
         }
     }
@@ -686,6 +700,33 @@ mod tests {
         drag.target = Target::Widget;
         apply_drag(&mut drag, (5000.0, -5000.0), 0.0, m, false);
         assert_eq!(drag.working.size, [MAX_SIZE, MIN_SIZE]);
+    }
+
+    #[test]
+    fn borda_do_fundo_aumenta_o_widget() {
+        let mut d = Design::fluent();
+        d.background.inset = [0.0; 4];
+        let [w0, h0] = d.size;
+        let title = d.rect(PartId::Title);
+        // Borda da direita (1) para fora: o widget fica mais largo.
+        let mut drag = drag(Target::Background, Mode::Edge(1), &d);
+        apply_drag(&mut drag, (40.0, 0.0), 0.0, (0.0, 0.0), false);
+        assert_eq!(drag.working.size, [w0 + 40.0, h0]);
+        assert_eq!(drag.working.background.inset, [0.0; 4]);
+        // Borda de cima (0) para fora: mais alto, e o texto desce junto.
+        let mut drag = drag_top(&d);
+        apply_drag(&mut drag, (0.0, -30.0), 0.0, (0.0, 0.0), false);
+        assert_eq!(drag.working.size, [w0, h0 + 30.0]);
+        assert_eq!(drag.working.rect(PartId::Title)[1], title[1] + 30.0);
+        // Para dentro continua encolhendo o fundo (recuo).
+        let mut drag = drag_top(&d);
+        apply_drag(&mut drag, (0.0, 10.0), 0.0, (0.0, 0.0), false);
+        assert_eq!(drag.working.size, [w0, h0]);
+        assert_eq!(drag.working.background.inset[1], 10.0);
+    }
+
+    fn drag_top(d: &Design) -> Drag {
+        drag(Target::Background, Mode::Edge(0), d)
     }
 
     #[test]

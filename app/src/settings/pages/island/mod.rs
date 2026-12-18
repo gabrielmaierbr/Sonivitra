@@ -577,25 +577,40 @@ pub(crate) fn collapsed_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model
             }
         }
     } else {
-        if let Some(v) = toggle(ui, p, "island.cover", icon::PICTURE, "", isl.cover) {
-            next.cover = v;
+        // Capa: sem, à esquerda ou à direita, num lugar só.
+        let sides = ["off", "left", "right"];
+        let side = match (isl.cover, isl.cover_right) {
+            (false, _) => "off",
+            (true, false) => "left",
+            (true, true) => "right",
+        };
+        if let Some(i) = island_combo(ui, p, s, "cover_side", icon::PICTURE, &sides, side) {
+            next.cover = i != 0;
+            if i != 0 {
+                next.cover_right = i == 2;
+            }
         }
-        if isl.cover
-            && let Some(v) = toggle(ui, p, "island.spin", icon::SYNC, "", isl.spin)
-        {
-            next.spin = v;
-        }
-        if isl.cover
-            && let Some(v) = toggle(
+        if isl.cover {
+            let shapes = sonivitra_storage::ISLAND_COVER_SHAPES;
+            if let Some(i) = island_combo(
                 ui,
                 p,
-                "island.cover_right",
+                s,
+                "cover_shape",
                 icon::PICTURE,
-                "",
-                isl.cover_right,
-            )
-        {
-            next.cover_right = v;
+                &shapes,
+                &isl.cover_shape,
+            ) {
+                next.cover_shape = shapes[i].into();
+            }
+            if isl.cover_shape == "circle"
+                && let Some(v) = toggle(ui, p, "island.cover_ring", icon::BARS, "", isl.cover_ring)
+            {
+                next.cover_ring = v;
+            }
+            if let Some(v) = toggle(ui, p, "island.spin", icon::SYNC, "", isl.spin) {
+                next.spin = v;
+            }
         }
         if let Some(v) = toggle(ui, p, "island.spectrum", icon::BARS, "", isl.spectrum) {
             next.spectrum = v;
