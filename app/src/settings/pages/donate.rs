@@ -11,10 +11,10 @@ use crate::settings::ui::{Ui, icon, id};
 use crate::settings::{Model, PageCtx};
 
 /// Destinos das doações; vazio = o cartão não aparece.
-const KOFI: &str = "";
-const PAYPAL: &str = "";
+const KOFI: &str = "https://ko-fi.com/gabrielmaierbr";
+const PAYPAL: &str = "https://www.paypal.com/donate/?hosted_button_id=ZUAFT23XBN94E";
 /// Chave Pix aleatória.
-const PIX_KEY: &str = "";
+const PIX_KEY: &str = "31c325a0-cbc4-40e3-8e78-5a89b6541cc9";
 /// Nome e cidade que o código Pix exige, sem acentos (até 25 e 15 letras).
 /// Quem paga vê o nome da conta, que vem do banco.
 const PIX_NAME: &str = "Sonivitra";

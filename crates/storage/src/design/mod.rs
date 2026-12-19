@@ -145,6 +145,8 @@ pub struct BarStyle {
     /// Largura que a letra ao lado precisa, em DIP; com ela, o título e o
     /// artista cedem lugar quando não cabe tudo. 0 = não se sabe.
     pub lyric_w: f32,
+    /// Barra de progresso fina no pé do widget.
+    pub progress: bool,
     /// Capa redonda.
     pub round_cover: bool,
     /// Capa girando como um disco.

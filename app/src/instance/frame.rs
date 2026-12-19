@@ -6,13 +6,13 @@ use sonivitra_media::PlaybackState;
 use sonivitra_render::{Color, Graphics};
 use sonivitra_widgets::widget::LyricsFrame;
 
-use crate::instance::{FADE, Instance, LYRICS_RETURN, PALETTE_TAU, controls::animate};
+use crate::instance::{CARD_FADE, FADE, Instance, LYRICS_RETURN, PALETTE_TAU, controls::animate};
 use crate::source::Source;
 
 impl Instance {
     /// Avança a animação e desenha se for a hora deste widget.
     /// Devolve quando quer o próximo quadro (`None` = só quando algo mudar).
-    pub fn step(
+    pub(crate) fn step_own(
         &mut self,
         graphics: &Graphics,
         source: &Source,
@@ -52,7 +52,9 @@ impl Instance {
         };
         // Sem efeitos de animação: os estados trocam de uma vez.
         let still = self.appearance.reduce_motion;
-        let step = if still { 1.0 } else { dt / FADE.as_secs_f32() };
+        // O cartão da barra responde ao mouse: aparece mais rápido.
+        let fade = if self.card { CARD_FADE } else { FADE };
+        let step = if still { 1.0 } else { dt / fade.as_secs_f32() };
         self.opacity = if self.opacity < target {
             (self.opacity + step).min(target)
         } else {

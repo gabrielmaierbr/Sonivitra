@@ -664,6 +664,15 @@ pub struct Placement {
     /// Na barra: título e artista longos rolam para mostrar o resto.
     #[serde(default)]
     pub taskbar_marquee: bool,
+    /// Na barra: progresso da música numa linha fina no pé, que aceita clique.
+    #[serde(default)]
+    pub taskbar_progress: bool,
+    /// Na barra: um cartão maior abre com o mouse parado em cima.
+    #[serde(default)]
+    pub taskbar_flyout: bool,
+    /// Na barra: clicar na capa ou no nome traz o player para a frente.
+    #[serde(default = "yes")]
+    pub taskbar_open_player: bool,
     /// Na barra, letra ao lado: largura do título e do artista em DIP
     /// (0 = automática).
     #[serde(default)]
@@ -728,6 +737,8 @@ pub const BAR_FONT: (f32, f32) = (8.0, 22.0);
 pub const BAR_COVER: (f32, f32) = (40.0, 100.0);
 /// Largura manual do título e do artista na barra, em DIP.
 pub const BAR_INFO: (f32, f32) = (60.0, 400.0);
+/// Lugar do cartão flutuante da barra, criado pelo programa: nunca é salvo.
+pub const FLYOUT: &str = "flyout";
 /// Largura do widget na barra, em DIP.
 pub const BAR_WIDTH: (f32, f32) = (120.0, 800.0);
 /// Ocultar sem música: de 0,1 s a 1 min, com uma casa decimal.
@@ -769,6 +780,11 @@ impl Placement {
         !self.on_island() && !self.on_obs()
     }
 
+    /// É o cartão flutuante de um widget da barra ([`FLYOUT`])?
+    pub fn on_flyout(&self) -> bool {
+        self.surface == FLYOUT
+    }
+
     /// Opções do texto no widget da barra.
     pub fn bar_style(&self) -> design::BarStyle {
         design::BarStyle {
@@ -777,6 +793,7 @@ impl Placement {
             left: self.taskbar_lyrics_align == "left",
             info_w: self.taskbar_info_width,
             lyric_w: 0.0,
+            progress: self.taskbar_progress,
             round_cover: self.taskbar_round_cover,
             spin_cover: self.taskbar_spin_cover,
             cover_ring: self.taskbar_cover_ring && self.taskbar_round_cover,
@@ -861,6 +878,9 @@ impl Default for Placement {
             taskbar_lyrics_align: center(),
             taskbar_lyrics_words: false,
             taskbar_marquee: false,
+            taskbar_progress: false,
+            taskbar_flyout: false,
+            taskbar_open_player: true,
             taskbar_info_width: 0.0,
             taskbar_round_cover: false,
             taskbar_spin_cover: false,

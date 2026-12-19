@@ -40,6 +40,11 @@ impl Instance {
             let (x, y) = pt(x, y);
             view.progress_at(x, y, loose).filter(|_| can_seek)
         };
+        let open = self.open_player && source.present;
+        let over_track = |x: i32, y: i32| {
+            let (x, y) = pt(x, y);
+            open && view.over_track(x, y)
+        };
         let mut outcome = MouseOutcome::None;
         // Ilha recolhida no modo clique: o clique abre. No clique duplo, o
         // gancho de cliques é que abre; o clique só não passa adiante.
@@ -87,6 +92,7 @@ impl Instance {
                 }
                 None if back(x, y) => self.pressed_return = true,
                 None if link(x, y).is_some() => self.pressed_link = link(x, y),
+                None if over_track(x, y) => self.pressed_track = true,
                 None if !self.locked => {
                     self.hover = None;
                     self.host.begin_drag();
@@ -99,7 +105,9 @@ impl Instance {
                 let on_lyrics = self
                     .pointer_at
                     .is_some_and(|(x, y)| self.view.over_lyrics(x, y));
-                let scroll = self.view.design().lyrics.visible
+                // Na barra só há uma linha da letra: não há o que rolar.
+                let scroll = self.taskbar.is_none()
+                    && self.view.design().lyrics.visible
                     && source.now.lyrics.is_some()
                     && (on_lyrics || !self.wheel_volume);
                 if !scroll && self.wheel_volume && source.present {
@@ -147,6 +155,10 @@ impl Instance {
                         self.lyrics_scroll = 0.0;
                         self.next_frame = Instant::now();
                     }
+                } else if std::mem::take(&mut self.pressed_track) {
+                    if over_track(x, y) {
+                        outcome = MouseOutcome::OpenPlayer;
+                    }
                 } else if let Some(url) = self.pressed_link.take() {
                     if link(x, y).as_ref() == Some(&url) {
                         open_url(&url);
@@ -175,8 +187,12 @@ impl Instance {
             || self
                 .pointer_at
                 .is_some_and(|(x, y)| view_bar(&self.view, x, y) && can_seek);
+        let on_track = open
+            && self
+                .pointer_at
+                .is_some_and(|(x, y)| self.view.over_track(x, y));
         let cursor = match self.hover {
-            None if self.link_hover || self.return_hover || over_bar => Cursor::Hand,
+            None if on_track || self.link_hover || self.return_hover || over_bar => Cursor::Hand,
             Some(b) if enabled(source, b) => Cursor::Hand,
             Some(_) => Cursor::Arrow,
             None if !self.locked => Cursor::Move,

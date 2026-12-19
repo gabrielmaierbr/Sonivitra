@@ -103,6 +103,18 @@ pub(crate) fn bar_layout(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index:
         p.changed();
     }
     bar_items(ui, p, model, index);
+    if let Some(v) = toggle_setting(
+        ui,
+        p,
+        "bar_progress",
+        icon::PROGRESS,
+        s.get("bar_progress.title"),
+        s.get("bar_progress.desc"),
+        model.config.widgets[index].placement.taskbar_progress,
+    ) {
+        model.config.widgets[index].placement.taskbar_progress = v;
+        p.changed();
+    }
     let wp = &model.config.widgets[index].placement;
     if wp.taskbar_items.iter().any(|k| k == "cover")
         && let Some(v) = toggle_setting(

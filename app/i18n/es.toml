@@ -1050,3 +1050,10 @@
 "donate.pix" = "Para bancos de Brasil: escanea el código QR o copia el código"
 "donate.copy" = "Copiar código"
 "donate.copied" = "Copiado"
+
+"bar_progress.title" = "Barra de progreso"
+"bar_progress.desc" = "Línea fina debajo del widget; haz clic o arrastra para cambiar la posición"
+"bar_flyout.title" = "Tarjeta flotante"
+"bar_flyout.desc" = "Se abre al dejar el mouse sobre el widget, con portada, botones y progreso"
+"bar_open.title" = "El clic abre el reproductor"
+"bar_open.desc" = "En la portada, el título o el artista"

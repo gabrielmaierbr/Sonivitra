@@ -345,6 +345,34 @@ fn behavior_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) 
             p.changed();
         }
     }
+    if model.config.widgets[index].placement.on_taskbar() {
+        let wp = &model.config.widgets[index].placement;
+        let (flyout, open) = (wp.taskbar_flyout, wp.taskbar_open_player);
+        if let Some(v) = toggle_setting(
+            ui,
+            p,
+            "bar_flyout",
+            icon::ALBUM,
+            s.get("bar_flyout.title"),
+            s.get("bar_flyout.desc"),
+            flyout,
+        ) {
+            model.config.widgets[index].placement.taskbar_flyout = v;
+            p.changed();
+        }
+        if let Some(v) = toggle_setting(
+            ui,
+            p,
+            "bar_open",
+            icon::MOUSE,
+            s.get("bar_open.title"),
+            s.get("bar_open.desc"),
+            open,
+        ) {
+            model.config.widgets[index].placement.taskbar_open_player = v;
+            p.changed();
+        }
+    }
     crate::settings::modules::common::wheel_volume_settings(ui, p, model, index);
     fps_setting(ui, p, model, index);
     animation_speed_setting(ui, p, model, index);

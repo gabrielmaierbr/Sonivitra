@@ -25,7 +25,7 @@ impl Instance {
             "light" => true,
             "dark" => false,
             _ if self.island.is_some() => false,
-            _ if self.on_taskbar() => !self.appearance.taskbar_dark,
+            _ if self.on_taskbar() || self.card => !self.appearance.taskbar_dark,
             _ => !self.appearance.dark,
         };
         let palette = if light { palette.light() } else { palette };

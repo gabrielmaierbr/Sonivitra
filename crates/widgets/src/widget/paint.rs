@@ -196,7 +196,9 @@ impl MediaWidget {
             cover = Rect::new(cx - small, cy - small, small * 2.0, small * 2.0);
             cover_radius = small;
         }
-        let marquee = self.bar_marquee && d.preset == "taskbar" && !self.lyrics_at.get().still;
+        let marquee = self.bar_marquee
+            && matches!(d.preset.as_str(), "taskbar" | "flyout")
+            && !self.lyrics_at.get().still;
         let since = if marquee {
             let mut m = self.marquee.borrow_mut();
             let key = format!("{}\u{1}{}", now.title, now.artist);

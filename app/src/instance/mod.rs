@@ -25,6 +25,7 @@ use crate::select::Mode;
 
 pub(crate) mod controls;
 pub(crate) mod desktop;
+pub(crate) mod flyout;
 pub(crate) mod frame;
 pub(crate) mod island;
 pub(crate) mod mouse;
@@ -36,6 +37,7 @@ pub(crate) const OVERFLOW: f32 = 56.0;
 
 /// Duração do aparecer/sumir (ver estados visuais).
 pub(crate) const FADE: Duration = Duration::from_millis(400);
+pub(crate) const CARD_FADE: Duration = Duration::from_millis(140);
 
 /// Constante de tempo das transições dos botões (aparecer, destaque, toque,
 /// tocar↔pausar): ~95% do caminho em 3×.
@@ -61,6 +63,8 @@ pub enum MouseOutcome {
     Volume(f32),
     /// A bolha da ilha foi arrastada: novo lugar na área útil, em DIP.
     IslandMoved([f32; 2]),
+    /// Clique na capa ou no nome: traz o player para a frente.
+    OpenPlayer,
 }
 
 pub struct Instance {
@@ -131,6 +135,12 @@ pub struct Instance {
     pub(crate) bar_adaptive: bool,
     pub(crate) bar_fit: Option<taskbar::BarFit>,
     pub(crate) bar_key: Option<taskbar::BarKey>,
+    /// Clicar na capa ou no nome abre o player.
+    pub(crate) open_player: bool,
+    pub(crate) pressed_track: bool,
+    /// Cartão flutuante deste widget da barra; `card`: este é o cartão.
+    pub(crate) flyout: flyout::Flyout,
+    pub(crate) card: bool,
     /// Como mostrar a romanização das letras (opção geral).
     pub romanization: Romanization,
     /// Este widget aplica a romanização (escolha do widget).
@@ -179,6 +189,12 @@ pub struct Instance {
 }
 
 /// Margem para os efeitos passarem das bordas (DIP do desenho).
+/// Clicar na capa ou no nome abre o player: na barra e no cartão dela.
+fn opens_player(config: &WidgetConfig) -> bool {
+    let p = &config.placement;
+    p.taskbar_open_player && (p.on_taskbar() || p.on_flyout())
+}
+
 pub(crate) fn overflow_of(design: &Design) -> f32 {
     // A sombra também precisa da margem para aparecer.
     if design.overflow || design.background.shadow > 0.0 {
@@ -255,6 +271,10 @@ impl Instance {
                 host.set_margin_dip(ISLAND_MARGIN);
                 (view, host)
             }
+            _ if config.placement.on_flyout() => (
+                MediaWidget::new(graphics, &config.design)?,
+                Host::create_fixed()?,
+            ),
             Some((width, ..)) => (
                 MediaWidget::new(
                     graphics,
@@ -309,7 +329,7 @@ impl Instance {
         )?;
         view.bar_order = BarOrder::parse(&config.appearance.bar_order).unwrap_or_default();
         view.bar_words = config.placement.taskbar_lyrics_words;
-        view.bar_marquee = config.placement.taskbar_marquee;
+        view.bar_marquee = config.placement.taskbar_marquee || config.placement.on_flyout();
         view.marquee_speed.set((
             config.appearance.marquee_speed,
             config.appearance.marquee_pause,
@@ -370,6 +390,10 @@ impl Instance {
             bar_adaptive: config.placement.taskbar_adaptive,
             bar_fit: None,
             bar_key: None,
+            open_player: opens_player(config),
+            pressed_track: false,
+            flyout: flyout::Flyout::new(config),
+            card: config.placement.on_flyout(),
             romanization: Romanization::Off,
             romanize: config.romanize,
             word_sync: WordSync::default(),
@@ -430,6 +454,7 @@ impl Instance {
         // Na barra, a altura é a da barra: o texto do Windows não muda o tamanho.
         let rescale = appearance.text_scale != self.appearance.text_scale && self.taskbar.is_none();
         self.appearance = *appearance;
+        self.flyout.restart();
         self.fade_window();
         self.drawn_settled = false;
         self.next_frame = Instant::now();
@@ -532,6 +557,9 @@ impl Instance {
                 self.view.set_design(graphics, &fresh)?;
             }
         }
+        self.open_player = opens_player(config);
+        // As opções mudaram: o cartão é refeito na próxima vez que abrir.
+        self.flyout = flyout::Flyout::new(config);
         self.bar_adaptive = config.placement.taskbar_adaptive;
         self.interval = frame_interval(config);
         // O acrílico do Windows é retangular: só com o formato de sempre.

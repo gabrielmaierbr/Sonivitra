@@ -912,7 +912,7 @@ impl Host {
 
     /// Visível de fato: o widget quer aparecer e, na barra, tem lugar e a
     /// barra está à mostra.
-    fn shown(&self) -> bool {
+    pub fn shown(&self) -> bool {
         self.visible
             && self
                 .taskbar

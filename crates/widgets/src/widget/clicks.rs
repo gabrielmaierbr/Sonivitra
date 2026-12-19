@@ -20,12 +20,28 @@ impl MediaWidget {
         } else {
             area
         };
+        // Na barra de tarefas, a linha fica colada na capa e no texto.
+        let (side, above) = if self.design.preset == "taskbar" {
+            (2.0, 3.0)
+        } else {
+            (6.0, 8.0)
+        };
         let hit = loose
-            || (x >= bar.x - 6.0
-                && x <= bar.right() + 6.0
-                && y >= bar.y - 8.0
+            || (x >= bar.x - side
+                && x <= bar.right() + side
+                && y >= bar.y - above
                 && y <= bar.bottom() + 8.0);
         (hit && bar.w > 0.0).then(|| ((x - bar.x) / bar.w).clamp(0.0, 1.0))
+    }
+
+    /// O ponto (DIP) está sobre a capa, o título ou o artista?
+    pub fn over_track(&self, x: f32, y: f32) -> bool {
+        let d = &self.design;
+        let on = |r: Rect| x >= r.x && x <= r.right() && y >= r.y && y <= r.bottom();
+        (d.cover.visible && on(rect(d.cover.rect)))
+            || [&d.title, &d.artist]
+                .into_iter()
+                .any(|t| t.visible && on(self.text_rect(t)))
     }
 
     /// O ponto (DIP) está sobre a letra?

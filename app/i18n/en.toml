@@ -1050,3 +1050,10 @@
 "donate.pix" = "For Brazilian banks: scan the QR code or copy the code"
 "donate.copy" = "Copy code"
 "donate.copied" = "Copied"
+
+"bar_progress.title" = "Progress bar"
+"bar_progress.desc" = "Thin line at the bottom of the widget; click or drag to seek"
+"bar_flyout.title" = "Floating card"
+"bar_flyout.desc" = "Opens when you rest the mouse on the widget, with cover, buttons and progress"
+"bar_open.title" = "Click opens the player"
+"bar_open.desc" = "On the cover, title or artist"

@@ -748,6 +748,57 @@ impl Design {
         }
     }
 
+    /// Cartão flutuante do widget da barra: capa, nome, espectro, botões e
+    /// progresso com os tempos. Não é editável.
+    pub fn flyout() -> Self {
+        let size = [380.0, 160.0];
+        let (x, right) = (124.0, 364.0);
+        let button = |cx: f32, side: f32| [cx - side / 2.0, 92.0 - side / 2.0, side, side];
+        let mut d = Self {
+            size,
+            cover: Cover {
+                visible: true,
+                rect: [16.0, 16.0, 96.0, 96.0],
+                radius: 8.0,
+                ..Cover::default()
+            },
+            title: text([x, 14.0, right - x, 24.0], 16.0, "left", true),
+            artist: text([x, 38.0, right - x, 20.0], 13.0, "left", false),
+            progress: Progress {
+                visible: true,
+                rect: [16.0, 121.0, size[0] - 32.0, 28.0],
+                times: true,
+                ..Progress::default()
+            },
+            ..Self::default()
+        };
+        d.background.opacity = 0.97;
+        d.background.radius = 12.0;
+        d.background.blur = false;
+        d.background.border_width = 1.0;
+        d.background.border_opacity = 0.3;
+        d.spectrum.visible = false;
+        d.lyrics.visible = false;
+        d.picture.visible = false;
+        let mid = (x + right) / 2.0;
+        d.buttons.previous.rect = button(mid - 46.0, 32.0);
+        d.buttons.play.rect = button(mid, 40.0);
+        d.buttons.next.rect = button(mid + 46.0, 32.0);
+        d.shuffle = Extras {
+            visible: true,
+            rect: button(mid - 92.0, 30.0),
+            locked: false,
+        };
+        d.repeat = Extras {
+            visible: true,
+            rect: button(mid + 92.0, 30.0),
+            locked: false,
+        };
+        d.sanitize();
+        d.preset = "flyout".into();
+        d
+    }
+
     /// Largura que a barra de altura `h` precisa para o título e o artista
     /// (`info`) e a letra (`lyric`, 0 = sem letra) aparecerem inteiros, com
     /// os `items` e a letra ao lado ou embaixo (`below`).
@@ -980,6 +1031,12 @@ impl Design {
             buttons: Buttons::default(),
         };
         d.sanitize();
+        if style.progress {
+            // No vão entre a capa e a borda de baixo (depois do `sanitize`,
+            // que não aceita nada tão fino).
+            d.progress.visible = true;
+            d.progress.rect = [8.0, h - 4.0, (w - 16.0).max(MIN_PART), 3.0];
+        }
         // `sanitize` não conhece este nome: o desenho da barra não vira "custom".
         d.preset = "taskbar".into();
         d

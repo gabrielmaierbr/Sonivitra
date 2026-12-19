@@ -85,6 +85,9 @@ impl Instance {
             .set(Some((level, std::time::Instant::now())));
         self.drawn_settled = false;
         self.next_frame = Instant::now();
+        if let Some(card) = self.open_card() {
+            card.show_volume(level);
+        }
     }
 
     /// Como os botões devem ficar agora (o desenho chega lá aos poucos).

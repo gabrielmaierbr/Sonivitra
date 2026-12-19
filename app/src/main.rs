@@ -531,6 +531,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             for w in widgets.iter_mut() {
                 if w.on_taskbar() {
                     w.track_taskbar();
+                    w.track_flyout(&graphics)?;
                 } else if w.is_island() {
                     w.track_island(&doubles)?;
                 } else {
@@ -546,7 +547,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         // resultado volta como evento quando o player reagir.
         for (hwnd, event) in host::take_mouse() {
             host::log_mouse(format_args!("{event:?}"));
-            let Some(i) = widgets.iter().position(|w| w.hwnd() == hwnd) else {
+            let Some(i) = widgets.iter().position(|w| w.owns(hwnd)) else {
                 continue;
             };
             let w = &mut widgets[i];
@@ -555,7 +556,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 .as_ref()
                 .and_then(|k| sources.get(k))
                 .unwrap_or(&nothing);
-            match w.on_mouse(event, source) {
+            match w.on_mouse_in(hwnd, event, source) {
                 MouseOutcome::Command(action) if source.present => {
                     println!("{}: {action:?}", source.app_id());
                     watcher.control(source.app_id(), action);
@@ -581,6 +582,14 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     {
                         w.show_volume(level);
                     }
+                }
+                // Procurar a janela leva uns milissegundos: fora do laço.
+                MouseOutcome::OpenPlayer => {
+                    let (app, title) = (source.app_id().to_string(), source.now.title.clone());
+                    std::thread::spawn(move || {
+                        let found = sonivitra_platform::apps::activate(&app, &title);
+                        println!("abrir {app}: {found:?}");
+                    });
                 }
                 MouseOutcome::IslandMoved(pos) => {
                     if let Some(saved) = config.widgets.iter_mut().find(|c| c.id == w.id) {
