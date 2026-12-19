@@ -47,6 +47,19 @@ pub(crate) fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: 
     }
     let config = model.config.widgets[index].clone();
     preview_hero_as(p, &config, false);
+    let hidden = model.config.widgets[index].hidden;
+    if let Some(v) = toggle_setting(
+        ui,
+        p,
+        "visible",
+        icon::VIEW,
+        s.get("visible.title"),
+        s.get("visible.desc"),
+        !hidden,
+    ) {
+        model.config.widgets[index].hidden = !v;
+        p.changed();
+    }
     // Nome e onde fica.
     let (_, c) = setting_card(
         ui,
@@ -62,10 +75,18 @@ pub(crate) fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: 
         p.changed();
     }
     place::surface_setting(ui, p, model, index);
+    let on_bar = model.config.widgets[index].placement.on_taskbar();
+    if on_bar {
+        place::bar_align(ui, p, model, index);
+    }
 
     // Um cartão por parte, cada uma na sua página.
     p.y += 16.0;
     for part in PARTS {
+        // Na barra não há o que travar nem deixar passar.
+        if on_bar && part == Part::Place {
+            continue;
+        }
         if nav_card(
             ui,
             p,
@@ -167,6 +188,9 @@ pub(crate) fn page_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u3
             crate::settings::modules::common::wheel_volume_settings(ui, p, model, index);
         }
         Part::Music => music_part(ui, p, model, index),
+        Part::Place if model.config.widgets[index].placement.on_taskbar() => {
+            *p.target = Some(home);
+        }
         Part::Place => place_part(ui, p, model, index),
         Part::Style => style_part(ui, p, model, index),
         Part::Behavior => behavior_part(ui, p, model, index),
@@ -219,12 +243,8 @@ fn romanize_setting(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usiz
     }
 }
 
-/// Lugar: na barra, o jeito dela; na área de trabalho, mouse e tamanho.
+/// Lugar (só na área de trabalho): travar e passagem de cliques.
 fn place_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
-    if model.config.widgets[index].placement.on_taskbar() {
-        place::bar_layout(ui, p, model, index);
-        return;
-    }
     locked_setting(ui, p, model, index);
     let s = model.strings;
     let through = model.config.widgets[index].placement.click_through;
@@ -261,12 +281,13 @@ fn locked_setting(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize)
 }
 
 /// Estilo: estilos prontos, editor, um cartão por componente e
-/// compartilhar. Na barra o desenho segue a barra: só a largura e
+/// compartilhar. Na barra o desenho segue a barra: a largura, os itens e
 /// as cores.
 fn style_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let s = model.strings;
     if model.config.widgets[index].placement.on_taskbar() {
         place::bar_width(ui, p, model, index);
+        place::bar_layout(ui, p, model, index);
         colors_settings(ui, p, model, index);
         return;
     }
@@ -293,22 +314,9 @@ fn style_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     }
 }
 
-/// Comportamento: mostrar, atalho, por cima, quadros, animações e pausa.
+/// Comportamento: atalho, por cima, quadros, animações e pausa.
 fn behavior_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let s = model.strings;
-    let hidden = model.config.widgets[index].hidden;
-    if let Some(v) = toggle_setting(
-        ui,
-        p,
-        "visible",
-        icon::VIEW,
-        s.get("visible.title"),
-        s.get("visible.desc"),
-        !hidden,
-    ) {
-        model.config.widgets[index].hidden = !v;
-        p.changed();
-    }
     // Na barra não há "por cima" nem atalho: ela já está sempre à vista.
     if !model.config.widgets[index].placement.on_taskbar() {
         let accept = model.config.widgets[index].placement.peek;
@@ -354,7 +362,7 @@ fn behavior_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) 
             "bar_flyout",
             icon::ALBUM,
             s.get("bar_flyout.title"),
-            s.get("bar_flyout.desc"),
+            "",
             flyout,
         ) {
             model.config.widgets[index].placement.taskbar_flyout = v;

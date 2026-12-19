@@ -370,7 +370,7 @@
 
 "nav.island" = "Ilha dinâmica"
 "island.title" = "Ilha dinâmica"
-"island.on" = "Usar a ilha"
+"island.on" = "Mostrar ilha"
 "island.look" = "Aparência"
 "island.mode.title" = "Formato"
 "island.mode.desc" = ""
@@ -1054,6 +1054,5 @@
 "bar_progress.title" = "Barra de progresso"
 "bar_progress.desc" = "Linha fina embaixo do widget; clique ou arraste para mudar a posição"
 "bar_flyout.title" = "Cartão flutuante"
-"bar_flyout.desc" = "Abre ao parar o mouse sobre o widget, com capa, botões e progresso"
 "bar_open.title" = "Clique abre o player"
 "bar_open.desc" = "Na capa, no título ou no artista"

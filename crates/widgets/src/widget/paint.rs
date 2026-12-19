@@ -180,21 +180,10 @@ impl MediaWidget {
         let ring = d.cover.ring && d.round_cover();
         let mut ring_len = 0.0;
         if ring {
-            // A capa encolhe o que for preciso para o anel caber no widget.
-            let (cx, cy) = (cover.x + cover.w / 2.0, cover.y + cover.h / 2.0);
-            let r = cover.w.min(cover.h) / 2.0;
-            let room =
-                cx.min(cy).min(w - cx).min(h - cy) - r - spectrum::ring::RING_GAP + self.overflow;
-            // Com a margem dos efeitos, as barras podem ser mais longas.
-            let share = if self.overflow > 0.0 {
-                0.5
-            } else {
-                spectrum::ring::RING_SHARE
-            };
-            let small = r.min((room + r) / (1.0 + share)).max(r * 0.6);
-            ring_len = (small * share).min(room + r - small).max(4.0);
-            cover = Rect::new(cx - small, cy - small, small * 2.0, small * 2.0);
-            cover_radius = small;
+            let (inner, len) = spectrum::ring::fit(cover);
+            cover = inner;
+            cover_radius = inner.w / 2.0;
+            ring_len = len;
         }
         let marquee = self.bar_marquee
             && matches!(d.preset.as_str(), "taskbar" | "flyout")

@@ -76,8 +76,8 @@ pub(crate) fn bar_width(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: 
     p.changed();
 }
 
-/// O widget na barra: alinhamento, itens, capa, rolagem e fontes.
-pub(crate) fn bar_layout(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+/// Em que parte do espaço livre da barra o widget fica.
+pub(crate) fn bar_align(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let s = model.strings;
     let wp = &model.config.widgets[index].placement;
     let aligns = ["start", "center", "end"];
@@ -102,6 +102,11 @@ pub(crate) fn bar_layout(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index:
         model.config.widgets[index].placement.taskbar_align = aligns[i].into();
         p.changed();
     }
+}
+
+/// O widget na barra: itens, progresso, capa, rolagem e fontes.
+pub(crate) fn bar_layout(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    let s = model.strings;
     bar_items(ui, p, model, index);
     if let Some(v) = toggle_setting(
         ui,

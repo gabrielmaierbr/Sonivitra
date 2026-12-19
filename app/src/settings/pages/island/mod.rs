@@ -191,6 +191,19 @@ pub(crate) fn page_island_one(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, w
         let w = model.config.widgets[index].clone();
         preview_hero(p, &w);
     }
+    // Ligar e desligar só esconde: as opções ficam guardadas.
+    if let Some(v) = toggle_setting(
+        ui,
+        p,
+        "island_on",
+        icon::ISLAND,
+        s.get("island.on"),
+        s.get("island.on_desc"),
+        !model.config.widgets[index].hidden,
+    ) {
+        model.config.widgets[index].hidden = !v;
+        p.changed();
+    }
     // Nome da ilha.
     let (_, c) = setting_card(
         ui,
@@ -204,19 +217,6 @@ pub(crate) fn page_island_one(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, w
     let name = model.config.widgets[index].name.clone();
     if let Some(new_name) = ui.text_box(id("island.name"), r, &name, 40) {
         model.config.widgets[index].name = new_name;
-        p.changed();
-    }
-    // Ligar e desligar só esconde: as opções ficam guardadas.
-    if let Some(v) = toggle_setting(
-        ui,
-        p,
-        "island_on",
-        icon::ISLAND,
-        s.get("island.on"),
-        s.get("island.on_desc"),
-        !model.config.widgets[index].hidden,
-    ) {
-        model.config.widgets[index].hidden = !v;
         p.changed();
     }
 

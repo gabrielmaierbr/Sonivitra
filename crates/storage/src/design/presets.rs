@@ -1035,7 +1035,12 @@ impl Design {
             // No vão entre a capa e a borda de baixo (depois do `sanitize`,
             // que não aceita nada tão fino).
             d.progress.visible = true;
-            d.progress.rect = [8.0, h - 4.0, (w - 16.0).max(MIN_PART), 3.0];
+            // Começa junto com o primeiro item.
+            let x = match items.first().map(String::as_str) {
+                Some("cover") => d.cover.rect[0],
+                _ => pad,
+            };
+            d.progress.rect = [x, h - 4.0, (w - 8.0 - x).max(MIN_PART), 3.0];
         }
         // `sanitize` não conhece este nome: o desenho da barra não vira "custom".
         d.preset = "taskbar".into();
