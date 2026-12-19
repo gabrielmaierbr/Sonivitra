@@ -827,6 +827,16 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 w.invalidate();
             }
         }
+        // Barra: a largura adaptativa segue a música e a letra.
+        let mut refit = false;
+        for w in &mut widgets {
+            if let Some(s) = w.source_key.as_ref().and_then(|k| sources.get(k)) {
+                refit |= w.fit_taskbar(s);
+            }
+        }
+        if refit {
+            place_on_taskbar(&mut widgets, &graphics, bar.as_ref())?;
+        }
         if last_capture_check.elapsed() >= Duration::from_secs(1) {
             last_capture_check = Instant::now();
             for s in sources.values_mut() {

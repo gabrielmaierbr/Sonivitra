@@ -748,21 +748,57 @@ impl Design {
         }
     }
 
-    /// Desenho para a barra de tarefas: altura da barra, capa quadrada à
-    /// esquerda, título e artista em duas linhas e um espectro pequeno à
-    /// direita (dando lugar aos botões quando eles ficam fixos). Calculado a
-    /// cada mudança de tamanho; não é editável.
+    /// Largura que a barra de altura `h` precisa para o título e o artista
+    /// (`info`) e a letra (`lyric`, 0 = sem letra) aparecerem inteiros, com
+    /// os `items` e a letra ao lado ou embaixo (`below`).
+    pub fn taskbar_fit(h: f32, items: &[String], info: f32, lyric: f32, below: bool) -> f32 {
+        let h = h.max(MIN_PART * 2.0);
+        let has = |k: &str| items.iter().any(|i| i == k);
+        let text = if !has("text") {
+            0.0
+        } else if lyric <= 0.0 {
+            info
+        } else if below {
+            info.max(lyric)
+        } else {
+            info.max(MIN_PART * 4.0) + BAR_GAP + lyric.max(40.0)
+        };
+        // Com menos que isto, o espectro sairia.
+        let text = if has("text") && has("spectrum") {
+            text.max(BAR_TEXT_MIN)
+        } else {
+            text
+        };
+        // O espectro e os botões crescem com a largura, até um limite: a
+        // conta se acerta em poucas voltas.
+        let mut w = 800.0f32;
+        for _ in 0..24 {
+            let rest: f32 = items
+                .iter()
+                .map(|k| match k.as_str() {
+                    "cover" => h - 2.0 * bar_pad(h) + BAR_GAP,
+                    "controls" => bar_controls(w, h) + BAR_GAP,
+                    "spectrum" => bar_spectrum(w) + BAR_GAP,
+                    _ => 0.0,
+                })
+                .sum();
+            w = 2.0 * bar_pad(h) + rest + text;
+        }
+        w.ceil()
+    }
+
     /// Desenho para a barra de tarefas: os itens de `items` (`cover`,
     /// `text`, `spectrum`, `controls`) lado a lado, nessa ordem; o texto fica
-    /// com o que sobra. Com `lyrics`, a segunda linha mostra a linha cantada.
-    /// Widget da barra de tarefas com os itens na ordem dada.
+    /// com o que sobra. Com `lyrics`, a letra vai ao lado do título e do
+    /// artista ou embaixo do título. Calculado a cada mudança de tamanho; não
+    /// é editável.
     pub fn taskbar(w: f32, h: f32, items: &[String], lyrics: bool, style: BarStyle) -> Self {
         let fonts = style.fonts;
         let w = w.max(MIN_PART * 4.0);
         let h = h.max(MIN_PART * 2.0);
         let has = |k: &str| items.iter().any(|i| i == k);
-        let pad = (h * 0.1).clamp(2.0, 6.0);
-        let gap = 8.0;
+        let pad = bar_pad(h);
+        let gap = BAR_GAP;
         let cover_w = h - 2.0 * pad;
         // Capa menor que o espaço dela: centrada nele.
         let cover_side = if style.cover_size > 0.0 {
@@ -770,8 +806,8 @@ impl Design {
         } else {
             cover_w
         };
-        let controls_w = (h * 2.2).min(w * 0.4);
-        let spectrum_w = (w * 0.22).clamp(36.0, 80.0);
+        let controls_w = bar_controls(w, h);
+        let spectrum_w = bar_spectrum(w);
         let width = |k: &str, spectrum: bool| match k {
             "cover" => cover_w,
             "controls" => controls_w,
@@ -786,7 +822,8 @@ impl Design {
                 .sum()
         };
         // O espectro só entra se sobrar lugar para o texto ser lido.
-        let spectrum = has("spectrum") && (!has("text") || w - 2.0 * pad - fixed(true) >= 110.0);
+        let spectrum =
+            has("spectrum") && (!has("text") || w - 2.0 * pad - fixed(true) >= BAR_TEXT_MIN - 0.5);
         let text_w = (w - 2.0 * pad - fixed(spectrum)).max(MIN_PART);
         let mut x = pad;
         let mut place = std::collections::HashMap::new();
@@ -819,7 +856,14 @@ impl Design {
         // escolha do usuário, não depende da largura.
         let split = lyrics && !style.below;
         let info_w = if split && style.info_w > 0.0 {
-            style.info_w.min(text_w - 40.0).max(MIN_PART * 4.0)
+            // Sabendo o que a letra precisa, o nome fica com o resto, e com
+            // quase metade se não couber tudo.
+            let most = if style.lyric_w > 0.0 {
+                (text_w - gap - style.lyric_w).max(text_w * 0.45)
+            } else {
+                text_w - 40.0
+            };
+            style.info_w.min(most).max(MIN_PART * 4.0)
         } else if split {
             (text_w * 0.38).clamp(96.0, 170.0)
         } else {
@@ -940,4 +984,21 @@ impl Design {
         d.preset = "taskbar".into();
         d
     }
+}
+
+/// Entre os itens do widget da barra.
+const BAR_GAP: f32 = 8.0;
+/// Menos que isto para o texto, e o espectro dá lugar a ele.
+const BAR_TEXT_MIN: f32 = 110.0;
+
+fn bar_pad(h: f32) -> f32 {
+    (h * 0.1).clamp(2.0, 6.0)
+}
+
+fn bar_controls(w: f32, h: f32) -> f32 {
+    (h * 2.2).min(w * 0.4)
+}
+
+fn bar_spectrum(w: f32) -> f32 {
+    (w * 0.22).clamp(36.0, 80.0)
 }

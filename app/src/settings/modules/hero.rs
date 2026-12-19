@@ -86,6 +86,19 @@ pub(crate) fn paint_hero(
         );
         return;
     }
+    // Na barra de tarefas, com o desenho e a largura que ele tem nela.
+    if config.placement.on_taskbar() {
+        let _ = previews.draw_taskbar(
+            graphics,
+            ui.frame,
+            config,
+            r,
+            model.config.lyrics.enabled,
+            s.get("preview.title"),
+            s.get("preview.artist"),
+        );
+        return;
+    }
     let m = (r.h * 0.09).max(8.0);
     let area = Rect::new(r.x + 24.0, r.y + m, r.w - 48.0, r.h - 2.0 * m);
     let _ = previews.draw_current(

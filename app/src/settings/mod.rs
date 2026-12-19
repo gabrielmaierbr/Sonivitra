@@ -584,6 +584,7 @@ impl Settings {
             ui.frame.push_fade(ease);
         }
         self.previews.system_light = !ui.theme.dark;
+        self.previews.bar_light = !self.system.taskbar_dark;
         let mut page = PageCtx {
             x: col_x,
             w: col_w,
@@ -811,7 +812,10 @@ impl Part {
         if self.in_style() {
             Page::Part(wid, Part::Style)
         } else {
-            parent_page(config, wid)
+            match parent_page(config, wid) {
+                Page::Widgets => Page::Widget(wid),
+                home => home,
+            }
         }
     }
 
@@ -862,6 +866,7 @@ impl Part {
     }
 }
 
+/// A lista (ou a página da ilha ou da janela do OBS) acima de um widget.
 fn parent_page(config: &sonivitra_storage::Config, wid: u32) -> Page {
     match config.widgets.iter().find(|w| w.id == wid) {
         Some(w) if w.placement.on_island() => Page::IslandOne(wid),

@@ -142,6 +142,9 @@ pub struct BarStyle {
     /// Largura do título e do artista com a letra ao lado, em DIP; 0 =
     /// automática.
     pub info_w: f32,
+    /// Largura que a letra ao lado precisa, em DIP; com ela, o título e o
+    /// artista cedem lugar quando não cabe tudo. 0 = não se sabe.
+    pub lyric_w: f32,
     /// Capa redonda.
     pub round_cover: bool,
     /// Capa girando como um disco.
@@ -1142,6 +1145,46 @@ mod tests {
                 .cover
                 .visible
         );
+    }
+
+    #[test]
+    fn barra_adaptativa_cabe_o_texto() {
+        let items = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        for list in [
+            items(&["text"]),
+            items(&["cover", "text", "spectrum"]),
+            items(&["cover", "text", "spectrum", "controls"]),
+        ] {
+            for (info, lyric) in [(40.0, 0.0), (180.0, 0.0), (90.0, 260.0), (240.0, 150.0)] {
+                for below in [false, true] {
+                    let style = BarStyle {
+                        below,
+                        info_w: info,
+                        lyric_w: lyric,
+                        ..BarStyle::default()
+                    };
+                    let lyrics = lyric > 0.0;
+                    let w = Design::taskbar_fit(48.0, &list, info, lyric, below);
+                    let d = Design::taskbar(w, 48.0, &list, lyrics, style);
+                    assert!(
+                        d.title.rect[2] >= info - 0.5,
+                        "{list:?} {info} {lyric} {below}"
+                    );
+                    if lyrics {
+                        assert!(d.lyrics.rect[2] >= lyric - 0.5, "{list:?} {info} {lyric}");
+                    }
+                    assert_eq!(d.spectrum.visible, list.iter().any(|i| i == "spectrum"));
+                }
+            }
+        }
+        // Sem espaço para tudo, o nome cede e a letra continua à vista.
+        let style = BarStyle {
+            info_w: 400.0,
+            lyric_w: 400.0,
+            ..BarStyle::default()
+        };
+        let d = Design::taskbar(400.0, 48.0, &items(&["text"]), true, style);
+        assert!(d.title.rect[2] < 200.0 && d.lyrics.rect[2] > 180.0);
     }
 
     #[test]

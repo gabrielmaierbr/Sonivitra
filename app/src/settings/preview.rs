@@ -1,7 +1,7 @@
 //! Prévias dos widgets dentro da central, desenhadas pelo mesmo código que
 //! desenha o widget na área de trabalho.
 
-use sonivitra_render::{Frame, Graphics, Rect};
+use sonivitra_render::{Color, Frame, Graphics, Rect};
 use sonivitra_storage::portable::catalog;
 use sonivitra_storage::{Design, WidgetConfig};
 use sonivitra_widgets::palette::Palette;
@@ -21,6 +21,8 @@ pub struct Previews {
     pub levels: Vec<f32>,
     /// Windows em modo claro (para a prévia de quem segue o Windows).
     pub system_light: bool,
+    /// Barra de tarefas em modo claro (tem tema próprio no Windows).
+    pub bar_light: bool,
     /// Prévias das galerias já desenhadas, por (galeria, índice): o que as
     /// gerou (tamanho, nitidez, tema e textos) e a imagem.
     thumbs: std::collections::HashMap<(u8, usize), (String, sonivitra_render::Snapshot)>,
@@ -51,6 +53,7 @@ impl Previews {
             saved: Vec::new(),
             levels,
             system_light: false,
+            bar_light: false,
             lyrics_sample: None,
             thumbs: std::collections::HashMap::new(),
         })
@@ -166,6 +169,126 @@ impl Previews {
         let result = self.draw(frame, &view, &palette, area, title, artist, max_scale);
         self.current = Some(view);
         Ok(result)
+    }
+
+    /// Desenha o widget da barra de `config` numa barra de tarefas no pé de
+    /// `area`, entre os aplicativos e a bandeja, no alinhamento escolhido.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_taskbar(
+        &mut self,
+        graphics: &Graphics,
+        frame: &Frame<'_>,
+        config: &WidgetConfig,
+        area: Rect,
+        lyrics: bool,
+        title: &str,
+        artist: &str,
+    ) -> windows::core::Result<()> {
+        use crate::instance::taskbar::{BarFit, bar_design};
+        const BAR_H: f32 = 48.0;
+        /// Lugar dos aplicativos e da bandeja, dos lados.
+        const APPS: f32 = 148.0;
+        const TRAY: f32 = 84.0;
+        let wp = &config.placement;
+        let style = wp.bar_style();
+        let lyrics = lyrics && wp.taskbar_lyrics;
+        let mut width = wp.taskbar_width;
+        let mut design = bar_design((width, BAR_H), &wp.taskbar_items, lyrics, style, None);
+        let mut view = match self.current.take() {
+            Some(mut v) => {
+                v.set_design(graphics, &design)?;
+                v
+            }
+            None => MediaWidget::new(graphics, &design)?,
+        };
+        if wp.taskbar_adaptive {
+            let now = NowPlaying {
+                title: title.into(),
+                artist: artist.into(),
+                lyrics: self.lyrics_sample.as_ref().map(|(_, l)| l.clone()),
+                ..Default::default()
+            };
+            let fit = BarFit::of(
+                &view,
+                &now,
+                Default::default(),
+                &wp.taskbar_items,
+                lyrics,
+                style,
+            );
+            width = fit.width;
+            design = bar_design((width, BAR_H), &wp.taskbar_items, lyrics, style, Some(fit));
+            view.set_design(graphics, &design)?;
+        }
+        view.bar_order = BarOrder::parse(&config.appearance.bar_order).unwrap_or_default();
+        view.controls = crate::instance::controls::controls_for(config);
+        view.bar_marquee = false;
+        let light = match config.appearance.theme.as_str() {
+            "light" => true,
+            "dark" => false,
+            _ => self.bar_light,
+        };
+        let palette = if light {
+            Palette::brand().light()
+        } else {
+            Palette::brand()
+        }
+        .with_custom(&config.appearance.custom);
+
+        // Ampliada quando cabe; uma largura grande encolhe a barra toda.
+        let k = (area.w / (APPS + width + TRAY))
+            .min(1.4)
+            .min(area.h * 0.5 / BAR_H);
+        let bar = Rect::new(area.x, area.bottom() - BAR_H * k, area.w, BAR_H * k);
+        let outline = crate::settings::modules::scenery::rounded_outline(
+            area,
+            crate::settings::ui::radius::CARD,
+        );
+        let clipped = frame.push_shape_clip(&outline);
+        let (back, mark) = if self.bar_light {
+            (
+                Color::rgba(0xEE, 0xF0, 0xF6, 0.94),
+                Color::rgba(0x20, 0x20, 0x30, 0.22),
+            )
+        } else {
+            (
+                Color::rgba(0x1B, 0x1A, 0x26, 0.94),
+                Color::rgba(0xFF, 0xFF, 0xFF, 0.20),
+            )
+        };
+        frame.fill_rect(bar, back);
+        let cy = bar.y + bar.h / 2.0;
+        for i in 0..3 {
+            let x = bar.x + (14.0 + i as f32 * 42.0) * k;
+            frame.fill_round_rect(
+                Rect::new(x, cy - 12.0 * k, 24.0 * k, 24.0 * k),
+                5.0 * k,
+                mark,
+            );
+        }
+        for dy in [-9.0, 3.0] {
+            let w = 52.0 * k;
+            frame.fill_round_rect(
+                Rect::new(bar.right() - 14.0 * k - w, cy + dy * k, w, 6.0 * k),
+                3.0 * k,
+                mark,
+            );
+        }
+        if clipped {
+            frame.pop_shape_clip();
+        }
+        let free = (bar.w - (APPS + TRAY + width) * k).max(0.0);
+        let x = bar.x
+            + APPS * k
+            + match wp.taskbar_align.as_str() {
+                "start" => 0.0,
+                "center" => free / 2.0,
+                _ => free,
+            };
+        let spot = Rect::new(x, bar.y, width * k, bar.h);
+        self.draw(frame, &view, &palette, spot, title, artist, k);
+        self.current = Some(view);
+        Ok(())
     }
 
     /// Desenha a ilha recolhida de `config` como ela fica na tela: `area`

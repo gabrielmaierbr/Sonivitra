@@ -261,10 +261,12 @@ fn locked_setting(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize)
 }
 
 /// Estilo: estilos prontos, editor, um cartão por componente e
-/// compartilhar. Na barra o desenho segue a barra: só as cores.
+/// compartilhar. Na barra o desenho segue a barra: só a largura e
+/// as cores.
 fn style_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let s = model.strings;
     if model.config.widgets[index].placement.on_taskbar() {
+        place::bar_width(ui, p, model, index);
         colors_settings(ui, p, model, index);
         return;
     }

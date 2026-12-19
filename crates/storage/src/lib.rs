@@ -561,6 +561,10 @@ pub struct Placement {
     /// Na barra: largura pedida e mínima (abaixo dela o widget some), em DIP.
     pub taskbar_width: f32,
     pub taskbar_min: f32,
+    /// Na barra: largura do tamanho do nome, do artista e da letra (a
+    /// pedida fica guardada).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub taskbar_adaptive: bool,
     /// Na barra: `start` (junto aos aplicativos), `center` ou `end` (junto à
     /// bandeja), dentro do espaço livre.
     pub taskbar_align: String,
@@ -653,6 +657,8 @@ pub const BAR_FONT: (f32, f32) = (8.0, 22.0);
 pub const BAR_COVER: (f32, f32) = (40.0, 100.0);
 /// Largura manual do título e do artista na barra, em DIP.
 pub const BAR_INFO: (f32, f32) = (60.0, 400.0);
+/// Largura do widget na barra, em DIP.
+pub const BAR_WIDTH: (f32, f32) = (120.0, 800.0);
 /// Ocultar sem música: de 0,1 s a 1 min, com uma casa decimal.
 pub const IDLE_LIMITS: (f32, f32) = (0.1, 60.0);
 
@@ -699,6 +705,7 @@ impl Placement {
             below: self.taskbar_lyrics_place == "below",
             left: self.taskbar_lyrics_align == "left",
             info_w: self.taskbar_info_width,
+            lyric_w: 0.0,
             round_cover: self.taskbar_round_cover,
             spin_cover: self.taskbar_spin_cover,
             cover_ring: self.taskbar_cover_ring && self.taskbar_round_cover,
@@ -734,7 +741,8 @@ impl Placement {
             }
         });
         let ok = |v: f32, d: f32| if v.is_finite() { v } else { d };
-        self.taskbar_width = ok(self.taskbar_width, d.taskbar_width).clamp(120.0, 800.0);
+        self.taskbar_width =
+            ok(self.taskbar_width, d.taskbar_width).clamp(BAR_WIDTH.0, BAR_WIDTH.1);
         self.taskbar_min = ok(self.taskbar_min, d.taskbar_min).clamp(80.0, self.taskbar_width);
         self.taskbar_info_width =
             if self.taskbar_info_width.is_finite() && self.taskbar_info_width > 0.0 {
@@ -773,6 +781,7 @@ impl Default for Placement {
             surface: "desktop".into(),
             taskbar_width: 360.0,
             taskbar_min: 160.0,
+            taskbar_adaptive: false,
             taskbar_align: "end".into(),
             taskbar_items: default_bar_items(),
             taskbar_lyrics: false,

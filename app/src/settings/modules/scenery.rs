@@ -9,7 +9,7 @@ fn rgb(hex: u32) -> Color {
 }
 
 /// Retângulo de cantos arredondados como polígono (para recortar).
-fn rounded_outline(r: Rect, radius: f32) -> Vec<(f32, f32)> {
+pub(crate) fn rounded_outline(r: Rect, radius: f32) -> Vec<(f32, f32)> {
     let radius = radius.min(r.w / 2.0).min(r.h / 2.0);
     let corners = [
         (r.right() - radius, r.y + radius, -90.0f32),

@@ -11,6 +11,40 @@ use crate::palette::{Palette, mix};
 use crate::widget::{MediaWidget, NowPlaying};
 
 impl MediaWidget {
+    /// Larguras para mostrar inteiros o título e o artista, e a letra: a da
+    /// linha mais comprida, para o widget não mudar de tamanho a cada linha
+    /// (0 = a música não tem letra com tempos).
+    pub fn bar_needs(&self, now: &NowPlaying, roman: Romanization) -> (f32, f32) {
+        const ROOM: f32 = 100_000.0;
+        let info = self
+            .title
+            .measure(&now.title, ROOM)
+            .0
+            .max(self.artist.measure(&now.artist, ROOM).0);
+        let lyric = now
+            .lyrics
+            .as_deref()
+            .filter(|l| l.sync != sonivitra_lyrics::Sync::None)
+            .map_or(0.0, |l| {
+                l.lines
+                    .iter()
+                    .map(|line| {
+                        let text = || self.lyrics.measure(&line.text, ROOM).0;
+                        match (roman, line.roman.as_deref()) {
+                            (Romanization::Only, Some(r)) => self.lyrics.measure(r, ROOM).0,
+                            (Romanization::Both, Some(r)) => {
+                                text().max(self.roman.measure(r, ROOM).0)
+                            }
+                            _ => text(),
+                        }
+                    })
+                    .fold(0.0, f32::max)
+            });
+        // Uma folga: medido e desenhado podem diferir numa fração.
+        let pad = |v: f32| if v > 0.0 { v.ceil() + 2.0 } else { 0.0 };
+        (pad(info), pad(lyric))
+    }
+
     /// Barra de tarefas: só a linha cantada. Com espaço, ela fica ao lado do
     /// título e do artista; sem espaço, no lugar do artista, que volta sem
     /// letra (ou num trecho sem canto).

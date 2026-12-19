@@ -127,6 +127,10 @@ pub struct Instance {
     pub(crate) bar_items: Vec<String>,
     pub(crate) bar_lyrics: bool,
     pub(crate) bar_style: BarStyle,
+    /// Largura do tamanho do texto, o que ele pede e a música medida.
+    pub(crate) bar_adaptive: bool,
+    pub(crate) bar_fit: Option<taskbar::BarFit>,
+    pub(crate) bar_key: Option<taskbar::BarKey>,
     /// Como mostrar a romanização das letras (opção geral).
     pub romanization: Romanization,
     /// Este widget aplica a romanização (escolha do widget).
@@ -363,6 +367,9 @@ impl Instance {
             bar_items: config.placement.taskbar_items.clone(),
             bar_lyrics: config.placement.taskbar_lyrics,
             bar_style: config.placement.bar_style(),
+            bar_adaptive: config.placement.taskbar_adaptive,
+            bar_fit: None,
+            bar_key: None,
             romanization: Romanization::Off,
             romanize: config.romanize,
             word_sync: WordSync::default(),
@@ -518,12 +525,14 @@ impl Instance {
             self.bar_items = items.clone();
             self.bar_lyrics = lyrics;
             self.bar_style = style;
+            self.bar_key = None;
             if self.taskbar.is_some() {
                 let [w, h] = self.view.design().size;
-                let fresh = Design::taskbar(w, h, &self.bar_items, lyrics, style);
+                let fresh = self.bar_design((w, h));
                 self.view.set_design(graphics, &fresh)?;
             }
         }
+        self.bar_adaptive = config.placement.taskbar_adaptive;
         self.interval = frame_interval(config);
         // O acrílico do Windows é retangular: só com o formato de sempre.
         let blur = config.design.background.blur

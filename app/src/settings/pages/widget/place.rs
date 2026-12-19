@@ -5,7 +5,6 @@ use sonivitra_render::Rect;
 
 use crate::settings::modules::card::{card_height, card_text};
 use crate::settings::modules::combo::combo_setting;
-use crate::settings::modules::slider::slider_setting;
 use crate::settings::modules::toggle::toggle_setting;
 use crate::settings::ui::{Ui, icon, id};
 use crate::settings::{Model, PageCtx};
@@ -40,31 +39,46 @@ pub(crate) fn surface_setting(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, i
     }
 }
 
-/// O widget na barra: largura, alinhamento, itens, capa, rolagem e fontes.
-pub(crate) fn bar_layout(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+/// Largura na barra: adaptativa (do tamanho do nome e da letra) ou de 120 a
+/// 800, de 10 em 10.
+pub(crate) fn bar_width(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    use crate::settings::modules::slider::{AutoSlider, auto_slider_setting};
     let s = model.strings;
     let wp = &model.config.widgets[index].placement;
-    // Qualquer largura de 120 a 800, de 10 em 10.
-    let (lo, hi) = (120.0f32, 800.0f32);
+    let (lo, hi) = sonivitra_storage::BAR_WIDTH;
     let width = wp.taskbar_width.clamp(lo, hi);
     let label = s.fmt("width.value", &[("n", &format!("{width:.0}"))]);
-    if let Some(v) = slider_setting(
+    let Some(change) = auto_slider_setting(
         ui,
         p,
         "bar_width",
         icon::RESIZE,
         s.get("width.title"),
+        s.get("width.adaptive"),
         &label,
+        wp.taskbar_adaptive,
         (width - lo) / (hi - lo),
         10.0 / (hi - lo),
-    ) {
-        let w = ((lo + v * (hi - lo)) / 10.0).round() * 10.0;
-        let wp = &mut model.config.widgets[index].placement;
-        wp.taskbar_width = w;
-        // Abaixo da metade fica apertado demais: melhor sumir.
-        wp.taskbar_min = (w * 0.5).max(120.0).min(w);
-        p.changed();
+    ) else {
+        return;
+    };
+    let wp = &mut model.config.widgets[index].placement;
+    match change {
+        AutoSlider::Auto(on) => wp.taskbar_adaptive = on,
+        AutoSlider::Value(v) => {
+            let w = ((lo + v * (hi - lo)) / 10.0).round() * 10.0;
+            wp.taskbar_adaptive = false;
+            wp.taskbar_width = w;
+            // Abaixo da metade fica apertado demais: melhor sumir.
+            wp.taskbar_min = (w * 0.5).max(120.0).min(w);
+        }
     }
+    p.changed();
+}
+
+/// O widget na barra: alinhamento, itens, capa, rolagem e fontes.
+pub(crate) fn bar_layout(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    let s = model.strings;
     let wp = &model.config.widgets[index].placement;
     let aligns = ["start", "center", "end"];
     let options: Vec<String> = ["bar_align.start", "bar_align.center", "bar_align.end"]
