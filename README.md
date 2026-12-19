@@ -40,7 +40,7 @@ Electron. Available in **English**, **Spanish** and **Brazilian Portuguese**.
 | **Advanced editor** | Move, resize and rotate every element (cover, title, artist, spectrum, lyrics, buttons, your own picture or GIF) with snapping and undo. |
 | **Lyrics** | Synced lyrics with syllable highlight when the source has it, romanization for Japanese, Chinese, Korean and Cyrillic (Russian, Ukrainian, Belarusian, Bulgarian, Serbian, Macedonian), and an optional line on the taskbar. |
 | **Colors and shape** | Taken from the album cover, the wallpaper or the Sonivitra palette, with a custom color for any element, light or dark theme, background shapes, border and shadow. |
-| **Placement** | As many widgets as you like, on any monitor, on the desktop or over a free spot of the taskbar. They stay behind your windows and survive *Show desktop*. Duplicate one to start a variation. |
+| **Placement** | As many widgets as you like, on any monitor, on the desktop or over a free spot of the taskbar. They stay behind your windows and survive *Show desktop*. On the taskbar, the widget can follow the width of its text, show a thin progress line and open a card with the controls on hover. Duplicate one to start a variation. |
 | **Your way** | Global shortcuts (with a warning before taking a key from another action), lyrics delay, scrolling text speed, volume step for the mouse wheel, and a full backup of everything in one file. |
 | **Light on resources** | Pauses when a game or video goes full screen, and nothing is captured while no widget follows an app. |
 

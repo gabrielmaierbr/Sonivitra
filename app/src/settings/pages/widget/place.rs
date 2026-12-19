@@ -104,7 +104,7 @@ pub(crate) fn bar_align(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: 
     }
 }
 
-/// O widget na barra: itens, progresso, capa, rolagem e fontes.
+/// O widget na barra: itens e progresso.
 pub(crate) fn bar_layout(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let s = model.strings;
     bar_items(ui, p, model, index);
@@ -120,6 +120,17 @@ pub(crate) fn bar_layout(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index:
         model.config.widgets[index].placement.taskbar_progress = v;
         p.changed();
     }
+}
+
+/// A capa está entre os itens da barra?
+pub(crate) fn bar_has_cover(model: &Model, index: usize) -> bool {
+    let wp = &model.config.widgets[index].placement;
+    wp.taskbar_items.iter().any(|k| k == "cover")
+}
+
+/// Capa na barra: formato, giro, espectro em volta e tamanho.
+pub(crate) fn bar_cover(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    let s = model.strings;
     let wp = &model.config.widgets[index].placement;
     if wp.taskbar_items.iter().any(|k| k == "cover")
         && let Some(v) = toggle_setting(
@@ -195,6 +206,12 @@ pub(crate) fn bar_layout(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index:
             p.changed();
         }
     }
+}
+
+/// Texto na barra: tamanhos e rolagem do que não cabe.
+pub(crate) fn bar_text(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    let s = model.strings;
+    bar_fonts(ui, p, model, index);
     let wp = &model.config.widgets[index].placement;
     if let Some(v) = toggle_setting(
         ui,
@@ -211,7 +228,6 @@ pub(crate) fn bar_layout(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index:
     if model.config.widgets[index].placement.taskbar_marquee {
         crate::settings::modules::common::marquee_settings(ui, p, model, index);
     }
-    bar_fonts(ui, p, model, index);
 }
 
 /// A letra na barra: mostrar, por palavra, ao lado ou embaixo, alinhamento

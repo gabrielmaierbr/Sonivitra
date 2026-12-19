@@ -194,6 +194,12 @@ pub(crate) fn page_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u3
         Part::Place => place_part(ui, p, model, index),
         Part::Style => style_part(ui, p, model, index),
         Part::Behavior => behavior_part(ui, p, model, index),
+        Part::Cover if model.config.widgets[index].placement.on_taskbar() => {
+            place::bar_cover(ui, p, model, index);
+        }
+        Part::Text if model.config.widgets[index].placement.on_taskbar() => {
+            place::bar_text(ui, p, model, index);
+        }
         Part::Cover => style::cover_settings(ui, p, model, index),
         Part::Text => style::text_settings(ui, p, model, index),
         Part::Spectrum => style::spectrum_settings(ui, p, model, index),
@@ -282,23 +288,30 @@ fn locked_setting(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize)
 
 /// Estilo: estilos prontos, editor, um cartão por componente e
 /// compartilhar. Na barra o desenho segue a barra: a largura, os itens e
-/// as cores.
+/// só a capa, o texto e as cores.
 fn style_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let s = model.strings;
-    if model.config.widgets[index].placement.on_taskbar() {
+    let on_bar = model.config.widgets[index].placement.on_taskbar();
+    if on_bar {
         place::bar_width(ui, p, model, index);
         place::bar_layout(ui, p, model, index);
-        colors_settings(ui, p, model, index);
-        return;
+    } else {
+        style::style_header(ui, p, model, index);
+        style::opacity_setting(ui, p, model, index);
+        style::size_setting(ui, p, model, index);
     }
-    style::style_header(ui, p, model, index);
-    style::opacity_setting(ui, p, model, index);
-    style::size_setting(ui, p, model, index);
     section(ui, p, s.get("part.components"));
     let wid = model.config.widgets[index].id;
     for part in Part::COMPONENTS {
         // Ninguém clica na janela do OBS: ela não tem botões.
         if part == Part::Buttons && model.config.widgets[index].placement.on_obs() {
+            continue;
+        }
+        // Na barra, o resto segue a barra.
+        if on_bar
+            && !(part == Part::Cover && place::bar_has_cover(model, index)
+                || matches!(part, Part::Text | Part::Colors))
+        {
             continue;
         }
         if nav_card(

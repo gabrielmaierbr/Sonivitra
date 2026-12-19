@@ -882,7 +882,7 @@
 "lyrics_defaults.follows" = "Sigue lo predeterminado"
 "lyrics_defaults.own" = "Opciones propias"
 
-"widgets.add_where" = "¿Dónde va el widget nuevo?"
+"widgets.add_where" = "Nuevo widget"
 "widgets.add_desktop" = "Escritorio"
 "widgets.add_taskbar" = "Barra de tareas"
 

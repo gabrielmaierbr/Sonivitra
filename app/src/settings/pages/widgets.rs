@@ -38,14 +38,21 @@ pub(crate) fn page_widgets(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
             .iter()
             .map(|l| ui.st.body.measure(l, 400.0).0 + 32.0)
             .collect();
-        let (_, c) = crate::settings::modules::card::setting_card(
-            ui,
-            p,
-            icon::TILES,
-            s.get("widgets.add_where"),
-            "",
-            ws.iter().sum::<f32>() + 16.0,
-        );
+        use crate::settings::modules::card::{block_card, card_text};
+        let title = s.get("widgets.add_where");
+        let buttons = ws.iter().sum::<f32>() + 8.0 * (ws.len() - 1) as f32;
+        let title_w = ui.st.body.measure(title, 400.0).0;
+        // Sem lugar para o título e os botões lado a lado, eles descem.
+        let beside = 56.0 + title_w + 16.0 + buttons + 16.0 <= p.w;
+        let (row, below) = (56.0, if beside { 0.0 } else { 44.0 });
+        let card = block_card(ui, p, row + below);
+        let top = Rect::new(card.x, card.y, card.w, row);
+        card_text(ui, top, icon::TILES, title, "", title_w + 8.0);
+        let c = if beside {
+            Rect::new(card.right() - 16.0 - buttons, card.y, buttons, row)
+        } else {
+            Rect::new(card.x + 16.0, card.y + below, buttons, row)
+        };
         let mut x = c.x;
         for (i, (l, w)) in labels.iter().zip(&ws).enumerate() {
             if ui.button(
