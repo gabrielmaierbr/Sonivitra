@@ -280,6 +280,15 @@ pub(crate) fn page_island_one(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, w
     }
 }
 
+/// As cores oferecidas: a "do estilo" só quando o widget tem essa cor (`own`)
+/// ou ela já está escolhida em `current`; sem ela, valeria a da capa.
+fn color_options<'a>(all: &[&'a str], own: &str, current: &str) -> Vec<&'a str> {
+    all.iter()
+        .copied()
+        .filter(|c| *c != "style" || !own.is_empty() || current == "style")
+        .collect()
+}
+
 /// Combo de uma opção da ilha: textos em `island.{key}.*`.
 fn island_combo(
     ui: &mut Ui,
@@ -633,7 +642,12 @@ fn collapsed_options(
             ) {
                 next.spectrum_style = styles[i].into();
             }
-            let colors = sonivitra_storage::ISLAND_SPECTRUM_COLORS;
+            let own = &model.config.widgets[index].appearance.custom.spectrum;
+            let colors = color_options(
+                &sonivitra_storage::ISLAND_SPECTRUM_COLORS,
+                own,
+                &isl.spectrum_color,
+            );
             if let Some(i) = island_combo(
                 ui,
                 p,
@@ -708,8 +722,9 @@ fn collapsed_options(
     }
 
     section(ui, p, s.get("island.look"));
-    let colors = sonivitra_storage::ISLAND_COLORS;
     let color = model.config.widgets[index].island.color.clone();
+    let own = &model.config.widgets[index].appearance.custom.background;
+    let colors = color_options(&sonivitra_storage::ISLAND_COLORS, own, &color);
     if let Some(i) = island_combo(ui, p, s, "color", icon::COLOR, &colors, &color) {
         model.config.widgets[index].island.color = colors[i].into();
         p.changed();

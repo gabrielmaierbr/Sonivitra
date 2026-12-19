@@ -399,14 +399,13 @@ impl Previews {
             config.appearance.marquee_speed,
             config.appearance.marquee_pause,
         ));
-        let cover = sample_cover(&config.appearance);
         self.paint_island(
             frame,
             &view,
             &config.island,
             area,
             accent,
-            cover,
+            &config.appearance,
             false,
             title,
             artist,
@@ -436,13 +435,13 @@ impl Previews {
             .as_ref()
             .map_or(String::new(), |(t, _)| t.clone());
         // A ilha entra na assinatura: a de um estilo salvo muda.
-        let cover = sample_cover(appearance);
-        let sig = format!("{accent:?}|{cover:?}|{title}|{artist}|{lyrics}|{isl:?}");
+        let custom = &appearance.custom;
+        let sig = format!("{accent:?}|{custom:?}|{title}|{artist}|{lyrics}|{isl:?}");
         let mut thumbs = std::mem::take(&mut self.thumbs);
         cached_in(&mut thumbs, graphics, frame, slot, &sig, area, |f, r| {
             crate::settings::modules::scenery::paint_scenery(f, r, 4.0);
             if let Ok(view) = MediaWidget::new(graphics, design) {
-                self.paint_island(f, &view, isl, r, accent, cover, true, title, artist);
+                self.paint_island(f, &view, isl, r, accent, appearance, true, title, artist);
             }
         });
         self.thumbs = thumbs;
@@ -459,7 +458,7 @@ impl Previews {
         isl: &sonivitra_storage::Island,
         area: Rect,
         accent: sonivitra_widgets::palette::Rgb,
-        cover: Option<sonivitra_widgets::palette::Rgb>,
+        appearance: &sonivitra_storage::Appearance,
         sung: bool,
         title: &str,
         artist: &str,
@@ -467,8 +466,10 @@ impl Previews {
         use sonivitra_widgets::island;
         // A capa de exemplo tem a cor do estilo; as cores que saem da capa
         // (o anel, o espectro automático) vêm dela, como na ilha de verdade.
+        let cover = sample_cover(appearance);
         let track = cover.and_then(Palette::from_color);
-        let mut palette = crate::modules::island_line::line_palette(isl, track, accent, None);
+        let mut palette =
+            crate::modules::island_line::line_palette(isl, track, accent, None, &appearance.custom);
         if let Some((r, g, b)) = cover {
             palette.placeholder = sonivitra_render::Color::rgba(r, g, b, 1.0);
         }

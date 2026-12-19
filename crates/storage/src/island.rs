@@ -137,10 +137,11 @@ pub const ISLAND_ANIMS: [&str; 12] = [
     "spring", "unfold", "drop", "curtain", "slide", "zoom", "pop", "fade", "emerge", "stretch",
     "bloom", "capsule",
 ];
-/// Espectro da linha recolhida: barras, estilos e cores.
+/// Espectro da linha recolhida: barras, estilos e cores (`style` = a cor do
+/// espectro escolhida no widget, que é a do estilo pronto).
 pub const ISLAND_SPECTRUM_BARS: (u32, u32) = (3, 12);
 pub const ISLAND_SPECTRUM_STYLES: [&str; 4] = ["pill", "rise", "dots", "blocks"];
-pub const ISLAND_SPECTRUM_COLORS: [&str; 3] = ["auto", "text", "accent"];
+pub const ISLAND_SPECTRUM_COLORS: [&str; 4] = ["auto", "style", "text", "accent"];
 /// Formatos da capa na linha recolhida.
 pub const ISLAND_COVER_SHAPES: [&str; 3] = ["circle", "rounded", "square"];
 /// Limites da escala da ilha.
@@ -155,8 +156,9 @@ pub const ISLAND_HEIGHT: (f32, f32) = (0.0, 96.0);
 pub const ISLAND_GAP: (f32, f32) = (0.0, 120.0);
 /// Limites da opacidade da ilha recolhida.
 pub const ISLAND_OPACITY: (f32, f32) = (0.1, 1.0);
-/// Cores da ilha.
-pub const ISLAND_COLORS: [&str; 4] = ["black", "cover", "accent", "wallpaper"];
+/// Cores da ilha (`style` = a cor de fundo escolhida no widget, que é a do
+/// estilo pronto).
+pub const ISLAND_COLORS: [&str; 5] = ["black", "style", "cover", "accent", "wallpaper"];
 /// Lugares da ilha na tela.
 pub const ISLAND_POSITIONS: [&str; 8] = [
     "top",

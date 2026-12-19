@@ -30,6 +30,7 @@ impl Instance {
             source.now.palette,
             self.appearance.accent,
             self.appearance.wallpaper,
+            &self.custom_colors,
         )
     }
 

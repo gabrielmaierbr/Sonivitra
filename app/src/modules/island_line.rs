@@ -26,13 +26,17 @@ pub fn line_spectrum(
 }
 
 /// Cores da linha recolhida: a "cor da ilha" (da faixa `track`, de destaque
-/// do Windows, do papel de parede ou preta) e as cores próprias da linha.
+/// do Windows, do papel de parede, do estilo ou preta) e as cores próprias da
+/// linha. `custom` são as cores escolhidas no widget; sem a que a ilha pede,
+/// valem as da faixa.
 pub fn line_palette(
     cfg: &sonivitra_storage::Island,
     track: Option<Palette>,
     accent: Rgb,
     wallpaper: Option<Rgb>,
+    custom: &sonivitra_storage::ElementColors,
 ) -> Palette {
+    let pick = |v: &str| sonivitra_storage::parse_hex(v).map(|(r, g, b)| Color::rgba(r, g, b, 1.0));
     let mut palette = match cfg.color.as_str() {
         "accent" => Palette::from_color(accent),
         "wallpaper" => wallpaper.and_then(Palette::from_color),
@@ -45,8 +49,31 @@ pub fn line_palette(
         ("black", _) => palette.with_island_black(true),
         _ => palette,
     };
+    if cfg.color == "style"
+        && let Some(c) = pick(&custom.background)
+    {
+        palette.background = c;
+        // Sem cor de texto escolhida, a que se lê sobre o fundo.
+        let ink = pick(&custom.text).unwrap_or_else(|| {
+            if 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b > 0.5 {
+                Color::rgba(0x1B, 0x1B, 0x1F, 1.0)
+            } else {
+                Color::WHITE
+            }
+        });
+        palette.text = ink;
+        palette.secondary = ink.with_alpha(0.7);
+        palette.lyrics = ink;
+        palette.lyrics_dim = ink.with_alpha(0.6);
+    }
+    if cfg.spectrum_color == "style"
+        && let Some(c) = pick(&custom.spectrum)
+    {
+        // O anel em volta da capa também.
+        palette.bar_low = c;
+        palette.bar_high = c;
+    }
     palette.background = palette.background.with_alpha(1.0);
-    let pick = |v: &str| sonivitra_storage::parse_hex(v).map(|(r, g, b)| Color::rgba(r, g, b, 1.0));
     if let Some(c) = pick(&cfg.text_color) {
         palette.text = c;
         palette.secondary = c.with_alpha(0.7);

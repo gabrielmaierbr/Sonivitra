@@ -93,7 +93,7 @@ pub const ISLAND_POSITION: &str = "top";
 pub const ISLAND_SCALE: f32 = 1.0;
 pub const ISLAND_WIDTH: f32 = 1.28;
 pub const ISLAND_ROUNDNESS: f32 = 1.0;
-pub const ISLAND_COLOR: &str = "cover";
+pub const ISLAND_COLOR: &str = "style";
 pub const ISLAND_COLLAPSED_OPACITY: f32 = 1.0;
 
 // Linha e notch
@@ -101,7 +101,7 @@ pub const ISLAND_COVER: bool = true;
 pub const ISLAND_SPECTRUM: bool = true;
 pub const ISLAND_SPECTRUM_BARS: u32 = 6;
 pub const ISLAND_SPECTRUM_STYLE: &str = "dots";
-pub const ISLAND_SPECTRUM_COLOR: &str = "text";
+pub const ISLAND_SPECTRUM_COLOR: &str = "style";
 pub const ISLAND_LINE_TEXT: bool = true;
 pub const ISLAND_LINE_CENTER: bool = true;
 pub const ISLAND_TEXT_COLOR: &str = "#E6F5E9";

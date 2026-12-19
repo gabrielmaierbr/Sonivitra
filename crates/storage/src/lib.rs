@@ -1468,6 +1468,7 @@ impl Config {
                 w.animation_speed = Some(old_speed);
             }
             w.sanitize();
+            portable::catalog::refresh_island(&mut w.island);
         }
         config.spread_islands();
         Ok(self)
@@ -1617,6 +1618,23 @@ mod keeps_all;
 
 #[cfg(test)]
 mod tests {
+    /// Um estilo pronto já aplicado recebe as cores corrigidas; uma ilha
+    /// personalizada fica como está.
+    #[test]
+    fn estilo_aplicado_recebe_as_cores_do_catalogo() {
+        let read = |style: &str| {
+            let text = format!(
+                "version = 1\n[[widget]]\nid = 1\n[widget.placement]\nsurface = \"island\"\n\
+                 [widget.island]\nstyle = \"{style}\"\ncolor = \"cover\"\nspectrum_color = \"text\"\n"
+            );
+            let c = Config::parse(&text).unwrap();
+            let i = &c.widgets[0].island;
+            (i.color.clone(), i.spectrum_color.clone())
+        };
+        assert_eq!(read("catalog:imatcha"), ("style".into(), "style".into()));
+        assert_eq!(read(""), ("cover".into(), "text".into()));
+    }
+
     #[test]
     fn trechos_sem_canto_novos_ficam() {
         for mode in super::LYRICS_GAPS {

@@ -1073,3 +1073,6 @@
 "island.always.desc" = "La contraída solo se ve un instante, al abrirse"
 
 "island.click_through_only" = "Los clics van a lo que hay detrás"
+
+"island.color.style" = "Del estilo"
+"island.spectrum_color.style" = "Del estilo"

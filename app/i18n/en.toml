@@ -1073,3 +1073,6 @@
 "island.always.desc" = "The collapsed look only shows for a moment as it opens"
 
 "island.click_through_only" = "Clicks go to what's behind"
+
+"island.color.style" = "From the style"
+"island.spectrum_color.style" = "From the style"

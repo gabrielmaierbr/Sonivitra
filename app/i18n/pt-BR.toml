@@ -1073,3 +1073,6 @@
 "island.always.desc" = "A recolhida só aparece por um instante, ao abrir"
 
 "island.click_through_only" = "Os cliques vão para o que está atrás"
+
+"island.color.style" = "Do estilo"
+"island.spectrum_color.style" = "Do estilo"

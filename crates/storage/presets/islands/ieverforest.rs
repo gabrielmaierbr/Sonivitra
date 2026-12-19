@@ -93,7 +93,7 @@ pub const ISLAND_POSITION: &str = "top_right";
 pub const ISLAND_SCALE: f32 = 1.0;
 pub const ISLAND_WIDTH: f32 = 1.0;
 pub const ISLAND_ROUNDNESS: f32 = 1.0;
-pub const ISLAND_COLOR: &str = "cover";
+pub const ISLAND_COLOR: &str = "style";
 pub const ISLAND_COLLAPSED_OPACITY: f32 = 1.0;
 
 // Linha e notch
@@ -101,7 +101,7 @@ pub const ISLAND_COVER: bool = true;
 pub const ISLAND_SPECTRUM: bool = false;
 pub const ISLAND_SPECTRUM_BARS: u32 = 6;
 pub const ISLAND_SPECTRUM_STYLE: &str = "pill";
-pub const ISLAND_SPECTRUM_COLOR: &str = "text";
+pub const ISLAND_SPECTRUM_COLOR: &str = "style";
 pub const ISLAND_LINE_TEXT: bool = false;
 pub const ISLAND_LINE_CENTER: bool = true;
 pub const ISLAND_TEXT_COLOR: &str = "#F4F4F7";

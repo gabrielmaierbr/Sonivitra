@@ -783,6 +783,21 @@ pub fn full_key(key: &str) -> String {
     format!("{PREFIX}{key}")
 }
 
+/// As cores da ilha `style`, se ela está com um estilo oficial sem mudança:
+/// as de agora, que podem ter sido corrigidas depois de ele ser aplicado.
+pub(crate) fn refresh_island(island: &mut crate::Island) {
+    let found = island.style.strip_prefix(PREFIX).and_then(|k| {
+        let (_, _, text) = ISLANDS.iter().find(|(i, _, _)| *i == k)?;
+        super::parse(text).ok()
+    });
+    if let Some(Portable::Island(file)) = found {
+        island.color = file.island.color;
+        island.spectrum_color = file.island.spectrum_color;
+        island.text_color = file.island.text_color;
+        island.highlight_color = file.island.highlight_color;
+    }
+}
+
 /// Um estilo oficial.
 pub struct Entry<T> {
     /// Chave sem o prefixo (ex.: `padrao`).
