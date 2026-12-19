@@ -166,6 +166,15 @@ pub(crate) fn bar_layout(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index:
         model.config.widgets[index].placement.taskbar_cover_ring = v;
         p.changed();
     }
+    let wp = &model.config.widgets[index].placement;
+    if wp.taskbar_items.iter().any(|k| k == "cover")
+        && wp.taskbar_round_cover
+        && wp.taskbar_cover_ring
+        && let Some(v) = crate::settings::modules::ring::ring_settings(ui, p, s, wp.taskbar_ring)
+    {
+        model.config.widgets[index].placement.taskbar_ring = v;
+        p.changed();
+    }
     // Tamanho da capa: automático, ou de 40% a 100%.
     let wp = &model.config.widgets[index].placement;
     if wp.taskbar_items.iter().any(|k| k == "cover") {

@@ -841,8 +841,8 @@
 "hotkeys.cancel" = "Cancelar"
 "widgets.copy_name" = "{name} (cópia)"
 
-"fx.color_a" = "Cor A do efeito"
-"fx.color_b" = "Cor B do efeito"
+"fx.color_a" = "Cor principal do efeito"
+"fx.color_b" = "Cor secundária do efeito"
 "border.width" = "Borda"
 "border.color" = "Cor da borda"
 "border.opacity" = "Opacidade da borda"
@@ -1056,3 +1056,7 @@
 "bar_flyout.title" = "Cartão flutuante"
 "bar_open.title" = "Clique abre o player"
 "bar_open.desc" = "Na capa, no título ou no artista"
+
+"fx.color" = "Cor do efeito"
+"ring.bars" = "Barras em volta da capa"
+"ring.height" = "Altura máxima das barras"

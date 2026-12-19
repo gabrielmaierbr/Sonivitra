@@ -121,6 +121,17 @@ pub const MOTION: [(&str, &str, &str); 14] = [
     ("ctp_mocha_motion", "#CBA6F7", "#F5C2E7"),
 ];
 
+/// Quantas das duas cores o efeito `style` usa no desenho.
+pub fn colors_used(style: &str) -> usize {
+    match style {
+        "fluent11_lyrics" | "focus" | "fluent11_progress" | "aqua_progress" | "softwave"
+        | "aqua_buttons" | "eclipse" | "metro_motion" => 1,
+        "fluent11_motion" | "aqua_motion" | "material_motion" | "ctp_latte_motion" | "fusion"
+        | "horizon" | "shutter" | "damped" => 0,
+        _ => 2,
+    }
+}
+
 fn is_hex(c: &str) -> bool {
     c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit())
 }

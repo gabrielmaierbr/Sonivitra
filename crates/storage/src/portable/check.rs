@@ -45,6 +45,11 @@ pub(super) const RANGES: &[(&str, f32, f32)] = &[
     ("BG_RADIUS", 0.0, 64.0),
     ("COVER_RADIUS", 0.0, 200.0),
     ("BUTTONS_SIZE", 50.0, 200.0),
+    ("COVER_RING_BARS", 12.0, 120.0),
+    ("COVER_RING_HEIGHT", 0.1, 0.6),
+    ("ISLAND_COVER_SIZE", 0.5, 1.4),
+    ("ISLAND_RING_BARS", 12.0, 120.0),
+    ("ISLAND_RING_HEIGHT", 0.1, 0.6),
     ("SPECTRUM_BANDS", 4.0, 128.0),
     ("SPECTRUM_GAP", 0.0, 16.0),
     ("SPECTRUM_SENSITIVITY", 0.25, 3.0),
@@ -85,7 +90,12 @@ pub(super) const STEPS: &[(&str, f32)] = &[
 
 /// Campos que vieram depois dos primeiros arquivos: podem faltar (ficam no
 /// padrão).
-const OPTIONAL: [&str; 15] = [
+const OPTIONAL: [&str; 20] = [
+    "COVER_RING_BARS",
+    "COVER_RING_HEIGHT",
+    "ISLAND_COVER_SIZE",
+    "ISLAND_RING_BARS",
+    "ISLAND_RING_HEIGHT",
     "OPACITY",
     "COLOR_ROMAN",
     "ISLAND_HEIGHT",

@@ -36,6 +36,10 @@ pub struct Collapsed {
     /// espectro em volta dela (só na redonda).
     pub cover_shape: &'static str,
     pub cover_ring: bool,
+    /// Como é o espectro em volta da capa, na bolha e na linha.
+    pub ring_look: sonivitra_storage::design::Ring,
+    /// Tamanho da capa da linha (1 = o normal).
+    pub cover_size: f32,
     /// Ângulo da capa girando, em graus (0 = parada).
     pub angle: f32,
 }
@@ -149,13 +153,15 @@ pub fn paint_collapsed(
         let mut small = radius - (radius * 0.16).max(3.0);
         if c.ring {
             // O anel fica entre a capa e a borda: a capa encolhe mais.
-            small = radius * 0.7;
-            let cover = Rect::new(cx - small, cy - small, small * 2.0, small * 2.0);
+            let room = radius * 0.94;
+            let area = Rect::new(cx - room, cy - room, room * 2.0, room * 2.0);
+            let (cover, len) = ring::fit(area, c.ring_look);
+            small = cover.w / 2.0;
             ring::paint(
                 frame,
                 palette,
                 cover,
-                radius - small - 4.0,
+                (c.ring_look, len),
                 levels,
                 1.0,
                 alpha,
@@ -181,19 +187,17 @@ pub fn paint_collapsed(
     // Capa pequena à esquerda e espectro à direita, como a ilha do celular
     // tocando música (ou trocados de lado).
     let slots = Slots::of(c);
-    let side = r.h - 2.0 * slots.pad;
     if let Some(slot) = slots.cover {
         let circle = c.cover_shape == "circle";
-        let (cx, cy) = (slot.x + side / 2.0, slot.y + side / 2.0);
+        let (cx, cy) = (slot.x + slot.w / 2.0, slot.y + slot.h / 2.0);
         // Com o anel, a capa encolhe e o espectro gira em volta dela.
         let cover = if circle && c.cover_ring {
-            let small = side / 2.0 * 0.66;
-            let inner = Rect::new(cx - small, cy - small, small * 2.0, small * 2.0);
+            let (inner, len) = ring::fit(slot, c.ring_look);
             ring::paint(
                 frame,
                 palette,
                 inner,
-                side / 2.0 - small - 1.0,
+                (c.ring_look, len),
                 levels,
                 1.0,
                 alpha,
@@ -224,7 +228,6 @@ pub fn paint_collapsed(
 
 /// Onde a capa e o espectro ficam na pílula e o espaço livre entre eles.
 struct Slots {
-    pad: f32,
     cover: Option<Rect>,
     /// Começo do espectro.
     spectrum: Option<f32>,
@@ -235,18 +238,23 @@ impl Slots {
     fn of(c: &Collapsed) -> Self {
         let r = c.rect;
         let pad = (r.h * 0.18).max(3.0);
-        let side = r.h - 2.0 * pad;
+        // A capa escolhida maior ou menor fica à mesma distância da ponta e
+        // das bordas de cima e de baixo.
+        let side = ((r.h - 2.0 * pad) * c.cover_size).clamp(4.0, (r.h - 3.0).max(4.0));
+        let cover_pad = (r.h - side) / 2.0;
         let edge = r.h / 2.0;
         let (mut left, mut right) = (r.x + pad, r.right() - pad);
         let (mut cover, mut spectrum) = (None, None);
         // A capa fica na ponta; o espectro, do lado dela ou na outra ponta.
         if c.cover {
             if c.cover_right {
-                cover = Some(Rect::new(right - side, r.y + pad, side, side));
-                right -= side + 8.0;
+                let x = r.right() - cover_pad - side;
+                cover = Some(Rect::new(x, r.y + cover_pad, side, side));
+                right = x - 8.0;
             } else {
-                cover = Some(Rect::new(left, r.y + pad, side, side));
-                left += side + 8.0;
+                let x = r.x + cover_pad;
+                cover = Some(Rect::new(x, r.y + cover_pad, side, side));
+                left = x + side + 8.0;
             }
         }
         if c.spectrum {
@@ -267,7 +275,6 @@ impl Slots {
             right = r.right() - edge;
         }
         Self {
-            pad,
             cover,
             spectrum,
             text: Rect::new(left, r.y, (right - left).max(0.0), r.h),

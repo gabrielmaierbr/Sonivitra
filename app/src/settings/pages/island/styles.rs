@@ -51,6 +51,8 @@ pub(crate) fn island_thumb(
         ring: isl.bubble_ring,
         cover_shape: isl.cover_shape_static(),
         cover_ring: isl.cover_ring,
+        ring_look: isl.ring_look,
+        cover_size: isl.cover_size,
         angle: 0.0,
     };
     let now = sonivitra_widgets::widget::NowPlaying::default();

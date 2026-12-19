@@ -51,6 +51,9 @@ pub(crate) fn lyrics_options(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, in
                 .map(|(k, _, _)| s.get(&format!("fx_lyrics.{k}")).to_string()),
         )
         .collect();
+    // Na barra sem a letra por palavra, não há o que destacar.
+    let wp = &model.config.widgets[index].placement;
+    let by_word = !wp.on_taskbar() || wp.taskbar_lyrics_words;
     let design_fx = model.config.widgets[index].design.effects.lyrics.as_ref();
     let sel = match design_fx {
         Some(e) if own.word_sync != "off" => styles
@@ -59,16 +62,18 @@ pub(crate) fn lyrics_options(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, in
             .map_or(1, |i| keys.len() + i),
         _ => keys.iter().position(|k| *k == own.word_sync).unwrap_or(1),
     };
-    if let Some(i) = combo_setting(
-        ui,
-        p,
-        "word_sync",
-        icon::LYRICS,
-        s.get("words.title"),
-        s.get("words.desc"),
-        &options,
-        sel,
-    ) {
+    if by_word
+        && let Some(i) = combo_setting(
+            ui,
+            p,
+            "word_sync",
+            icon::LYRICS,
+            s.get("words.title"),
+            s.get("words.desc"),
+            &options,
+            sel,
+        )
+    {
         let w = &mut model.config.widgets[index];
         match keys.get(i) {
             Some(k) => {
@@ -86,7 +91,8 @@ pub(crate) fn lyrics_options(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, in
         p.changed();
     }
     let fx = model.config.widgets[index].design.effects.lyrics.clone();
-    if own.word_sync != "off"
+    if by_word
+        && own.word_sync != "off"
         && let Some(e) = crate::settings::modules::color::fx_colors(
             ui,
             p,
@@ -117,6 +123,10 @@ pub(crate) fn lyrics_options(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, in
     ) {
         model.config.widgets[index].lyrics_mut().gaps = modes[i].into();
         p.changed();
+    }
+    // Na barra só aparece a linha cantada: não há vizinhas.
+    if model.config.widgets[index].placement.on_taskbar() {
+        return;
     }
     if let Some(v) = toggle_setting(
         ui,

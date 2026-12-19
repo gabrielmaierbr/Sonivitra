@@ -470,6 +470,11 @@ fn collapsed_options(
         if let Some(v) = toggle(ui, p, "island.ring", icon::BARS, "", isl.bubble_ring) {
             next.bubble_ring = v;
         }
+        if isl.bubble_ring
+            && let Some(v) = crate::settings::modules::ring::ring_settings(ui, p, s, isl.ring_look)
+        {
+            next.ring_look = v;
+        }
         if isl.bubble_free() {
             let opens = sonivitra_storage::BUBBLE_OPENS;
             if let Some(i) = island_combo(ui, p, s, "grow", icon::RESIZE, &opens, &isl.bubble_open)
@@ -543,10 +548,30 @@ fn collapsed_options(
             ) {
                 next.cover_shape = shapes[i].into();
             }
+            if let Some(v) = number_setting(
+                ui,
+                p,
+                "island.cover_size",
+                icon::RESIZE,
+                s.get("bar_cover_size.title"),
+                &format!("{:.0}%", isl.cover_size * 100.0),
+                isl.cover_size,
+                sonivitra_storage::ISLAND_COVER_SIZE,
+                0.05,
+            ) {
+                next.cover_size = (v * 20.0).round() / 20.0;
+            }
             if isl.cover_shape == "circle"
                 && let Some(v) = toggle(ui, p, "island.cover_ring", icon::BARS, "", isl.cover_ring)
             {
                 next.cover_ring = v;
+            }
+            if isl.cover_shape == "circle"
+                && isl.cover_ring
+                && let Some(v) =
+                    crate::settings::modules::ring::ring_settings(ui, p, s, isl.ring_look)
+            {
+                next.ring_look = v;
             }
             if let Some(v) = toggle(ui, p, "island.spin", icon::SYNC, "", isl.spin) {
                 next.spin = v;

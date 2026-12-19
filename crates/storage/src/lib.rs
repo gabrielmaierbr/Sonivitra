@@ -686,6 +686,8 @@ pub struct Placement {
     /// Na barra: anel de espectro em volta da capa redonda.
     #[serde(default)]
     pub taskbar_cover_ring: bool,
+    #[serde(default, skip_serializing_if = "design::Ring::is_default")]
+    pub taskbar_ring: design::Ring,
     /// Na barra: tamanho da capa, em % da altura disponível (0 = automático).
     #[serde(default)]
     pub taskbar_cover_size: f32,
@@ -797,6 +799,7 @@ impl Placement {
             round_cover: self.taskbar_round_cover,
             spin_cover: self.taskbar_spin_cover,
             cover_ring: self.taskbar_cover_ring && self.taskbar_round_cover,
+            ring: self.taskbar_ring,
             cover_size: self.taskbar_cover_size,
         }
     }
@@ -840,6 +843,7 @@ impl Placement {
             } else {
                 0.0
             };
+        self.taskbar_ring.sanitize();
         self.taskbar_cover_size =
             if self.taskbar_cover_size.is_finite() && self.taskbar_cover_size > 0.0 {
                 self.taskbar_cover_size
@@ -885,6 +889,7 @@ impl Default for Placement {
             taskbar_round_cover: false,
             taskbar_spin_cover: false,
             taskbar_cover_ring: false,
+            taskbar_ring: design::Ring::default(),
             taskbar_cover_size: 0.0,
             on_top: false,
             peek: true,

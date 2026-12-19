@@ -954,6 +954,7 @@ impl Design {
                 ],
                 radius: 4.0,
                 ring: style.cover_ring && style.round_cover,
+                ring_look: style.ring,
                 shape: if style.round_cover {
                     "circle"
                 } else {

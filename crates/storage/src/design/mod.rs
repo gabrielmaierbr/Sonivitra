@@ -130,6 +130,44 @@ fn rounded() -> String {
     "rounded".into()
 }
 
+/// Espectro em volta da capa redonda: quantas barras (nos dois lados
+/// juntos) e a altura máxima delas em relação ao raio da capa. Barras mais
+/// altas deixam a capa menor: as duas dividem o mesmo lugar.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Ring {
+    pub bars: u32,
+    pub height: f32,
+}
+
+/// Limites do espectro em volta da capa.
+pub const RING_BARS: (u32, u32) = (12, 120);
+pub const RING_HEIGHT: (f32, f32) = (0.1, 0.6);
+
+impl Default for Ring {
+    fn default() -> Self {
+        Self {
+            bars: 64,
+            height: 0.25,
+        }
+    }
+}
+
+impl Ring {
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// Valores dentro dos limites; as barras sempre em pares.
+    pub fn sanitize(&mut self) {
+        self.bars = self.bars.clamp(RING_BARS.0, RING_BARS.1) / 2 * 2;
+        if !self.height.is_finite() {
+            self.height = Self::default().height;
+        }
+        self.height = self.height.clamp(RING_HEIGHT.0, RING_HEIGHT.1);
+    }
+}
+
 /// Opções do texto no widget da barra.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct BarStyle {
@@ -153,6 +191,7 @@ pub struct BarStyle {
     pub spin_cover: bool,
     /// Anel de espectro em volta da capa redonda.
     pub cover_ring: bool,
+    pub ring: Ring,
     /// Tamanho da capa em % do espaço dela (0 = automático).
     pub cover_size: f32,
 }
@@ -185,6 +224,9 @@ pub struct Cover {
     /// Capa redonda: barras do espectro em círculo, em volta dela.
     pub ring: bool,
     pub locked: bool,
+    /// Como são essas barras.
+    #[serde(skip_serializing_if = "Ring::is_default")]
+    pub ring_look: Ring,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -519,6 +561,7 @@ impl Default for Cover {
             spin: false,
             ring: false,
             locked: false,
+            ring_look: Ring::default(),
         }
     }
 }
@@ -918,6 +961,7 @@ impl Design {
             c.shape = "rounded".into();
         }
         c.radius = finite(c.radius, 8.0).clamp(0.0, 200.0);
+        c.ring_look.sanitize();
         for t in [&mut self.title, &mut self.artist, &mut self.lyrics] {
             t.size = finite(t.size, 14.0).clamp(8.0, 72.0);
             if !["left", "center", "right"].contains(&t.align.as_str()) {

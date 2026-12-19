@@ -222,7 +222,7 @@ pub(crate) fn color_setting(
     chosen.filter(|v| v != value)
 }
 
-/// Cores A e B de um efeito dos componentes. "Automático" volta à cor do
+/// Cores de um efeito dos componentes (uma, duas ou nenhuma). "Automático" volta à cor do
 /// estilo (de `table`). Devolve o efeito mudado.
 pub(crate) fn fx_colors(
     ui: &mut Ui,
@@ -243,24 +243,24 @@ pub(crate) fn fx_colors(
         }
     };
     let mut out = e.clone();
-    if let Some(v) = color_setting(
-        ui,
-        p,
-        s,
-        &format!("{key}.a"),
-        s.get("fx.color_a"),
-        &shown(&e.a, da),
-    ) {
+    // Só as cores que o efeito usa mesmo.
+    let used = sonivitra_storage::effects::colors_used(&e.style);
+    let first = s.get(if used == 1 { "fx.color" } else { "fx.color_a" });
+    if used >= 1
+        && let Some(v) = color_setting(ui, p, s, &format!("{key}.a"), first, &shown(&e.a, da))
+    {
         out.a = if v.is_empty() { (*da).into() } else { v };
     }
-    if let Some(v) = color_setting(
-        ui,
-        p,
-        s,
-        &format!("{key}.b"),
-        s.get("fx.color_b"),
-        &shown(&e.b, db),
-    ) {
+    if used >= 2
+        && let Some(v) = color_setting(
+            ui,
+            p,
+            s,
+            &format!("{key}.b"),
+            s.get("fx.color_b"),
+            &shown(&e.b, db),
+        )
+    {
         out.b = if v.is_empty() { (*db).into() } else { v };
     }
     (out != *e).then_some(out)

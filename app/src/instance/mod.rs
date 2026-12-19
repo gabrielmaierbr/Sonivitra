@@ -131,6 +131,8 @@ pub struct Instance {
     pub(crate) bar_items: Vec<String>,
     pub(crate) bar_lyrics: bool,
     pub(crate) bar_style: BarStyle,
+    /// Efeito da letra na barra, com as cores dele.
+    pub(crate) bar_fx: Option<sonivitra_storage::effects::Effect>,
     /// Largura do tamanho do texto, o que ele pede e a música medida.
     pub(crate) bar_adaptive: bool,
     pub(crate) bar_fit: Option<taskbar::BarFit>,
@@ -387,6 +389,7 @@ impl Instance {
             bar_items: config.placement.taskbar_items.clone(),
             bar_lyrics: config.placement.taskbar_lyrics,
             bar_style: config.placement.bar_style(),
+            bar_fx: config.design.effects.lyrics.clone(),
             bar_adaptive: config.placement.taskbar_adaptive,
             bar_fit: None,
             bar_key: None,
@@ -546,7 +549,13 @@ impl Instance {
             config.placement.taskbar_lyrics,
             config.placement.bar_style(),
         );
-        if *items != self.bar_items || lyrics != self.bar_lyrics || style != self.bar_style {
+        let fx = &config.design.effects.lyrics;
+        if *items != self.bar_items
+            || lyrics != self.bar_lyrics
+            || style != self.bar_style
+            || *fx != self.bar_fx
+        {
+            self.bar_fx = fx.clone();
             self.bar_items = items.clone();
             self.bar_lyrics = lyrics;
             self.bar_style = style;

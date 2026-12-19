@@ -179,7 +179,9 @@ impl MediaWidget {
                     0.0
                 };
                 let tr = Rect::new(r.x - offset, r.y, box_w, r.h);
-                frame.push_clip(r);
+                // Folga embaixo e em cima: alguns efeitos sublinham ou cercam a
+                // palavra.
+                frame.push_clip(Rect::new(r.x, r.y - 4.0, r.w, r.h + 8.0));
                 match sung {
                     Some(sg) => {
                         let dim = fade(

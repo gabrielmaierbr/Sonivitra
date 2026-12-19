@@ -5,6 +5,7 @@ use std::time::Instant;
 use sonivitra_platform::taskbar::{Align, OverlayPlacement, OverlayRequest, Snapshot};
 use sonivitra_render::Graphics;
 use sonivitra_storage::design::BarStyle;
+use sonivitra_storage::effects::Effect;
 use sonivitra_storage::{BAR_WIDTH, Design, WidgetConfig};
 use sonivitra_widgets::widget::{MediaWidget, NowPlaying, Romanization};
 
@@ -59,9 +60,22 @@ impl BarFit {
     }
 }
 
-/// Desenho da barra no tamanho dado; com `fit`, o nome e a letra dividem o
-/// espaço pelo que precisam.
+/// Desenho da barra no tamanho dado, com o efeito de letra `fx` do widget;
+/// com `fit`, o nome e a letra dividem o espaço pelo que precisam.
 pub(crate) fn bar_design(
+    size: (f32, f32),
+    items: &[String],
+    lyrics: bool,
+    style: BarStyle,
+    fit: Option<BarFit>,
+    fx: Option<&Effect>,
+) -> Design {
+    let mut design = plain_design(size, items, lyrics, style, fit);
+    design.effects.lyrics = fx.cloned();
+    design
+}
+
+fn plain_design(
     (w, h): (f32, f32),
     items: &[String],
     lyrics: bool,
@@ -150,6 +164,7 @@ impl Instance {
             self.bar_lyrics,
             self.bar_style,
             self.bar_fit,
+            self.bar_fx.as_ref(),
         )
     }
 

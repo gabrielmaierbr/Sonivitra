@@ -841,8 +841,8 @@
 "hotkeys.cancel" = "Cancelar"
 "widgets.copy_name" = "{name} (copia)"
 
-"fx.color_a" = "Color A del efecto"
-"fx.color_b" = "Color B del efecto"
+"fx.color_a" = "Color principal del efecto"
+"fx.color_b" = "Color secundario del efecto"
 "border.width" = "Borde"
 "border.color" = "Color del borde"
 "border.opacity" = "Opacidad del borde"
@@ -1056,3 +1056,7 @@
 "bar_flyout.title" = "Tarjeta flotante"
 "bar_open.title" = "El clic abre el reproductor"
 "bar_open.desc" = "En la portada, el título o el artista"
+
+"fx.color" = "Color del efecto"
+"ring.bars" = "Barras alrededor de la portada"
+"ring.height" = "Altura máxima de las barras"

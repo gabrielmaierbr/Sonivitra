@@ -180,7 +180,7 @@ impl MediaWidget {
         let ring = d.cover.ring && d.round_cover();
         let mut ring_len = 0.0;
         if ring {
-            let (inner, len) = spectrum::ring::fit(cover);
+            let (inner, len) = spectrum::ring::fit(cover, d.cover.ring_look);
             cover = inner;
             cover_radius = inner.w / 2.0;
             ring_len = len;
@@ -235,7 +235,13 @@ impl MediaWidget {
                     if ring {
                         let gain = d.spectrum.sensitivity;
                         spectrum::ring::paint(
-                            frame, palette, cover, ring_len, levels, gain, opacity,
+                            frame,
+                            palette,
+                            cover,
+                            (d.cover.ring_look, ring_len),
+                            levels,
+                            gain,
+                            opacity,
                         );
                     }
                     let fx = d

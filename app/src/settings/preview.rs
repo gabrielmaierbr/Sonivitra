@@ -212,8 +212,9 @@ impl Previews {
         let wp = &config.placement;
         let style = wp.bar_style();
         let lyrics = lyrics && wp.taskbar_lyrics;
+        let fx = config.design.effects.lyrics.as_ref();
         let mut width = wp.taskbar_width;
-        let mut design = bar_design((width, BAR_H), &wp.taskbar_items, lyrics, style, None);
+        let mut design = bar_design((width, BAR_H), &wp.taskbar_items, lyrics, style, None, fx);
         let mut view = match self.current.take() {
             Some(mut v) => {
                 v.set_design(graphics, &design)?;
@@ -237,7 +238,14 @@ impl Previews {
                 style,
             );
             width = fit.width;
-            design = bar_design((width, BAR_H), &wp.taskbar_items, lyrics, style, Some(fit));
+            design = bar_design(
+                (width, BAR_H),
+                &wp.taskbar_items,
+                lyrics,
+                style,
+                Some(fit),
+                fx,
+            );
             view.set_design(graphics, &design)?;
         }
         view.bar_order = BarOrder::parse(&config.appearance.bar_order).unwrap_or_default();
@@ -413,6 +421,8 @@ impl Previews {
             ring: isl.bubble_ring,
             cover_shape: isl.cover_shape_static(),
             cover_ring: isl.cover_ring,
+            ring_look: isl.ring_look,
+            cover_size: isl.cover_size,
             angle: 0.0,
         };
         let fill = if isl.bubble() && !notch {

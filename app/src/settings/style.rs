@@ -145,6 +145,15 @@ pub(crate) fn cover_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, in
         edit(model, index, |d| d.cover.ring = v);
         p.changed();
     }
+    let d = &model.config.widgets[index].design;
+    if d.cover.visible
+        && d.round_cover()
+        && d.cover.ring
+        && let Some(v) = crate::settings::modules::ring::ring_settings(ui, p, s, d.cover.ring_look)
+    {
+        edit(model, index, |d| d.cover.ring_look = v);
+        p.changed();
+    }
 }
 
 /// Fonte e tamanho dos textos.

@@ -52,7 +52,7 @@ impl MediaWidget {
             // sempre dentro dela.
             let mut area = rect(self.design.cover.rect);
             if self.design.cover.ring && self.design.round_cover() {
-                area = crate::modules::spectrum::ring::fit(area).0;
+                area = crate::modules::spectrum::ring::fit(area, self.design.cover.ring_look).0;
             }
             let (cx, cy) = (area.x + area.w / 2.0, area.y + area.h / 2.0);
             let half = area.w.min(area.h) / 2.0;

@@ -417,6 +417,8 @@ impl Instance {
             ring: cfg.bubble_ring,
             cover_shape: cfg.cover_shape_static(),
             cover_ring: cfg.cover_ring,
+            ring_look: cfg.ring_look,
+            cover_size: cfg.cover_size,
             angle: if spin { angle } else { 0.0 },
         };
         // O fundo já foi desenhado acima: aqui só o que vai dentro dele.

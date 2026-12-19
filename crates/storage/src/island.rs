@@ -61,6 +61,11 @@ pub struct Island {
     pub cover_shape: String,
     /// Espectro em volta da capa redonda da linha recolhida.
     pub cover_ring: bool,
+    /// Como é o espectro em volta da capa, na linha e na bolha.
+    #[serde(skip_serializing_if = "crate::design::Ring::is_default")]
+    pub ring_look: crate::design::Ring,
+    /// Tamanho da capa da linha: 1 = o normal para a altura dela.
+    pub cover_size: f32,
     /// O espectro vai para a esquerda da linha (em vez da direita).
     pub spectrum_left: bool,
     /// Esse espectro: quantas barras, o estilo (um de
@@ -144,6 +149,8 @@ pub const ISLAND_SCALE: (f32, f32) = (0.5, 2.0);
 /// Limites da largura da linha recolhida.
 pub const ISLAND_WIDTH: (f32, f32) = (0.5, 3.0);
 /// Altura escolhida da ilha recolhida, em DIP (0 = automática).
+/// Capa da linha recolhida em relação ao tamanho normal.
+pub const ISLAND_COVER_SIZE: (f32, f32) = (0.5, 1.4);
 pub const ISLAND_HEIGHT: (f32, f32) = (0.0, 96.0);
 /// Limites da opacidade da ilha recolhida.
 /// Distância até a borda da tela (DIP).
@@ -205,6 +212,8 @@ impl Default for Island {
             cover_right: false,
             cover_shape: "circle".into(),
             cover_ring: false,
+            ring_look: Default::default(),
+            cover_size: 1.0,
             spectrum_left: false,
             spin: false,
             color: "black".into(),
@@ -372,6 +381,13 @@ impl Island {
             self.gap.clamp(ISLAND_GAP.0, ISLAND_GAP.1)
         } else {
             d.gap
+        };
+        self.ring_look.sanitize();
+        self.cover_size = if self.cover_size.is_finite() {
+            self.cover_size
+                .clamp(ISLAND_COVER_SIZE.0, ISLAND_COVER_SIZE.1)
+        } else {
+            1.0
         };
         self.roundness = if self.roundness.is_finite() {
             self.roundness.clamp(0.0, 1.0)

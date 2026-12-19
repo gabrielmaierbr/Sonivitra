@@ -841,8 +841,8 @@
 "hotkeys.cancel" = "Cancel"
 "widgets.copy_name" = "{name} (copy)"
 
-"fx.color_a" = "Effect color A"
-"fx.color_b" = "Effect color B"
+"fx.color_a" = "Main effect color"
+"fx.color_b" = "Secondary effect color"
 "border.width" = "Border"
 "border.color" = "Border color"
 "border.opacity" = "Border opacity"
@@ -1056,3 +1056,7 @@
 "bar_flyout.title" = "Floating card"
 "bar_open.title" = "Click opens the player"
 "bar_open.desc" = "On the cover, title or artist"
+
+"fx.color" = "Effect color"
+"ring.bars" = "Bars around the cover"
+"ring.height" = "Maximum bar height"
