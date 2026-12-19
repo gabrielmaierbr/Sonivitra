@@ -14,6 +14,31 @@ impl<'f, 'a> Ui<'f, 'a> {
         value: &str,
         max_chars: usize,
     ) -> Option<String> {
+        self.text_field(id, rect, value, None, max_chars)
+    }
+
+    /// Como [`Self::text_box`], mas pode ficar vazio: aí aparece
+    /// `placeholder`, apagado.
+    pub fn text_box_or(
+        &mut self,
+        id: Id,
+        rect: Rect,
+        value: &str,
+        placeholder: &str,
+        max_chars: usize,
+    ) -> Option<String> {
+        self.text_field(id, rect, value, Some(placeholder), max_chars)
+    }
+
+    fn text_field(
+        &mut self,
+        id: Id,
+        rect: Rect,
+        value: &str,
+        placeholder: Option<&str>,
+        max_chars: usize,
+    ) -> Option<String> {
+        let empty_ok = placeholder.is_some();
         let r = self.interact(id, rect, true);
         let mut result = None;
         let mine = self.state.edit.as_ref().is_some_and(|e| e.id == id);
@@ -30,7 +55,7 @@ impl<'f, 'a> Ui<'f, 'a> {
             // Saiu do campo: confirma.
             let e = self.state.edit.take().unwrap();
             let t = e.text.trim();
-            if !t.is_empty() && t != value {
+            if (empty_ok || !t.is_empty()) && t != value {
                 result = Some(t.to_string());
             }
         }
@@ -105,7 +130,7 @@ impl<'f, 'a> Ui<'f, 'a> {
                     Key::SelectAll => e.all = true,
                     Key::Enter => {
                         let v = e.text.trim();
-                        if !v.is_empty() && v != value {
+                        if (empty_ok || !v.is_empty()) && v != value {
                             result = Some(v.to_string());
                         }
                         e.all = true;
@@ -147,6 +172,19 @@ impl<'f, 'a> Ui<'f, 'a> {
             line_c,
         );
         let text_rect = Rect::new(rect.x + 11.0, rect.y, rect.w - 22.0, rect.h);
+        // Texto maior que o campo: anda para o cursor ficar à vista.
+        let shift = caret.as_ref().filter(|_| !all).map_or(0.0, |c| {
+            (self.st.body.measure(c, 4000.0).0 + 2.0 - text_rect.w).max(0.0)
+        });
+        let text_rect = Rect::new(
+            text_rect.x - shift,
+            text_rect.y,
+            text_rect.w + shift,
+            text_rect.h,
+        );
+        if let Some(hint) = placeholder.filter(|_| shown.is_empty()) {
+            self.text(hint, &self.st.body, text_rect, t.text2.with_alpha(0.6));
+        }
         if all && !shown.is_empty() {
             let w = self.st.body.measure(&shown, 4000.0).0;
             self.frame.fill_rect(

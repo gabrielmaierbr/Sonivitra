@@ -6,12 +6,16 @@ use crate::settings::modules::card::setting_card;
 use crate::settings::modules::heading::{page_header, section};
 use crate::settings::modules::toggle::toggle_setting;
 use crate::settings::modules::updates::update_cards;
+use crate::settings::pages::donate::link_button;
 use crate::settings::ui::{Ui, icon};
 use crate::settings::{Model, PageCtx};
 
+const SITE: &str = "https://sonivitra.gmaier.com.br/";
+const GITHUB: &str = "https://github.com/gabrielmaierbr/Sonivitra";
+
 pub(crate) fn page_about(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, logo: Option<&Image>) {
     let s = model.strings;
-    page_header(ui, p, s.get("about.title"), s.get("subtitle.about"), None);
+    page_header(ui, p, s.get("about.title"), "", None);
     let h = 200.0;
     let card = Rect::new(p.x, p.y, p.w, h);
     ui.card(card);
@@ -47,6 +51,24 @@ pub(crate) fn page_about(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, logo: 
         ui.theme.text2,
     );
     p.y += h + 4.0;
+    for (key, glyph, title, address) in [
+        ("site", icon::GLOBE, "about.site", SITE),
+        ("github", icon::CODE, "about.github", GITHUB),
+    ] {
+        let shown = address.trim_start_matches("https://").trim_end_matches('/');
+        if link_button(
+            ui,
+            p,
+            key,
+            glyph,
+            s.get(title),
+            shown,
+            s.get("link.open"),
+            false,
+        ) {
+            crate::modules::links::open_url(address);
+        }
+    }
     setting_card(
         ui,
         p,

@@ -76,10 +76,13 @@ impl Extras {
 
 /// Mostra o lembrete agora.
 pub(crate) fn remind(config: &WaterConfig, tray: &Tray, strings: &Strings) {
-    let (title, text) = (
-        strings.get("water.notify"),
-        strings.get("water.notify_text"),
-    );
+    // O que o usuário não escreveu fica com o texto do programa.
+    let or = |own: &str, key: &str| match own.trim() {
+        "" => strings.get(key).to_string(),
+        own => own.to_string(),
+    };
+    let title = &or(&config.title, "water.notify");
+    let text = &or(&config.message, "water.notify_text");
     match show(config, title, text) {
         Ok(()) => println!("lembrete de água"),
         // Sem a notificação com imagem, a simples, pela bandeja.

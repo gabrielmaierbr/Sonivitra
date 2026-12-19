@@ -25,8 +25,9 @@ use sonivitra_storage::Config;
 use crate::i18n::{Lang, Strings};
 use modules::hero;
 use pages::{
-    about::page_about, extras::page_extras, general::page_general, hotkeys::page_hotkeys,
-    island::page_island, lyrics::page_lyrics, widget::page_widget, widgets::page_widgets,
+    about::page_about, donate::page_donate, extras::page_extras, general::page_general,
+    hotkeys::page_hotkeys, island::page_island, lyrics::page_lyrics, widget::page_widget,
+    widgets::page_widgets,
 };
 use ui::{Input, Key, Styles, Theme, Ui, UiState, id, radius, space};
 use window::{Event, Window};
@@ -102,6 +103,7 @@ enum Page {
     Hotkeys,
     Extras,
     General,
+    Donate,
     About,
 }
 
@@ -622,6 +624,7 @@ impl Settings {
             Page::Lyrics => page_lyrics(&mut ui, &mut page, model),
             Page::Hotkeys => page_hotkeys(&mut ui, &mut page, model),
             Page::Extras => page_extras(&mut ui, &mut page, model),
+            Page::Donate => page_donate(&mut ui, &mut page, model),
             Page::General => page_general(&mut ui, &mut page, model),
             Page::About => page_about(&mut ui, &mut page, model, self.logo.as_ref()),
         }

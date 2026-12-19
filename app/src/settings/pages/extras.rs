@@ -47,6 +47,7 @@ pub(crate) fn page_extras(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
     }
     if model.config.extras.water.enabled {
         interval(ui, p, model);
+        texts(ui, p, model);
         picture(ui, p, model);
         let label = s.get("water.test_button");
         let w = ui.st.body.measure(label, 400.0).0 + 32.0;
@@ -99,6 +100,37 @@ fn interval(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         Rect::new(field.right() + 8.0, cy - 12.0, unit_w + 2.0, 24.0),
         ui.theme.text2,
     );
+}
+
+/// Título e mensagem da notificação; vazios, valem os do programa, que
+/// aparecem apagados no campo.
+fn texts(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
+    use sonivitra_storage::{WATER_MESSAGE_MAX, WATER_TITLE_MAX};
+    let s = model.strings;
+    let w = (p.w * 0.6).max(200.0);
+    for (key, label, standard, max) in [
+        ("title", "water.text_title", "water.notify", WATER_TITLE_MAX),
+        (
+            "message",
+            "water.text_message",
+            "water.notify_text",
+            WATER_MESSAGE_MAX,
+        ),
+    ] {
+        let (_, c) = setting_card(ui, p, icon::RENAME, s.get(label), "", w);
+        let field = Rect::new(c.x, c.y + (c.h - 32.0) / 2.0, w, 32.0);
+        let water = &mut model.config.extras.water;
+        let slot = if key == "title" {
+            &mut water.title
+        } else {
+            &mut water.message
+        };
+        let field_id = id(&format!("water.{key}"));
+        if let Some(t) = ui.text_box_or(field_id, field, slot, s.get(standard), max) {
+            *slot = t;
+            p.changed();
+        }
+    }
 }
 
 /// A imagem da notificação: escolher, voltar à padrão e a prévia.

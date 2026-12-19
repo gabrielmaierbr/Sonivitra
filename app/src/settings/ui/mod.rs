@@ -100,6 +100,10 @@ pub mod icon {
     pub const EXTRAS: &str = "\u{EA86}";
     pub const CUP: &str = "\u{EC32}";
     pub const DROP: &str = "\u{EB42}";
+    pub const HEART: &str = "\u{EB51}";
+    pub const CARD: &str = "\u{E8C7}";
+    pub const QR_CODE: &str = "\u{ED14}";
+    pub const CODE: &str = "\u{E943}";
     pub const STREAM: &str = "\u{E93E}";
     pub const CHROME_MINIMIZE: &str = "\u{E921}";
     pub const CHROME_MAXIMIZE: &str = "\u{E922}";

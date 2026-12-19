@@ -158,7 +158,20 @@ pub(super) fn paint_nav(
         }
     }
 
-    // Rodapé: Sobre embaixo.
+    // Rodapé: Doações (se houver para onde doar) e Sobre embaixo.
+    if crate::settings::pages::donate::available() {
+        let y = h - EDGE - ITEM_H - ITEM_STEP;
+        let donate = Rect::new(EDGE, y, w - 2.0 * EDGE, ITEM_H);
+        if ui.nav_item(
+            id("nav.donate"),
+            donate,
+            icon::HEART,
+            s.get("donate.title"),
+            page == Page::Donate,
+        ) {
+            result.target = Some(Page::Donate);
+        }
+    }
     let about = Rect::new(EDGE, h - EDGE - ITEM_H, w - 2.0 * EDGE, ITEM_H);
     if ui.nav_item(
         id("nav.about"),

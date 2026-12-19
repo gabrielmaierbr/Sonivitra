@@ -133,7 +133,17 @@ pub struct WaterConfig {
     pub minutes: u32,
     /// Imagem escolhida, na pasta das imagens; vazia = a do programa.
     pub picture: String,
+    /// Título e mensagem da notificação; vazios = os do programa, no idioma
+    /// dele.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub title: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub message: String,
 }
+
+/// Letras no título e na mensagem do lembrete de água.
+pub const WATER_TITLE_MAX: usize = 60;
+pub const WATER_MESSAGE_MAX: usize = 160;
 
 /// Limites do intervalo entre os lembretes de água, em minutos.
 pub const WATER_MINUTES: (u32, u32) = (1, 480);
@@ -144,6 +154,8 @@ impl Default for WaterConfig {
             enabled: false,
             minutes: 60,
             picture: String::new(),
+            title: String::new(),
+            message: String::new(),
         }
     }
 }
@@ -159,6 +171,13 @@ impl ExtrasConfig {
         // Só um nome de arquivo da pasta das imagens, nunca um caminho.
         if w.picture.contains(['/', '\\', ':']) || w.picture.starts_with('.') {
             w.picture.clear();
+        }
+        for (text, max) in [
+            (&mut w.title, WATER_TITLE_MAX),
+            (&mut w.message, WATER_MESSAGE_MAX),
+        ] {
+            let clean: String = text.chars().filter(|c| !c.is_control()).take(max).collect();
+            *text = clean.trim().to_string();
         }
     }
 }

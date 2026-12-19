@@ -104,7 +104,7 @@ pub struct CaptionState {
 
 /// Tamanho inicial e mínimo, em DIP.
 pub const INITIAL_SIZE: (f32, f32) = (1000.0, 700.0);
-const MIN_SIZE: (f32, f32) = (500.0, 420.0);
+const MIN_SIZE: (f32, f32) = (500.0, 560.0);
 
 /// Entrada da janela, em pixels físicos.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -183,6 +183,41 @@ pub fn clipboard_text(hwnd: HWND) -> Option<String> {
         })();
         let _ = CloseClipboard();
         text
+    }
+}
+
+/// Põe `text` na área de transferência; `false` se não deu.
+pub fn copy_text(hwnd: HWND, text: &str) -> bool {
+    use windows::Win32::Foundation::{GlobalFree, HANDLE};
+    use windows::Win32::System::DataExchange::{
+        CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
+    };
+    use windows::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock};
+    use windows::Win32::System::Ole::CF_UNICODETEXT;
+    let wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+    unsafe {
+        if OpenClipboard(Some(hwnd)).is_err() {
+            return false;
+        }
+        let done = (|| {
+            EmptyClipboard().ok()?;
+            let global = GlobalAlloc(GMEM_MOVEABLE, wide.len() * 2).ok()?;
+            let ptr = GlobalLock(global) as *mut u16;
+            if ptr.is_null() {
+                let _ = GlobalFree(Some(global));
+                return None;
+            }
+            std::ptr::copy_nonoverlapping(wide.as_ptr(), ptr, wide.len());
+            let _ = GlobalUnlock(global);
+            // Aceito, o bloco passa a ser do Windows.
+            if SetClipboardData(CF_UNICODETEXT.0 as u32, Some(HANDLE(global.0))).is_err() {
+                let _ = GlobalFree(Some(global));
+                return None;
+            }
+            Some(())
+        })();
+        let _ = CloseClipboard();
+        done.is_some()
     }
 }
 

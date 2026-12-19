@@ -221,7 +221,7 @@
 "widget_roman.title" = "Romanization in lyrics"
 "widget_roman.desc" = "Uses the romanization chosen in Lyrics › Romanization"
 "about.data" = "Third-party data"
-"about.data_desc" = "Lyrics from Better Lyrics (better-lyrics.boidu.dev), Unison and LRCLIB. Romanization with UniDic (BSD), CC-CEDICT (CC BY-SA 4.0) and pinyin-data (MIT). Full notices in the licenses folder. For lyrics and updates, only title, artist, album, duration and the app version are sent; never audio."
+"about.data_desc" = "Lyrics: Better Lyrics, Unison and LRCLIB. Romanization: UniDic, CC-CEDICT and pinyin-data. Notices in the licenses folder."
 "words.title" = "Syllable highlight"
 "words.desc" = ""
 "words.off" = "Off"
@@ -574,7 +574,6 @@
 
 "subtitle.lyrics" = "Adjust how lyrics show while the song plays."
 
-"subtitle.about" = "Version, license and where the data comes from."
 
 "import.preview" = "Previewing \"{name}\". Apply to use it or discard it."
 "import.apply" = "Apply"
@@ -1038,3 +1037,16 @@
 "water.test_button" = "Test"
 "water.notify" = "Time to drink water"
 "water.notify_text" = "Take a quick break and stay hydrated."
+
+"about.site" = "Official website"
+"about.github" = "Source code on GitHub"
+"link.open" = "Open"
+"water.text_title" = "Title"
+"water.text_message" = "Message"
+"donate.title" = "Donate"
+"donate.desc" = "Sonivitra is free. If you like, support the project."
+"donate.kofi" = "One-time or monthly support, in the browser"
+"donate.paypal" = "In the browser, with your PayPal account"
+"donate.pix" = "For Brazilian banks: scan the QR code or copy the code"
+"donate.copy" = "Copy code"
+"donate.copied" = "Copied"

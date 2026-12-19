@@ -1,6 +1,7 @@
 //! Páginas da central, uma por arquivo (ou pasta, nas maiores).
 
 pub(crate) mod about;
+pub(crate) mod donate;
 pub(crate) mod extras;
 pub(crate) mod general;
 pub(crate) mod hotkeys;
