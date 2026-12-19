@@ -13,13 +13,7 @@ use crate::settings::{Model, PackAction, PageCtx};
 
 pub(crate) fn page_lyrics(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
     let s = model.strings;
-    page_header(
-        ui,
-        p,
-        s.get("section.lyrics"),
-        s.get("subtitle.lyrics"),
-        None,
-    );
+    page_header(ui, p, s.get("section.lyrics"), "", None);
     if let Some(v) = toggle_setting(
         ui,
         p,

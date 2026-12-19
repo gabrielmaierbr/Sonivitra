@@ -572,7 +572,6 @@
 
 "colors.custom_title" = "Custom colors"
 
-"subtitle.lyrics" = "Adjust how lyrics show while the song plays."
 
 
 "import.preview" = "Previewing \"{name}\". Apply to use it or discard it."
@@ -990,7 +989,6 @@
 "island.spectrum_side.right" = "On the right"
 
 "nav.obs" = "OBS integration"
-"obs.subtitle" = "Transparent windows for OBS to capture"
 "obs.add" = "Add window"
 "obs.add_how" = "Create window"
 "obs.add_new" = "New"
@@ -1078,3 +1076,5 @@
 "island.spectrum_color.style" = "From the style"
 
 "bar_spectrum.cramped" = "Doesn't fit the current width: make the widget wider"
+
+"bar_spectrum.width" = "Spectrum width"

@@ -51,7 +51,7 @@ impl BarFit {
             info
         };
         let h = view.design().size[1];
-        let width = Design::taskbar_fit(h, items, info, lyric, style.below);
+        let width = Design::taskbar_fit(h, items, info, lyric, style.below, style.spectrum.width);
         Self {
             width: width.clamp(h, BAR_WIDTH.1),
             info,

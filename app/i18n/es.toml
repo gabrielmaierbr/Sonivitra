@@ -572,7 +572,6 @@
 
 "colors.custom_title" = "Colores personalizados"
 
-"subtitle.lyrics" = "Ajusta cómo se muestra la letra mientras suena la canción."
 
 
 "import.preview" = "Vista previa de \"{name}\". Aplícala para usarla o descártala."
@@ -990,7 +989,6 @@
 "island.spectrum_side.right" = "A la derecha"
 
 "nav.obs" = "Integración con OBS"
-"obs.subtitle" = "Ventanas con transparencia para que OBS las capture"
 "obs.add" = "Añadir ventana"
 "obs.add_how" = "Crear ventana"
 "obs.add_new" = "Nueva"
@@ -1078,3 +1076,5 @@
 "island.spectrum_color.style" = "Del estilo"
 
 "bar_spectrum.cramped" = "No cabe en el ancho actual: aumenta el ancho del widget"
+
+"bar_spectrum.width" = "Ancho del espectro"

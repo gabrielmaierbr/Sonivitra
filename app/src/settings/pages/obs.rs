@@ -180,7 +180,7 @@ pub(crate) fn page_obs(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         ui,
         p,
         s.get("nav.obs"),
-        s.get("obs.subtitle"),
+        "",
         can_add.then(|| s.get("obs.add")),
     ) {
         *p.confirm = Some(ASK_HOW.into());

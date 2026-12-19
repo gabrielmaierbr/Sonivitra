@@ -801,8 +801,16 @@ impl Design {
 
     /// Largura que a barra de altura `h` precisa para o título e o artista
     /// (`info`) e a letra (`lyric`, 0 = sem letra) aparecerem inteiros, com
-    /// os `items` e a letra ao lado ou embaixo (`below`).
-    pub fn taskbar_fit(h: f32, items: &[String], info: f32, lyric: f32, below: bool) -> f32 {
+    /// os `items`, a letra ao lado ou embaixo (`below`) e o espectro com a
+    /// largura escolhida (`spectrum`, 0 = automática).
+    pub fn taskbar_fit(
+        h: f32,
+        items: &[String],
+        info: f32,
+        lyric: f32,
+        below: bool,
+        spectrum: f32,
+    ) -> f32 {
         let h = h.max(MIN_PART * 2.0);
         let has = |k: &str| items.iter().any(|i| i == k);
         let text = if !has("text") {
@@ -829,7 +837,7 @@ impl Design {
                 .map(|k| match k.as_str() {
                     "cover" => h - 2.0 * bar_pad(h) + BAR_GAP,
                     "controls" => bar_controls(w, h) + BAR_GAP,
-                    "spectrum" => bar_spectrum(w) + BAR_GAP,
+                    "spectrum" => bar_spectrum(w, spectrum) + BAR_GAP,
                     _ => 0.0,
                 })
                 .sum();
@@ -858,7 +866,22 @@ impl Design {
             cover_w
         };
         let controls_w = bar_controls(w, h);
-        let spectrum_w = bar_spectrum(w);
+        let mut spectrum_w = bar_spectrum(w, style.spectrum.width);
+        if style.spectrum.width > 0.0 {
+            // A largura escolhida cede lugar ao texto e aos outros itens.
+            let rest: f32 = items
+                .iter()
+                .map(|k| match k.as_str() {
+                    "cover" => cover_w + gap,
+                    "controls" => controls_w + gap,
+                    "spectrum" => gap,
+                    "text" => BAR_TEXT_MIN,
+                    _ => 0.0,
+                })
+                .sum();
+            let room = (w - 2.0 * pad - rest).max(BAR_SPECTRUM.0);
+            spectrum_w = spectrum_w.min(room);
+        }
         let width = |k: &str, spectrum: bool| match k {
             "cover" => cover_w,
             "controls" => controls_w,
@@ -1065,6 +1088,11 @@ fn bar_controls(w: f32, h: f32) -> f32 {
     (h * 2.2).min(w * 0.4)
 }
 
-fn bar_spectrum(w: f32) -> f32 {
-    (w * 0.22).clamp(36.0, 80.0)
+/// Largura do espectro num widget de largura `w`; `chosen` 0 = automática.
+fn bar_spectrum(w: f32, chosen: f32) -> f32 {
+    if chosen > 0.0 {
+        chosen
+    } else {
+        (w * 0.22).clamp(36.0, 80.0)
+    }
 }

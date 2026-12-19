@@ -192,6 +192,7 @@ fn changed(surface: &str) -> WidgetConfig {
                 bands: 8,
                 peaks: true,
                 sensitivity: 1.6,
+                width: 120.0,
             },
             on_top: true,
             peek: false,

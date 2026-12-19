@@ -233,10 +233,12 @@ pub(crate) fn bar_cover(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: 
     }
 }
 
-/// Espectro na barra: desenho, barras, picos, sensibilidade, ordem e cor.
+/// Espectro na barra: desenho, barras, picos, sensibilidade, ordem e
+/// largura.
 /// "Oculto" tira o item da barra, e qualquer desenho o põe de volta.
 pub(crate) fn bar_spectrum(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     use crate::settings::modules::spectrum::{Look, look_settings, order_setting};
+    use sonivitra_storage::design::{BAR_BANDS, BAR_SPECTRUM};
     let s = model.strings;
     let wp = &model.config.widgets[index].placement;
     let b = &wp.taskbar_spectrum;
@@ -248,24 +250,35 @@ pub(crate) fn bar_spectrum(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, inde
         sensitivity: b.sensitivity,
     };
     // Numa barra estreita o texto tem preferência.
-    let cramped = look.visible
-        && !wp.taskbar_adaptive
-        && !sonivitra_storage::design::Design::taskbar(
-            wp.taskbar_width,
-            48.0,
-            &wp.taskbar_items,
-            wp.taskbar_lyrics,
-            wp.bar_style(),
-        )
-        .spectrum
-        .visible;
+    let drawn = sonivitra_storage::design::Design::taskbar(
+        wp.taskbar_width,
+        48.0,
+        &wp.taskbar_items,
+        wp.taskbar_lyrics,
+        wp.bar_style(),
+    )
+    .spectrum;
+    let cramped = look.visible && !wp.taskbar_adaptive && !drawn.visible;
     let note = if cramped {
         s.get("bar_spectrum.cramped")
     } else {
         ""
     };
-    const BANDS: [u32; 7] = [4, 6, 8, 12, 16, 20, 24];
-    if let Some(v) = look_settings(ui, p, s, &look, &BANDS, note) {
+    // Só as quantidades que cabem na largura do espectro.
+    const BANDS: [u32; 9] = [4, 6, 8, 12, 16, 20, 24, 32, 48];
+    let room = match (wp.taskbar_adaptive, b.width) {
+        (false, _) => drawn.rect[2],
+        (true, w) if w > 0.0 => w,
+        (true, _) => 80.0,
+    };
+    let most = sonivitra_storage::design::BarLook {
+        bands: BAR_BANDS.1,
+        ..b.look()
+    }
+    .fit(room)
+    .0;
+    let bands: Vec<u32> = BANDS.into_iter().filter(|&n| n <= most).collect();
+    if let Some(v) = look_settings(ui, p, s, &look, &bands, note) {
         let wp = &mut model.config.widgets[index].placement;
         if v.visible != look.visible {
             wp.taskbar_items.retain(|k| k != "spectrum");
@@ -291,21 +304,25 @@ pub(crate) fn bar_spectrum(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, inde
     if !bar_has_spectrum(model, index) {
         return;
     }
-    let colors = &mut model.config.widgets[index].appearance;
-    if let Some(order) = order_setting(ui, p, s, &colors.bar_order) {
-        colors.bar_order = order.into();
-        p.changed();
-    }
-    let value = colors.custom.get("spectrum").to_string();
-    if let Some(v) = crate::settings::modules::color::color_setting(
+    let width = model.config.widgets[index].placement.taskbar_spectrum.width;
+    if let Some(v) = bar_auto(
         ui,
         p,
         s,
-        "spectrum",
-        s.get("island.spectrum_color.title"),
-        &value,
+        "bar_spectrum_width",
+        icon::RESIZE,
+        s.get("bar_spectrum.width"),
+        width,
+        BAR_SPECTRUM,
+        4.0,
+        " DIP",
     ) {
-        colors.custom.set("spectrum", v);
+        model.config.widgets[index].placement.taskbar_spectrum.width = v;
+        p.changed();
+    }
+    let colors = &mut model.config.widgets[index].appearance;
+    if let Some(order) = order_setting(ui, p, s, &colors.bar_order) {
+        colors.bar_order = order.into();
         p.changed();
     }
 }

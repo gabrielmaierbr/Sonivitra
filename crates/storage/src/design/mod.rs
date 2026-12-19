@@ -211,10 +211,14 @@ pub struct BarSpectrum {
     pub peaks: bool,
     /// Vale também para o espectro em volta da capa.
     pub sensitivity: f32,
+    /// Largura em DIP; 0 = automática, conforme a do widget.
+    pub width: f32,
 }
 
 /// Barras no espectro da barra de tarefas: mais que isso não cabe.
-pub const BAR_BANDS: (u32, u32) = (4, 24);
+pub const BAR_BANDS: (u32, u32) = (4, 48);
+/// Largura manual do espectro na barra, em DIP.
+pub const BAR_SPECTRUM: (f32, f32) = (36.0, 200.0);
 /// Sensibilidade do espectro ao som (1 = o normal).
 pub const SENSITIVITY: (f32, f32) = (0.25, 3.0);
 
@@ -234,6 +238,7 @@ impl Default for BarSpectrum {
             bands: 12,
             peaks: false,
             sensitivity: 1.0,
+            width: 0.0,
         }
     }
 }
@@ -249,6 +254,11 @@ impl BarSpectrum {
         }
         self.bands = self.bands.clamp(BAR_BANDS.0, BAR_BANDS.1);
         self.sensitivity = sensitivity(self.sensitivity);
+        self.width = if self.width.is_finite() && self.width > 0.0 {
+            self.width.round().clamp(BAR_SPECTRUM.0, BAR_SPECTRUM.1)
+        } else {
+            0.0
+        };
     }
 
     /// As opções no formato que [`BarStyle`] leva.
@@ -261,6 +271,7 @@ impl BarSpectrum {
             bands: self.bands,
             peaks: self.peaks,
             sensitivity: self.sensitivity,
+            width: self.width,
         }
     }
 }
@@ -272,6 +283,7 @@ pub struct BarLook {
     pub bands: u32,
     pub peaks: bool,
     pub sensitivity: f32,
+    pub width: f32,
 }
 
 impl Default for BarLook {
@@ -1243,9 +1255,9 @@ mod tests {
 
     #[test]
     fn espectro_da_barra_cabe_no_lugar_dele() {
-        for w in [36.0, 50.0, 80.0] {
+        for w in [36.0, 50.0, 80.0, 200.0] {
             for style in SPECTRUM_STYLES {
-                for bands in [4, 12, 24] {
+                for bands in [4, 12, 24, 48] {
                     let look = BarLook {
                         style,
                         bands,
@@ -1280,6 +1292,35 @@ mod tests {
             (s.style.as_str(), s.peaks, s.sensitivity),
             ("dots", true, 2.0)
         );
+    }
+
+    #[test]
+    fn largura_do_espectro_da_barra() {
+        let items = ["cover", "text", "spectrum", "controls"].map(String::from);
+        let at = |w: f32, width: f32| {
+            let look = BarLook {
+                width,
+                ..BarLook::default()
+            };
+            let style = BarStyle {
+                spectrum: look,
+                ..BarStyle::default()
+            };
+            Design::taskbar(w, 48.0, &items, false, style)
+        };
+        assert_eq!(at(500.0, 0.0).spectrum.rect[2], 80.0);
+        assert_eq!(at(500.0, 140.0).spectrum.rect[2], 140.0);
+        // Sem espaço para tudo, ele cede o bastante para o texto ser lido.
+        let d = at(360.0, 200.0);
+        assert!(d.spectrum.visible && d.spectrum.rect[2] < 200.0);
+        assert!(d.title.rect[2] >= 109.0, "{:?}", d.title.rect);
+        // Na largura adaptativa, o widget cresce com ele.
+        for width in [60.0, 200.0] {
+            let w = Design::taskbar_fit(48.0, &items, 150.0, 0.0, false, width);
+            let d = at(w, width);
+            assert_eq!(d.spectrum.rect[2], width);
+            assert!(d.title.rect[2] >= 149.5);
+        }
     }
 
     #[test]
@@ -1355,7 +1396,7 @@ mod tests {
                         ..BarStyle::default()
                     };
                     let lyrics = lyric > 0.0;
-                    let w = Design::taskbar_fit(48.0, &list, info, lyric, below);
+                    let w = Design::taskbar_fit(48.0, &list, info, lyric, below, 0.0);
                     let d = Design::taskbar(w, 48.0, &list, lyrics, style);
                     assert!(
                         d.title.rect[2] >= info - 0.5,
