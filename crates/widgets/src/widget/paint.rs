@@ -276,7 +276,7 @@ impl MediaWidget {
                 }
             }
             PartId::Title => {
-                if d.title.visible && !now.title.is_empty() {
+                if d.title.visible && !now.title.is_empty() && !self.lyric_over_title(now) {
                     text_line(
                         &now.title,
                         &self.title,

@@ -1,5 +1,6 @@
 //! Barra de tarefas: só a linha cantada da letra.
 
+use sonivitra_lyrics::Lyrics;
 use sonivitra_render::{Color, Frame, Rect};
 
 use crate::modules::lyrics::gaps;
@@ -45,6 +46,42 @@ impl MediaWidget {
         (pad(info), pad(lyric))
     }
 
+    /// A linha cantada agora e o texto dela; `None` sem letra com tempos ou
+    /// num trecho sem canto.
+    fn bar_line<'a>(&self, now: &'a NowPlaying) -> Option<(&'a Lyrics, usize, &'a str)> {
+        let at = self.lyrics_at.get();
+        let l = now.lyrics.as_deref()?;
+        if l.sync == sonivitra_lyrics::Sync::None {
+            return None;
+        }
+        let i = l.current(at.position_ms)?;
+        let quiet = at.gaps != Gaps::Off && l.gap(at.position_ms) > 0.5;
+        let line = &l.lines[i];
+        if line.text.trim().is_empty() || quiet {
+            return None;
+        }
+        let text = match (at.romanization, line.roman.as_deref()) {
+            (Romanization::Only, Some(r)) => r,
+            _ => &line.text,
+        };
+        Some((l, i, text))
+    }
+
+    /// Letra embaixo do título com a original e a romanização: as duas não
+    /// cabem numa linha só, então ficam também com o lugar do título enquanto
+    /// se canta. Vale para a música toda que tem romanização: se dependesse
+    /// de cada linha, o título ficaria piscando.
+    pub(crate) fn lyric_over_title(&self, now: &NowPlaying) -> bool {
+        let d = &self.design;
+        d.preset == "taskbar"
+            && d.lyrics.visible
+            && !d.artist.visible
+            && self.lyrics_at.get().romanization == Romanization::Both
+            && self
+                .bar_line(now)
+                .is_some_and(|(l, _, _)| l.lines.iter().any(|x| x.roman.is_some()))
+    }
+
     /// Barra de tarefas: só a linha cantada. Com espaço, ela fica ao lado do
     /// título e do artista; sem espaço, no lugar do artista, que volta sem
     /// letra (ou num trecho sem canto).
@@ -79,23 +116,18 @@ impl MediaWidget {
         let style = &self.lyrics;
         let at = self.lyrics_at.get();
         let pos = at.position_ms;
-        let line = now
-            .lyrics
-            .as_deref()
-            .filter(|l| l.sync != sonivitra_lyrics::Sync::None)
-            .and_then(|l| {
-                let i = l.current(pos)?;
-                let quiet = at.gaps != Gaps::Off && l.gap(pos) > 0.5;
-                let line = &l.lines[i];
-                if line.text.trim().is_empty() || quiet {
-                    return None;
-                }
-                let text = match (at.romanization, line.roman.as_deref()) {
-                    (Romanization::Only, Some(r)) => r,
-                    _ => &line.text,
-                };
-                Some((l, i, text))
-            });
+        let line = self.bar_line(now);
+        let over = self.lyric_over_title(now);
+        if over {
+            // A altura toda da barra, com a linha (ou as duas) no meio.
+            r = Rect::new(r.x, 0.0, r.w, self.design.size[1]);
+            if let Some((l, i, text)) = line
+                && l.lines[i].roman.is_none()
+            {
+                let h = style.measure(text, 100_000.0).1;
+                r = Rect::new(r.x, (r.h - h) / 2.0, r.w, h);
+            }
+        }
         match line {
             Some((l, i, text)) => {
                 let line = &l.lines[i];
@@ -117,8 +149,12 @@ impl MediaWidget {
                 if let Some(rt) = roman {
                     let h1 = style.measure(text, 100_000.0).1;
                     let (rw, h2) = self.roman.measure(rt, 100_000.0);
-                    let top = r.y + (r.h - h1 - 1.0 - h2) / 2.0;
-                    let rr = Rect::new(r.x, top + h1 + 1.0, r.w, h2);
+                    // Com letras grandes numa barra baixa, as duas se
+                    // aproximam em vez de sair por baixo.
+                    let gap = (r.h - h1 - h2).min(1.0);
+                    let gap = if over { gap } else { 1.0 };
+                    let top = r.y + (r.h - h1 - gap - h2) / 2.0;
+                    let rr = Rect::new(r.x, top + h1 + gap, r.w, h2);
                     // Longa demais: rola com o tempo da linha, como o original.
                     let overflow = (rw - r.w).max(0.0);
                     let offset = if overflow > 0.5 && !at.still {
