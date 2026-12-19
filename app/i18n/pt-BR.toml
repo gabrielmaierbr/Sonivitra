@@ -323,7 +323,6 @@
 "bar_lyrics.place" = "Posição da letra"
 "bar_lyrics.beside" = "Ao lado do nome da música"
 "bar_lyrics.below" = "Embaixo do nome da música"
-"bar_lyrics.below_desc" = "O artista não aparece"
 "bar_lyrics.align" = "Alinhamento da letra"
 "bar_lyrics.center" = "Centralizada"
 "bar_lyrics.left" = "À esquerda"
@@ -1078,3 +1077,5 @@
 "bar_spectrum.cramped" = "Não cabe na largura atual: aumente a largura do widget"
 
 "bar_spectrum.width" = "Largura do espectro"
+
+"bar_lyrics.over_title" = "No lugar do nome da música"

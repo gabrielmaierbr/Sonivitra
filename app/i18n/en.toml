@@ -323,7 +323,6 @@
 "bar_lyrics.place" = "Lyrics position"
 "bar_lyrics.beside" = "Next to the song title"
 "bar_lyrics.below" = "Below the song title"
-"bar_lyrics.below_desc" = "The artist is not shown"
 "bar_lyrics.align" = "Lyrics alignment"
 "bar_lyrics.center" = "Centered"
 "bar_lyrics.left" = "Left"
@@ -1078,3 +1077,5 @@
 "bar_spectrum.cramped" = "Doesn't fit the current width: make the widget wider"
 
 "bar_spectrum.width" = "Spectrum width"
+
+"bar_lyrics.over_title" = "In place of the song name"

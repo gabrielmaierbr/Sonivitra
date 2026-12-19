@@ -397,7 +397,15 @@ pub(crate) fn bar_lyrics(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index:
     let wp = &model.config.widgets[index].placement;
     if wp.taskbar_lyrics {
         let places = ["beside", "below"];
-        let options: Vec<String> = ["bar_lyrics.beside", "bar_lyrics.below"]
+        // Com a letra original e a romanização, as duas tomam o lugar do nome.
+        let both =
+            model.config.widgets[index].romanize && model.config.lyrics.romanization == "both";
+        let below = if both {
+            "bar_lyrics.over_title"
+        } else {
+            "bar_lyrics.below"
+        };
+        let options: Vec<String> = ["bar_lyrics.beside", below]
             .iter()
             .map(|k| s.get(k).to_string())
             .collect();
@@ -405,14 +413,13 @@ pub(crate) fn bar_lyrics(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index:
             .iter()
             .position(|k| *k == wp.taskbar_lyrics_place)
             .unwrap_or(0);
-        let below = sel == 1;
         if let Some(i) = combo_setting(
             ui,
             p,
             "bar_lyrics_place",
             icon::LYRICS,
             s.get("bar_lyrics.place"),
-            s.get(if below { "bar_lyrics.below_desc" } else { "" }),
+            "",
             &options,
             sel,
         ) {
