@@ -30,6 +30,41 @@ pub struct Previews {
     reminder: Option<(String, Option<sonivitra_render::Image>)>,
 }
 
+/// Cor da capa de exemplo de um estilo: a do espectro dele ou, sem ela, a do
+/// destaque; `None` = a da marca.
+fn sample_cover(
+    appearance: &sonivitra_storage::Appearance,
+) -> Option<sonivitra_widgets::palette::Rgb> {
+    let custom = &appearance.custom;
+    sonivitra_storage::parse_hex(&custom.spectrum)
+        .or_else(|| sonivitra_storage::parse_hex(&custom.highlight))
+}
+
+/// A letra de exemplo com tempo por palavra: as de cada linha igualmente
+/// espaçadas em um segundo, a duração dela.
+fn timed_words(lyrics: &sonivitra_lyrics::Lyrics) -> sonivitra_lyrics::Lyrics {
+    let mut lyrics = lyrics.clone();
+    for line in &mut lyrics.lines {
+        let Some(from) = line.time_ms else { continue };
+        let starts: Vec<usize> = line
+            .text
+            .split_whitespace()
+            .map(|w| w.as_ptr() as usize - line.text.as_ptr() as usize)
+            .collect();
+        let step = 1000 / starts.len().max(1) as i64;
+        line.words = starts
+            .iter()
+            .enumerate()
+            .map(|(i, &start)| sonivitra_lyrics::Word {
+                time_ms: from + i as i64 * step,
+                end_ms: None,
+                start,
+            })
+            .collect();
+    }
+    lyrics
+}
+
 impl Previews {
     pub fn new(graphics: &Graphics) -> windows::core::Result<Self> {
         let view = |design: &Design, appearance: &sonivitra_storage::Appearance| {
@@ -364,7 +399,18 @@ impl Previews {
             config.appearance.marquee_speed,
             config.appearance.marquee_pause,
         ));
-        self.paint_island(frame, &view, &config.island, area, accent, title, artist);
+        let cover = sample_cover(&config.appearance);
+        self.paint_island(
+            frame,
+            &view,
+            &config.island,
+            area,
+            accent,
+            cover,
+            false,
+            title,
+            artist,
+        );
         self.current = Some(view);
         Ok(())
     }
@@ -379,6 +425,7 @@ impl Previews {
         slot: (u8, usize),
         isl: &sonivitra_storage::Island,
         design: &Design,
+        appearance: &sonivitra_storage::Appearance,
         area: Rect,
         accent: sonivitra_widgets::palette::Rgb,
         title: &str,
@@ -389,19 +436,21 @@ impl Previews {
             .as_ref()
             .map_or(String::new(), |(t, _)| t.clone());
         // A ilha entra na assinatura: a de um estilo salvo muda.
-        let sig = format!("{accent:?}|{title}|{artist}|{lyrics}|{isl:?}");
+        let cover = sample_cover(appearance);
+        let sig = format!("{accent:?}|{cover:?}|{title}|{artist}|{lyrics}|{isl:?}");
         let mut thumbs = std::mem::take(&mut self.thumbs);
         cached_in(&mut thumbs, graphics, frame, slot, &sig, area, |f, r| {
             crate::settings::modules::scenery::paint_scenery(f, r, 4.0);
             if let Ok(view) = MediaWidget::new(graphics, design) {
-                self.paint_island(f, &view, isl, r, accent, title, artist);
+                self.paint_island(f, &view, isl, r, accent, cover, true, title, artist);
             }
         });
         self.thumbs = thumbs;
     }
 
     /// A ilha recolhida `isl` em `area`, que faz o papel do monitor: mesmo
-    /// formato, cor, opacidade e borda da tela que ela tem de verdade.
+    /// formato, cor, opacidade e borda da tela que ela tem de verdade. Com
+    /// `sung`, a letra aparece cantada até a metade, na cor de destaque.
     #[allow(clippy::too_many_arguments)]
     fn paint_island(
         &self,
@@ -410,11 +459,19 @@ impl Previews {
         isl: &sonivitra_storage::Island,
         area: Rect,
         accent: sonivitra_widgets::palette::Rgb,
+        cover: Option<sonivitra_widgets::palette::Rgb>,
+        sung: bool,
         title: &str,
         artist: &str,
     ) {
         use sonivitra_widgets::island;
-        let palette = crate::modules::island_line::line_palette(isl, None, accent, None);
+        // A capa de exemplo tem a cor do estilo; as cores que saem da capa
+        // (o anel, o espectro automático) vêm dela, como na ilha de verdade.
+        let track = cover.and_then(Palette::from_color);
+        let mut palette = crate::modules::island_line::line_palette(isl, track, accent, None);
+        if let Some((r, g, b)) = cover {
+            palette.placeholder = sonivitra_render::Color::rgba(r, g, b, 1.0);
+        }
         let (lw, lh) = isl.collapsed_size();
         // Ampliada, mas sem passar de uma boa parte da prévia.
         // A bolha já é grande: cresce menos.
@@ -456,7 +513,13 @@ impl Previews {
         let now = NowPlaying {
             title: title.into(),
             artist: artist.into(),
-            lyrics: self.lyrics_sample.as_ref().map(|(_, l)| l.clone()),
+            lyrics: self.lyrics_sample.as_ref().map(|(_, l)| {
+                if sung {
+                    std::sync::Arc::new(timed_words(l))
+                } else {
+                    l.clone()
+                }
+            }),
             ..Default::default()
         };
         view.lyrics_at.set(sonivitra_widgets::widget::LyricsFrame {
@@ -509,7 +572,11 @@ impl Previews {
                     center: isl.line_center,
                     whole: isl.line_middle.then_some(rect),
                     playing: true,
-                    words: sonivitra_widgets::widget::WordSync::Off,
+                    words: if sung {
+                        sonivitra_widgets::widget::WordSync::On
+                    } else {
+                        sonivitra_widgets::widget::WordSync::Off
+                    },
                 },
             );
         }

@@ -65,6 +65,7 @@ pub(crate) fn island_styles(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
                     (1, n_all),
                     &entry.file.island,
                     &entry.file.design,
+                    &entry.file.appearance,
                     screen,
                     crate::settings::modules::hero::accent_rgb(ui),
                     s.get("preview.title"),

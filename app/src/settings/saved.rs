@@ -152,6 +152,7 @@ pub(crate) fn saved_styles(
                     (2, i),
                     &w.island,
                     &w.design,
+                    &w.appearance,
                     area,
                     super::modules::hero::accent_rgb(ui),
                     title,
