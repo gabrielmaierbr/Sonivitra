@@ -8,10 +8,10 @@
 
 use toml::{Table, Value};
 
-use super::Fx;
 use super::check::{OPTIONS, RANGES, STEPS, is_hex_color};
 use super::error::PortableError;
-use super::schema::{FIELDS, Ty, later, rotate_key};
+use super::schema::{BEHAVIOR, FIELDS, OPTIONS_OF_USE, Ty, later, rotate_key};
+use super::{Fx, Options};
 use crate::design::Design;
 use crate::{Appearance, Island};
 
@@ -114,6 +114,53 @@ pub fn write_with_picture(
     effects: &[Fx],
     picture: Option<&[u8]>,
 ) -> Result<String, PortableError> {
+    write_all(name, design, appearance, island, effects, picture, None)
+}
+
+/// Exporta o widget `w` (com a ilha, se `island`) com tudo o que o formato
+/// leva, inclusive a letra, as animações e o comportamento da ilha.
+///
+/// Esses grupos só são escritos quando alguma opção deles foi mudada, e aí
+/// inteiros: quem importa fica exatamente com eles.
+pub fn export(
+    w: &crate::WidgetConfig,
+    island: bool,
+    picture: Option<&[u8]>,
+) -> Result<String, PortableError> {
+    let options = Options::of(w);
+    write_all(
+        &w.name,
+        &w.design,
+        &w.appearance,
+        island.then_some(&w.island),
+        &[],
+        picture,
+        Some(&options),
+    )
+}
+
+/// O comportamento da ilha está todo no padrão?
+fn plain_behavior(i: &Island) -> bool {
+    let d = Island::default();
+    i.gap == d.gap
+        && i.shift == d.shift
+        && i.click_through == d.click_through
+        && i.bubble_center == d.bubble_center
+        && i.bubble_pos == d.bubble_pos
+        && i.hide_fullscreen == d.hide_fullscreen
+        && i.hide_maximized == d.hide_maximized
+}
+
+fn write_all(
+    name: &str,
+    design: &Design,
+    appearance: &Appearance,
+    island: Option<&Island>,
+    effects: &[Fx],
+    picture: Option<&[u8]>,
+    options: Option<&Options>,
+) -> Result<String, PortableError> {
+    let full = options.is_some();
     // Os efeitos do desenho, mais os de fora dele (movimento da ilha); um
     // por categoria, o de `effects` vale por cima.
     let mut all: Vec<Fx> = super::FxKind::ALL
@@ -167,6 +214,12 @@ pub fn write_with_picture(
     if let Some(i) = island {
         root.insert("island".into(), to_value(Value::try_from(i)));
     }
+    let options = options.filter(|o| !o.plain());
+    if let Some(o) = options {
+        root.insert("options".into(), to_value(Value::try_from(o)));
+    }
+    // Só ao exportar a ilha de alguém; um estilo pronto não os leva.
+    let behavior = full && island.is_some_and(|i| !plain_behavior(i));
     let size = design.size.map(|n| {
         if n.is_finite() {
             n.clamp(24.0, 800.0)
@@ -195,6 +248,9 @@ pub fn write_with_picture(
         let bg = &design.background;
         let unused = match key {
             "OPACITY" => design.opacity >= 1.0,
+            "OVERFLOW" => !design.overflow,
+            _ if OPTIONS_OF_USE.contains(&key) => options.is_none(),
+            _ if BEHAVIOR.contains(&key) => !behavior,
             "BG_INSET" => bg.inset == [0.0; 4],
             "BG_BORDER_WIDTH" | "BG_BORDER_COLOR" | "BG_BORDER_OPACITY" => bg.border_width <= 0.0,
             "BG_SHADOW" => bg.shadow <= 0.0,

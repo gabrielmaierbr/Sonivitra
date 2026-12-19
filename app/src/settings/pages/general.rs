@@ -188,7 +188,9 @@ fn backup_section(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
             {
                 let read = std::fs::read_to_string(&path)
                     .map_err(|e| e.to_string())
-                    .and_then(|t| sonivitra_storage::Config::parse(&t).map_err(|e| e.to_string()));
+                    .and_then(|t| {
+                        sonivitra_storage::Config::restore(&t).map_err(|e| e.to_string())
+                    });
                 match read {
                     Ok(config) => {
                         *model.config = config;

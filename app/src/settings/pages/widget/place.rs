@@ -5,7 +5,7 @@ use sonivitra_render::Rect;
 
 use crate::settings::modules::card::{card_height, card_text};
 use crate::settings::modules::combo::combo_setting;
-use crate::settings::modules::toggle::toggle_setting;
+use crate::settings::modules::toggle::{toggle_setting, toggle_unavailable};
 use crate::settings::ui::{Ui, icon, id};
 use crate::settings::{Model, PageCtx};
 
@@ -128,6 +128,12 @@ pub(crate) fn bar_has_cover(model: &Model, index: usize) -> bool {
     wp.taskbar_items.iter().any(|k| k == "cover")
 }
 
+/// O nome e o artista estão entre os itens da barra?
+pub(crate) fn bar_has_text(model: &Model, index: usize) -> bool {
+    let wp = &model.config.widgets[index].placement;
+    wp.taskbar_items.iter().any(|k| k == "text")
+}
+
 /// Capa na barra: formato, giro, espectro em volta e tamanho.
 pub(crate) fn bar_cover(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let s = model.strings;
@@ -147,7 +153,9 @@ pub(crate) fn bar_cover(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: 
         p.changed();
     }
     let wp = &model.config.widgets[index].placement;
+    // Quadrada, os cantos sairiam da barra: só a redonda gira.
     if wp.taskbar_items.iter().any(|k| k == "cover")
+        && wp.taskbar_round_cover
         && let Some(v) = toggle_setting(
             ui,
             p,
@@ -234,6 +242,12 @@ pub(crate) fn bar_text(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: u
 /// e a largura do nome ao lado dela.
 pub(crate) fn bar_lyrics(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let s = model.strings;
+    // A letra acompanha o nome da música.
+    if !bar_has_text(model, index) {
+        let (title, desc) = (s.get("bar_lyrics.title"), s.get("bar_lyrics.no_text"));
+        toggle_unavailable(ui, p, icon::LYRICS, title, desc);
+        return;
+    }
     let wp = &model.config.widgets[index].placement;
     if let Some(v) = toggle_setting(
         ui,
@@ -340,7 +354,11 @@ fn bar_fonts(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
         .into_iter()
         .enumerate()
     {
-        let size = model.config.widgets[index].placement.taskbar_fonts[i];
+        let wp = &model.config.widgets[index].placement;
+        if i == 2 && !(wp.taskbar_lyrics && model.config.lyrics.enabled) {
+            continue;
+        }
+        let size = wp.taskbar_fonts[i];
         if let Some(v) = bar_auto(
             ui,
             p,

@@ -95,17 +95,31 @@ pub(crate) fn read(
             (Portable::Widget(w), Target::Widget) => {
                 config.design = w.design;
                 config.appearance = w.appearance;
+                if let Some(o) = w.options {
+                    o.apply(&mut config);
+                }
                 keep_picture(&mut config, w.picture.as_deref());
             }
             (Portable::Island(i), Target::Widget) => {
                 config.design = i.design;
                 config.appearance = i.appearance;
+                if let Some(o) = i.options {
+                    o.apply(&mut config);
+                }
                 keep_picture(&mut config, i.picture.as_deref());
             }
             (Portable::Island(i), Target::Island) => {
                 config.design = i.design;
                 config.appearance = i.appearance;
-                config.island = merge_island(&current.island, i.island);
+                // Com o comportamento no arquivo, a ilha vem inteira.
+                config.island = if i.behavior {
+                    i.island
+                } else {
+                    merge_island(&current.island, i.island)
+                };
+                if let Some(o) = i.options {
+                    o.apply(&mut config);
+                }
                 keep_picture(&mut config, i.picture.as_deref());
             }
         }
@@ -186,17 +200,9 @@ pub(crate) fn file_name(name: &str) -> String {
 /// Exporta o widget `index` (com a ilha, se `target` for a ilha) para
 /// `path`; devolve o aviso a mostrar.
 pub(crate) fn export(s: &Strings, path: &Path, config: &WidgetConfig, target: Target) -> String {
-    let island = (target == Target::Island).then_some(&config.island);
     let picture = picture_bytes(config);
-    let text = portable::write_with_picture(
-        &config.name,
-        &config.design,
-        &config.appearance,
-        island,
-        &[],
-        picture.as_deref(),
-    )
-    .map_err(|e| error_text(s, &e));
+    let text = portable::export(config, target == Target::Island, picture.as_deref())
+        .map_err(|e| error_text(s, &e));
     match text.and_then(|t| std::fs::write(path, t).map_err(|e| e.to_string())) {
         Ok(()) => s.fmt("share.exported", &[("file", &path.display().to_string())]),
         Err(e) => s.fmt("share.error", &[("error", &e)]),
@@ -233,6 +239,7 @@ pub(crate) fn pending_buttons(
         if model.config.widgets[index].placement.on_obs() {
             // Só o estilo: o resto da janela pode ter mudado enquanto isso.
             let w = &mut model.config.widgets[index];
+            portable::Options::of(&pending.config).apply(w);
             w.design = pending.config.design;
             w.appearance = pending.config.appearance;
         } else {

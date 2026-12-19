@@ -108,21 +108,6 @@ impl Previews {
         self.thumbs = thumbs;
     }
 
-    /// Desenha `draw` em `area` por uma imagem guardada em `slot`, refeita só
-    /// quando o tamanho, a nitidez ou `sig` (o resto que muda o desenho)
-    /// mudam. Sem a imagem, desenha direto.
-    pub fn cached(
-        &mut self,
-        graphics: &Graphics,
-        frame: &Frame<'_>,
-        slot: (u8, usize),
-        sig: &str,
-        area: Rect,
-        draw: impl Fn(&Frame<'_>, Rect),
-    ) {
-        cached_in(&mut self.thumbs, graphics, frame, slot, sig, area, draw);
-    }
-
     /// Solta as prévias guardadas (ao sair da galeria).
     pub fn forget_thumbs(&mut self) {
         self.thumbs.clear();
@@ -204,11 +189,40 @@ impl Previews {
         title: &str,
         artist: &str,
     ) -> windows::core::Result<()> {
+        self.paint_bar(graphics, frame, config, area, lyrics, title, artist, false)
+    }
+
+    /// Só o pedaço da barra com o widget, para as miniaturas.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_bar_tile(
+        &mut self,
+        graphics: &Graphics,
+        frame: &Frame<'_>,
+        config: &WidgetConfig,
+        area: Rect,
+        lyrics: bool,
+        title: &str,
+        artist: &str,
+    ) -> windows::core::Result<()> {
+        self.paint_bar(graphics, frame, config, area, lyrics, title, artist, true)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn paint_bar(
+        &mut self,
+        graphics: &Graphics,
+        frame: &Frame<'_>,
+        config: &WidgetConfig,
+        area: Rect,
+        lyrics: bool,
+        title: &str,
+        artist: &str,
+        tile: bool,
+    ) -> windows::core::Result<()> {
         use crate::instance::taskbar::{BarFit, bar_design};
         const BAR_H: f32 = 48.0;
-        /// Lugar dos aplicativos e da bandeja, dos lados.
-        const APPS: f32 = 148.0;
-        const TRAY: f32 = 84.0;
+        // Lugar dos aplicativos e da bandeja, dos lados.
+        let (apps, tray) = if tile { (8.0, 8.0) } else { (148.0, 84.0) };
         let wp = &config.placement;
         let style = wp.bar_style();
         let lyrics = lyrics && wp.taskbar_lyrics;
@@ -264,10 +278,15 @@ impl Previews {
         .with_custom(&config.appearance.custom);
 
         // Ampliada quando cabe; uma largura grande encolhe a barra toda.
-        let k = (area.w / (APPS + width + TRAY))
+        let k = (area.w / (apps + width + tray))
             .min(1.4)
-            .min(area.h * 0.5 / BAR_H);
-        let bar = Rect::new(area.x, area.bottom() - BAR_H * k, area.w, BAR_H * k);
+            .min(area.h * if tile { 1.0 } else { 0.5 } / BAR_H);
+        let y = if tile {
+            area.y + (area.h - BAR_H * k) / 2.0
+        } else {
+            area.bottom() - BAR_H * k
+        };
+        let bar = Rect::new(area.x, y, area.w, BAR_H * k);
         let outline = crate::settings::modules::scenery::rounded_outline(
             area,
             crate::settings::ui::radius::CARD,
@@ -286,7 +305,7 @@ impl Previews {
         };
         frame.fill_rect(bar, back);
         let cy = bar.y + bar.h / 2.0;
-        for i in 0..3 {
+        for i in 0..if tile { 0 } else { 3 } {
             let x = bar.x + (14.0 + i as f32 * 42.0) * k;
             frame.fill_round_rect(
                 Rect::new(x, cy - 12.0 * k, 24.0 * k, 24.0 * k),
@@ -294,7 +313,7 @@ impl Previews {
                 mark,
             );
         }
-        for dy in [-9.0, 3.0] {
+        for dy in [-9.0, 3.0].into_iter().filter(|_| !tile) {
             let w = 52.0 * k;
             frame.fill_round_rect(
                 Rect::new(bar.right() - 14.0 * k - w, cy + dy * k, w, 6.0 * k),
@@ -305,9 +324,9 @@ impl Previews {
         if clipped {
             frame.pop_shape_clip();
         }
-        let free = (bar.w - (APPS + TRAY + width) * k).max(0.0);
+        let free = (bar.w - (apps + tray + width) * k).max(0.0);
         let x = bar.x
-            + APPS * k
+            + apps * k
             + match wp.taskbar_align.as_str() {
                 "start" => 0.0,
                 "center" => free / 2.0,
@@ -334,7 +353,6 @@ impl Previews {
         title: &str,
         artist: &str,
     ) -> windows::core::Result<()> {
-        use sonivitra_widgets::island;
         let view = match self.current.take() {
             Some(mut v) => {
                 v.set_design(graphics, &config.design)?;
@@ -346,13 +364,62 @@ impl Previews {
             config.appearance.marquee_speed,
             config.appearance.marquee_pause,
         ));
-        let isl = &config.island;
+        self.paint_island(frame, &view, &config.island, area, accent, title, artist);
+        self.current = Some(view);
+        Ok(())
+    }
+
+    /// Miniatura da ilha recolhida de um estilo pronto, como ela fica na
+    /// tela, guardada numa imagem (ver [`Self::draw_catalog`]).
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_island_thumb(
+        &mut self,
+        graphics: &Graphics,
+        frame: &Frame<'_>,
+        slot: (u8, usize),
+        isl: &sonivitra_storage::Island,
+        design: &Design,
+        area: Rect,
+        accent: sonivitra_widgets::palette::Rgb,
+        title: &str,
+        artist: &str,
+    ) {
+        let lyrics = self
+            .lyrics_sample
+            .as_ref()
+            .map_or(String::new(), |(t, _)| t.clone());
+        // A ilha entra na assinatura: a de um estilo salvo muda.
+        let sig = format!("{accent:?}|{title}|{artist}|{lyrics}|{isl:?}");
+        let mut thumbs = std::mem::take(&mut self.thumbs);
+        cached_in(&mut thumbs, graphics, frame, slot, &sig, area, |f, r| {
+            crate::settings::modules::scenery::paint_scenery(f, r, 4.0);
+            if let Ok(view) = MediaWidget::new(graphics, design) {
+                self.paint_island(f, &view, isl, r, accent, title, artist);
+            }
+        });
+        self.thumbs = thumbs;
+    }
+
+    /// A ilha recolhida `isl` em `area`, que faz o papel do monitor: mesmo
+    /// formato, cor, opacidade e borda da tela que ela tem de verdade.
+    #[allow(clippy::too_many_arguments)]
+    fn paint_island(
+        &self,
+        frame: &Frame<'_>,
+        view: &MediaWidget,
+        isl: &sonivitra_storage::Island,
+        area: Rect,
+        accent: sonivitra_widgets::palette::Rgb,
+        title: &str,
+        artist: &str,
+    ) {
+        use sonivitra_widgets::island;
         let palette = crate::modules::island_line::line_palette(isl, None, accent, None);
         let (lw, lh) = isl.collapsed_size();
         // Ampliada, mas sem passar de uma boa parte da prévia.
         // A bolha já é grande: cresce menos.
         let most = if isl.bubble() { 1.3 } else { 2.0 };
-        let k = (area.w * 0.72 / lw).min(area.h * 0.5 / lh).clamp(0.6, most);
+        let k = (area.w * 0.72 / lw).min(area.h * 0.5 / lh).clamp(0.3, most);
         let (w, h) = (lw * k, lh * k);
         let notch = isl.notch();
         let pos = isl.position.as_str();
@@ -448,8 +515,6 @@ impl Previews {
         }
         frame.reset_transform();
         frame.pop_clip();
-        self.current = Some(view);
-        Ok(())
     }
 
     /// Desenha a prévia do estilo salvo `i` (cria ou atualiza o desenho

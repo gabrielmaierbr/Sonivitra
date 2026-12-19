@@ -180,8 +180,8 @@ impl Instance {
         // na frequência do widget; parada, só quando algo muda.
         let moving = playing
             && (t > 0.0
-                || (cfg.bubble() && (cfg.bubble_ring || cfg.spin))
-                || (cfg.tall() && (cfg.spectrum || cfg.line_text || (cfg.cover && cfg.spin))));
+                || (cfg.bubble() && (cfg.bubble_ring || cfg.spins()))
+                || (cfg.tall() && (cfg.spectrum || cfg.line_text || cfg.spins())));
         let settled = spring_settled
             && controls_settled
             && palette_settled
@@ -190,7 +190,7 @@ impl Instance {
             && !moving
             && !self.view.animating();
         // A capa gira no widget aberto (desenho) ou na ilha recolhida (opção).
-        let spin = cfg.spin;
+        let spin = cfg.spins();
         let angle = if (spin || self.view.design().cover.spin) && playing && !still {
             (self.view.cover_angle.get() + dt * 45.0) % 360.0
         } else {

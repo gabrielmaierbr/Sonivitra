@@ -7,7 +7,7 @@ use sonivitra_render::Rect;
 use crate::settings::modules::card::setting_card;
 use crate::settings::modules::combo::combo_setting;
 use crate::settings::modules::number::number_setting;
-use crate::settings::modules::toggle::toggle_setting;
+use crate::settings::modules::toggle::{toggle_setting, toggle_unavailable};
 use crate::settings::ui::{Ui, icon, id};
 use crate::settings::{Model, PageCtx};
 
@@ -156,13 +156,22 @@ pub(crate) fn controls_combo(
 ) -> Option<&'static str> {
     let s = model.strings;
     const CONTROLS: [&str; 4] = ["cover", "hover", "inline", "none"];
-    let options: Vec<String> = CONTROLS
+    let w = &model.config.widgets[index];
+    // Sem a capa não há onde pôr os botões sobre ela: aparecem no lugar
+    // deles ao passar o mouse, que é a opção seguinte.
+    let covered = w.design.cover.visible;
+    let list = if covered {
+        &CONTROLS[..]
+    } else {
+        &CONTROLS[1..]
+    };
+    let options: Vec<String> = list
         .iter()
         .map(|c| s.get(&format!("controls.{c}")).to_string())
         .collect();
-    let sel = CONTROLS
+    let sel = list
         .iter()
-        .position(|c| *c == model.config.widgets[index].appearance.controls)
+        .position(|c| *c == w.appearance.controls)
         .unwrap_or(0);
     combo_setting(
         ui,
@@ -174,7 +183,7 @@ pub(crate) fn controls_combo(
         &options,
         sel,
     )
-    .map(|i| CONTROLS[i])
+    .map(|i| list[i])
 }
 
 /// Estilo e tamanho dos botões de reprodução; devolve os botões e o efeito
@@ -306,6 +315,12 @@ pub(crate) fn marquee_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, 
 /// A roda do mouse sobre o widget muda o volume, e de quanto em quanto.
 pub(crate) fn wheel_volume_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let s = model.strings;
+    // Com a passagem de cliques, a roda vai para o que está atrás.
+    if model.config.widgets[index].passes_clicks() {
+        let (title, desc) = (s.get("wheel_volume.title"), s.get("wheel_volume.through"));
+        toggle_unavailable(ui, p, icon::AUDIO, title, desc);
+        return;
+    }
     let wp = &model.config.widgets[index].placement;
     let (on, step) = (wp.wheel_volume(), wp.volume_step());
     if let Some(v) = toggle_setting(

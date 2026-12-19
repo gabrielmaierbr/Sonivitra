@@ -37,6 +37,9 @@ pub const FIELDS: &[(&str, &str, Ty)] = &[
     ("SIZE", "design.size", Ty::Pair),
     ("FONT", "design.font", Ty::Str),
     ("OPACITY", "design.opacity", Ty::F32),
+    ("OVERFLOW", "design.overflow", Ty::Bool),
+    ("ANIMATION_SPEED", "options.animation_speed", Ty::F32),
+    ("ROMANIZE", "options.romanize", Ty::Bool),
     ("UI_THEME", "appearance.theme", Ty::Str),
     ("UI_COLORS", "appearance.colors", Ty::Str),
     ("UI_BAR_ORDER", "appearance.bar_order", Ty::Str),
@@ -94,6 +97,11 @@ pub const FIELDS: &[(&str, &str, Ty)] = &[
     ("LYRICS_ALIGN", "design.lyrics.align", Ty::Str),
     ("LYRICS_BOLD", "design.lyrics.bold", Ty::Bool),
     ("LYRICS_SINGLE", "design.lyrics.single", Ty::Bool),
+    ("LYRICS_STANDARD", "options.lyrics.standard", Ty::Bool),
+    ("LYRICS_WORDS", "options.lyrics.word_sync", Ty::Str),
+    ("LYRICS_GAPS", "options.lyrics.gaps", Ty::Str),
+    ("LYRICS_BLUR", "options.lyrics.blur_neighbors", Ty::Bool),
+    ("LYRICS_BLUR_AMOUNT", "options.lyrics.blur_amount", Ty::F32),
     ("SPECTRUM_VISIBLE", "design.spectrum.visible", Ty::Bool),
     ("SPECTRUM_RECT", "design.spectrum.rect", Ty::Rect),
     ("SPECTRUM_STYLE", "design.spectrum.style", Ty::Str),
@@ -186,6 +194,19 @@ pub const FIELDS: &[(&str, &str, Ty)] = &[
     ("ISLAND_TRACK_SECONDS", "island.track_seconds", Ty::F32),
     ("ISLAND_IDLE", "island.idle", Ty::Str),
     ("ISLAND_IDLE_SECONDS", "island.idle_seconds", Ty::F32),
+    ("ISLAND_GAP", "island.gap", Ty::F32),
+    ("ISLAND_SHIFT", "island.shift", Ty::Bool),
+    ("ISLAND_CLICK_THROUGH", "island.click_through", Ty::Bool),
+    ("ISLAND_BUBBLE_CENTER", "island.bubble_center", Ty::Bool),
+    ("ISLAND_BUBBLE_POS", "island.bubble_pos", Ty::Pair),
+    ("ISLAND_HIDE_FULLSCREEN", "island.hide_fullscreen", Ty::Bool),
+    ("ISLAND_HIDE_MAXIMIZED", "island.hide_maximized", Ty::Bool),
+    (
+        "ISLAND_LINE_WORDS",
+        "options.lyrics.line_word_sync",
+        Ty::Str,
+    ),
+    ("ISLAND_LINE_GAPS", "options.lyrics.line_gaps", Ty::Str),
     ("FX_BUTTONS", "", Ty::Str),
     ("FX_BUTTONS_A", "", Ty::Str),
     ("FX_BUTTONS_B", "", Ty::Str),
@@ -206,6 +227,32 @@ pub const FIELDS: &[(&str, &str, Ty)] = &[
     ("FX_LYRICS_A", "", Ty::Str),
     ("FX_LYRICS_B", "", Ty::Str),
     ("FX_LYRICS_PERIOD", "", Ty::F32),
+];
+
+/// Como a ilha se comporta no lugar em que está. Vão juntos ou nenhum: sem
+/// eles, quem importa mantém os dele.
+pub const BEHAVIOR: &[&str] = &[
+    "ISLAND_GAP",
+    "ISLAND_SHIFT",
+    "ISLAND_CLICK_THROUGH",
+    "ISLAND_BUBBLE_CENTER",
+    "ISLAND_BUBBLE_POS",
+    "ISLAND_HIDE_FULLSCREEN",
+    "ISLAND_HIDE_MAXIMIZED",
+];
+
+/// Letra e animações do widget, fora do desenho. Vão juntos ou nenhum, como
+/// [`BEHAVIOR`].
+pub const OPTIONS_OF_USE: &[&str] = &[
+    "ANIMATION_SPEED",
+    "ROMANIZE",
+    "LYRICS_STANDARD",
+    "LYRICS_WORDS",
+    "LYRICS_GAPS",
+    "LYRICS_BLUR",
+    "LYRICS_BLUR_AMOUNT",
+    "ISLAND_LINE_WORDS",
+    "ISLAND_LINE_GAPS",
 ];
 
 /// Campos da versão 3 (aleatório, repetir, imagem, camadas e giro): todos

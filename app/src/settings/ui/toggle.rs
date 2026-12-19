@@ -63,13 +63,21 @@ impl<'f, 'a> Ui<'f, 'a> {
         r.clicked.then_some(!value)
     }
 
-    /// Interruptor ligado e apagado, que não responde ao mouse.
-    pub fn toggle_locked(&mut self, right: f32, cy: f32) {
+    /// Interruptor apagado, parado em `on`, que não responde ao mouse.
+    pub fn toggle_locked(&mut self, right: f32, cy: f32, on: bool) {
         let track = Rect::new(right - TOGGLE_W, cy - 10.0, TOGGLE_W, 20.0);
         self.frame.push_fade(0.45);
-        self.frame.fill_round_rect(track, 10.0, self.theme.accent);
-        self.frame
-            .fill_circle(track.x + 30.0, cy, 6.0, self.theme.on_accent);
+        if on {
+            self.frame.fill_round_rect(track, 10.0, self.theme.accent);
+            self.frame
+                .fill_circle(track.x + 30.0, cy, 6.0, self.theme.on_accent);
+        } else {
+            let line = super::inset(track, 0.5);
+            self.frame
+                .stroke_round_rect(line, 10.0, 1.0, self.theme.text2);
+            self.frame
+                .fill_circle(track.x + 10.0, cy, 6.0, self.theme.text2);
+        }
         self.frame.pop_fade();
     }
 }

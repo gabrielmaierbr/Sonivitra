@@ -2,7 +2,7 @@
 //! listas de valores, faixas, cores e caixas.
 
 use super::error::{ErrorKind, PortableError};
-use super::schema::{FIELDS, later};
+use super::schema::{BEHAVIOR, FIELDS, OPTIONS_OF_USE, later};
 use super::{Fields, FxKind, VERSION};
 
 /// Valores aceitos de cada campo de texto com lista fechada.
@@ -31,6 +31,8 @@ pub(super) const OPTIONS: &[(&str, &[&str])] = &[
     ("ISLAND_OPEN", &crate::ISLAND_OPENS),
     ("ISLAND_IDLE", &crate::ISLAND_IDLES),
     ("PICTURE_FIT", &["contain", "cover"]),
+    ("LYRICS_WORDS", &crate::LYRICS_WORDS),
+    ("LYRICS_GAPS", &crate::LYRICS_GAPS),
 ];
 
 /// Faixa de cada número.
@@ -65,6 +67,13 @@ pub(super) const RANGES: &[(&str, f32, f32)] = &[
     ("ISLAND_TRACK_SECONDS", 0.0, 15.0),
     ("ISLAND_IDLE_SECONDS", 1.0, 60.0),
     ("PICTURE_RADIUS", 0.0, 200.0),
+    ("LYRICS_BLUR_AMOUNT", 0.05, 1.0),
+    (
+        "ANIMATION_SPEED",
+        crate::ANIMATION_SPEED.0,
+        crate::ANIMATION_SPEED.1,
+    ),
+    ("ISLAND_GAP", crate::ISLAND_GAP.0, crate::ISLAND_GAP.1),
     ("ROTATE_COVER", 0.0, 360.0),
     ("ROTATE_TITLE", 0.0, 360.0),
     ("ROTATE_ARTIST", 0.0, 360.0),
@@ -90,7 +99,8 @@ pub(super) const STEPS: &[(&str, f32)] = &[
 
 /// Campos que vieram depois dos primeiros arquivos: podem faltar (ficam no
 /// padrão).
-const OPTIONAL: [&str; 20] = [
+const OPTIONAL: &[&str] = &[
+    "OVERFLOW",
     "COVER_RING_BARS",
     "COVER_RING_HEIGHT",
     "ISLAND_COVER_SIZE",
@@ -158,7 +168,12 @@ pub(super) fn check(f: &Fields) -> Result<(), PortableError> {
                     },
                 ));
             }
-            (true, false) if !OPTIONAL.contains(&key) && !later(key) => {
+            (true, false)
+                if !OPTIONAL.contains(&key)
+                    && !later(key)
+                    && !BEHAVIOR.contains(&key)
+                    && !OPTIONS_OF_USE.contains(&key) =>
+            {
                 return Err(PortableError::new(None, ErrorKind::Missing(key.into())));
             }
             _ => {}
@@ -262,6 +277,21 @@ pub(super) fn check(f: &Fields) -> Result<(), PortableError> {
                 ErrorKind::Step {
                     field: key.into(),
                     step,
+                },
+            ));
+        }
+    }
+    // Letra da linha recolhida: vazio = igual à da ilha aberta.
+    for (key, options) in [
+        ("ISLAND_LINE_WORDS", crate::LYRICS_WORDS.as_slice()),
+        ("ISLAND_LINE_GAPS", crate::LYRICS_GAPS.as_slice()),
+    ] {
+        if f.has(key) && !f.text(key).is_empty() && !options.contains(&f.text(key)) {
+            return Err(at(
+                key,
+                ErrorKind::Option {
+                    field: key.into(),
+                    options: options.join(", "),
                 },
             ));
         }

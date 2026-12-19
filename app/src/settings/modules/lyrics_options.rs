@@ -13,13 +13,19 @@ pub(crate) fn lyrics_options(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, in
     // Seguir o padrão da página Letra: as opções abaixo somem (ficam
     // guardadas para quando deixar de seguir).
     let standard = model.config.widgets[index].lyrics().standard;
+    // Um efeito de letra que veio com o estilo vale no lugar do padrão.
+    let style_fx = model.config.widgets[index].design.effects.lyrics.is_some();
     if let Some(v) = toggle_setting(
         ui,
         p,
         "lyrics_standard",
         icon::LYRICS,
         s.get("lyrics_standard.title"),
-        s.get("lyrics_standard.desc"),
+        s.get(if standard && style_fx {
+            "lyrics_standard.style"
+        } else {
+            "lyrics_standard.desc"
+        }),
         standard,
     ) {
         let general = model.config.lyrics_of(&model.config.widgets[index]);
@@ -124,8 +130,9 @@ pub(crate) fn lyrics_options(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, in
         model.config.widgets[index].lyrics_mut().gaps = modes[i].into();
         p.changed();
     }
-    // Na barra só aparece a linha cantada: não há vizinhas.
-    if model.config.widgets[index].placement.on_taskbar() {
+    // Na barra, ou com uma linha só, não há vizinhas.
+    let w = &model.config.widgets[index];
+    if w.placement.on_taskbar() || !w.design.lyrics.visible || w.design.lyrics.single {
         return;
     }
     if let Some(v) = toggle_setting(

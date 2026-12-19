@@ -9,13 +9,15 @@ use crate::settings::{PageCtx, ui};
 
 /// Lugar da ilha na tela: um monitor desenhado com os lugares possíveis nas
 /// bordas e nos cantos, para clicar no que quiser; devolve o escolhido. Os
-/// lugares em `taken` (de outras ilhas) aparecem riscados e não se escolhem.
+/// lugares em `taken` (de outras ilhas) e em `blocked` (onde o formato dela
+/// não existe) não se escolhem.
 pub(crate) fn position_picker(
     ui: &mut Ui,
     p: &mut PageCtx,
     s: &Strings,
     current: &str,
     taken: &[&str],
+    blocked: &[&str],
 ) -> Option<&'static str> {
     let (mw, mh) = (264.0, 156.0);
     let head = 60.0;
@@ -65,13 +67,16 @@ pub(crate) fn position_picker(
         let mark = spot(name);
         let hit = Rect::new(mark.x - 10.0, mark.y - 10.0, mark.w + 20.0, mark.h + 20.0);
         let busy = taken.contains(&name);
-        let resp = ui.interact(id(&format!("island.position.{name}")), hit, !busy);
+        let off = blocked.contains(&name);
+        let resp = ui.interact(id(&format!("island.position.{name}")), hit, !busy && !off);
         let on = name == current;
         let color = if on {
             t.accent
         } else if busy {
             // Outra ilha está ali.
             t.accent.with_alpha(0.2)
+        } else if off {
+            t.text2.with_alpha(t.text2.a * 0.12)
         } else if resp.hovered {
             t.text2
         } else {
@@ -86,13 +91,16 @@ pub(crate) fn position_picker(
         if resp.hovered || resp.focused {
             hovered_name = Some(name);
         }
-        if resp.clicked && !on && !busy {
+        if resp.clicked && !on && !busy && !off {
             picked = Some(name);
         }
     }
     // O nome do lugar (o sob o mouse, ou o escolhido).
     let key = format!("island.position.{}", hovered_name.unwrap_or(current));
     let label = match hovered_name {
+        Some(n) if blocked.contains(&n) => {
+            s.fmt("island.position.blocked", &[("place", s.get(&key))])
+        }
         Some(n) if taken.contains(&n) => s.fmt("island.position.taken", &[("place", s.get(&key))]),
         _ => s.get(&key).to_string(),
     };

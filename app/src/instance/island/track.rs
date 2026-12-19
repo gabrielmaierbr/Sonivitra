@@ -141,12 +141,15 @@ impl Instance {
                     (st.cfg.open != "manual" && inside(g.collapsed)) || (catches && on_line(x, y))
                 });
         // Com a passagem de cliques, só os botões de reprodução do widget
-        // aberto seguram o clique.
         let on_button = open && cursor && inside(g.card) && {
             let (lx, ly) = self.view.to_content(x - ox, y - oy);
             self.view.hit_test(lx, ly).is_some()
         };
-        let pass = (st.cfg.click_through && !on_button && self.pressed.is_none()) || !on_island;
+        // aberto seguram o clique; e a ilha recolhida que abre com um clique,
+        // que sem ele não abriria.
+        let opens = !open && st.cfg.open == "click";
+        let through = st.cfg.click_through && !on_button && !opens && self.pressed.is_none();
+        let pass = through || !on_island;
         if pass != st.pass {
             st.pass = pass;
             self.host.set_click_through(pass);

@@ -1055,8 +1055,21 @@
 "bar_progress.desc" = "Línea fina debajo del widget; haz clic o arrastra para cambiar la posición"
 "bar_flyout.title" = "Tarjeta flotante"
 "bar_open.title" = "El clic abre el reproductor"
-"bar_open.desc" = "En la portada, el título o el artista"
 
 "fx.color" = "Color del efecto"
 "ring.bars" = "Barras alrededor de la portada"
 "ring.height" = "Altura máxima de las barras"
+
+"locked.through" = "Con los clics pasando a través, el widget no se puede arrastrar"
+"wheel_volume.through" = "No funciona con los clics pasando a través: la rueda va a lo que hay detrás"
+"blur.inset" = "No funciona con el fondo más pequeño que el widget"
+"bar_lyrics.no_text" = "La letra acompaña al nombre de la canción: añade Título y artista a los elementos de la barra"
+"lyrics_hidden.title" = "Este estilo no muestra la letra"
+"lyrics_hidden.desc" = "Para mostrarla, activa Letra en el editor avanzado, en Estilo"
+"lyrics_standard.style" = "El efecto de letra de este estilo sustituye al predeterminado"
+"island.click_through_click" = "El clic en la isla contraída aún la abre; abierta, los clics van a lo que hay detrás"
+"island.position.blocked" = "{place} (el notch solo va arriba o abajo)"
+"island.always.title" = "Esta isla está siempre abierta"
+"island.always.desc" = "La contraída solo se ve un instante, al abrirse"
+
+"island.click_through_only" = "Los clics van a lo que hay detrás"

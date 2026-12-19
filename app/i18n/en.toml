@@ -1055,8 +1055,21 @@
 "bar_progress.desc" = "Thin line at the bottom of the widget; click or drag to seek"
 "bar_flyout.title" = "Floating card"
 "bar_open.title" = "Click opens the player"
-"bar_open.desc" = "On the cover, title or artist"
 
 "fx.color" = "Effect color"
 "ring.bars" = "Bars around the cover"
 "ring.height" = "Maximum bar height"
+
+"locked.through" = "With click-through on, the widget can't be dragged"
+"wheel_volume.through" = "Doesn't work with click-through: the wheel goes to what's behind"
+"blur.inset" = "Doesn't work when the background is smaller than the widget"
+"bar_lyrics.no_text" = "Lyrics go with the track name: add Title and artist to the bar items"
+"lyrics_hidden.title" = "This style doesn't show lyrics"
+"lyrics_hidden.desc" = "To show them, turn on Lyrics in the advanced editor, under Style"
+"lyrics_standard.style" = "This style's lyric effect replaces the default one"
+"island.click_through_click" = "Clicking the collapsed island still opens it; while open, clicks go to what's behind"
+"island.position.blocked" = "{place} (the notch only goes at the top or bottom)"
+"island.always.title" = "This island is always open"
+"island.always.desc" = "The collapsed look only shows for a moment as it opens"
+
+"island.click_through_only" = "Clicks go to what's behind"

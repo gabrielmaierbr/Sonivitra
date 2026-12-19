@@ -1055,8 +1055,21 @@
 "bar_progress.desc" = "Linha fina embaixo do widget; clique ou arraste para mudar a posição"
 "bar_flyout.title" = "Cartão flutuante"
 "bar_open.title" = "Clique abre o player"
-"bar_open.desc" = "Na capa, no título ou no artista"
 
 "fx.color" = "Cor do efeito"
 "ring.bars" = "Barras em volta da capa"
 "ring.height" = "Altura máxima das barras"
+
+"locked.through" = "Com a passagem de cliques ligada, o widget não pode ser arrastado"
+"wheel_volume.through" = "Não funciona com a passagem de cliques: a roda vai para o que está atrás"
+"blur.inset" = "Não funciona com o fundo menor que o widget"
+"bar_lyrics.no_text" = "A letra acompanha o nome da música: adicione Título e artista aos itens da barra"
+"lyrics_hidden.title" = "A letra não aparece neste estilo"
+"lyrics_hidden.desc" = "Para mostrar, ligue a Letra no Editor avançado, em Estilo"
+"lyrics_standard.style" = "O efeito de letra deste estilo vale no lugar do padrão"
+"island.click_through_click" = "O clique na ilha recolhida ainda abre; com ela aberta, os cliques vão para o que está atrás"
+"island.position.blocked" = "{place} (o notch só fica em cima ou embaixo)"
+"island.always.title" = "Esta ilha fica sempre aberta"
+"island.always.desc" = "A recolhida só aparece por um instante, ao abrir"
+
+"island.click_through_only" = "Os cliques vão para o que está atrás"

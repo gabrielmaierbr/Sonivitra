@@ -19,7 +19,11 @@ pub(crate) const SWATCHES: [&str; 8] = [
 pub(crate) fn element_colors(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     use sonivitra_storage::ElementColors;
     let s = model.strings;
-    let values: Vec<String> = ElementColors::KEYS
+    let keys: Vec<&str> = ElementColors::KEYS
+        .into_iter()
+        .filter(|k| has_part(&model.config.widgets[index], k))
+        .collect();
+    let values: Vec<String> = keys
         .iter()
         .map(|key| {
             model.config.widgets[index]
@@ -39,11 +43,33 @@ pub(crate) fn element_colors(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, in
     ) {
         return;
     }
-    for (key, value) in ElementColors::KEYS.iter().zip(&values) {
+    for (key, value) in keys.iter().zip(&values) {
         if let Some(v) = color_setting(ui, p, s, key, s.get(&format!("color.{key}")), value) {
             model.config.widgets[index].appearance.custom.set(key, v);
             p.changed();
         }
+    }
+}
+
+/// O widget mostra a parte que a cor `key` pinta?
+fn has_part(w: &sonivitra_storage::WidgetConfig, key: &str) -> bool {
+    let (wp, d) = (&w.placement, &w.design);
+    let bar = wp.on_taskbar();
+    let item = |k: &str| wp.taskbar_items.iter().any(|i| i == k);
+    match key {
+        // Na barra, o fundo é o dela.
+        "background" => !bar,
+        "text" if bar => item("text"),
+        "title" | "artist" if bar => item("text"),
+        "title" => d.title.visible,
+        "artist" => d.artist.visible,
+        "lyrics" | "highlight" | "roman" if bar => w.shows_lyrics(),
+        "lyrics" | "highlight" | "roman" => d.lyrics.visible,
+        // Também pinta a barra de progresso e o lugar da capa que falta.
+        "spectrum" if bar => item("spectrum") || item("cover") || wp.taskbar_progress,
+        "buttons" if bar => item("controls"),
+        "buttons" => w.appearance.controls != "none" || d.shuffle.visible || d.repeat.visible,
+        _ => true,
     }
 }
 

@@ -88,6 +88,96 @@ pub struct SavedStyle {
     pub design: Design,
     #[serde(default)]
     pub appearance: Appearance,
+    /// Todas as outras opções do widget de onde ele veio, menos o que diz
+    /// qual widget é ([`SavedStyle::OWN`]). Vazio nos salvos antes de elas
+    /// irem junto: esses só têm desenho e cores.
+    #[serde(default, skip_serializing_if = "toml::Table::is_empty")]
+    pub options: toml::Table,
+}
+
+impl SavedStyle {
+    /// O que é do widget, não do estilo. O desenho e a aparência têm lugar
+    /// próprio; todo o resto é salvo, inclusive o que ainda vier a existir.
+    const OWN: [&str; 6] = ["id", "name", "hidden", "source", "design", "appearance"];
+    /// Dentro de `placement`, onde ele está na tela.
+    const OWN_PLACE: [&str; 3] = ["monitor", "anchor", "offset"];
+
+    /// O estilo `name` com tudo o que está escolhido em `w`.
+    pub fn of(name: &str, w: &WidgetConfig) -> Self {
+        let mut w = w.clone();
+        // Ausentes, estes valem o de sempre: gravados por inteiro.
+        portable::Options::of(&w).apply(&mut w);
+        let mut design = w.design.clone();
+        design.preset = "custom".into();
+        let mut options = toml::Table::try_from(&w).unwrap_or_default();
+        for k in Self::OWN {
+            options.remove(k);
+        }
+        if let Some(toml::Value::Table(p)) = options.get_mut("placement") {
+            for k in Self::OWN_PLACE {
+                p.remove(k);
+            }
+        }
+        // O nome do estilo pronto muda ao aplicar; não é uma opção.
+        if let Some(toml::Value::Table(i)) = options.get_mut("island") {
+            i.remove("style");
+        }
+        Self {
+            name: name.into(),
+            design,
+            appearance: w.appearance,
+            options,
+        }
+    }
+
+    /// Onde o widget salvo ficava (`desktop`, `taskbar`, `island` ou
+    /// `obs`); vazio se o estilo só tem desenho e cores.
+    pub fn surface(&self) -> &str {
+        self.options
+            .get("placement")
+            .and_then(|p| p.get("surface"))
+            .and_then(toml::Value::as_str)
+            .unwrap_or("")
+    }
+
+    /// Aplica em `w`. No mesmo tipo de lugar, voltam todas as opções; em
+    /// outro (um estilo de ilha num widget), o desenho, as cores, a letra e
+    /// as animações, que existem nos dois.
+    pub fn apply(&self, w: &mut WidgetConfig) {
+        w.design = self.design.clone();
+        w.appearance = self.appearance.clone();
+        if let Ok(saved) = self.options.clone().try_into::<WidgetConfig>()
+            && !self.options.is_empty()
+        {
+            if self.surface() == w.placement.surface {
+                let mut all = saved;
+                all.id = w.id;
+                all.name = std::mem::take(&mut w.name);
+                all.hidden = w.hidden;
+                all.source = w.source.clone();
+                all.design = w.design.clone();
+                all.appearance = w.appearance.clone();
+                all.placement.monitor = w.placement.monitor.clone();
+                all.placement.anchor = w.placement.anchor.clone();
+                all.placement.offset = w.placement.offset;
+                *w = all;
+            } else {
+                portable::Options::of(&saved).apply(w);
+            }
+        }
+        w.sanitize();
+    }
+
+    /// O mesmo estilo, sem olhar o nome?
+    pub fn same(&self, o: &Self) -> bool {
+        let design = |d: &Design| Design {
+            preset: String::new(),
+            ..d.clone()
+        };
+        self.options == o.options
+            && self.appearance == o.appearance
+            && design(&self.design) == design(&o.design)
+    }
 }
 
 /// Quantos estilos próprios cabem na lista.
@@ -304,6 +394,9 @@ impl Default for LyricsConfig {
         }
     }
 }
+
+/// Destaques por sílaba, na ordem das opções.
+pub const LYRICS_WORDS: [&str; 6] = ["off", "on", "fade", "glow", "marker", "underline"];
 
 /// Trechos sem canto, na ordem das opções.
 pub const LYRICS_GAPS: [&str; 16] = [
@@ -583,6 +676,26 @@ impl WidgetConfig {
         }
     }
 
+    /// Os cliques atravessam o widget (ou a ilha): só os botões de
+    /// reprodução respondem ao mouse.
+    pub fn passes_clicks(&self) -> bool {
+        if self.placement.on_island() {
+            self.island.click_through
+        } else {
+            self.placement.surface == "desktop" && self.placement.click_through
+        }
+    }
+
+    /// A letra aparece em algum lugar deste widget?
+    pub fn shows_lyrics(&self) -> bool {
+        if self.placement.on_taskbar() {
+            let text = self.placement.taskbar_items.iter().any(|i| i == "text");
+            return text && self.placement.taskbar_lyrics;
+        }
+        let line = self.placement.on_island() && self.island.tall() && self.island.line_text;
+        line || self.design.lyrics.visible
+    }
+
     /// Velocidade das animações, dentro dos limites.
     pub fn animation_speed(&self) -> f32 {
         speed(self.animation_speed.unwrap_or(1.0))
@@ -797,7 +910,8 @@ impl Placement {
             lyric_w: 0.0,
             progress: self.taskbar_progress,
             round_cover: self.taskbar_round_cover,
-            spin_cover: self.taskbar_spin_cover,
+            // Quadrada, os cantos sairiam da barra e cobririam o texto.
+            spin_cover: self.taskbar_spin_cover && self.taskbar_round_cover,
             cover_ring: self.taskbar_cover_ring && self.taskbar_round_cover,
             ring: self.taskbar_ring,
             cover_size: self.taskbar_cover_size,
@@ -1117,6 +1231,28 @@ pub fn pictures_dir() -> PathBuf {
         .unwrap_or_else(|| default_path().with_file_name("images"))
 }
 
+/// A imagem `name` da pasta das imagens em base64, para ir dentro de um
+/// arquivo; `None` se não existe ou é grande demais.
+fn picture_text(name: &str) -> Option<String> {
+    let name = Path::new(name).file_name()?;
+    let path = pictures_dir().join(name);
+    let small = std::fs::metadata(&path)
+        .is_ok_and(|m| m.is_file() && m.len() <= portable::PICTURE_MAX as u64);
+    let bytes = small.then(|| std::fs::read(&path).ok()).flatten()?;
+    Some(portable::base64::encode(&bytes))
+}
+
+/// Guarda a imagem que veio num arquivo (base64) e devolve o nome dela; o
+/// que não é imagem é ignorado.
+fn keep_picture(name: &str, data: &toml::Value) -> Option<String> {
+    let bytes = portable::base64::decode(data.as_str()?)?;
+    if bytes.len() > portable::PICTURE_MAX || !portable::is_image(&bytes) {
+        return None;
+    }
+    let ext = Path::new(name).extension().and_then(|e| e.to_str());
+    save_picture(&bytes, ext.unwrap_or_default()).ok()
+}
+
 /// Copia a imagem escolhida para a pasta de imagens e devolve o nome dado a
 /// ela (o conteúdo decide o nome: a mesma imagem não é copiada duas vezes).
 pub fn import_picture(source: &Path) -> std::io::Result<String> {
@@ -1209,9 +1345,16 @@ impl Config {
 
     /// Primeiro lugar livre para a ilha `id` no monitor (na ordem dos
     /// lugares, começando no de cima).
-    pub fn free_island_spot(&self, id: u32, monitor: Option<&str>) -> Option<&'static str> {
+    /// Com `edge`, só em cima ou embaixo (ver [`Island::needs_edge`]).
+    pub fn free_island_spot(
+        &self,
+        id: u32,
+        monitor: Option<&str>,
+        edge: bool,
+    ) -> Option<&'static str> {
         ISLAND_POSITIONS
             .into_iter()
+            .filter(|p| !edge || !Island::on_side(p))
             .find(|p| !self.island_spot_taken(id, monitor, p))
     }
 
@@ -1226,8 +1369,10 @@ impl Config {
             return;
         }
         let monitor = w.placement.monitor.clone();
-        if self.island_spot_taken(id, monitor.as_deref(), &w.island.position)
-            && let Some(spot) = self.free_island_spot(id, monitor.as_deref())
+        let edge = w.island.needs_edge();
+        if (self.island_spot_taken(id, monitor.as_deref(), &w.island.position)
+            || (edge && Island::on_side(&w.island.position)))
+            && let Some(spot) = self.free_island_spot(id, monitor.as_deref(), edge)
         {
             self.widgets[i].island.position = spot.into();
         }
@@ -1243,13 +1388,14 @@ impl Config {
             }
             let monitor = w.placement.monitor.clone();
             let (id, position) = (w.id, w.island.position.clone());
+            let edge = w.island.needs_edge();
             let taken = self.widgets[..i].iter().any(|o| {
                 o.placement.on_island()
                     && !o.island.bubble_free()
                     && o.placement.monitor == monitor
                     && o.island.position == position
             });
-            if taken && let Some(spot) = self.free_island_spot(id, monitor.as_deref()) {
+            if taken && let Some(spot) = self.free_island_spot(id, monitor.as_deref(), edge) {
                 self.widgets[i].island.position = spot.into();
             }
         }
@@ -1351,7 +1497,36 @@ impl Config {
     /// Cópia de segurança: tudo (opções, widgets, ilhas, estilos salvos e
     /// atalhos) num arquivo só, que [`Config::parse`] lê de volta.
     pub fn backup_text(&self) -> Result<String, Error> {
-        toml::to_string_pretty(self).map_err(|e| Error::Parse(e.to_string()))
+        let mut table = toml::Table::try_from(self).map_err(|e| Error::Parse(e.to_string()))?;
+        // As imagens em uso, pelo nome: em outro computador elas não existem.
+        let designs = self.widgets.iter().map(|w| &w.design);
+        let designs = designs.chain(self.styles.iter().map(|s| &s.design));
+        let names =
+            designs
+                .map(|d| d.picture.file.as_str())
+                .chain([self.extras.water.picture.as_str()]);
+        let pictures: toml::Table = names
+            .filter_map(|n| Some((n.to_string(), picture_text(n)?.into())))
+            .collect();
+        if !pictures.is_empty() {
+            table.insert("pictures".into(), pictures.into());
+        }
+        toml::to_string_pretty(&table).map_err(|e| Error::Parse(e.to_string()))
+    }
+
+    /// Lê uma cópia de segurança ([`Config::backup_text`]) e devolve as
+    /// imagens dela à pasta das imagens.
+    pub fn restore(text: &str) -> Result<Self, Error> {
+        let config = Self::parse(text)?;
+        let table: toml::Table = text
+            .parse()
+            .map_err(|e: toml::de::Error| Error::Parse(e.to_string()))?;
+        if let Some(toml::Value::Table(pictures)) = table.get("pictures") {
+            for (name, data) in pictures {
+                keep_picture(name, data);
+            }
+        }
+        Ok(config)
     }
 
     /// Grava o geral e as partes, cada um de forma atômica (ver [`layout`]).
@@ -1362,15 +1537,32 @@ impl Config {
     /// Um widget inteiro num arquivo (fonte, lugar, estilo, letra e
     /// comportamento), que [`Config::read_widget`] lê de volta.
     pub fn widget_text(w: &WidgetConfig) -> Result<String, Error> {
-        toml::to_string_pretty(w).map_err(|e| Error::Parse(e.to_string()))
+        let mut w = w.clone();
+        // Ausentes, estes valeriam o padrão de quem importa.
+        portable::Options::of(&w).apply(&mut w);
+        let mut table = toml::Table::try_from(&w).map_err(|e| Error::Parse(e.to_string()))?;
+        // A imagem do desenho vai junto: em outro computador ela não existe.
+        if let Some(data) = picture_text(&w.design.picture.file) {
+            table.insert("picture_data".into(), data.into());
+        }
+        toml::to_string_pretty(&table).map_err(|e| Error::Parse(e.to_string()))
     }
 
     /// Lê um widget gravado por [`Config::widget_text`], dentro dos limites;
     /// o id fica para [`Config::add`] escolher.
     pub fn read_widget(text: &str) -> Result<WidgetConfig, Error> {
-        let mut w: WidgetConfig = toml::from_str(text).map_err(|e| Error::Parse(e.to_string()))?;
+        let table: toml::Table = text
+            .parse()
+            .map_err(|e: toml::de::Error| Error::Parse(e.to_string()))?;
+        let data = table.get("picture_data").cloned();
+        let mut w: WidgetConfig = table
+            .try_into()
+            .map_err(|e: toml::de::Error| Error::Parse(e.to_string()))?;
         w.id = 0;
         w.sanitize();
+        if let Some(name) = data.and_then(|d| keep_picture(&w.design.picture.file, &d)) {
+            w.design.picture.file = name;
+        }
         Ok(w)
     }
 
@@ -1391,7 +1583,8 @@ impl Config {
         // Uma ilha nova vai para um lugar livre da tela.
         if island && !widget.island.bubble_free() {
             let monitor = widget.placement.monitor.clone();
-            match self.free_island_spot(u32::MAX, monitor.as_deref()) {
+            let edge = widget.island.needs_edge();
+            match self.free_island_spot(u32::MAX, monitor.as_deref(), edge) {
                 Some(spot)
                     if self.island_spot_taken(
                         u32::MAX,
@@ -1418,6 +1611,9 @@ impl Config {
         Ok(id)
     }
 }
+
+#[cfg(test)]
+mod keeps_all;
 
 #[cfg(test)]
 mod tests {
@@ -1802,6 +1998,7 @@ mod tests {
             name: "meu".into(),
             design: Design::default(),
             appearance: Appearance::default(),
+            options: Default::default(),
         });
         // Formato antigo, tudo junto: lido igual e marcado para dividir.
         std::fs::create_dir_all(&dir).unwrap();

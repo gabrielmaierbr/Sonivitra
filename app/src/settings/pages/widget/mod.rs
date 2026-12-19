@@ -16,7 +16,7 @@ use crate::settings::modules::heading::{crumb, crumbs, section};
 use crate::settings::modules::hero::preview_hero_as;
 use crate::settings::modules::lyrics_options::lyrics_options;
 use crate::settings::modules::source::app_label;
-use crate::settings::modules::toggle::toggle_setting;
+use crate::settings::modules::toggle::{toggle_locked, toggle_setting};
 use crate::settings::ui::{Ui, icon, id};
 use crate::settings::{Model, Page, PageCtx, Part, parent_page, style};
 
@@ -218,10 +218,18 @@ fn music_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
         return;
     }
     section(ui, p, s.get("section.lyrics"));
-    romanize_setting(ui, p, model, index);
     if model.config.widgets[index].placement.on_taskbar() {
         place::bar_lyrics(ui, p, model, index);
     }
+    // Sem letra à mostra, as opções dela não mudariam nada.
+    if !model.config.widgets[index].shows_lyrics() {
+        if !model.config.widgets[index].placement.on_taskbar() {
+            let (title, desc) = (s.get("lyrics_hidden.title"), s.get("lyrics_hidden.desc"));
+            setting_card(ui, p, icon::LYRICS, title, desc, 0.0);
+        }
+        return;
+    }
+    romanize_setting(ui, p, model, index);
     // Na ilha: a linha recolhida tem destaque e trechos próprios.
     if model.config.widgets[index].placement.on_island() {
         crate::settings::pages::island::line_lyrics_settings(ui, p, model, index);
@@ -271,6 +279,17 @@ fn place_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
 /// Travar a posição (arrastar não move).
 fn locked_setting(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let s = model.strings;
+    // Com a passagem de cliques não há como arrastar: travada já está.
+    if model.config.widgets[index].passes_clicks() {
+        toggle_locked(
+            ui,
+            p,
+            icon::LOCK,
+            s.get("locked.title"),
+            s.get("locked.through"),
+        );
+        return;
+    }
     let locked = model.config.widgets[index].placement.locked;
     if let Some(v) = toggle_setting(
         ui,
@@ -293,6 +312,7 @@ fn style_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let s = model.strings;
     let on_bar = model.config.widgets[index].placement.on_taskbar();
     if on_bar {
+        crate::settings::pages::styles::styles_card(ui, p, model, index, false);
         place::bar_width(ui, p, model, index);
         place::bar_layout(ui, p, model, index);
     } else {
@@ -310,7 +330,8 @@ fn style_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
         // Na barra, o resto segue a barra.
         if on_bar
             && !(part == Part::Cover && place::bar_has_cover(model, index)
-                || matches!(part, Part::Text | Part::Colors))
+                || part == Part::Text && place::bar_has_text(model, index)
+                || part == Part::Colors)
         {
             continue;
         }
@@ -381,15 +402,19 @@ fn behavior_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) 
             model.config.widgets[index].placement.taskbar_flyout = v;
             p.changed();
         }
-        if let Some(v) = toggle_setting(
-            ui,
-            p,
-            "bar_open",
-            icon::MOUSE,
-            s.get("bar_open.title"),
-            s.get("bar_open.desc"),
-            open,
-        ) {
+        // Quem recebe o clique é a capa ou o texto.
+        let target = place::bar_has_cover(model, index) || place::bar_has_text(model, index);
+        if target
+            && let Some(v) = toggle_setting(
+                ui,
+                p,
+                "bar_open",
+                icon::MOUSE,
+                s.get("bar_open.title"),
+                "",
+                open,
+            )
+        {
             model.config.widgets[index].placement.taskbar_open_player = v;
             p.changed();
         }

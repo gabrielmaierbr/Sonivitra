@@ -163,7 +163,12 @@ pub(super) fn convert(f: &Fields) -> Result<Portable, PortableError> {
         }
     }
     design.effects.sanitize();
+    let options = super::schema::OPTIONS_OF_USE
+        .iter()
+        .any(|k| f.has(k))
+        .then(|| section(&root, "options"));
     if f.text("KIND") == "island" {
+        let behavior = super::schema::BEHAVIOR.iter().any(|k| f.has(k));
         let mut island: Island = section(&root, "island");
         island.style.clear();
         // O movimento mora na ilha (não no desenho).
@@ -183,6 +188,8 @@ pub(super) fn convert(f: &Fields) -> Result<Portable, PortableError> {
             design,
             appearance,
             island,
+            behavior,
+            options,
             effects,
             picture,
         })))
@@ -191,6 +198,7 @@ pub(super) fn convert(f: &Fields) -> Result<Portable, PortableError> {
             name,
             design,
             appearance,
+            options,
             effects,
             picture,
         })))

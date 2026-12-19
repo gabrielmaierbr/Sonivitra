@@ -137,7 +137,6 @@ pub const ISLAND_ANIMS: [&str; 12] = [
     "spring", "unfold", "drop", "curtain", "slide", "zoom", "pop", "fade", "emerge", "stretch",
     "bloom", "capsule",
 ];
-/// Cores da ilha.
 /// Espectro da linha recolhida: barras, estilos e cores.
 pub const ISLAND_SPECTRUM_BARS: (u32, u32) = (3, 12);
 pub const ISLAND_SPECTRUM_STYLES: [&str; 4] = ["pill", "rise", "dots", "blocks"];
@@ -148,14 +147,15 @@ pub const ISLAND_COVER_SHAPES: [&str; 3] = ["circle", "rounded", "square"];
 pub const ISLAND_SCALE: (f32, f32) = (0.5, 2.0);
 /// Limites da largura da linha recolhida.
 pub const ISLAND_WIDTH: (f32, f32) = (0.5, 3.0);
-/// Altura escolhida da ilha recolhida, em DIP (0 = automática).
 /// Capa da linha recolhida em relação ao tamanho normal.
 pub const ISLAND_COVER_SIZE: (f32, f32) = (0.5, 1.4);
+/// Altura escolhida da ilha recolhida, em DIP (0 = automática).
 pub const ISLAND_HEIGHT: (f32, f32) = (0.0, 96.0);
-/// Limites da opacidade da ilha recolhida.
 /// Distância até a borda da tela (DIP).
 pub const ISLAND_GAP: (f32, f32) = (0.0, 120.0);
+/// Limites da opacidade da ilha recolhida.
 pub const ISLAND_OPACITY: (f32, f32) = (0.1, 1.0);
+/// Cores da ilha.
 pub const ISLAND_COLORS: [&str; 4] = ["black", "cover", "accent", "wallpaper"];
 /// Lugares da ilha na tela.
 pub const ISLAND_POSITIONS: [&str; 8] = [
@@ -258,7 +258,29 @@ impl Island {
     /// (meio da esquerda ou da direita), o notch vira uma linha solta.
     pub fn notch(&self) -> bool {
         (self.mode == "notch" || (self.bubble() && self.bubble_dock == "notch"))
-            && !matches!(self.position.as_str(), "left" | "right")
+            && !Self::on_side(&self.position)
+    }
+
+    /// O meio da esquerda ou da direita da tela.
+    pub fn on_side(position: &str) -> bool {
+        matches!(position, "left" | "right")
+    }
+
+    /// Presa à borda de cima ou de baixo: não tem forma para os lados.
+    pub fn needs_edge(&self) -> bool {
+        self.mode == "notch" || (self.bubble() && self.bubble_dock == "notch")
+    }
+
+    /// A capa recolhida gira: na bolha ou na linha com a capa redonda
+    /// (quadrada, os cantos sairiam da linha).
+    pub fn spins(&self) -> bool {
+        self.spin && (self.bubble() || (self.cover && self.cover_shape == "circle"))
+    }
+
+    /// Encolher sem música muda alguma coisa? A linha já fina e a ilha
+    /// sempre aberta ficam iguais.
+    pub fn can_shrink(&self) -> bool {
+        self.open != "always" && (self.bubble() || self.tall() || self.height > 0.0)
     }
 
     /// Fica embaixo na tela (o widget abre para cima).
@@ -358,6 +380,15 @@ impl Island {
         }
         if !ISLAND_POSITIONS.contains(&self.position.as_str()) {
             self.position = d.position.clone();
+        }
+        // Nos lados não há notch: já era mostrada como linha ou bolha solta
+        // da borda.
+        if self.needs_edge() && Self::on_side(&self.position) {
+            if self.bubble() {
+                self.bubble_dock = "island".into();
+            } else {
+                self.mode = "line".into();
+            }
         }
         if !ISLAND_IDLES.contains(&self.idle.as_str()) {
             self.idle = d.idle.clone();

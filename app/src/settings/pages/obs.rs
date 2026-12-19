@@ -441,6 +441,8 @@ fn import_style(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
                 let mut config = model.config.widgets[index].clone();
                 config.design = from.design.clone();
                 config.appearance = from.appearance.clone();
+                // A letra e as animações fazem parte de como ele aparece.
+                sonivitra_storage::portable::Options::of(from).apply(&mut config);
                 *p.notice = None;
                 *p.pending = Some(import::Pending {
                     wid,

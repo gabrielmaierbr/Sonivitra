@@ -1,84 +1,10 @@
 //! Estilos prontos da ilha, com a miniatura de cada um.
 
-use sonivitra_render::{Color, Frame, Rect, TextStyle};
+use sonivitra_render::Rect;
 
 use crate::settings::modules::heading::radio_mark;
 use crate::settings::ui::{Ui, id};
 use crate::settings::{Model, PageCtx, ui};
-
-/// A ilha recolhida de um estilo, pequena, no meio de `r` (a borda de cima
-/// de `r` faz o papel da borda da tela).
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn island_thumb(
-    frame: &Frame<'_>,
-    caption: &TextStyle,
-    accent: Color,
-    levels: &[f32],
-    isl: &sonivitra_storage::Island,
-    palette: &sonivitra_widgets::palette::Palette,
-    r: Rect,
-    zoom: f32,
-) {
-    use sonivitra_widgets::island;
-    let k = 0.85 * zoom;
-    let (w, h) = if isl.bubble() {
-        (28.0 * zoom, 28.0 * zoom)
-    } else if isl.style == "roman" {
-        (220.0 * k, 30.0 * zoom)
-    } else if isl.tall() {
-        (210.0 * k, 26.0 * zoom)
-    } else {
-        (150.0 * k, 7.0 * zoom)
-    };
-    let notch = isl.notch();
-    let y = if notch { r.y } else { r.y + 10.0 };
-    let rect = Rect::new(r.x + (r.w - w) / 2.0, y, w, h);
-    let fill = palette.background;
-    if notch && !isl.bubble() {
-        island::paint_notch(frame, rect, (h * 0.45).min(14.0), r.y, false, fill);
-    } else if !isl.bubble() {
-        frame.fill_round_rect(rect, h / 2.0, fill);
-    }
-    let look = crate::modules::island_line::line_spectrum(isl, palette, accent);
-    let c = island::Collapsed {
-        rect,
-        bubble: isl.bubble(),
-        cover: isl.cover,
-        spectrum: isl.spectrum,
-        cover_right: isl.cover_right,
-        spectrum_left: isl.spectrum_left,
-        look,
-        ring: isl.bubble_ring,
-        cover_shape: isl.cover_shape_static(),
-        cover_ring: isl.cover_ring,
-        ring_look: isl.ring_look,
-        cover_size: isl.cover_size,
-        angle: 0.0,
-    };
-    let now = sonivitra_widgets::widget::NowPlaying::default();
-    island::paint_collapsed(frame, palette, &now, levels, &c, fill, 1.0);
-    if isl.tall() && isl.line_text {
-        let t = island::live_text_rect(&c);
-        if isl.style == "roman" {
-            frame.text(
-                "夜の街に光が灯る",
-                caption,
-                Rect::new(t.x, t.y + 1.0, t.w, 15.0),
-                palette.lyrics,
-            );
-            frame.text(
-                "yoru no machi ni hikari",
-                caption,
-                Rect::new(t.x, t.y + 14.0, t.w, 15.0),
-                palette.secondary,
-            );
-        } else {
-            // Um traço no lugar da letra.
-            let lr = Rect::new(t.x, t.y + t.h / 2.0 - 2.0, t.w * 0.8, 4.0);
-            frame.fill_round_rect(lr, 2.0, palette.secondary.with_alpha(0.5));
-        }
-    }
-}
 
 /// Estilos prontos da ilha (os do programa e os oficiais do catálogo):
 /// formato, animação e desenho de uma vez.
@@ -121,11 +47,6 @@ pub(crate) fn island_styles(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
             // teclado rola até ele); desenhar as dezenas de prévias a cada
             // quadro deixava a página lenta.
             if ui.visible(tile) {
-                let palette = crate::settings::preview::Previews::catalog_palette(
-                    &entry.file.appearance,
-                    true,
-                )
-                .with_island_black(entry.file.island.color == "black");
                 ui.card(tile);
                 if r.hovered {
                     ui.frame.fill_round_rect(tile, 6.0, ui.theme.subtle_hover);
@@ -134,25 +55,20 @@ pub(crate) fn island_styles(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
                     ui.frame
                         .stroke_round_rect(ui::inset(tile, 1.0), 6.0, 2.0, ui.theme.accent);
                 }
-                // Recolhida: a linha, o notch ou a bolha, como o estilo deixa,
-                // na tela de exemplo; a borda de cima dela faz o papel da borda
-                // da tela (o notch passa dela e é cortado nela).
+                // Recolhida: a linha, o notch ou a bolha, no lugar e no
+                // formato que o estilo deixa; o quadro faz o papel da tela.
                 let screen = Rect::new(tile.x + 8.0, tile.y + 8.0, tile.w - 16.0, preview_h - 8.0);
-                let caption = &ui.st.caption_center;
-                let accent = ui.theme.accent;
-                let levels = p.previews.levels.clone();
-                let isl = &entry.file.island;
-                p.previews.cached(
+                p.previews.set_lyrics_sample(s.get("preview.lyrics"));
+                p.previews.draw_island_thumb(
                     p.graphics,
                     ui.frame,
                     (1, n_all),
-                    &format!("{}", ui.theme.dark),
+                    &entry.file.island,
+                    &entry.file.design,
                     screen,
-                    |f, r| {
-                        crate::settings::modules::scenery::paint_scenery(f, r, 4.0);
-                        let k = (r.w / 260.0).clamp(1.0, 1.4);
-                        island_thumb(f, caption, accent, &levels, isl, &palette, r, k);
-                    },
+                    crate::settings::modules::hero::accent_rgb(ui),
+                    s.get("preview.title"),
+                    s.get("preview.artist"),
                 );
                 // Embaixo: a marca de opção e o nome.
                 let ly = tile.bottom() - label_h - 4.0;
@@ -175,6 +91,8 @@ pub(crate) fn island_styles(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
         }
         p.y += entries.len().div_ceil(cols) as f32 * (tile_h + gap) + 4.0;
     }
+    let look = crate::settings::saved::Look::Island;
+    crate::settings::saved::saved_styles(ui, p, model, index, cols, preview_h, look);
 }
 
 /// Aplica um estilo oficial de ilha: desenho, cores e ilha dele; o lugar

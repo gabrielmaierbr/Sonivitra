@@ -12,7 +12,7 @@
 //! - Versão 3: o mesmo com aleatório, repetir, imagem (com os bytes em
 //!   base64), camadas e giro; todos esses campos são opcionais.
 
-mod base64;
+pub(crate) mod base64;
 pub mod catalog;
 mod check;
 mod convert;
@@ -26,10 +26,10 @@ use std::collections::BTreeMap;
 
 pub use error::{ErrorKind, PortableError};
 use schema::Ty;
-pub use write::{write, write_with_picture};
+pub use write::{export, write, write_with_picture};
 
 use crate::design::Design;
-use crate::{Appearance, Island};
+use crate::{Appearance, Island, WidgetLyrics};
 
 /// Tamanho máximo do arquivo (cabe a imagem de [`PICTURE_MAX`] em base64).
 pub const LIMIT: usize = 12 * 1024 * 1024;
@@ -252,12 +252,64 @@ pub struct Fx {
     pub period: f32,
 }
 
+/// Letra e animações do widget, que não moram no desenho.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Options {
+    pub lyrics: WidgetLyrics,
+    pub animation_speed: f32,
+    pub romanize: bool,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            // Widgets novos seguem o padrão da página Letra.
+            lyrics: WidgetLyrics {
+                standard: true,
+                ..WidgetLyrics::default()
+            },
+            animation_speed: 1.0,
+            romanize: true,
+        }
+    }
+}
+
+impl Options {
+    pub fn of(w: &crate::WidgetConfig) -> Self {
+        Self {
+            lyrics: w.lyrics(),
+            animation_speed: w.animation_speed(),
+            romanize: w.romanize,
+        }
+    }
+
+    pub fn apply(self, w: &mut crate::WidgetConfig) {
+        w.lyrics = Some(self.lyrics);
+        w.animation_speed = Some(self.animation_speed);
+        w.romanize = self.romanize;
+    }
+
+    /// Nada mudado: o arquivo não precisa levar (os valores guardados de
+    /// quem segue o padrão não contam).
+    fn plain(&self) -> bool {
+        let l = &self.lyrics;
+        l.standard
+            && l.line_word_sync.is_empty()
+            && l.line_gaps.is_empty()
+            && self.animation_speed == 1.0
+            && self.romanize
+    }
+}
+
 /// Widget da área de trabalho.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PortableWidget {
     pub name: String,
     pub design: Design,
     pub appearance: Appearance,
+    /// Letra e animações, se o arquivo trouxe.
+    pub options: Option<Options>,
     pub effects: Vec<Fx>,
     /// Bytes da imagem do desenho, se o arquivo trouxe.
     pub picture: Option<Vec<u8>>,
@@ -270,6 +322,10 @@ pub struct PortableIsland {
     pub design: Design,
     pub appearance: Appearance,
     pub island: Island,
+    /// O arquivo trouxe também os campos de [`schema::BEHAVIOR`].
+    pub behavior: bool,
+    /// Letra e animações, se o arquivo trouxe.
+    pub options: Option<Options>,
     pub effects: Vec<Fx>,
     /// Bytes da imagem do desenho, se o arquivo trouxe.
     pub picture: Option<Vec<u8>>,

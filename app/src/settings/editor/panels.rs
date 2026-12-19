@@ -454,15 +454,18 @@ pub(super) fn properties(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index:
         ) {
             change(p, model, index, move |d| d.effects.progress = Some(e));
         }
-        if let Some(v) = toggle_setting(
-            ui,
-            p,
-            "progress_knob",
-            icon::PROGRESS,
-            s.get("progress_knob.title"),
-            "",
-            pr.knob,
-        ) {
+        // Os efeitos têm a ponta deles.
+        if fx.is_none()
+            && let Some(v) = toggle_setting(
+                ui,
+                p,
+                "progress_knob",
+                icon::PROGRESS,
+                s.get("progress_knob.title"),
+                "",
+                pr.knob,
+            )
+        {
             change(p, model, index, |d| d.progress.knob = v);
         }
         if let Some(v) = toggle_setting(

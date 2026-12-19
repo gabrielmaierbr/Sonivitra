@@ -97,7 +97,7 @@ impl Design {
             background: Background {
                 opacity: 0.6,
                 radius: 10.0,
-                blur: true,
+                blur: false,
                 shape: "pill".into(),
                 inset: [0.0; 4],
                 ..Background::default()
@@ -238,7 +238,7 @@ impl Design {
             background: Background {
                 opacity: 0.5,
                 radius: 16.0,
-                blur: true,
+                blur: false,
                 shape: "pill".into(),
                 inset: [0.0; 4],
                 ..Background::default()

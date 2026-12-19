@@ -79,6 +79,10 @@ pub struct Design {
     pub rotation: std::collections::BTreeMap<String, f32>,
 }
 
+/// Começo de [`Design::preset`] quando o desenho é um estilo salvo pelo
+/// usuário; o resto é o nome dele.
+pub const SAVED: &str = "saved:";
+
 /// Limites de [`Design::text_scale`].
 pub const TEXT_SCALE: (f32, f32) = (0.6, 1.6);
 
@@ -902,6 +906,10 @@ impl Design {
         if !Background::SHAPES.contains(&self.background.shape.as_str()) {
             self.background.shape = rounded();
         }
+        // Ele é retangular: noutro formato nunca aparecia.
+        if self.background.shaped() {
+            self.background.blur = false;
+        }
         if self.progress.rect[2].is_nan() || self.progress.rect[2] <= 0.0 {
             let visible = self.progress.visible;
             self.progress = Progress {
@@ -991,6 +999,7 @@ impl Design {
         };
         if !PRESETS.contains(&self.preset.as_str())
             && !crate::portable::catalog::is_key(&self.preset)
+            && !self.preset.starts_with(SAVED)
         {
             self.preset = "custom".into();
         }

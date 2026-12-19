@@ -55,6 +55,13 @@ pub(crate) fn preview_hero_as(p: &mut PageCtx, config: &WidgetConfig, open: bool
     }
 }
 
+/// Cor de destaque do Windows, para as ilhas que a usam.
+pub(crate) fn accent_rgb(ui: &Ui) -> sonivitra_widgets::palette::Rgb {
+    let c = ui.theme.accent;
+    let rgb = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    (rgb(c.r), rgb(c.g), rgb(c.b))
+}
+
 /// Desenha a prévia de `config` em `r`. A ilha recolhida fica no lugar dela
 /// (a prévia faz o papel da tela); um widget fica no meio.
 pub(crate) fn paint_hero(
@@ -73,14 +80,12 @@ pub(crate) fn paint_hero(
     // página dele, onde ela aparece aberta); a prévia faz o papel do
     // monitor.
     if config.placement.on_island() && !open {
-        let c = ui.theme.accent;
-        let rgb = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
         let _ = previews.draw_island(
             graphics,
             ui.frame,
             config,
             r,
-            (rgb(c.r), rgb(c.g), rgb(c.b)),
+            accent_rgb(ui),
             s.get("preview.title"),
             s.get("preview.artist"),
         );

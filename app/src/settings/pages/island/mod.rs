@@ -61,7 +61,11 @@ pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         .collect();
     // Mais uma, enquanto houver lugar livre na tela.
     let can_add = islands.len() < MAX_ISLANDS
-        && (islands.is_empty() || model.config.free_island_spot(u32::MAX, None).is_some());
+        && (islands.is_empty()
+            || model
+                .config
+                .free_island_spot(u32::MAX, None, false)
+                .is_some());
     let add = page_header(
         ui,
         p,
@@ -330,6 +334,11 @@ fn collapsed_options(
     wid: u32,
     s: &crate::i18n::Strings,
 ) {
+    // Sempre aberta, a recolhida só passa rápido ao abrir.
+    if model.config.widgets[index].island.open == "always" {
+        let (title, desc) = (s.get("island.always.title"), s.get("island.always.desc"));
+        setting_card(ui, p, icon::ISLAND, title, desc, 0.0);
+    }
     crate::settings::pages::styles::styles_card(ui, p, model, index, true);
     section(ui, p, s.get("island.place"));
     let modes = sonivitra_storage::ISLAND_MODES;
@@ -355,7 +364,12 @@ fn collapsed_options(
                     .island_spot_taken(wid, monitor.as_deref(), spot)
             })
             .collect();
-        if let Some(spot) = position_picker(ui, p, s, &isl.position, &taken) {
+        // O notch é preso em cima ou embaixo.
+        let blocked: Vec<&str> = sonivitra_storage::ISLAND_POSITIONS
+            .into_iter()
+            .filter(|spot| isl.needs_edge() && sonivitra_storage::Island::on_side(spot))
+            .collect();
+        if let Some(spot) = position_picker(ui, p, s, &isl.position, &taken, &blocked) {
             model.config.widgets[index].island.position = spot.into();
             p.changed();
         }
@@ -573,7 +587,10 @@ fn collapsed_options(
             {
                 next.ring_look = v;
             }
-            if let Some(v) = toggle(ui, p, "island.spin", icon::SYNC, "", isl.spin) {
+            // Quadrada, os cantos sairiam da linha: só a redonda gira.
+            if isl.cover_shape == "circle"
+                && let Some(v) = toggle(ui, p, "island.spin", icon::SYNC, "", isl.spin)
+            {
                 next.spin = v;
             }
         }
@@ -653,6 +670,8 @@ fn collapsed_options(
     }
     if next != isl {
         model.config.widgets[index].island = next;
+        // Presa à borda, ela pode ter de sair do meio do lado da tela.
+        model.config.settle_island(wid);
         p.changed();
     }
     // Texto longo da linha recolhida: rola com a velocidade da ilha.
@@ -714,14 +733,24 @@ fn collapsed_options(
     // num compartimento recolhido.
     let isl = &model.config.widgets[index].island;
     let (text_color, highlight_color) = (isl.text_color.clone(), isl.highlight_color.clone());
-    if color_group(
-        ui,
-        p,
-        s,
-        "colors.island_line",
-        s.get("island.colors"),
-        &[text_color.clone(), highlight_color.clone()],
-    ) {
+    // Só as cores do que aparece: a bolha não tem texto, e o destaque é da
+    // letra.
+    let line_text = isl.line_text;
+    let has_text = !isl.bubble() && (line_text || isl.spectrum && isl.spectrum_color == "text");
+    let mut values = vec![text_color.clone()];
+    if line_text {
+        values.push(highlight_color.clone());
+    }
+    if has_text
+        && color_group(
+            ui,
+            p,
+            s,
+            "colors.island_line",
+            s.get("island.colors"),
+            &values,
+        )
+    {
         if let Some(v) = color_setting(
             ui,
             p,
@@ -733,14 +762,16 @@ fn collapsed_options(
             model.config.widgets[index].island.text_color = v;
             p.changed();
         }
-        if let Some(v) = color_setting(
-            ui,
-            p,
-            s,
-            "island.highlight_color",
-            s.get("island.highlight_color"),
-            &highlight_color,
-        ) {
+        if line_text
+            && let Some(v) = color_setting(
+                ui,
+                p,
+                s,
+                "island.highlight_color",
+                s.get("island.highlight_color"),
+                &highlight_color,
+            )
+        {
             model.config.widgets[index].island.highlight_color = v;
             p.changed();
         }
@@ -976,7 +1007,11 @@ pub(crate) fn behavior_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model,
         "island.click_through",
         icon::MOUSE,
         s.get("island.click_through"),
-        s.get("island.click_through_desc"),
+        s.get(match isl.open.as_str() {
+            "click" => "island.click_through_click",
+            "always" | "manual" => "island.click_through_only",
+            _ => "island.click_through_desc",
+        }),
         isl.click_through,
     ) {
         model.config.widgets[index].island.click_through = v;
@@ -985,12 +1020,16 @@ pub(crate) fn behavior_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model,
 
     // Quando ela some ou encolhe.
     section(ui, p, s.get("island.fullscreen_section"));
-    let idles = sonivitra_storage::ISLAND_IDLES;
+    // Encolher só aparece quando muda alguma coisa.
+    let idles: Vec<&str> = sonivitra_storage::ISLAND_IDLES
+        .into_iter()
+        .filter(|i| *i != "shrink" || isl.can_shrink())
+        .collect();
     if let Some(i) = island_combo(ui, p, s, "idle", icon::HIDE, &idles, &isl.idle) {
         model.config.widgets[index].island.idle = idles[i].into();
         p.changed();
     }
-    if isl.idle != "keep" {
+    if isl.idle != "keep" && idles.contains(&isl.idle.as_str()) {
         let label = s.fmt(
             "hotkeys.seconds",
             &[("n", &format!("{:.0}", isl.idle_seconds))],
