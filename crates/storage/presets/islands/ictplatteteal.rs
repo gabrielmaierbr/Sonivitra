@@ -104,8 +104,8 @@ pub const ISLAND_SPECTRUM_STYLE: &str = "pill";
 pub const ISLAND_SPECTRUM_COLOR: &str = "style";
 pub const ISLAND_LINE_TEXT: bool = true;
 pub const ISLAND_LINE_CENTER: bool = true;
-pub const ISLAND_TEXT_COLOR: &str = "#F4F4F7";
-pub const ISLAND_HIGHLIGHT_COLOR: &str = "#70CCFF";
+pub const ISLAND_TEXT_COLOR: &str = "#4C4F69";
+pub const ISLAND_HIGHLIGHT_COLOR: &str = "#179299";
 pub const ISLAND_SPIN: bool = true;
 
 // Bolha

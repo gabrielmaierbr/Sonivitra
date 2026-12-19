@@ -99,7 +99,7 @@ pub const ISLAND_POSITION: &str = "top";
 pub const ISLAND_SCALE: f32 = 1.0;
 pub const ISLAND_WIDTH: f32 = 1.18;
 pub const ISLAND_ROUNDNESS: f32 = 1.0;
-pub const ISLAND_COLOR: &str = "black";
+pub const ISLAND_COLOR: &str = "style";
 pub const ISLAND_COLLAPSED_OPACITY: f32 = 1.0;
 
 // Linha e notch

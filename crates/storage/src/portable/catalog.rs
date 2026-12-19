@@ -857,6 +857,51 @@ pub fn islands() -> &'static [Entry<PortableIsland>] {
 mod tests {
     use super::*;
 
+    /// Um estilo com cores próprias as usa na ilha recolhida, e a letra se lê
+    /// sobre o fundo dele. Os OLED são pretos por inteiro.
+    #[test]
+    fn ilhas_usam_as_cores_do_estilo() {
+        let lum = |hex: &str| {
+            let (r, g, b) = crate::parse_hex(hex).unwrap();
+            let c = |v: u8| {
+                let v = f64::from(v) / 255.0;
+                if v <= 0.03928 {
+                    v / 12.92
+                } else {
+                    ((v + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            0.2126 * c(r) + 0.7152 * c(g) + 0.0722 * c(b)
+        };
+        for e in islands() {
+            let (i, c) = (&e.file.island, &e.file.appearance.custom);
+            if c.background.is_empty() {
+                continue;
+            }
+            let color = if e.group == "oled" { "black" } else { "style" };
+            assert_eq!(i.color, color, "{}", e.key);
+            assert_eq!(i.spectrum_color, "style", "{}", e.key);
+            let (a, b) = (lum(&c.background), lum(&i.text_color));
+            let ratio = (a.max(b) + 0.05) / (a.min(b) + 0.05);
+            assert!(ratio >= 4.5, "{}: {ratio:.1}", e.key);
+        }
+        // Na área de trabalho, quem tem cores próprias tem todas.
+        for e in widgets().iter().filter(|e| e.group != "generic") {
+            let c = &e.file.appearance.custom;
+            for k in [
+                "background",
+                "text",
+                "artist",
+                "lyrics",
+                "highlight",
+                "spectrum",
+                "buttons",
+            ] {
+                assert!(!c.get(k).is_empty(), "{}: {k}", e.key);
+            }
+        }
+    }
+
     #[test]
     fn catalogo_completo_e_valido() {
         for (list, island) in [(&WIDGETS[..], false), (&ISLANDS[..], true)] {
