@@ -804,6 +804,9 @@ pub struct Placement {
     /// Na barra: tamanho da capa, em % da altura disponível (0 = automático).
     #[serde(default)]
     pub taskbar_cover_size: f32,
+    /// Na barra: desenho, barras, picos e sensibilidade do espectro.
+    #[serde(default, skip_serializing_if = "design::BarSpectrum::is_default")]
+    pub taskbar_spectrum: design::BarSpectrum,
     /// Na área de trabalho: sempre por cima das outras janelas.
     #[serde(default)]
     pub on_top: bool,
@@ -915,6 +918,7 @@ impl Placement {
             cover_ring: self.taskbar_cover_ring && self.taskbar_round_cover,
             ring: self.taskbar_ring,
             cover_size: self.taskbar_cover_size,
+            spectrum: self.taskbar_spectrum.look(),
         }
     }
 
@@ -958,6 +962,7 @@ impl Placement {
                 0.0
             };
         self.taskbar_ring.sanitize();
+        self.taskbar_spectrum.sanitize();
         self.taskbar_cover_size =
             if self.taskbar_cover_size.is_finite() && self.taskbar_cover_size > 0.0 {
                 self.taskbar_cover_size
@@ -1005,6 +1010,7 @@ impl Default for Placement {
             taskbar_cover_ring: false,
             taskbar_ring: design::Ring::default(),
             taskbar_cover_size: 0.0,
+            taskbar_spectrum: design::BarSpectrum::default(),
             on_top: false,
             peek: true,
             hide_in: Vec::new(),

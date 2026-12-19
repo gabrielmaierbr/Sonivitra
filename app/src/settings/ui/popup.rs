@@ -89,7 +89,13 @@ impl<'f, 'a> Ui<'f, 'a> {
         let mut close = false;
         let mut chosen = None;
         let mouse = self.input.mouse;
+        // Parado, o mouse não tira a escolha feita pelo teclado.
+        let used = mouse != p.mouse
+            || self.input.wheel != 0.0
+            || self.input.pressed
+            || self.input.released;
         if let Some(m) = mouse
+            && used
             && contains(p.rect, m)
         {
             let i = ((m.1 - p.rect.y - 4.0) / ROW).floor();
@@ -97,6 +103,7 @@ impl<'f, 'a> Ui<'f, 'a> {
                 p.hover = first + i as usize;
             }
         }
+        p.mouse = mouse;
         if !p.fresh {
             if self.input.pressed && !mouse.is_some_and(|m| contains(p.rect, m)) {
                 close = true;

@@ -30,6 +30,8 @@ pub struct Collapsed {
     pub spectrum_left: bool,
     /// Como é esse espectro.
     pub look: LineSpectrum,
+    /// Sensibilidade do espectro, também em volta da capa (1 = o normal).
+    pub gain: f32,
     /// Bolha com o espectro em volta.
     pub ring: bool,
     /// Linha: formato da capa (`circle`, `rounded` ou `square`) e o
@@ -78,11 +80,13 @@ impl LineSpectrum {
         self.bars as f32 * (self.bar_w() + Self::GAP) - Self::GAP
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn paint(
         &self,
         frame: &Frame<'_>,
         palette: &Palette,
         levels: &[f32],
+        gain: f32,
         r: Rect,
         x0: f32,
         alpha: f32,
@@ -95,7 +99,7 @@ impl LineSpectrum {
         let color = self.color.unwrap_or(palette.bar_high);
         let color = color.with_alpha(color.a * alpha);
         for (i, &v) in bars.iter().enumerate() {
-            let v = v.clamp(0.0, 1.0);
+            let v = (v * gain).clamp(0.0, 1.0);
             let x = x0 + i as f32 * (bw + Self::GAP);
             match self.style {
                 "rise" => {
@@ -163,7 +167,7 @@ pub fn paint_collapsed(
                 cover,
                 (c.ring_look, len),
                 levels,
-                1.0,
+                c.gain,
                 alpha,
             );
         }
@@ -199,7 +203,7 @@ pub fn paint_collapsed(
                 inner,
                 (c.ring_look, len),
                 levels,
-                1.0,
+                c.gain,
                 alpha,
             );
             inner
@@ -222,7 +226,7 @@ pub fn paint_collapsed(
         }
     }
     if let Some(x0) = slots.spectrum {
-        c.look.paint(frame, palette, levels, r, x0, alpha);
+        c.look.paint(frame, palette, levels, c.gain, r, x0, alpha);
     }
 }
 

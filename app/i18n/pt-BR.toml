@@ -1076,3 +1076,5 @@
 
 "island.color.style" = "Do estilo"
 "island.spectrum_color.style" = "Do estilo"
+
+"bar_spectrum.cramped" = "Não cabe na largura atual: aumente a largura do widget"

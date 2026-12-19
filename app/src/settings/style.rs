@@ -154,6 +154,17 @@ pub(crate) fn cover_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, in
         edit(model, index, |d| d.cover.ring_look = v);
         p.changed();
     }
+    // A mesma da página Espectro: vale para os dois.
+    let d = &model.config.widgets[index].design;
+    if d.cover.visible
+        && d.round_cover()
+        && d.cover.ring
+        && let Some(v) =
+            super::modules::spectrum::sensitivity_setting(ui, p, s, d.spectrum.sensitivity)
+    {
+        edit(model, index, |d| d.spectrum.sensitivity = v);
+        p.changed();
+    }
 }
 
 /// Fonte e tamanho dos textos.
@@ -209,127 +220,34 @@ pub(crate) fn text_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
 
 /// Espectro: estilo, barras, sensibilidade e ordem.
 pub(crate) fn spectrum_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    use super::modules::spectrum::{Look, look_settings, order_setting};
     let s = model.strings;
-    let d = &model.config.widgets[index].design;
-    let styles: Vec<&str> = sonivitra_storage::design::SPECTRUM_STYLES
-        .iter()
-        .copied()
-        .chain(["hidden"])
-        .collect();
-    let sel = if d.spectrum.visible {
-        styles
-            .iter()
-            .position(|v| *v == d.spectrum.style)
-            .unwrap_or(0)
-    } else {
-        styles.len() - 1
+    let d = &model.config.widgets[index].design.spectrum;
+    let look = Look {
+        visible: d.visible,
+        style: d.style.clone(),
+        bands: d.bands,
+        peaks: d.peaks,
+        sensitivity: d.sensitivity,
     };
-    let options: Vec<String> = styles
-        .iter()
-        .map(|v| s.get(&format!("spectrum.{v}")).to_string())
-        .collect();
-    if let Some(i) = combo_setting(
-        ui,
-        p,
-        "spectrum",
-        icon::AUDIO,
-        s.get("spectrum.title"),
-        "",
-        &options,
-        sel,
-    ) {
+    const BANDS: [u32; 8] = [12, 16, 24, 32, 48, 64, 96, 128];
+    if let Some(v) = look_settings(ui, p, s, &look, &BANDS, "") {
         edit(model, index, |d| {
-            let hidden = i == styles.len() - 1;
-            d.spectrum.visible = !hidden;
-            if !hidden {
-                d.spectrum.style = styles[i].into();
-            }
+            let s = &mut d.spectrum;
+            s.visible = v.visible;
+            s.style = v.style;
+            s.bands = v.bands;
+            s.peaks = v.peaks;
+            s.sensitivity = v.sensitivity;
         });
         p.changed();
     }
-    let d = &model.config.widgets[index].design;
-    if d.spectrum.visible {
-        const BANDS: [u32; 8] = [12, 16, 24, 32, 48, 64, 96, 128];
-        let options: Vec<String> = BANDS
-            .iter()
-            .map(|n| s.fmt("bands.value", &[("n", &n.to_string())]))
-            .collect();
-        let sel = BANDS
-            .iter()
-            .position(|&n| n == d.spectrum.bands)
-            .unwrap_or_else(|| {
-                BANDS
-                    .iter()
-                    .position(|&n| n >= d.spectrum.bands)
-                    .unwrap_or(BANDS.len() - 1)
-            });
-        if let Some(i) = combo_setting(
-            ui,
-            p,
-            "bands",
-            icon::BARS,
-            s.get("bands.title"),
-            "",
-            &options,
-            sel,
-        ) {
-            edit(model, index, |d| d.spectrum.bands = BANDS[i]);
-            p.changed();
-        }
-        let d = &model.config.widgets[index].design;
-        // Só estes desenhos têm a marca do pico.
-        if matches!(
-            d.spectrum.style.as_str(),
-            "bars" | "led_matrix" | "lollipop"
-        ) && let Some(v) = toggle_setting(
-            ui,
-            p,
-            "peaks",
-            icon::PEAK,
-            s.get("peaks.title"),
-            s.get("peaks.desc"),
-            d.spectrum.peaks,
-        ) {
-            edit(model, index, |d| d.spectrum.peaks = v);
-            p.changed();
-        }
-        // Sensibilidade: 25% a 300%, de 5 em 5.
-        let (lo, hi) = (0.25f32, 3.0f32);
-        let sens = model.config.widgets[index].design.spectrum.sensitivity;
-        let label = format!("{:.0}%", sens * 100.0);
-        if let Some(v) = slider_setting(
-            ui,
-            p,
-            "sensitivity",
-            icon::BARS,
-            s.get("sensitivity.title"),
-            &label,
-            (sens - lo) / (hi - lo),
-            0.05 / (hi - lo),
-        ) {
-            let v = ((lo + v * (hi - lo)) * 20.0).round() / 20.0;
-            edit(model, index, |d| d.spectrum.sensitivity = v);
-            p.changed();
-        }
-        let orders = ["low-high", "high-low", "low-center"];
-        let options = labels(s, &["bars.low_high", "bars.high_low", "bars.low_center"]);
-        let sel = orders
-            .iter()
-            .position(|o| *o == model.config.widgets[index].appearance.bar_order)
-            .unwrap_or(0);
-        if let Some(i) = combo_setting(
-            ui,
-            p,
-            "bars",
-            icon::AUDIO,
-            s.get("bars.title"),
-            "",
-            &options,
-            sel,
-        ) {
-            model.config.widgets[index].appearance.bar_order = orders[i].into();
-            p.changed();
-        }
+    let w = &mut model.config.widgets[index];
+    if w.design.spectrum.visible
+        && let Some(order) = order_setting(ui, p, s, &w.appearance.bar_order)
+    {
+        w.appearance.bar_order = order.into();
+        p.changed();
     }
 }
 

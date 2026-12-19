@@ -194,6 +194,23 @@ pub(crate) fn bar_cover(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: 
         model.config.widgets[index].placement.taskbar_ring = v;
         p.changed();
     }
+    // A mesma da página Espectro: vale para os dois.
+    let wp = &model.config.widgets[index].placement;
+    if wp.bar_style().cover_ring
+        && bar_has_cover(model, index)
+        && let Some(v) = crate::settings::modules::spectrum::sensitivity_setting(
+            ui,
+            p,
+            s,
+            wp.taskbar_spectrum.sensitivity,
+        )
+    {
+        model.config.widgets[index]
+            .placement
+            .taskbar_spectrum
+            .sensitivity = v;
+        p.changed();
+    }
     // Tamanho da capa: automático, ou de 40% a 100%.
     let wp = &model.config.widgets[index].placement;
     if wp.taskbar_items.iter().any(|k| k == "cover") {
@@ -214,6 +231,89 @@ pub(crate) fn bar_cover(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: 
             p.changed();
         }
     }
+}
+
+/// Espectro na barra: desenho, barras, picos, sensibilidade, ordem e cor.
+/// "Oculto" tira o item da barra, e qualquer desenho o põe de volta.
+pub(crate) fn bar_spectrum(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    use crate::settings::modules::spectrum::{Look, look_settings, order_setting};
+    let s = model.strings;
+    let wp = &model.config.widgets[index].placement;
+    let b = &wp.taskbar_spectrum;
+    let look = Look {
+        visible: wp.taskbar_items.iter().any(|k| k == "spectrum"),
+        style: b.style.clone(),
+        bands: b.bands,
+        peaks: b.peaks,
+        sensitivity: b.sensitivity,
+    };
+    // Numa barra estreita o texto tem preferência.
+    let cramped = look.visible
+        && !wp.taskbar_adaptive
+        && !sonivitra_storage::design::Design::taskbar(
+            wp.taskbar_width,
+            48.0,
+            &wp.taskbar_items,
+            wp.taskbar_lyrics,
+            wp.bar_style(),
+        )
+        .spectrum
+        .visible;
+    let note = if cramped {
+        s.get("bar_spectrum.cramped")
+    } else {
+        ""
+    };
+    const BANDS: [u32; 7] = [4, 6, 8, 12, 16, 20, 24];
+    if let Some(v) = look_settings(ui, p, s, &look, &BANDS, note) {
+        let wp = &mut model.config.widgets[index].placement;
+        if v.visible != look.visible {
+            wp.taskbar_items.retain(|k| k != "spectrum");
+            if v.visible {
+                // Depois do texto, ou antes dos botões.
+                let items = &wp.taskbar_items;
+                let at = items
+                    .iter()
+                    .position(|k| k == "text")
+                    .map(|i| i + 1)
+                    .or_else(|| items.iter().position(|k| k == "controls"))
+                    .unwrap_or(items.len());
+                wp.taskbar_items.insert(at, "spectrum".into());
+            }
+        }
+        let b = &mut wp.taskbar_spectrum;
+        b.style = v.style;
+        b.bands = v.bands;
+        b.peaks = v.peaks;
+        b.sensitivity = v.sensitivity;
+        p.changed();
+    }
+    if !bar_has_spectrum(model, index) {
+        return;
+    }
+    let colors = &mut model.config.widgets[index].appearance;
+    if let Some(order) = order_setting(ui, p, s, &colors.bar_order) {
+        colors.bar_order = order.into();
+        p.changed();
+    }
+    let value = colors.custom.get("spectrum").to_string();
+    if let Some(v) = crate::settings::modules::color::color_setting(
+        ui,
+        p,
+        s,
+        "spectrum",
+        s.get("island.spectrum_color.title"),
+        &value,
+    ) {
+        colors.custom.set("spectrum", v);
+        p.changed();
+    }
+}
+
+/// O espectro está entre os itens da barra?
+fn bar_has_spectrum(model: &Model, index: usize) -> bool {
+    let wp = &model.config.widgets[index].placement;
+    wp.taskbar_items.iter().any(|k| k == "spectrum")
 }
 
 /// Texto na barra: tamanhos e rolagem do que não cabe.

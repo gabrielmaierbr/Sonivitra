@@ -178,6 +178,11 @@ pub const FIELDS: &[(&str, &str, Ty)] = &[
     ("ISLAND_SPECTRUM_BARS", "island.spectrum_bars", Ty::U32),
     ("ISLAND_SPECTRUM_STYLE", "island.spectrum_style", Ty::Str),
     ("ISLAND_SPECTRUM_COLOR", "island.spectrum_color", Ty::Str),
+    (
+        "ISLAND_SPECTRUM_SENSITIVITY",
+        "island.spectrum_sensitivity",
+        Ty::F32,
+    ),
     ("ISLAND_LINE_TEXT", "island.line_text", Ty::Bool),
     ("ISLAND_LINE_CENTER", "island.line_center", Ty::Bool),
     ("ISLAND_LINE_MIDDLE", "island.line_middle", Ty::Bool),

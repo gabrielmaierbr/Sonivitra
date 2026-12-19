@@ -57,6 +57,7 @@ impl<'f, 'a> Ui<'f, 'a> {
                 hover: selected.min(options.len().saturating_sub(1)),
                 rect,
                 fresh: true,
+                mouse: None,
                 first: None,
             });
             self.state.anims.insert(id ^ 0x9e37, 0.0);

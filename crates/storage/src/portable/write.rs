@@ -265,6 +265,7 @@ fn write_all(
             "ISLAND_RING_BARS" | "ISLAND_RING_HEIGHT" => {
                 island.is_none_or(|i| i.ring_look.is_default())
             }
+            "ISLAND_SPECTRUM_SENSITIVITY" => island.is_none_or(|i| i.spectrum_sensitivity == 1.0),
             "ISLAND_SPECTRUM_LEFT" => !island.is_some_and(|i| i.spectrum_left),
             "ISLAND_LINE_MIDDLE" => !island.is_some_and(|i| i.line_middle),
             "ISLAND_HEIGHT" => !island.is_some_and(|i| i.height > 0.0),

@@ -198,6 +198,105 @@ pub struct BarStyle {
     pub ring: Ring,
     /// Tamanho da capa em % do espaço dela (0 = automático).
     pub cover_size: f32,
+    pub spectrum: BarLook,
+}
+
+/// O espectro do widget na barra.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BarSpectrum {
+    /// Um de [`SPECTRUM_STYLES`].
+    pub style: String,
+    pub bands: u32,
+    pub peaks: bool,
+    /// Vale também para o espectro em volta da capa.
+    pub sensitivity: f32,
+}
+
+/// Barras no espectro da barra de tarefas: mais que isso não cabe.
+pub const BAR_BANDS: (u32, u32) = (4, 24);
+/// Sensibilidade do espectro ao som (1 = o normal).
+pub const SENSITIVITY: (f32, f32) = (0.25, 3.0);
+
+/// Sensibilidade dentro dos limites.
+pub fn sensitivity(v: f32) -> f32 {
+    if v.is_finite() {
+        v.clamp(SENSITIVITY.0, SENSITIVITY.1)
+    } else {
+        1.0
+    }
+}
+
+impl Default for BarSpectrum {
+    fn default() -> Self {
+        Self {
+            style: "bars".into(),
+            bands: 12,
+            peaks: false,
+            sensitivity: 1.0,
+        }
+    }
+}
+
+impl BarSpectrum {
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    pub fn sanitize(&mut self) {
+        if !SPECTRUM_STYLES.contains(&self.style.as_str()) {
+            self.style = Self::default().style;
+        }
+        self.bands = self.bands.clamp(BAR_BANDS.0, BAR_BANDS.1);
+        self.sensitivity = sensitivity(self.sensitivity);
+    }
+
+    /// As opções no formato que [`BarStyle`] leva.
+    pub fn look(&self) -> BarLook {
+        BarLook {
+            style: SPECTRUM_STYLES
+                .into_iter()
+                .find(|s| *s == self.style)
+                .unwrap_or("bars"),
+            bands: self.bands,
+            peaks: self.peaks,
+            sensitivity: self.sensitivity,
+        }
+    }
+}
+
+/// [`BarSpectrum`] que se copia.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BarLook {
+    pub style: &'static str,
+    pub bands: u32,
+    pub peaks: bool,
+    pub sensitivity: f32,
+}
+
+impl Default for BarLook {
+    fn default() -> Self {
+        BarSpectrum::default().look()
+    }
+}
+
+impl BarLook {
+    /// Quantas barras cabem em `w` DIP e o vão entre elas: com muitas, o
+    /// vão diminui, e as que não cabem ficam de fora.
+    pub fn fit(&self, w: f32) -> (u32, f32) {
+        // Estes desenhos não afinam mais que isto.
+        let thin = match self.style {
+            "neutral_pills" | "led_matrix" => 2.5,
+            "reflection" => 2.0,
+            _ => 1.5,
+        };
+        let most = |gap: f32| ((w + gap) / (thin + gap)).floor().max(BAR_BANDS.0 as f32) as u32;
+        if self.bands <= most(2.0) {
+            (self.bands, 2.0)
+        } else {
+            (self.bands.min(most(1.0)), 1.0)
+        }
+    }
 }
 
 impl Background {
@@ -981,11 +1080,7 @@ impl Design {
             s.style = "bars".into();
         }
         s.bands = s.bands.clamp(4, MAX_BANDS);
-        s.sensitivity = if s.sensitivity.is_finite() {
-            s.sensitivity.clamp(0.25, 3.0)
-        } else {
-            1.0
-        };
+        s.sensitivity = sensitivity(s.sensitivity);
         s.gap = finite(s.gap, 2.0).clamp(0.0, 16.0);
         self.effects.sanitize();
         self.opacity = finite(self.opacity, 1.0).clamp(OPACITY.0, OPACITY.1);
@@ -1144,6 +1239,47 @@ mod tests {
         assert_eq!(d.spectrum.bands, MAX_BANDS);
         assert_eq!(d.title.align, "left");
         assert_eq!(d.preset, "custom");
+    }
+
+    #[test]
+    fn espectro_da_barra_cabe_no_lugar_dele() {
+        for w in [36.0, 50.0, 80.0] {
+            for style in SPECTRUM_STYLES {
+                for bands in [4, 12, 24] {
+                    let look = BarLook {
+                        style,
+                        bands,
+                        ..BarLook::default()
+                    };
+                    let (n, gap) = look.fit(w);
+                    let thin = match style {
+                        "neutral_pills" | "led_matrix" => 2.5,
+                        "reflection" => 2.0,
+                        _ => 1.5,
+                    };
+                    assert!(n >= 4 && n <= bands);
+                    assert!(n as f32 * (thin + gap) - gap <= w + 0.01, "{style} {w} {n}");
+                }
+            }
+        }
+        // Com a largura de sempre, as doze barras de sempre.
+        assert_eq!(BarLook::default().fit(79.0), (12, 2.0));
+        let style = BarStyle {
+            spectrum: BarSpectrum {
+                style: "dots".into(),
+                peaks: true,
+                sensitivity: 2.0,
+                ..BarSpectrum::default()
+            }
+            .look(),
+            ..BarStyle::default()
+        };
+        let items = ["cover", "text", "spectrum"].map(String::from);
+        let s = Design::taskbar(360.0, 48.0, &items, false, style).spectrum;
+        assert_eq!(
+            (s.style.as_str(), s.peaks, s.sensitivity),
+            ("dots", true, 2.0)
+        );
     }
 
     #[test]

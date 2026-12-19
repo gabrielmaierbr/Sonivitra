@@ -16,6 +16,7 @@ use crate::settings::modules::list::{Row, RowAction, choice_card, item_row};
 use crate::settings::modules::number::number_setting;
 use crate::settings::modules::position::position_picker;
 use crate::settings::modules::source::source_summary;
+use crate::settings::modules::spectrum::sensitivity_setting;
 use crate::settings::modules::toggle::toggle_setting;
 use crate::settings::pages::island::share::island_share;
 use crate::settings::ui::{Ui, icon, id};
@@ -498,6 +499,11 @@ fn collapsed_options(
         {
             next.ring_look = v;
         }
+        if isl.bubble_ring
+            && let Some(v) = sensitivity_setting(ui, p, s, isl.spectrum_sensitivity)
+        {
+            next.spectrum_sensitivity = v;
+        }
         if isl.bubble_free() {
             let opens = sonivitra_storage::BUBBLE_OPENS;
             if let Some(i) = island_combo(ui, p, s, "grow", icon::RESIZE, &opens, &isl.bubble_open)
@@ -659,6 +665,13 @@ fn collapsed_options(
             ) {
                 next.spectrum_color = colors[i].into();
             }
+        }
+        // Vale para o espectro da linha e para o que fica em volta da capa.
+        let ring = isl.cover && isl.cover_shape == "circle" && isl.cover_ring;
+        if (isl.spectrum || ring)
+            && let Some(v) = sensitivity_setting(ui, p, s, isl.spectrum_sensitivity)
+        {
+            next.spectrum_sensitivity = v;
         }
         if let Some(v) = toggle(ui, p, "island.line_text", icon::LYRICS, "", isl.line_text) {
             next.line_text = v;

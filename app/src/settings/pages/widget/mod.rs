@@ -200,6 +200,9 @@ pub(crate) fn page_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u3
         Part::Text if model.config.widgets[index].placement.on_taskbar() => {
             place::bar_text(ui, p, model, index);
         }
+        Part::Spectrum if model.config.widgets[index].placement.on_taskbar() => {
+            place::bar_spectrum(ui, p, model, index);
+        }
         Part::Cover => style::cover_settings(ui, p, model, index),
         Part::Text => style::text_settings(ui, p, model, index),
         Part::Spectrum => style::spectrum_settings(ui, p, model, index),
@@ -331,7 +334,7 @@ fn style_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
         if on_bar
             && !(part == Part::Cover && place::bar_has_cover(model, index)
                 || part == Part::Text && place::bar_has_text(model, index)
-                || part == Part::Colors)
+                || matches!(part, Part::Spectrum | Part::Colors))
         {
             continue;
         }

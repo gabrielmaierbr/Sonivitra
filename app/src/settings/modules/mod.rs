@@ -16,5 +16,6 @@ pub(crate) mod ring;
 pub(crate) mod scenery;
 pub(crate) mod slider;
 pub(crate) mod source;
+pub(crate) mod spectrum;
 pub(crate) mod toggle;
 pub(crate) mod updates;

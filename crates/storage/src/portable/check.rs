@@ -61,6 +61,7 @@ pub(super) const RANGES: &[(&str, f32, f32)] = &[
     ("ISLAND_ROUNDNESS", 0.0, 1.0),
     ("ISLAND_COLLAPSED_OPACITY", 0.1, 1.0),
     ("ISLAND_SPECTRUM_BARS", 3.0, 12.0),
+    ("ISLAND_SPECTRUM_SENSITIVITY", 0.25, 3.0),
     ("ISLAND_BUBBLE_SIZE", 32.0, 160.0),
     ("ISLAND_OPEN_DELAY", 0.0, 3.0),
     ("ISLAND_CLOSE_DELAY", 0.0, 3.0),
@@ -121,6 +122,7 @@ const OPTIONAL: &[&str] = &[
     "ISLAND_LINE_MIDDLE",
     "ISLAND_COVER_SHAPE",
     "ISLAND_COVER_RING",
+    "ISLAND_SPECTRUM_SENSITIVITY",
 ];
 
 pub(super) fn is_hex_color(c: &str) -> bool {

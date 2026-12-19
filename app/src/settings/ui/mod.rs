@@ -177,6 +177,8 @@ struct Popup {
     rect: Rect,
     /// Aberta neste quadro: o clique que a abriu não conta como escolha.
     fresh: bool,
+    /// Onde o mouse estava no quadro anterior.
+    mouse: Option<(f32, f32)>,
     /// Primeira opção à vista (listas maiores que a janela rolam).
     first: Option<usize>,
 }

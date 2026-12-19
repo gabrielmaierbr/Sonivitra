@@ -415,6 +415,7 @@ impl Instance {
             cover_right: cfg.cover_right,
             spectrum_left: cfg.spectrum_left,
             look,
+            gain: cfg.spectrum_sensitivity,
             ring: cfg.bubble_ring,
             cover_shape: cfg.cover_shape_static(),
             cover_ring: cfg.cover_ring,

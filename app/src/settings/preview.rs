@@ -549,6 +549,7 @@ impl Previews {
             cover_right: isl.cover_right,
             spectrum_left: isl.spectrum_left,
             look,
+            gain: isl.spectrum_sensitivity,
             ring: isl.bubble_ring,
             cover_shape: isl.cover_shape_static(),
             cover_ring: isl.cover_ring,

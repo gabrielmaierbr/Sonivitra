@@ -933,6 +933,7 @@ impl Design {
         } else {
             second
         };
+        let (bands, bands_gap) = style.spectrum.fit(spectrum_w.max(MIN_PART));
         let mut d = Self {
             preset: "taskbar".into(),
             size: [w, h],
@@ -985,9 +986,11 @@ impl Design {
                     spectrum_w.max(MIN_PART),
                     h * 0.56,
                 ],
-                bands: 12,
-                gap: 2.0,
-                peaks: false,
+                style: style.spectrum.style.into(),
+                bands,
+                gap: bands_gap,
+                peaks: style.spectrum.peaks,
+                sensitivity: style.spectrum.sensitivity,
                 ..Spectrum::default()
             },
             controls: Part {

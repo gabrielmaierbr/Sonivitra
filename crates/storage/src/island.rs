@@ -73,6 +73,10 @@ pub struct Island {
     pub spectrum_bars: u32,
     pub spectrum_style: String,
     pub spectrum_color: String,
+    /// Sensibilidade ao som do espectro da recolhida, também em volta da
+    /// capa e da bolha (1 = o normal).
+    #[serde(skip_serializing_if = "is_one")]
+    pub spectrum_sensitivity: f32,
     /// Arredondamento dos cantos (linha e widget aberto): 0 = cantos quase
     /// retos, 1 = o normal.
     pub roundness: f32,
@@ -186,6 +190,10 @@ pub const BUBBLE_SIZE: (f32, f32) = (32.0, 160.0);
 pub const ISLAND_DELAY: (f32, f32) = (0.0, 3.0);
 pub const ISLAND_TRACK: (f32, f32) = (0.0, 15.0);
 
+fn is_one(v: &f32) -> bool {
+    *v == 1.0
+}
+
 impl Default for Island {
     fn default() -> Self {
         Self {
@@ -229,6 +237,7 @@ impl Default for Island {
             spectrum_bars: 5,
             spectrum_style: "pill".into(),
             spectrum_color: "auto".into(),
+            spectrum_sensitivity: 1.0,
             roundness: 1.0,
             shift: false,
             hide_fullscreen: true,
@@ -416,6 +425,7 @@ impl Island {
             d.gap
         };
         self.ring_look.sanitize();
+        self.spectrum_sensitivity = crate::design::sensitivity(self.spectrum_sensitivity);
         self.cover_size = if self.cover_size.is_finite() {
             self.cover_size
                 .clamp(ISLAND_COVER_SIZE.0, ISLAND_COVER_SIZE.1)
