@@ -25,8 +25,8 @@ use sonivitra_storage::Config;
 use crate::i18n::{Lang, Strings};
 use modules::hero;
 use pages::{
-    about::page_about, general::page_general, hotkeys::page_hotkeys, island::page_island,
-    lyrics::page_lyrics, widget::page_widget, widgets::page_widgets,
+    about::page_about, extras::page_extras, general::page_general, hotkeys::page_hotkeys,
+    island::page_island, lyrics::page_lyrics, widget::page_widget, widgets::page_widgets,
 };
 use ui::{Input, Key, Styles, Theme, Ui, UiState, id, radius, space};
 use window::{Event, Window};
@@ -75,6 +75,8 @@ pub struct Outcome {
     pub closed: bool,
     pub update: Option<UpdateAction>,
     pub pack: Option<PackAction>,
+    /// Mostrar o lembrete de água agora, para ver como fica.
+    pub remind: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -98,6 +100,7 @@ enum Page {
     ObsOne(u32),
     Lyrics,
     Hotkeys,
+    Extras,
     General,
     About,
 }
@@ -618,6 +621,7 @@ impl Settings {
             Page::ObsOne(wid) => pages::obs::page_obs_one(&mut ui, &mut page, model, wid),
             Page::Lyrics => page_lyrics(&mut ui, &mut page, model),
             Page::Hotkeys => page_hotkeys(&mut ui, &mut page, model),
+            Page::Extras => page_extras(&mut ui, &mut page, model),
             Page::General => page_general(&mut ui, &mut page, model),
             Page::About => page_about(&mut ui, &mut page, model, self.logo.as_ref()),
         }

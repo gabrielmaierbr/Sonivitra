@@ -11,7 +11,7 @@
 //! Opções: `--config <arquivo>`, `--settings` abre a central ao iniciar,
 //! `--seconds <s>` encerra depois de N segundos, `--demo` mostra uma faixa
 //! fictícia (capa, letra e espectro gerados) em todos os widgets e
-//! `--demo-paused` deixa ela pausada.
+//! `--demo-paused` deixa ela pausada e `--demo-no-lyrics`, sem letra.
 
 // Sem janela de console na versão final (as mensagens continuam indo para a
 // saída padrão quando ela é redirecionada).
@@ -19,6 +19,7 @@
 
 mod clicks;
 mod demo;
+mod extras;
 mod host;
 mod hotkeys;
 mod i18n;
@@ -180,7 +181,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             artist: "Sonivitra".to_string(),
             cover,
             palette,
-            lyrics: Some(std::sync::Arc::new(lyrics)),
+            // `--demo-no-lyrics`: como uma música sem letra.
+            lyrics: (!args.iter().any(|a| a == "--demo-no-lyrics"))
+                .then(|| std::sync::Arc::new(lyrics)),
             ..Default::default()
         };
         let mut source = Source::demo(now, duration);
@@ -223,6 +226,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     // Atalho "mostrar e esconder": todos os widgets escondidos.
     let mut all_hidden = false;
 
+    let mut extras = extras::Extras::default();
     'main: loop {
         let mut msg = MSG::default();
         let mut pressed: Vec<&'static str> = Vec::new();
@@ -452,6 +456,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 None => {}
             }
+            if outcome.remind {
+                extras::remind(&config.extras.water, &tray, &strings);
+            }
             if outcome.language {
                 strings = Strings::new(Lang::resolve(config.language.as_deref()));
                 println!("idioma da interface: {}", strings.lang.code());
@@ -477,6 +484,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 s.invalidate();
             }
         }
+
+        extras.step(&config.extras, &tray, &strings);
 
         let changes = host::take_changes();
         if changes.any() {

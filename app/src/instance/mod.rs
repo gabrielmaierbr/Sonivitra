@@ -634,7 +634,10 @@ impl Instance {
             .island
             .as_ref()
             .is_some_and(|st| st.cfg.tall() && st.cfg.line_text);
-        (self.view.design().lyrics.visible || strip) && !self.hidden
+        // Na barra, o desenho fica sem a letra quando a música não tem uma:
+        // vale a opção, para a próxima música ser procurada.
+        let bar = self.taskbar.is_some() && self.bar_lyrics;
+        (self.view.design().lyrics.visible || bar || strip) && !self.hidden
     }
 
     /// Algo novo para mostrar (faixa, capa): redesenha mesmo se estava parado.

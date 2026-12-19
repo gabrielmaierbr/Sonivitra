@@ -26,6 +26,8 @@ pub struct Previews {
     /// Prévias das galerias já desenhadas, por (galeria, índice): o que as
     /// gerou (tamanho, nitidez, tema e textos) e a imagem.
     thumbs: std::collections::HashMap<(u8, usize), (String, sonivitra_render::Snapshot)>,
+    /// Imagem do lembrete de água, pelo nome do arquivo (vazio = a padrão).
+    reminder: Option<(String, Option<sonivitra_render::Image>)>,
 }
 
 impl Previews {
@@ -56,7 +58,25 @@ impl Previews {
             bar_light: false,
             lyrics_sample: None,
             thumbs: std::collections::HashMap::new(),
+            reminder: None,
         })
+    }
+
+    /// Imagem do lembrete de água; a padrão se o arquivo sumiu.
+    pub fn reminder_image(
+        &mut self,
+        graphics: &Graphics,
+        file: &str,
+    ) -> Option<&sonivitra_render::Image> {
+        if self.reminder.as_ref().is_none_or(|(f, _)| f != file) {
+            let own = (!file.is_empty())
+                .then(|| std::fs::read(sonivitra_storage::pictures_dir().join(file)).ok())
+                .flatten()
+                .and_then(|b| graphics.image(&b).ok());
+            let image = own.or_else(|| graphics.image(crate::extras::WATER_PICTURE).ok());
+            self.reminder = Some((file.to_string(), image));
+        }
+        self.reminder.as_ref()?.1.as_ref()
     }
 
     /// Prévia do widget `j` do catálogo, guardada numa imagem e só copiada

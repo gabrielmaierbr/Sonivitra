@@ -4,7 +4,7 @@
 //! aberta (uma por arquivo de configuração) e pede para mostrar a central.
 
 use std::cell::RefCell;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -34,6 +34,8 @@ const NIN_KEYSELECT: u32 = WM_USER + 1;
 /// Clique na notificação.
 const NIN_BALLOONUSERCLICK: u32 = WM_USER + 5;
 
+/// A última notificação foi um lembrete: o clique nela não abre nada.
+static REMINDER: AtomicBool = AtomicBool::new(false);
 static TASKBAR_CREATED: AtomicU32 = AtomicU32::new(0);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -198,6 +200,17 @@ impl Tray {
     /// Notificação do Windows saindo do ícone (o clique vira
     /// [`TrayEvent::OpenUpdate`]).
     pub fn notify(&self, title: &str, text: &str) {
+        REMINDER.store(false, Ordering::Relaxed);
+        self.balloon(title, text);
+    }
+
+    /// Notificação que só avisa: o clique nela não faz nada.
+    pub fn remind(&self, title: &str, text: &str) {
+        REMINDER.store(true, Ordering::Relaxed);
+        self.balloon(title, text);
+    }
+
+    fn balloon(&self, title: &str, text: &str) {
         let mut data = self.data();
         data.uFlags |= NIF_INFO;
         data.dwInfoFlags = NIIF_USER | NIIF_LARGE_ICON;
@@ -279,7 +292,9 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
         WM_TRAY => {
             match (lp.0 & 0xFFFF) as u32 {
                 NIN_SELECT | NIN_KEYSELECT => push(TrayEvent::OpenSettings),
-                NIN_BALLOONUSERCLICK => push(TrayEvent::OpenUpdate),
+                NIN_BALLOONUSERCLICK if !REMINDER.load(Ordering::Relaxed) => {
+                    push(TrayEvent::OpenUpdate)
+                }
                 WM_CONTEXTMENU => push(TrayEvent::Menu),
                 _ => {}
             }

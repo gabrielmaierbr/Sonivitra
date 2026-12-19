@@ -70,6 +70,9 @@ pub struct Config {
     /// Procura de versões novas no GitHub.
     #[serde(default)]
     pub updates: UpdatesConfig,
+    /// O que não é música: tela sempre acesa e lembrete de água.
+    #[serde(default, skip_serializing_if = "ExtrasConfig::is_default")]
+    pub extras: ExtrasConfig,
     #[serde(default, rename = "widget", skip_serializing_if = "Vec::is_empty")]
     pub widgets: Vec<WidgetConfig>,
     /// Estilos criados pelo usuário (desenho e cores), na lista abaixo dos
@@ -105,8 +108,57 @@ impl Default for Config {
             hotkeys: Hotkeys::default(),
             lyrics: LyricsConfig::default(),
             updates: UpdatesConfig::default(),
+            extras: ExtrasConfig::default(),
             widgets: Vec::new(),
             styles: Vec::new(),
+        }
+    }
+}
+
+/// Opções da página Extras.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ExtrasConfig {
+    /// A tela não apaga e o computador não dorme enquanto o programa roda.
+    pub caffeine: bool,
+    pub water: WaterConfig,
+}
+
+/// Lembrete para beber água, por notificação do Windows.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WaterConfig {
+    pub enabled: bool,
+    /// Minutos entre os lembretes (ver [`WATER_MINUTES`]).
+    pub minutes: u32,
+    /// Imagem escolhida, na pasta das imagens; vazia = a do programa.
+    pub picture: String,
+}
+
+/// Limites do intervalo entre os lembretes de água, em minutos.
+pub const WATER_MINUTES: (u32, u32) = (1, 480);
+
+impl Default for WaterConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            minutes: 60,
+            picture: String::new(),
+        }
+    }
+}
+
+impl ExtrasConfig {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    fn sanitize(&mut self) {
+        let w = &mut self.water;
+        w.minutes = w.minutes.clamp(WATER_MINUTES.0, WATER_MINUTES.1);
+        // Só um nome de arquivo da pasta das imagens, nunca um caminho.
+        if w.picture.contains(['/', '\\', ':']) || w.picture.starts_with('.') {
+            w.picture.clear();
         }
     }
 }
@@ -1205,6 +1257,7 @@ impl Config {
             *n <= limit_of(&w.placement)
         });
         config.hotkeys.sanitize();
+        config.extras.sanitize();
         // Arquivos de antes das opções de letra por widget: cada um fica com
         // as gerais de então (a aparência não muda).
         let general = WidgetLyrics::from_general(&config.lyrics);

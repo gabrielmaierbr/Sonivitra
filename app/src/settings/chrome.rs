@@ -136,6 +136,13 @@ pub(super) fn paint_nav(
             page == Page::Hotkeys,
         ),
         (
+            "nav.extras",
+            icon::EXTRAS,
+            s.get("extras.title"),
+            Page::Extras,
+            page == Page::Extras,
+        ),
+        (
             "nav.general",
             icon::SETTINGS,
             s.get("nav.general"),

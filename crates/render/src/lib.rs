@@ -516,6 +516,53 @@ impl Graphics {
         }
     }
 
+    /// Refaz a imagem em PNG, com o lado maior de até `side` pixels.
+    pub fn save_png(&self, bytes: &[u8], side: u32, path: &std::path::Path) -> Result<()> {
+        use windows::Win32::Foundation::GENERIC_WRITE;
+        use windows::Win32::Graphics::Imaging::{GUID_ContainerFormatPng, WICBitmapEncoderNoCache};
+        unsafe {
+            let stream = self.wic.CreateStream()?;
+            stream.InitializeFromMemory(bytes)?;
+            let decoder = self.wic.CreateDecoderFromStream(
+                &stream,
+                std::ptr::null(),
+                WICDecodeMetadataCacheOnDemand,
+            )?;
+            let source = decoder.GetFrame(0)?;
+            let (mut w, mut h) = (0, 0);
+            source.GetSize(&mut w, &mut h)?;
+            let k = (side as f32 / w.max(h).max(1) as f32).min(1.0);
+            let fit = |v: u32| ((v as f32 * k).round() as u32).max(1);
+            let scaler = self.wic.CreateBitmapScaler()?;
+            scaler.Initialize(&source, fit(w), fit(h), WICBitmapInterpolationModeFant)?;
+            let converter = self.wic.CreateFormatConverter()?;
+            converter.Initialize(
+                &scaler,
+                &GUID_WICPixelFormat32bppBGRA,
+                WICBitmapDitherTypeNone,
+                None,
+                0.0,
+                WICBitmapPaletteTypeMedianCut,
+            )?;
+            let out = self.wic.CreateStream()?;
+            out.InitializeFromFilename(
+                &windows::core::HSTRING::from(path.as_os_str()),
+                GENERIC_WRITE.0,
+            )?;
+            let encoder = self
+                .wic
+                .CreateEncoder(&GUID_ContainerFormatPng, std::ptr::null())?;
+            encoder.Initialize(&out, WICBitmapEncoderNoCache)?;
+            let (mut frame, mut options) = (None, None);
+            encoder.CreateNewFrame(&mut frame, &mut options)?;
+            let frame = frame.ok_or_else(windows::core::Error::empty)?;
+            frame.Initialize(options.as_ref())?;
+            frame.WriteSource(&converter, std::ptr::null())?;
+            frame.Commit()?;
+            encoder.Commit()
+        }
+    }
+
     /// Estilo de texto com reticências quando não couber numa linha.
     pub fn text_style(&self, family: &str, weight: FontWeight, size_dip: f32) -> Result<TextStyle> {
         TextStyle::new(
@@ -1201,5 +1248,30 @@ fn rounded(rect: Rect, radius: f32) -> D2D1_ROUNDED_RECT {
         rect: rect.d2d(),
         radiusX: radius,
         radiusY: radius,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn imagem_refeita_menor_em_png() {
+        use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        }
+        // Sem placa de vídeo nem renderizador por software: nada a testar.
+        let Ok(graphics) = Graphics::new(true) else {
+            return;
+        };
+        let source = include_bytes!("../../../assets/water.png");
+        let path = std::env::temp_dir().join(format!("sonivitra-teste-{}.png", std::process::id()));
+        graphics.save_png(source, 100, &path).unwrap();
+        let png = std::fs::read(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert!(png.starts_with(b"\x89PNG"));
+        let image = graphics.image(&png).unwrap();
+        assert_eq!((image.width, image.height), (100, 50));
     }
 }
