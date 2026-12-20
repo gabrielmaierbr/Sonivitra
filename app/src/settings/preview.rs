@@ -475,6 +475,54 @@ impl Previews {
         }
         let (lw, lh) = isl.collapsed_size();
         let turn = isl.turn_degrees();
+        let now = NowPlaying {
+            title: title.into(),
+            artist: artist.into(),
+            lyrics: self.lyrics_sample.as_ref().map(|(_, l)| {
+                if sung {
+                    std::sync::Arc::new(timed_words(l))
+                } else {
+                    l.clone()
+                }
+            }),
+            ..Default::default()
+        };
+        view.lyrics_at.set(sonivitra_widgets::widget::LyricsFrame {
+            position_ms: 1500,
+            duration_ms: 4000,
+            still: true,
+            ..Default::default()
+        });
+        view.no_lyrics.set(island::NoLyrics::parse(&isl.no_lyrics));
+        let look = crate::modules::island_line::line_spectrum(
+            isl,
+            &palette,
+            sonivitra_render::Color::rgba(accent.0, accent.1, accent.2, 1.0),
+        );
+        let parts = |rect| island::Collapsed {
+            rect,
+            bubble: isl.bubble(),
+            cover: isl.cover,
+            spectrum: isl.spectrum,
+            cover_right: isl.cover_right,
+            spectrum_left: isl.spectrum_left,
+            look,
+            gain: isl.spectrum_sensitivity,
+            ring: isl.bubble_ring,
+            cover_shape: isl.cover_shape_static(),
+            cover_ring: isl.cover_ring,
+            ring_look: isl.ring_look,
+            cover_size: isl.cover_size,
+            angle: 0.0,
+        };
+        // Acompanhando a letra, o comprimento é o do texto da prévia.
+        let lw = if isl.fits_text() {
+            let full = parts(Rect::new(0.0, 0.0, lw, lh));
+            let text = view.strip_width(&now, true);
+            island::fitted_length(&full, text, isl.line_center && isl.line_middle)
+        } else {
+            lw
+        };
         let (lw, lh) = if turn == 0.0 { (lw, lh) } else { (lh, lw) };
         // Ampliada, mas sem passar de uma boa parte da prévia.
         // A bolha já é grande: cresce menos.
@@ -489,7 +537,7 @@ impl Previews {
         let pos = isl.position.as_str();
         let side = if notch {
             28.0
-        } else if turn != 0.0 && pos == "right" {
+        } else if turn != 0.0 && pos.ends_with("right") {
             // Em pé na direita, fora do botão de fixar a prévia.
             52.0
         } else {
@@ -535,24 +583,6 @@ impl Previews {
             lw.min(lh) / 2.0 * isl.roundness
         };
         let line = palette.background.with_alpha(isl.collapsed_opacity);
-        let now = NowPlaying {
-            title: title.into(),
-            artist: artist.into(),
-            lyrics: self.lyrics_sample.as_ref().map(|(_, l)| {
-                if sung {
-                    std::sync::Arc::new(timed_words(l))
-                } else {
-                    l.clone()
-                }
-            }),
-            ..Default::default()
-        };
-        view.lyrics_at.set(sonivitra_widgets::widget::LyricsFrame {
-            position_ms: 1500,
-            duration_ms: 4000,
-            still: true,
-            ..Default::default()
-        });
         frame.push_clip(area);
         frame.set_transform(k, x, y);
         if notch {
@@ -560,27 +590,7 @@ impl Previews {
         } else if !isl.bubble() {
             frame.fill_round_rect(rect, radius, line);
         }
-        let look = crate::modules::island_line::line_spectrum(
-            isl,
-            &palette,
-            sonivitra_render::Color::rgba(accent.0, accent.1, accent.2, 1.0),
-        );
-        let c = island::Collapsed {
-            rect,
-            bubble: isl.bubble(),
-            cover: isl.cover,
-            spectrum: isl.spectrum,
-            cover_right: isl.cover_right,
-            spectrum_left: isl.spectrum_left,
-            look,
-            gain: isl.spectrum_sensitivity,
-            ring: isl.bubble_ring,
-            cover_shape: isl.cover_shape_static(),
-            cover_ring: isl.cover_ring,
-            ring_look: isl.ring_look,
-            cover_size: isl.cover_size,
-            angle: 0.0,
-        };
+        let c = parts(rect);
         let (mx, my) = c.middle();
         let c = c.turned(turn);
         let fill = if isl.bubble() && !notch {
@@ -606,6 +616,7 @@ impl Previews {
                         } else {
                             sonivitra_widgets::widget::WordSync::Off
                         },
+                        room: 0.0,
                     },
                 );
             }

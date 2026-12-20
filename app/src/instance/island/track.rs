@@ -4,7 +4,6 @@
 use std::time::Instant;
 
 use crate::instance::Instance;
-use crate::instance::island::geometry::grown;
 
 impl Instance {
     /// Ilha: confere o mouse (ela recolhida deixa os cliques passarem, então
@@ -55,7 +54,7 @@ impl Instance {
         // Recolhida, abre só sobre a forma desenhada da linha (cantos
         // arredondados inclusive, crescida pela romanização quando ela
         // aparece) e, com a linha quase na borda, no vão até ela.
-        let line = grown(g.collapsed, &st.cfg, st.roman);
+        let line = st.line();
         let radius = if st.cfg.bubble() {
             line.w / 2.0
         } else if st.cfg.notch() {
@@ -63,7 +62,17 @@ impl Instance {
         } else {
             line.w.min(line.h) / 2.0 * st.cfg.roundness
         };
-        let strip = g.pointer;
+        // O vão até a borda, só na frente da linha como ela está agora.
+        let strip = {
+            let r = g.pointer;
+            if r.w <= 0.0 || r.h <= 0.0 {
+                r
+            } else if r.y < line.bottom() && r.bottom() > line.y {
+                sonivitra_render::Rect::new(r.x, line.y, r.w, line.h)
+            } else {
+                sonivitra_render::Rect::new(line.x, r.y, line.w, r.h)
+            }
+        };
         let on_line = |px: f32, py: f32| {
             let in_strip = strip.w > 0.0
                 && strip.h > 0.0
@@ -130,7 +139,7 @@ impl Instance {
                     reach(x, y)
                 } else {
                     // No modo manual, os cliques passam pela linha.
-                    (st.cfg.open != "manual" && inside(g.collapsed)) || (catches && on_line(x, y))
+                    (st.cfg.open != "manual" && inside(line)) || (catches && on_line(x, y))
                 });
         // Com a passagem de cliques, só os botões de reprodução do widget
         let on_button = open && cursor && inside(g.card) && {

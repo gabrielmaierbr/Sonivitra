@@ -9,7 +9,7 @@ use std::time::Instant;
 
 use sonivitra_audio::Capture;
 use sonivitra_media::{Controls, MediaEvent, PlaybackState, SessionSnapshot};
-use sonivitra_platform::process::{list_processes, roots_for_aumid, tree_of};
+use sonivitra_platform::process::{app_roots, list_processes, tree_of};
 use sonivitra_spectrum::{Analyzer, Config};
 use sonivitra_widgets::widget::NowPlaying;
 
@@ -168,9 +168,9 @@ impl Source {
             return Some(self.demo_volume);
         }
         let procs = list_processes();
-        let pids: Vec<u32> = roots_for_aumid(&self.app_id, &procs)
+        let pids: Vec<u32> = app_roots(&self.app_id, &procs)
             .into_iter()
-            .flat_map(|(p, _)| tree_of(p.pid, &procs))
+            .flat_map(|pid| tree_of(pid, &procs))
             .collect();
         sonivitra_audio::volume::change_app_volume(&pids, delta)
     }
@@ -340,50 +340,27 @@ impl Source {
         }
     }
 
-    /// Processo a capturar: entre os do aplicativo (pelo nome ou AUMID),
-    /// o que tem som saindo agora; sem nenhum assim, um processo com som que
-    /// pareça ser dele; e, se só um aplicativo está tocando som, ele. Pula
-    /// os já tentados sem som.
+    /// Processo a capturar, sempre do aplicativo desta fonte: o que tem som
+    /// saindo agora ou, sem nenhum assim, o primeiro. Pula os já tentados sem
+    /// som. Sem processo dele, nada é capturado: o espectro nunca mostra o
+    /// som de outro aplicativo.
     fn pick_process(&self) -> Option<u32> {
         let procs = list_processes();
-        let active: Vec<u32> = sonivitra_audio::volume::active_audio_pids()
-            .into_iter()
-            .filter(|pid| *pid != std::process::id() && !self.tried.contains(pid))
-            .collect();
-        let roots: Vec<u32> = roots_for_aumid(&self.app_id, &procs)
-            .into_iter()
-            .map(|(p, _)| p.pid)
-            .collect();
-        // Um processo do aplicativo cuja árvore está tocando som.
-        let sounding = roots
-            .iter()
-            .copied()
-            .filter(|r| !self.tried.contains(r))
-            .find(|r| tree_of(*r, &procs).iter().any(|p| active.contains(p)));
-        // Um processo com som cujo executável aparece no AUMID (aplicativos
-        // web instalados, como `msedge.exe` em `MSEdge._crx_…`).
-        let id = self.app_id.to_ascii_lowercase();
-        let named = || {
-            active.iter().copied().find(|pid| {
-                procs.iter().any(|p| {
-                    p.pid == *pid && {
-                        let stem = p.exe.to_ascii_lowercase();
-                        let stem = stem.trim_end_matches(".exe");
-                        stem.len() >= 3 && id.contains(stem)
-                    }
-                })
-            })
+        let roots = app_roots(&self.app_id, &procs);
+        // Um só: não há o que escolher.
+        if roots.len() < 2 {
+            return roots.first().copied();
+        }
+        let active = sonivitra_audio::volume::active_audio_pids();
+        let left = || {
+            roots
+                .iter()
+                .copied()
+                .filter(|pid| !self.tried.contains(pid))
         };
-        // Só um aplicativo com som: é ele.
-        let only = || (active.len() == 1).then(|| active[0]);
-        let first = || roots.iter().copied().find(|r| !self.tried.contains(r));
-        // Os palpites só valem com a música tocando (pausada, o som que
-        // sai é de outro aplicativo).
-        let playing = self.state == PlaybackState::Playing;
-        let guess = || if playing { named().or_else(only) } else { None };
-        sounding
-            .or_else(guess)
-            .or_else(first)
+        left()
+            .find(|pid| tree_of(*pid, &procs).iter().any(|p| active.contains(p)))
+            .or_else(|| left().next())
             .or_else(|| roots.first().copied())
     }
 

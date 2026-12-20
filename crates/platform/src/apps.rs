@@ -7,7 +7,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
     SW_RESTORE, SW_SHOWNORMAL, SetForegroundWindow, ShowWindow, WS_EX_TOOLWINDOW,
 };
-use windows::core::{BOOL, HSTRING, PWSTR, w};
+use windows::core::{BOOL, HSTRING, w};
 
 /// Processos do Windows com janelas que não são aplicativos para escolher.
 const SYSTEM: [&str; 7] = [
@@ -71,12 +71,14 @@ pub enum Activated {
 /// usada por último. Chamar em resposta a um clique: o Windows só deixa
 /// trocar a janela ativa quem acabou de receber um.
 pub fn activate(app_id: &str, title: &str) -> Activated {
-    use crate::process::{MatchKind, list_processes, roots_for_aumid, tree_of};
+    use crate::process::{
+        MatchKind, app_roots, image_path, list_processes, roots_for_aumid, tree_of,
+    };
     let procs = list_processes();
     let roots = roots_for_aumid(app_id, &procs);
-    let pids: Vec<u32> = roots
-        .iter()
-        .flat_map(|(p, _)| tree_of(p.pid, &procs))
+    let pids: Vec<u32> = app_roots(app_id, &procs)
+        .into_iter()
+        .flat_map(|pid| tree_of(pid, &procs))
         .collect();
     let title = title.trim().to_lowercase();
     let playing = |h: HWND| !title.is_empty() && caption(h).to_lowercase().contains(&title);
@@ -112,25 +114,6 @@ fn caption(hwnd: HWND) -> String {
     let mut buf = [0u16; 512];
     let n = unsafe { GetWindowTextW(hwnd, &mut buf) }.max(0) as usize;
     String::from_utf16_lossy(&buf[..n])
-}
-
-/// Caminho do executável de um processo.
-fn image_path(pid: u32) -> Option<String> {
-    use windows::Win32::Foundation::CloseHandle;
-    use windows::Win32::System::Threading::{
-        OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
-        QueryFullProcessImageNameW,
-    };
-    unsafe {
-        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
-        let mut buf = vec![0u16; 1024];
-        let mut len = buf.len() as u32;
-        let ok =
-            QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len)
-                .is_ok();
-        let _ = CloseHandle(h);
-        ok.then(|| String::from_utf16_lossy(&buf[..len as usize]))
-    }
 }
 
 fn launch(target: &str) -> bool {

@@ -276,37 +276,53 @@ pub(crate) fn buttons_settings(
 
 /// Texto que não cabe (título, artista, linha da ilha): velocidade e pausa
 /// nas pontas, de cada widget e de cada ilha.
-pub(crate) fn marquee_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+pub(crate) fn marquee_settings(
+    ui: &mut Ui,
+    p: &mut PageCtx,
+    model: &mut Model,
+    index: usize,
+    switch: bool,
+) {
     let s = model.strings;
     let a = &model.config.widgets[index].appearance;
     let (speed, pause) = (a.marquee_speed, a.marquee_pause);
-    // "Desligada" à parte: o texto que não cabe termina em reticências.
-    let off = speed <= 0.0;
-    let (lo, hi) = sonivitra_storage::MARQUEE_SPEED;
-    let shown = if off { 30.0 } else { speed };
-    use crate::settings::modules::slider::{AutoSlider, auto_slider_setting};
-    if let Some(change) = auto_slider_setting(
+    // Parado (velocidade zero), o texto que não cabe termina em reticências.
+    let on = speed > 0.0;
+    if switch
+        && let Some(v) = toggle_setting(
+            ui,
+            p,
+            "marquee",
+            icon::FONT,
+            s.get("marquee.title"),
+            s.get("marquee.desc"),
+            on,
+        )
+    {
+        model.config.widgets[index].appearance.marquee_speed = if v {
+            standard().appearance.marquee_speed
+        } else {
+            0.0
+        };
+        p.changed();
+    }
+    if !on {
+        return;
+    }
+    if let Some(v) = number_setting(
         ui,
         p,
         "marquee_speed",
         icon::SYNC,
         s.get("marquee_speed.title"),
-        s.get("marquee_speed.off"),
         &s.fmt("marquee_speed.value", &[("n", &format!("{speed:.0}"))]),
-        off,
-        (shown - lo) / (hi - lo),
-        5.0 / (hi - lo),
-        Some((standard().appearance.marquee_speed - lo) / (hi - lo)),
+        speed,
+        sonivitra_storage::MARQUEE_SPEED,
+        5.0,
+        standard().appearance.marquee_speed,
     ) {
-        model.config.widgets[index].appearance.marquee_speed = match change {
-            AutoSlider::Auto(true) => 0.0,
-            AutoSlider::Auto(false) => 30.0,
-            AutoSlider::Value(v) => ((lo + v * (hi - lo)) / 5.0).round() * 5.0,
-        };
+        model.config.widgets[index].appearance.marquee_speed = v;
         p.changed();
-    }
-    if off {
-        return;
     }
     if let Some(v) = number_setting(
         ui,

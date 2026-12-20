@@ -273,6 +273,9 @@ fn changed(surface: &str) -> WidgetConfig {
             line_text: false,
             line_center: true,
             line_middle: true,
+            fit_text: true,
+            fit_width: 2.5,
+            no_lyrics: "none".into(),
             spin: true,
             color: "accent".into(),
             scale: 1.25,
@@ -563,14 +566,14 @@ fn combinacoes_sem_efeito() {
     c.settle_island(id);
     assert!(!Island::on_side(&c.widgets[0].island.position));
     assert_eq!(c.widgets[0].island.mode, "notch");
-    // Em pé só a linha, e só nos lados; noutro lugar ela volta a deitar, e o
-    // deslocamento era do lugar anterior.
+    // Em pé só a linha, em qualquer lugar; mudando de lugar, o deslocamento
+    // era do anterior.
     let mut i = Island {
         turn: "up".into(),
         slide: 80.0,
         ..Island::default()
     };
-    assert!(!i.vertical());
+    assert!(i.vertical());
     i.move_to("top");
     assert_eq!(i.slide, 80.0);
     i.move_to("right");
@@ -578,6 +581,29 @@ fn combinacoes_sem_efeito() {
     assert_eq!(i.turn_degrees(), -90.0);
     i.mode = "bubble".into();
     assert_eq!(i.turn_degrees(), 0.0);
+    // A largura pela letra precisa da letra na linha, e tem a própria medida.
+    let mut i = Island {
+        fit_text: true,
+        fit_width: 3.0,
+        width: 0.5,
+        ..Island::default()
+    };
+    assert!(i.fits_text() && i.collapsed_size().0 == 720.0);
+    i.line_text = false;
+    assert!(!i.fits_text() && i.collapsed_size().0 < 120.0);
+    i.mode = "notch".into();
+    i.line_text = true;
+    assert!(i.fits_text());
+    // A bolha só abre para onde há tela; o lado que não vale fica guardado.
+    i.mode = "bubble".into();
+    i.bubble_open = "up".into();
+    assert!(!i.fits_text() && i.bubble_way() == "up");
+    i.bubble_dock = "island".into();
+    assert_eq!(i.bubble_way(), "center");
+    i.position = "bottom".into();
+    assert_eq!(i.bubble_way(), "up");
+    i.bubble_dock = "notch".into();
+    assert_eq!(i.bubble_ways(), ["center", "left", "right"]);
     // Passagem de cliques: cada lugar tem a sua.
     w.placement.click_through = true;
     assert!(!w.passes_clicks());

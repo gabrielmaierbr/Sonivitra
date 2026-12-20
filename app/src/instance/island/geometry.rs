@@ -64,7 +64,7 @@ pub(crate) fn line_spot(
     // Largura escolhida (a bolha é redonda: não estica).
     let (lw, lh) = c.collapsed_size();
     let (lw, lh) = if c.vertical() {
-        (lh, lw.min(wb - wt - 2.0 * ISLAND_MARGIN))
+        (lh, lw.min(wb - wt - 2.0 * ISLAND_MARGIN - c.gap))
     } else if c.bubble() {
         (lw, lh)
     } else {
@@ -161,11 +161,42 @@ pub(crate) fn grown(
     use sonivitra_render::Rect;
     let thick = if c.vertical() { r.w } else { r.h };
     let grow = (TALL_LINE + ROMAN_GROW - thick).clamp(0.0, ROMAN_GROW) * roman;
-    match (c.vertical(), c.position.as_str()) {
-        (true, "right") => Rect::new(r.x - grow, r.y, r.w + grow, r.h),
-        (true, _) => Rect::new(r.x, r.y, r.w + grow, r.h),
+    match c.vertical() {
+        true if c.position.ends_with("right") => Rect::new(r.x - grow, r.y, r.w + grow, r.h),
+        true if c.position.ends_with("left") => Rect::new(r.x, r.y, r.w + grow, r.h),
+        // Em pé no meio: um pouco para cada lado.
+        true => Rect::new(r.x - grow / 2.0, r.y, r.w + grow, r.h),
         _ if c.at_bottom() => Rect::new(r.x, r.y - grow, r.w, r.h + grow),
         _ => Rect::new(r.x, r.y, r.w, r.h + grow),
+    }
+}
+
+/// A linha `r` com o comprimento `length` (o do texto, se ela o acompanha),
+/// encolhida para o lado em que está presa na tela.
+pub(crate) fn fitted(
+    r: sonivitra_render::Rect,
+    c: &sonivitra_storage::Island,
+    length: Option<f32>,
+) -> sonivitra_render::Rect {
+    use sonivitra_render::Rect;
+    let Some(length) = length.filter(|_| c.fits_text()) else {
+        return r;
+    };
+    let pos = c.position.as_str();
+    // Quanto da sobra fica antes dela: nada, metade ou toda.
+    let before = |start: bool, end: bool| match (start, end) {
+        (true, _) => 0.0,
+        (_, true) => 1.0,
+        _ => 0.5,
+    };
+    if c.vertical() {
+        let h = length.min(r.h);
+        let k = before(pos.starts_with("top"), pos.starts_with("bottom"));
+        Rect::new(r.x, r.y + (r.h - h) * k, r.w, h)
+    } else {
+        let w = length.min(r.w);
+        let k = before(pos.ends_with("left"), pos.ends_with("right"));
+        Rect::new(r.x + (r.w - w) * k, r.y, w, r.h)
     }
 }
 
@@ -258,6 +289,30 @@ impl IslandState {
                 wb - ch - card_gap
             } else {
                 line.y + lh / 2.0 - ch / 2.0
+            };
+            // A bolha abre para o lado escolhido; a distância da borda fica.
+            let (top_end, bottom_end) = (
+                if top { card_gap } else { wt },
+                wb - ch - if bottom { card_gap } else { 0.0 },
+            );
+            let (cx, cy) = match c.bubble_way() {
+                _ if !c.bubble() => (cx, cy),
+                "left" => (line.right() - cw, line.y + lh / 2.0 - ch / 2.0),
+                "right" => (line.x, line.y + lh / 2.0 - ch / 2.0),
+                "down" => (line.x + lw / 2.0 - cw / 2.0, line.y),
+                "up" => (line.x + lw / 2.0 - cw / 2.0, line.bottom() - ch),
+                _ => (cx, cy),
+            };
+            let cy = if c.bubble() {
+                // Presa como o notch, ela continua na borda.
+                let end = if notch && bottom { bottom_end } else { top_end };
+                if notch {
+                    end
+                } else {
+                    cy.min(bottom_end).max(top_end)
+                }
+            } else {
+                cy
             };
             let cx = cx.min(wr - cw).max(wl);
             let cy = cy.min(wb - ch).max(if top { 0.0 } else { wt });
@@ -378,6 +433,7 @@ mod tests {
                         "{position} {turn} {slide}: {r:?}"
                     );
                     assert_eq!(r.h > r.w, w.island.vertical());
+                    assert_eq!(w.island.vertical(), turn != "none");
                 }
             }
         }
@@ -402,17 +458,43 @@ mod tests {
     #[test]
     fn cresce_para_longe_da_borda() {
         use sonivitra_render::Rect;
-        let grow = |p: &str, turn: &str, r| {
+        let grow = |p: &str, turn: &str, r: Rect| {
             let w = island(p, |i| i.turn = turn.into());
             grown(r, &w.island, 1.0)
         };
         let flat = Rect::new(50.0, 50.0, 240.0, 30.0);
         let tall = Rect::new(50.0, 50.0, 30.0, 240.0);
-        assert_eq!(grow("top", "up", flat), Rect::new(50.0, 50.0, 240.0, 44.0));
+        assert_eq!(
+            grow("top", "none", flat),
+            Rect::new(50.0, 50.0, 240.0, 44.0)
+        );
         let up = Rect::new(50.0, 36.0, 240.0, 44.0);
         assert_eq!(grow("bottom", "none", flat), up);
         assert_eq!(grow("left", "up", tall), Rect::new(50.0, 50.0, 44.0, 240.0));
         let side = Rect::new(36.0, 50.0, 44.0, 240.0);
         assert_eq!(grow("right", "down", tall), side);
+        assert_eq!(grow("top_right", "down", tall), side);
+        assert_eq!(grow("top", "up", tall), Rect::new(43.0, 50.0, 44.0, 240.0));
+    }
+
+    #[test]
+    fn encolhe_para_onde_esta_presa() {
+        use sonivitra_render::Rect;
+        let fit = |p: &str, turn: &str, r: Rect, length| {
+            let w = island(p, |i| {
+                i.turn = turn.into();
+                i.fit_text = true;
+            });
+            fitted(r, &w.island, length)
+        };
+        let flat = Rect::new(50.0, 50.0, 240.0, 30.0);
+        let tall = Rect::new(50.0, 50.0, 30.0, 240.0);
+        let x = |p: &str| fit(p, "none", flat, Some(100.0)).x;
+        assert_eq!((x("top_left"), x("top"), x("right")), (50.0, 120.0, 190.0));
+        let y = |p: &str| fit(p, "up", tall, Some(100.0)).y;
+        assert_eq!((y("top"), y("left"), y("bottom")), (50.0, 120.0, 190.0));
+        // Nunca passa da maior largura, e sem a opção fica inteira.
+        assert_eq!(fit("top", "none", flat, Some(900.0)), flat);
+        assert_eq!(fit("top", "none", flat, None), flat);
     }
 }

@@ -8,9 +8,7 @@ use sonivitra_render::{Color, Graphics};
 use sonivitra_widgets::palette::Palette;
 use sonivitra_widgets::widget::LyricsFrame;
 
-use crate::instance::{
-    Instance, PALETTE_TAU, controls::animate, island::ISLAND_FADE, island::geometry::grown,
-};
+use crate::instance::{Instance, PALETTE_TAU, controls::animate, island::ISLAND_FADE};
 use crate::modules::island_line::line_spectrum;
 use crate::source::Source;
 
@@ -169,6 +167,21 @@ impl Instance {
             roman
         };
         let roman_moving = roman != roman_target;
+        // O comprimento segue o texto que ela mostra agora.
+        let line_as =
+            |rect, angle| line_parts(&cfg, &self.line_palette, &self.appearance, rect, angle);
+        let fit = cfg.fits_text().then(|| {
+            let c = line_as(g.collapsed, 0.0).turned(cfg.turn_degrees());
+            let text = self.view.strip_width(&source.now, playing_now);
+            island::fitted_length(&c, text, cfg.line_center && cfg.line_middle)
+        });
+        let length = match (st.length, fit) {
+            (Some(now), Some(to)) if !still && (now - to).abs() > 0.5 => {
+                Some(now + (to - now) * (1.0 - (-dt * 9.0).exp()))
+            }
+            _ => fit,
+        };
+        let length_moving = length != fit;
         let forced_until = st.forced_until;
         if self.opacity <= 0.0 {
             self.host.set_visible(false);
@@ -187,6 +200,7 @@ impl Instance {
             && controls_settled
             && palette_settled
             && !roman_moving
+            && !length_moving
             && self.opacity == target
             && !moving
             && !self.view.animating();
@@ -200,6 +214,10 @@ impl Instance {
         self.view.cover_angle.set(angle);
         if let Some(st) = self.island.as_mut() {
             st.roman = roman;
+            if st.length.is_some() != length.is_some() || length_moving {
+                self.drawn_settled = false;
+            }
+            st.length = length;
         }
         if settled && self.drawn_settled {
             let wake = [forced_until.filter(|&w| w > now), quiet_wake]
@@ -243,7 +261,7 @@ impl Instance {
         // Os cantos do widget aberto são os dele (em px); o arredondamento
         // da ilha vale só para a linha recolhida.
         let card_radius = d.background.radius.min(d.size[1] / 2.0);
-        let from = grown(g.collapsed, &cfg, roman);
+        let from = self.island.as_ref().map_or(g.collapsed, |st| st.line());
         let notch = cfg.notch();
         let from_radius = if cfg.bubble() {
             from.w / 2.0
@@ -288,7 +306,23 @@ impl Instance {
             .as_ref()
             .and_then(island::motion::Motion::from_effect);
         let a = match &motion {
-            Some(m) => m.frame(t, from, g.card, from_radius, card_radius),
+            Some(m) => {
+                let f = m.frame(t, from, g.card, from_radius, card_radius);
+                if cfg.bubble() {
+                    island::bubble::flow(f, from, g.card, cfg.bubble_way())
+                } else {
+                    f
+                }
+            }
+            None if cfg.bubble() => island::open_from_bubble(
+                &cfg.anim,
+                t,
+                from,
+                g.card,
+                from_radius,
+                card_radius,
+                cfg.bubble_way(),
+            ),
             None => island::open_frame(&cfg.anim, t, from, g.card, from_radius, card_radius),
         };
         let frame = self.surface.begin(graphics, Color::TRANSPARENT);
@@ -393,28 +427,13 @@ impl Instance {
         {
             m.paint(&motion_paint);
         }
-        let (ar, ag, ab) = self.appearance.accent;
-        let look = line_spectrum(&cfg, &self.line_palette, Color::rgba(ar, ag, ab, 1.0));
-        let c = island::Collapsed {
-            rect: if cfg.bubble() || !a.morph {
-                from
-            } else {
-                a.rect
-            },
-            bubble: cfg.bubble(),
-            cover: cfg.cover,
-            spectrum: cfg.spectrum,
-            cover_right: cfg.cover_right,
-            spectrum_left: cfg.spectrum_left,
-            look,
-            gain: cfg.spectrum_sensitivity,
-            ring: cfg.bubble_ring,
-            cover_shape: cfg.cover_shape_static(),
-            cover_ring: cfg.cover_ring,
-            ring_look: cfg.ring_look,
-            cover_size: cfg.cover_size,
-            angle: if spin { angle } else { 0.0 },
+        let rect = if cfg.bubble() || !a.morph {
+            from
+        } else {
+            a.rect
         };
+        let angle = if spin { angle } else { 0.0 };
+        let c = line_parts(&cfg, &self.line_palette, &self.appearance, rect, angle);
         let turn = cfg.turn_degrees();
         let (mx, my) = c.middle();
         let c = c.turned(turn);
@@ -431,17 +450,23 @@ impl Instance {
                 a.collapsed * line_content * faint,
             );
             if cfg.tall() && cfg.line_text && c.rect.h >= 16.0 {
+                let free = island::live_text_rect(&c);
+                let room = match (fit, length) {
+                    (Some(to), Some(now)) => free.w + to - now,
+                    _ => 0.0,
+                };
                 self.view.paint_strip_text(
                     &frame,
                     &self.line_palette,
                     &source.now,
-                    island::live_text_rect(&c),
+                    free,
                     a.collapsed * line_content * faint,
                     sonivitra_widgets::island::StripText {
                         center: cfg.line_center,
                         whole: cfg.line_middle.then_some(c.rect),
                         playing,
                         words: self.line_word_sync,
+                        room,
                     },
                 );
             }
@@ -496,5 +521,32 @@ impl Instance {
             None => now,
         };
         Ok(Some(self.next_frame))
+    }
+}
+
+/// As partes da ilha recolhida `cfg` em `rect`, para desenhar ou medir.
+fn line_parts(
+    cfg: &sonivitra_storage::Island,
+    palette: &Palette,
+    appearance: &crate::instance::Appearance,
+    rect: sonivitra_render::Rect,
+    angle: f32,
+) -> sonivitra_widgets::island::Collapsed {
+    let (r, g, b) = appearance.accent;
+    sonivitra_widgets::island::Collapsed {
+        rect,
+        bubble: cfg.bubble(),
+        cover: cfg.cover,
+        spectrum: cfg.spectrum,
+        cover_right: cfg.cover_right,
+        spectrum_left: cfg.spectrum_left,
+        look: line_spectrum(cfg, palette, Color::rgba(r, g, b, 1.0)),
+        gain: cfg.spectrum_sensitivity,
+        ring: cfg.bubble_ring,
+        cover_shape: cfg.cover_shape_static(),
+        cover_ring: cfg.cover_ring,
+        ring_look: cfg.ring_look,
+        cover_size: cfg.cover_size,
+        angle,
     }
 }

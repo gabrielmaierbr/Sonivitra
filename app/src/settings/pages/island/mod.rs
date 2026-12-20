@@ -329,6 +329,10 @@ pub(crate) fn collapsed_settings(
         // O estilo não diz quanto ela anda na borda nem se fica em pé.
         now.slide = before.slide;
         now.turn = before.turn.clone();
+        // Nem o que a linha faz com a letra.
+        now.fit_text = before.fit_text;
+        now.fit_width = before.fit_width;
+        now.no_lyrics = before.no_lyrics.clone();
         if now != before {
             isl.style.clear();
         }
@@ -492,9 +496,44 @@ fn collapsed_options(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usi
         model.config.widgets[index].island.motion = Some(e);
         p.changed();
     }
+    bubble_way(ui, p, model, index);
     part_card(ui, p, s, wid, Part::IslandColors);
     p.y += 16.0;
     island_share(ui, p, model, index);
+}
+
+/// Para onde o widget sai da bolha ao abrir, entre os lados que existem no
+/// lugar em que ela está.
+fn bubble_way(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    let s = model.strings;
+    let isl = &model.config.widgets[index].island;
+    if !isl.bubble() {
+        return;
+    }
+    let ways = isl.bubble_ways();
+    let free = isl.bubble_free();
+    let options: Vec<String> = ways
+        .iter()
+        .map(|v| match *v {
+            "center" if !free => s.get("island.grow.auto").to_string(),
+            v => s.get(&format!("island.grow.{v}")).to_string(),
+        })
+        .collect();
+    let now = isl.bubble_way();
+    let sel = ways.iter().position(|v| *v == now).unwrap_or(0);
+    if let Some(i) = combo_setting(
+        ui,
+        p,
+        "island.grow",
+        icon::RESIZE,
+        s.get("island.grow.title"),
+        s.get("island.grow.desc"),
+        &options,
+        sel,
+    ) {
+        model.config.widgets[index].island.bubble_open = ways[i].into();
+        p.changed();
+    }
 }
 
 /// Cartão que abre a página de uma parte da ilha.
@@ -532,6 +571,17 @@ fn place_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize)
             model.config.widgets[index].island.move_to(spot);
             p.changed();
         }
+    }
+    // Deitada ou em pé: só a linha tem as duas formas.
+    if isl.mode == "line" {
+        let turns = sonivitra_storage::ISLAND_TURNS;
+        if let Some(i) = island_combo(ui, p, s, "turn", icon::SYNC, &turns, &isl.turn) {
+            model.config.widgets[index].island.turn = turns[i].into();
+            p.changed();
+        }
+    } else if isl.mode == "notch" {
+        let (title, desc) = (s.get("island.turn.title"), s.get("island.turn.notch"));
+        setting_card(ui, p, icon::SYNC, title, desc, 0.0);
     }
     // Distância até a borda (o notch fica sempre encostado).
     let gap = model.config.widgets[index].island.gap;
@@ -588,14 +638,6 @@ fn place_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize)
             p.changed();
         }
     }
-    // Nos lados, a linha pode ficar em pé.
-    if isl.mode == "line" && sonivitra_storage::Island::on_side(&isl.position) {
-        let turns = sonivitra_storage::ISLAND_TURNS;
-        if let Some(i) = island_combo(ui, p, s, "turn", icon::SYNC, &turns, &isl.turn) {
-            model.config.widgets[index].island.turn = turns[i].into();
-            p.changed();
-        }
-    }
     let vertical = model.config.widgets[index].island.vertical();
     let scale = model.config.widgets[index].island.scale;
     if let Some(v) = number_setting(
@@ -614,26 +656,53 @@ fn place_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize)
         p.changed();
     }
     // Largura: só a linha (ou o notch) recolhida; a bolha é redonda.
-    let width = model.config.widgets[index].island.width;
+    // Acompanhando a letra, o controle é o da maior largura.
+    let isl_w = &model.config.widgets[index].island;
+    if !isl_w.bubble() && isl_w.line_text {
+        let title = s.get(if vertical {
+            "island.fit_text.length"
+        } else {
+            "island.fit_text"
+        });
+        let desc = s.get("island.fit_text.desc");
+        let on = isl_w.fit_text;
+        if let Some(v) = toggle_setting(ui, p, "island.fit_text", icon::LYRICS, title, desc, on) {
+            model.config.widgets[index].island.fit_text = v;
+            p.changed();
+        }
+    }
+    let isl_w = &model.config.widgets[index].island;
+    let fits = isl_w.fits_text();
+    let (width, default) = if fits {
+        (isl_w.fit_width, standard().island.fit_width)
+    } else {
+        (isl_w.width, standard().island.width)
+    };
     if !model.config.widgets[index].island.bubble()
         && let Some(v) = number_setting(
             ui,
             p,
             "island.width",
             icon::RESIZE,
-            s.get(if vertical {
-                "island.length"
-            } else {
-                "island.width"
+            s.get(match (vertical, fits) {
+                (true, false) => "island.length",
+                (true, true) => "island.length.max",
+                (false, false) => "island.width",
+                (false, true) => "island.width.max",
             }),
             &format!("{:.0}%", width * 100.0),
             width,
             sonivitra_storage::ISLAND_WIDTH,
             0.05,
-            standard().island.width,
+            default,
         )
     {
-        model.config.widgets[index].island.width = v;
+        let isl = &mut model.config.widgets[index].island;
+        if fits {
+            isl.fit_width = v;
+        } else {
+            isl.width = v;
+        }
         p.changed();
     }
     // Altura: a de sempre (automática) até a escolhida, em px.
@@ -692,11 +761,6 @@ fn place_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize)
             next.bubble_size = v;
         }
         if isl.bubble_free() {
-            let opens = sonivitra_storage::BUBBLE_OPENS;
-            if let Some(i) = island_combo(ui, p, s, "grow", icon::RESIZE, &opens, &isl.bubble_open)
-            {
-                next.bubble_open = opens[i].into();
-            }
             if let Some(v) = toggle_setting(
                 ui,
                 p,
@@ -948,6 +1012,10 @@ fn line_lyrics(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
             next.line_center = i > 0;
             next.line_middle = i == 2;
         }
+        let rests = sonivitra_storage::ISLAND_NO_LYRICS;
+        if let Some(i) = island_combo(ui, p, s, "no_lyrics", icon::MUSIC, &rests, &isl.no_lyrics) {
+            next.no_lyrics = rests[i].into();
+        }
     }
     let desc = s.get("island.shift_desc");
     if let Some(v) = toggle(ui, p, "island.shift", icon::SYNC, desc, isl.shift) {
@@ -956,7 +1024,7 @@ fn line_lyrics(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     apply(p, model, index, next);
     // Texto longo da linha recolhida: rola com a velocidade da ilha.
     if !isl.bubble() && isl.line_text {
-        crate::settings::modules::common::marquee_settings(ui, p, model, index);
+        crate::settings::modules::common::marquee_settings(ui, p, model, index, true);
     }
 }
 

@@ -48,6 +48,9 @@ pub(crate) struct IslandState {
     pub(crate) covered: bool,
     /// Quanto a linha recolhida cresceu para a romanização (0 a 1).
     pub(crate) roman: f32,
+    /// Comprimento da linha acompanhando o texto, em DIP (ausente = o
+    /// inteiro).
+    pub(crate) length: Option<f32>,
     pub(crate) geom: IslandGeom,
 }
 
@@ -74,6 +77,13 @@ impl IslandState {
         c
     }
 
+    /// A linha recolhida como está desenhada agora: do tamanho do texto, se
+    /// ela o acompanha, e crescida para a romanização.
+    pub(crate) fn line(&self) -> sonivitra_render::Rect {
+        let r = geometry::fitted(self.geom.collapsed, &self.cfg, self.length);
+        geometry::grown(r, &self.cfg, self.roman)
+    }
+
     pub(crate) fn new(config: &WidgetConfig) -> Self {
         Self {
             cfg: config.island.clone(),
@@ -92,6 +102,7 @@ impl IslandState {
             pass: true,
             covered: false,
             roman: 0.0,
+            length: None,
             geom: IslandGeom {
                 window: Default::default(),
                 scale: 1.0,

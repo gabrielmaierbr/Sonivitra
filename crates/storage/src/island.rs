@@ -29,7 +29,8 @@ pub struct Island {
     /// Bolha: `free` (solta, onde o usuário arrastar), `island` (no topo da
     /// tela, um pouco abaixo da borda) ou `notch` (presa à borda de cima).
     pub bubble_dock: String,
-    /// Bolha solta: para onde o widget cresce (um de [`BUBBLE_OPENS`]).
+    /// Bolha: para onde o widget cresce a partir dela (um de
+    /// [`BUBBLE_OPENS`]); presa à borda, `center` é o lado que sobra.
     pub bubble_open: String,
     /// Onde a linha, o notch ou a bolha presa fica na tela (um de
     /// [`ISLAND_POSITIONS`]).
@@ -88,6 +89,18 @@ pub struct Island {
     /// Centralizado no meio exato da ilha, como se a capa e o espectro não
     /// existissem (sem passar por cima deles).
     pub line_middle: bool,
+    /// Com a letra na linha: a largura acompanha o texto, até
+    /// [`Self::fit_width`].
+    #[serde(skip_serializing_if = "is_false")]
+    pub fit_text: bool,
+    /// Maior largura com [`Self::fit_text`], na mesma medida de
+    /// [`Self::width`].
+    #[serde(skip_serializing_if = "is_fit_width")]
+    pub fit_width: f32,
+    /// Com a letra na linha, o que ela mostra numa música sem letra com
+    /// tempos: um de [`ISLAND_NO_LYRICS`].
+    #[serde(skip_serializing_if = "is_name")]
+    pub no_lyrics: String,
     /// Capa recolhida girando enquanto toca.
     pub spin: bool,
     /// Cor da ilha: `black` (preto puro), `cover` (da capa), `accent` (de
@@ -105,8 +118,8 @@ pub struct Island {
     /// desenhar, não passa da área útil.
     #[serde(skip_serializing_if = "is_zero")]
     pub slide: f32,
-    /// Linha em pé no meio da esquerda ou da direita, e o sentido da leitura
-    /// (um de [`ISLAND_TURNS`]). Nos outros lugares não vale.
+    /// Linha em pé e o sentido da leitura (um de [`ISLAND_TURNS`]); o notch
+    /// e a bolha ficam sempre como são.
     #[serde(skip_serializing_if = "is_flat")]
     pub turn: String,
     /// Largura da linha (ou do notch) recolhida, de `ISLAND_WIDTH.0` a
@@ -171,6 +184,9 @@ pub const ISLAND_GAP: (f32, f32) = (0.0, 120.0);
 pub const ISLAND_SLIDE: (f32, f32) = (-4000.0, 4000.0);
 /// Linha deitada ou em pé, lida de cima para baixo ou de baixo para cima.
 pub const ISLAND_TURNS: [&str; 3] = ["none", "down", "up"];
+/// Música sem letra na linha: nome e artista, o símbolo dos trechos sem
+/// canto ou nada.
+pub const ISLAND_NO_LYRICS: [&str; 3] = ["name", "gap", "none"];
 /// Limites da opacidade da ilha recolhida.
 pub const ISLAND_OPACITY: (f32, f32) = (0.1, 1.0);
 /// Cores da ilha (`style` = a cor de fundo escolhida no widget, que é a do
@@ -211,6 +227,21 @@ fn is_flat(v: &str) -> bool {
     v == "none"
 }
 
+fn is_false(v: &bool) -> bool {
+    !*v
+}
+
+fn is_name(v: &str) -> bool {
+    v == "name"
+}
+
+/// Maior largura da linha que acompanha o texto, sem escolher outra.
+const FIT_WIDTH: f32 = 2.0;
+
+fn is_fit_width(v: &f32) -> bool {
+    *v == FIT_WIDTH
+}
+
 fn is_one(v: &f32) -> bool {
     *v == 1.0
 }
@@ -240,6 +271,9 @@ impl Default for Island {
             line_text: true,
             line_center: false,
             line_middle: false,
+            fit_text: false,
+            fit_width: FIT_WIDTH,
+            no_lyrics: "name".into(),
             cover_right: false,
             cover_shape: "circle".into(),
             cover_ring: false,
@@ -300,9 +334,44 @@ impl Island {
         matches!(position, "left" | "right")
     }
 
-    /// Em pé: só a linha, no meio da esquerda ou da direita.
+    /// Em pé: só a linha.
     pub fn vertical(&self) -> bool {
-        self.mode == "line" && self.turn != "none" && Self::on_side(&self.position)
+        self.mode == "line" && self.turn != "none"
+    }
+
+    /// A largura acompanha o texto da linha.
+    pub fn fits_text(&self) -> bool {
+        self.fit_text && self.line_text && !self.bubble()
+    }
+
+    /// Para onde a bolha pode abrir no lugar em que está: presa em cima ou
+    /// embaixo não há espaço para fora da tela, e grudada como o notch só
+    /// dá para escolher os lados.
+    pub fn bubble_ways(&self) -> Vec<&'static str> {
+        let blocked: &[&str] = if self.bubble_free() {
+            &[]
+        } else if self.notch() {
+            &["down", "up"]
+        } else if self.position.starts_with("top") {
+            &["up"]
+        } else if self.position.starts_with("bottom") {
+            &["down"]
+        } else {
+            &[]
+        };
+        BUBBLE_OPENS
+            .into_iter()
+            .filter(|v| !blocked.contains(v))
+            .collect()
+    }
+
+    /// Para onde ela abre de verdade: a direção escolhida, se vale no lugar
+    /// em que está.
+    pub fn bubble_way(&self) -> &'static str {
+        self.bubble_ways()
+            .into_iter()
+            .find(|v| *v == self.bubble_open)
+            .unwrap_or("center")
     }
 
     /// Giro do conteúdo da linha, em graus (0 = deitada).
@@ -360,7 +429,8 @@ impl Island {
 
     /// Tamanho da ilha recolhida em DIP, antes da escala: a bolha, ou a
     /// linha (ou o notch) com a largura escolhida. Em pé, a largura é o
-    /// comprimento dela na tela e a altura, a espessura.
+    /// comprimento dela na tela e a altura, a espessura. Acompanhando o
+    /// texto, é a maior largura.
     pub fn collapsed_size(&self) -> (f32, f32) {
         if self.bubble() {
             return (self.bubble_size, self.bubble_size);
@@ -374,7 +444,12 @@ impl Island {
             (false, false) => (150.0, 7.0),
         };
         let h = if self.height > h { self.height } else { h };
-        (w * self.width, h)
+        let width = if self.fits_text() {
+            self.fit_width
+        } else {
+            self.width
+        };
+        (w * width, h)
     }
 
     /// Linha ou notch mais alto, com capa, espectro ou texto dentro.
@@ -501,6 +576,14 @@ impl Island {
         } else {
             0.0
         };
+        self.fit_width = if self.fit_width.is_finite() {
+            self.fit_width.clamp(ISLAND_WIDTH.0, ISLAND_WIDTH.1)
+        } else {
+            FIT_WIDTH
+        };
+        if !ISLAND_NO_LYRICS.contains(&self.no_lyrics.as_str()) {
+            self.no_lyrics = d.no_lyrics.clone();
+        }
         self.width = if self.width.is_finite() {
             self.width.clamp(ISLAND_WIDTH.0, ISLAND_WIDTH.1)
         } else {

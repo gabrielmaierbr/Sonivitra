@@ -9,10 +9,12 @@ use crate::modules::spectrum::{regroup, ring};
 use crate::palette::Palette;
 use crate::widget::NowPlaying;
 
+pub mod bubble;
 pub mod motion;
 pub mod strip;
 
-pub use strip::StripText;
+pub use bubble::open_from_bubble;
+pub use strip::{NoLyrics, StripText};
 
 /// Como a ilha recolhida aparece.
 #[derive(Debug, Clone, Copy)]
@@ -315,6 +317,20 @@ impl Slots {
 /// a letra ou o nome da música.
 pub fn live_text_rect(c: &Collapsed) -> Rect {
     Slots::of(c).text
+}
+
+/// Comprimento da linha `c` (já deitada) para um texto de largura `text`
+/// caber junto da capa e do espectro, sem passar do dela. Com `middle`, o
+/// texto fica no meio exato: os dois lados têm a mesma folga.
+pub fn fitted_length(c: &Collapsed, text: f32, middle: bool) -> f32 {
+    let (r, t) = (c.rect, Slots::of(c).text);
+    let (left, right) = (t.x - r.x, r.right() - t.right());
+    let sides = if middle {
+        2.0 * left.max(right)
+    } else {
+        left + right
+    };
+    (sides + text + 2.0).max(r.h * 2.0).min(r.w)
 }
 
 /// Um quadro da abertura: onde fica o fundo, como o conteúdo é desenhado e

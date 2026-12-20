@@ -340,7 +340,9 @@ fn bar_has_spectrum(model: &Model, index: usize) -> bool {
 pub(crate) fn bar_text(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let s = model.strings;
     bar_fonts(ui, p, model, index);
-    let wp = &model.config.widgets[index].placement;
+    let w = &model.config.widgets[index];
+    // Com a velocidade em zero, o texto também não rola.
+    let on = w.placement.taskbar_marquee && w.appearance.marquee_speed > 0.0;
     if let Some(v) = toggle_setting(
         ui,
         p,
@@ -348,13 +350,17 @@ pub(crate) fn bar_text(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: u
         icon::FONT,
         s.get("bar_marquee.title"),
         s.get("bar_marquee.desc"),
-        wp.taskbar_marquee,
+        on,
     ) {
-        model.config.widgets[index].placement.taskbar_marquee = v;
+        let w = &mut model.config.widgets[index];
+        w.placement.taskbar_marquee = v;
+        if v && w.appearance.marquee_speed <= 0.0 {
+            w.appearance.marquee_speed = standard().appearance.marquee_speed;
+        }
         p.changed();
     }
-    if model.config.widgets[index].placement.taskbar_marquee {
-        crate::settings::modules::common::marquee_settings(ui, p, model, index);
+    if on {
+        crate::settings::modules::common::marquee_settings(ui, p, model, index, false);
     }
 }
 

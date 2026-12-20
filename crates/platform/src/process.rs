@@ -143,3 +143,189 @@ fn exe_matches(aumid_lower: &str, exe: &str) -> bool {
     let stem = exe.trim_end_matches(".exe");
     aumid_lower == exe || aumid_lower == stem || aumid_lower.ends_with(&format!("\\{exe}"))
 }
+
+/// Processos do aplicativo `app_id`, e só dele: pela associação direta
+/// ([`roots_for_aumid`]); sem ela, pelo executável do atalho dele no menu
+/// Iniciar, pelas janelas que se dizem dele ou pelo nome do executável
+/// escrito no identificador. Vazio quando nada disso acha: nunca um palpite
+/// que possa ser outro aplicativo.
+pub fn app_roots(app_id: &str, procs: &[ProcessInfo]) -> Vec<u32> {
+    let direct: Vec<u32> = roots_for_aumid(app_id, procs)
+        .into_iter()
+        .map(|(p, _)| p.pid)
+        .collect();
+    if !direct.is_empty() {
+        return direct;
+    }
+    let by_path = shortcut_target(app_id).map_or(Vec::new(), |exe| {
+        let name = exe.rsplit('\\').next().unwrap_or(&exe);
+        procs
+            .iter()
+            .filter(|p| p.exe.eq_ignore_ascii_case(name))
+            .filter(|p| image_path(p.pid).is_none_or(|i| i.eq_ignore_ascii_case(&exe)))
+            .map(|p| p.pid)
+            .collect()
+    });
+    if !by_path.is_empty() {
+        return only_roots(by_path, procs);
+    }
+    let by_window = windows_of(app_id);
+    if !by_window.is_empty() {
+        return only_roots(by_window, procs);
+    }
+    let named = procs
+        .iter()
+        .filter(|p| p.aumid.is_none() && names_exe(app_id, &p.exe))
+        .map(|p| p.pid)
+        .collect();
+    only_roots(named, procs)
+}
+
+/// Tira de `pids` os que são filhos de outro da lista.
+fn only_roots(pids: Vec<u32>, procs: &[ProcessInfo]) -> Vec<u32> {
+    pids.iter()
+        .copied()
+        .filter(|pid| {
+            !procs
+                .iter()
+                .any(|p| p.pid == *pid && p.parent_pid != *pid && pids.contains(&p.parent_pid))
+        })
+        .collect()
+}
+
+/// O identificador traz o nome do executável inteiro como uma das palavras
+/// (aplicativos web instalados, como `msedge.exe` em `MSEdge._crx_…`).
+fn names_exe(app_id: &str, exe: &str) -> bool {
+    let exe = exe.to_ascii_lowercase();
+    let stem = exe.trim_end_matches(".exe");
+    stem.len() >= 4
+        && app_id
+            .to_ascii_lowercase()
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .any(|word| word == stem)
+}
+
+/// Caminho completo do executável de um processo.
+pub(crate) fn image_path(pid: u32) -> Option<String> {
+    use windows::Win32::System::Threading::{PROCESS_NAME_WIN32, QueryFullProcessImageNameW};
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut buf = vec![0u16; 1024];
+        let mut len = buf.len() as u32;
+        let ok =
+            QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len);
+        let _ = CloseHandle(h);
+        ok.ok()?;
+        Some(String::from_utf16_lossy(&buf[..len as usize]))
+    }
+}
+
+/// Executável do atalho do aplicativo no menu Iniciar (o Firefox, por
+/// exemplo, tem um número como identificador). A resposta é guardada.
+fn shortcut_target(app_id: &str) -> Option<String> {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    use windows::Win32::Foundation::PROPERTYKEY;
+    use windows::Win32::UI::Shell::{IShellItem2, SHCreateItemFromParsingName};
+    use windows::core::{GUID, HSTRING};
+    /// `System.Link.TargetParsingPath`.
+    const TARGET: PROPERTYKEY = PROPERTYKEY {
+        fmtid: GUID::from_u128(0xB9B4B3FC_2B51_4A42_B5D8_324146AFCF25),
+        pid: 2,
+    };
+    static KNOWN: OnceLock<Mutex<HashMap<String, Option<String>>>> = OnceLock::new();
+    let known = KNOWN.get_or_init(Default::default);
+    if let Some(found) = known.lock().ok()?.get(app_id) {
+        return found.clone();
+    }
+    let path = HSTRING::from(format!("shell:AppsFolder\\{app_id}"));
+    let found = unsafe {
+        SHCreateItemFromParsingName::<_, _, IShellItem2>(&path, None)
+            .and_then(|item| item.GetString(&TARGET))
+            .ok()
+            .and_then(|p| {
+                let s = p.to_string().ok();
+                windows::Win32::System::Com::CoTaskMemFree(Some(p.0 as *const _));
+                s
+            })
+            .filter(|s| s.to_ascii_lowercase().ends_with(".exe"))
+    };
+    known.lock().ok()?.insert(app_id.into(), found.clone());
+    found
+}
+
+/// Processos com uma janela que se identifica como `app_id` na barra de
+/// tarefas (aplicativos web instalados e os que escolhem o identificador).
+fn windows_of(app_id: &str) -> Vec<u32> {
+    use windows::Win32::Foundation::{HWND, LPARAM, PROPERTYKEY};
+    use windows::Win32::UI::Shell::PropertiesSystem::{
+        IPropertyStore, SHGetPropertyStoreForWindow,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetWindowThreadProcessId, IsWindowVisible,
+    };
+    use windows::core::{BOOL, GUID};
+    /// `System.AppUserModel.ID`.
+    const ID: PROPERTYKEY = PROPERTYKEY {
+        fmtid: GUID::from_u128(0x9F4C2855_9F79_4B39_A8D0_E1D42DE1D5F3),
+        pid: 5,
+    };
+    unsafe extern "system" fn each(hwnd: HWND, list: LPARAM) -> BOOL {
+        let list = unsafe { &mut *(list.0 as *mut Vec<HWND>) };
+        if unsafe { IsWindowVisible(hwnd) }.as_bool() {
+            list.push(hwnd);
+        }
+        BOOL(1)
+    }
+    let mut windows: Vec<HWND> = Vec::new();
+    let mut out = Vec::new();
+    unsafe {
+        let _ = EnumWindows(Some(each), LPARAM(&mut windows as *mut _ as isize));
+        for hwnd in windows {
+            let id = SHGetPropertyStoreForWindow::<IPropertyStore>(hwnd)
+                .and_then(|store| store.GetValue(&ID))
+                .map(|v| v.to_string())
+                .unwrap_or_default();
+            if id.is_empty() || !id.eq_ignore_ascii_case(app_id) {
+                continue;
+            }
+            let mut pid = 0;
+            GetWindowThreadProcessId(hwnd, Some(&mut pid));
+            if pid != 0 && !out.contains(&pid) {
+                out.push(pid);
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn process(pid: u32, parent_pid: u32, exe: &str) -> ProcessInfo {
+        ProcessInfo {
+            pid,
+            parent_pid,
+            exe: exe.into(),
+            aumid: None,
+        }
+    }
+
+    #[test]
+    fn nunca_acha_outro_aplicativo() {
+        let procs = [
+            process(10, 1, "Spotify.exe"),
+            process(11, 10, "Spotify.exe"),
+            process(20, 1, "app.exe"),
+            process(21, 1, "chrome.exe"),
+            process(22, 21, "chrome.exe"),
+        ];
+        assert_eq!(app_roots("Spotify.exe", &procs), [10]);
+        // O fim comum dos identificadores de pacote não é o nome de ninguém.
+        assert!(app_roots("Empresa.Tocador_abc123!App", &procs).is_empty());
+        assert!(app_roots("308046B0AF4A39CB-inexistente", &procs).is_empty());
+        // Aplicativo web instalado: o navegador dele.
+        assert_eq!(app_roots("Chrome._crx_inexistente", &procs), [21]);
+    }
+}

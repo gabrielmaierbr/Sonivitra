@@ -51,7 +51,8 @@ pub(crate) fn error_text(s: &Strings, e: &PortableError) -> String {
 }
 
 /// A ilha de um estilo, mantendo o que o formato não leva (lugar da bolha,
-/// linha em pé, distância da borda, clique atravessando, deslocamento, tela cheia e janela maximizada).
+/// linha em pé, clique atravessando, deslocamento, tela cheia e janela
+/// maximizada). A distância da borda é a do estilo; sem ela, a de sempre.
 pub(crate) fn merge_island(
     keep: &sonivitra_storage::Island,
     new: sonivitra_storage::Island,
@@ -70,8 +71,20 @@ pub(crate) fn merge_island(
         turn: keep.turn.clone(),
         bubble_center: keep.bubble_center,
         bubble_pos: keep.bubble_pos,
+        // O que a linha mostra é escolha de quem usa, a não ser que o estilo
+        // peça outra coisa.
+        fit_text: keep.fit_text || new.fit_text,
+        fit_width: if new.fit_text {
+            new.fit_width
+        } else {
+            keep.fit_width
+        },
+        no_lyrics: if new.no_lyrics == sonivitra_storage::ISLAND_NO_LYRICS[0] {
+            keep.no_lyrics.clone()
+        } else {
+            new.no_lyrics.clone()
+        },
         click_through: keep.click_through,
-        gap: keep.gap,
         shift: keep.shift,
         hide_fullscreen: keep.hide_fullscreen,
         hide_maximized: keep.hide_maximized,
@@ -300,9 +313,11 @@ mod tests {
             slide: 40.0,
             ..Default::default()
         };
+        keep.gap = 0.0;
         let style = sonivitra_storage::Island::default();
         let now = merge_island(&keep, style.clone());
         assert!(now.vertical());
+        assert_eq!(now.gap, 5.0);
         assert_eq!((now.position.as_str(), now.slide), ("left", 40.0));
         // Deitada, vale o lugar do estilo, sem o deslocamento do outro.
         keep.turn = "none".into();
@@ -310,7 +325,12 @@ mod tests {
         assert_eq!((now.position.as_str(), now.slide), ("top", 0.0));
         // No mesmo lugar, o deslocamento fica.
         keep.position = "top".into();
-        assert_eq!(merge_island(&keep, style).slide, 40.0);
+        assert_eq!(merge_island(&keep, style.clone()).slide, 40.0);
+        // A largura pela letra e a música sem letra também ficam.
+        keep.fit_text = true;
+        keep.no_lyrics = "none".into();
+        let now = merge_island(&keep, style);
+        assert!(now.fit_text && now.no_lyrics == "none");
     }
 
     #[test]

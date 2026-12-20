@@ -22,9 +22,125 @@ pub struct StripText {
     pub playing: bool,
     /// Destaque por sílaba da linha recolhida (a ilha aberta tem o dela).
     pub words: WordSync,
+    /// Espaço que o texto vai ter quando a linha terminar de crescer para
+    /// ele; menor que o de agora, não vale.
+    pub room: f32,
+}
+
+/// O que a linha mostra numa música sem letra com tempos.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum NoLyrics {
+    /// Nome e artista.
+    #[default]
+    Title,
+    /// O símbolo dos trechos sem canto.
+    Gap,
+    Nothing,
+}
+
+impl NoLyrics {
+    pub fn parse(s: &str) -> Self {
+        match s {
+            "gap" => Self::Gap,
+            "none" => Self::Nothing,
+            _ => Self::Title,
+        }
+    }
+}
+
+/// O que aparece no lugar da linha cantada.
+enum Rest {
+    /// O símbolo dos trechos sem canto: quanto dele aparece e quanto do
+    /// intervalo já passou.
+    Symbol {
+        mode: Gaps,
+        amount: f32,
+        frac: f32,
+    },
+    Nothing,
+    /// O nome da música; `dim` menor que 1 = apagado.
+    Title {
+        dim: f32,
+    },
+}
+
+/// Espaço do símbolo dos trechos sem canto, em DIP.
+const SYMBOL_W: f32 = 96.0;
+
+fn full_title(now: &NowPlaying) -> String {
+    if now.artist.is_empty() {
+        now.title.clone()
+    } else {
+        format!("{} · {}", now.title, now.artist)
+    }
 }
 
 impl MediaWidget {
+    /// Sem linha cantada agora: num trecho sem canto, o símbolo escolhido,
+    /// sumir ou o nome da música apagado; numa música sem letra, o que foi
+    /// escolhido para ela; pausada, sempre o nome.
+    fn strip_rest(&self, now: &NowPlaying, playing: bool) -> Rest {
+        let mode = self.line_gaps.get();
+        let at = self.lyrics_at.get();
+        let pos = at.position_ms;
+        let timed = now
+            .lyrics
+            .as_deref()
+            .filter(|l| l.sync != sonivitra_lyrics::Sync::None);
+        if !playing {
+            return Rest::Title { dim: 1.0 };
+        }
+        let Some(l) = timed else {
+            return match (self.no_lyrics.get(), mode) {
+                (NoLyrics::Title, _) => Rest::Title { dim: 1.0 },
+                (NoLyrics::Nothing, _) | (NoLyrics::Gap, Gaps::Hide) => Rest::Nothing,
+                (NoLyrics::Gap, mode) => Rest::Symbol {
+                    // "Apagar" e "deixar como está" não têm o que mostrar
+                    // aqui: fica a nota.
+                    mode: if mode.draws() { mode } else { Gaps::Note },
+                    amount: 1.0,
+                    frac: if at.duration_ms > 0 {
+                        (pos as f32 / at.duration_ms as f32).clamp(0.0, 1.0)
+                    } else {
+                        0.0
+                    },
+                },
+            };
+        };
+        let amount = l.gap(pos);
+        match mode {
+            _ if amount <= 0.0 => Rest::Title { dim: 1.0 },
+            mode if mode.draws() => Rest::Symbol {
+                mode,
+                amount,
+                frac: l.gap_progress(pos).unwrap_or(0.0),
+            },
+            Gaps::Hide => Rest::Nothing,
+            Gaps::Dim => Rest::Title {
+                dim: 1.0 - 0.6 * amount,
+            },
+            _ => Rest::Title { dim: 1.0 },
+        }
+    }
+
+    /// Largura do que a linha recolhida mostra agora (0 = nada).
+    pub fn strip_width(&self, now: &NowPlaying, playing: bool) -> f32 {
+        let measure = |style: &TextStyle, text: &str| style.measure(text, 100_000.0).0;
+        if playing && let Some((text, roman, ..)) = self.strip_line(now, WordSync::Off) {
+            let small = roman.map_or(0.0, |r| measure(&self.strip_small, &r));
+            return measure(&self.strip, &text).max(small);
+        }
+        match self.strip_rest(now, playing) {
+            Rest::Symbol {
+                mode: Gaps::Note | Gaps::Dots,
+                ..
+            } => SYMBOL_W / 2.0,
+            Rest::Symbol { .. } => SYMBOL_W,
+            Rest::Nothing => 0.0,
+            Rest::Title { .. } => measure(&self.strip, &full_title(now)),
+        }
+    }
+
     /// Linha cantada agora para a ilha recolhida: texto, romanização (com
     /// a romanização "ambas"), começo, fim e, se o texto é o da letra (não
     /// só a romanização) e `words` acende as sílabas, o trecho cantado.
@@ -91,6 +207,7 @@ impl MediaWidget {
             whole,
             playing,
             words,
+            room,
         } = opts;
         // Onde começa um texto centralizado de largura `full` que cabe em `r`.
         let place = |full: f32, r: Rect| match whole {
@@ -125,6 +242,12 @@ impl MediaWidget {
         };
         let full_r = r;
         let r = Rect::new(r.x, top, r.w, line_h);
+        // Crescendo para o texto: ele já fica como vai ficar, só cortado.
+        let r = match room {
+            room if room <= r.w => r,
+            room if center => Rect::new(r.x - (room - r.w) / 2.0, r.y, room, r.h),
+            room => Rect::new(r.x, r.y, room, r.h),
+        };
         frame.push_clip(Rect::new(full_r.x, full_r.y, full_r.w, full_r.h));
         match sung {
             Some((text, roman, start, end, sung_part)) => {
@@ -216,50 +339,34 @@ impl MediaWidget {
                 }
             }
             None => {
-                // Trecho sem canto, tocando: o símbolo escolhido, sumir, ou o
-                // nome da música apagado.
-                let gap = now
-                    .lyrics
-                    .as_deref()
-                    .filter(|l| playing && l.sync != sonivitra_lyrics::Sync::None)
-                    .map(|l| (l.gap(pos), l.gap_progress(pos)))
-                    .filter(|&(k, _)| k > 0.0);
-                let mode = self.line_gaps.get();
                 let mut look = self.design.lyrics.clone();
                 look.size = 12.0;
                 look.align = if center { "center" } else { "left" }.into();
-                let area = r;
-                let mut dim = 1.0;
-                match (mode, gap) {
-                    (mode, Some((k, frac))) if mode.draws() => {
+                let dim = match self.strip_rest(now, playing) {
+                    Rest::Symbol { mode, amount, frac } => {
                         gaps::paint_gap(
                             mode,
                             frame,
                             style,
                             &look,
                             palette,
-                            area,
+                            r,
                             pos,
-                            frac.unwrap_or(0.0),
-                            alpha * if at.still { k.round() } else { k },
+                            frac,
+                            alpha * if at.still { amount.round() } else { amount },
                             at.still,
                         );
                         frame.pop_clip();
                         return;
                     }
-                    (Gaps::Hide, Some(_)) => {
+                    Rest::Nothing => {
                         frame.pop_clip();
                         return;
                     }
-                    (Gaps::Dim, Some((k, _))) => dim = 1.0 - 0.6 * k,
-                    _ => {}
-                }
-                let alpha = alpha * dim;
-                let text = if now.artist.is_empty() {
-                    now.title.clone()
-                } else {
-                    format!("{} · {}", now.title, now.artist)
+                    Rest::Title { dim } => dim,
                 };
+                let alpha = alpha * dim;
+                let text = full_title(now);
                 let t = {
                     let mut since = self.strip_since.borrow_mut();
                     if since.0 != text {

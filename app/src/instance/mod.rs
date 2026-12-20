@@ -339,6 +339,10 @@ impl Instance {
             config.appearance.marquee_speed,
             config.appearance.marquee_pause,
         ));
+        view.no_lyrics
+            .set(sonivitra_widgets::island::NoLyrics::parse(
+                &config.island.no_lyrics,
+            ));
         view.controls = controls;
         let blur = config.design.background.blur
             && !config.design.background.shaped()
@@ -552,6 +556,11 @@ impl Instance {
             config.appearance.marquee_speed,
             config.appearance.marquee_pause,
         ));
+        self.view
+            .no_lyrics
+            .set(sonivitra_widgets::island::NoLyrics::parse(
+                &config.island.no_lyrics,
+            ));
         self.view.controls = controls_for(config);
         self.taskbar = taskbar_request(config);
         let (items, lyrics, style) = (
