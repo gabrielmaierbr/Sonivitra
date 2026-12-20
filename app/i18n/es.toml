@@ -536,11 +536,11 @@
 
 "animation_speed" = "Velocidad de las animaciones"
 
-"color.highlight" = "Resaltado de la letra"
+"color.highlight" = "Letra cantada"
 
 "island.width" = "Ancho"
 "island.text_color" = "Color de la letra en la línea"
-"island.highlight_color" = "Color del resaltado en la línea"
+"island.highlight_color" = "Color de la letra cantada en la línea"
 "island.share" = "Configuración de la isla"
 "island.share_desc" = "Guarda la isla en un archivo o carga una guardada"
 "island.share_kind" = "Isla de Sonivitra"
@@ -1109,6 +1109,8 @@
 
 "water.on" = "Activar el recordatorio"
 
-"fx.lyrics.color" = "Resaltado por sílaba: efecto"
-"fx.lyrics.color_a" = "Resaltado por sílaba: efecto, color principal"
-"fx.lyrics.color_b" = "Resaltado por sílaba: efecto, color secundario"
+"fx.lyrics.color" = "Palabra que se canta"
+"fx.lyrics.color_a" = "Palabra que se canta: color principal"
+"fx.lyrics.color_b" = "Palabra que se canta: color secundario"
+
+"color.highlight_done" = "Letra ya cantada"

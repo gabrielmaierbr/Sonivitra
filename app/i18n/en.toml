@@ -536,11 +536,11 @@
 
 "animation_speed" = "Animation speed"
 
-"color.highlight" = "Lyrics highlight"
+"color.highlight" = "Sung lyrics"
 
 "island.width" = "Width"
 "island.text_color" = "Lyrics color on the line"
-"island.highlight_color" = "Highlight color on the line"
+"island.highlight_color" = "Sung lyrics color on the line"
 "island.share" = "Island settings file"
 "island.share_desc" = "Save the island to a file or load a saved one"
 "island.share_kind" = "Sonivitra island"
@@ -1109,6 +1109,8 @@
 
 "water.on" = "Turn on the reminder"
 
-"fx.lyrics.color" = "Syllable highlight: effect"
-"fx.lyrics.color_a" = "Syllable highlight: effect, main color"
-"fx.lyrics.color_b" = "Syllable highlight: effect, secondary color"
+"fx.lyrics.color" = "Word being sung"
+"fx.lyrics.color_a" = "Word being sung: main color"
+"fx.lyrics.color_b" = "Word being sung: secondary color"
+
+"color.highlight_done" = "Lyrics already sung"

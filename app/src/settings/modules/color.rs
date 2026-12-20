@@ -74,7 +74,12 @@ pub(crate) fn element_colors(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, in
     let after = keys.iter().position(|k| *k == "highlight");
     let after = after.unwrap_or(keys.len().saturating_sub(1));
     for (i, (key, value)) in keys.iter().zip(&values).enumerate() {
-        if let Some(v) = color_setting(ui, p, s, key, s.get(&format!("color.{key}")), value) {
+        // Com a cor do efeito embaixo, esta só pinta o que já passou.
+        let name = match *key {
+            "highlight" if fx.is_some() => "color.highlight_done".to_string(),
+            key => format!("color.{key}"),
+        };
+        if let Some(v) = color_setting(ui, p, s, key, s.get(&name), value) {
             model.config.widgets[index].appearance.custom.set(key, v);
             p.changed();
         }
