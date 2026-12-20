@@ -114,7 +114,7 @@ impl Page {
     fn depth(self) -> i32 {
         match self {
             Page::Widget(_) | Page::IslandOne(_) | Page::ObsOne(_) => 1,
-            Page::Part(_, part) if part.in_style() => 3,
+            Page::Part(_, part) if part.parent().is_some() => 3,
             Page::Part(..) => 2,
             Page::Editor(_) | Page::Styles(..) => 3,
             _ => 0,
@@ -793,6 +793,12 @@ pub(crate) enum Part {
     Buttons,
     /// A ilha recolhida (linha, notch ou bolha).
     IslandCollapsed,
+    /// As partes da recolhida.
+    IslandPlace,
+    IslandCover,
+    IslandSpectrum,
+    IslandLyrics,
+    IslandColors,
     /// Abrir, fechar e quando a ilha some.
     IslandBehavior,
 }
@@ -814,11 +820,34 @@ impl Part {
         Self::COMPONENTS.contains(&self)
     }
 
-    /// Para onde voltar: os componentes para Estilo (ou Aberta), o resto
-    /// para a página do widget ou da ilha.
-    fn back(self, config: &sonivitra_storage::Config, wid: u32) -> Page {
+    /// Uma parte fica dentro de Recolhida.
+    pub(crate) fn in_collapsed(self) -> bool {
+        matches!(
+            self,
+            Part::IslandPlace
+                | Part::IslandCover
+                | Part::IslandSpectrum
+                | Part::IslandLyrics
+                | Part::IslandColors
+        )
+    }
+
+    /// A página de parte acima desta, se há.
+    pub(crate) fn parent(self) -> Option<Part> {
         if self.in_style() {
-            Page::Part(wid, Part::Style)
+            Some(Part::Style)
+        } else if self.in_collapsed() {
+            Some(Part::IslandCollapsed)
+        } else {
+            None
+        }
+    }
+
+    /// Para onde voltar: os componentes para Estilo (ou Aberta), as
+    /// partes da recolhida para ela, o resto para a página do widget ou da ilha.
+    fn back(self, config: &sonivitra_storage::Config, wid: u32) -> Page {
+        if let Some(parent) = self.parent() {
+            Page::Part(wid, parent)
         } else {
             match parent_page(config, wid) {
                 Page::Widgets => Page::Widget(wid),
@@ -840,6 +869,11 @@ impl Part {
         match self {
             Part::IslandCollapsed => "island.tab.collapsed",
             Part::IslandBehavior => "island.tab.behavior",
+            Part::IslandPlace => "island.place",
+            Part::IslandCover => "section.cover",
+            Part::IslandSpectrum => "section.spectrum",
+            Part::IslandLyrics => "section.lyrics",
+            Part::IslandColors => "section.colors",
             Part::Music => "section.source",
             Part::Place => "section.place",
             Part::Style => "section.style",
@@ -870,6 +904,11 @@ impl Part {
             Part::Buttons => icon::PLAY,
             Part::IslandCollapsed => icon::ISLAND,
             Part::IslandBehavior => icon::SETTINGS,
+            Part::IslandPlace => icon::LOCATION,
+            Part::IslandCover => icon::ALBUM,
+            Part::IslandSpectrum => icon::BARS,
+            Part::IslandLyrics => icon::LYRICS,
+            Part::IslandColors => icon::THEME,
         }
     }
 }

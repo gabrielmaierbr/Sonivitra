@@ -20,6 +20,7 @@ pub(crate) fn ring_settings(ui: &mut Ui, p: &mut PageCtx, s: &Strings, ring: Rin
         ring.bars as f32,
         (RING_BARS.0 as f32, RING_BARS.1 as f32),
         4.0,
+        Ring::default().bars as f32,
     ) {
         out.bars = v.round() as u32;
     }
@@ -33,6 +34,7 @@ pub(crate) fn ring_settings(ui: &mut Ui, p: &mut PageCtx, s: &Strings, ring: Rin
         ring.height,
         RING_HEIGHT,
         0.05,
+        Ring::default().height,
     ) {
         out.height = (v * 20.0).round() / 20.0;
     }

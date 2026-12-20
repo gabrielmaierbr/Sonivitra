@@ -1,6 +1,7 @@
 //! Página Integração OBS: as janelas que o OBS captura. Cada uma é um widget
 //! à parte, novo ou copiado de outro, com o próprio estilo e tamanho.
 
+use crate::settings::modules::common::standard;
 use sonivitra_render::Rect;
 use sonivitra_storage::portable::catalog;
 use sonivitra_storage::{
@@ -371,6 +372,7 @@ pub(crate) fn page_obs_one(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid:
         scale,
         OBS_SCALE,
         0.25,
+        standard().obs.scale,
     ) {
         model.config.widgets[index].obs.scale = v;
         p.changed();

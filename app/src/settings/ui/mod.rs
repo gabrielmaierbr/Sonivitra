@@ -219,6 +219,10 @@ pub struct UiState {
     hotkey_hint: Option<Id>,
     /// Compartimentos abertos (os outros ficam recolhidos).
     expanded: std::collections::HashSet<Id>,
+    /// Primeiro clique no botão de um controle deslizante.
+    knob_click: Option<slider::KnobClick>,
+    /// Controle que voltou ao padrão, até o mouse soltar.
+    knob_reset: Option<Id>,
 }
 
 impl UiState {

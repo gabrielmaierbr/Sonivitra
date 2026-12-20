@@ -11,6 +11,14 @@ use crate::settings::modules::toggle::{toggle_setting, toggle_unavailable};
 use crate::settings::ui::{Ui, icon, id};
 use crate::settings::{Model, PageCtx};
 
+/// Um widget com tudo no padrão: para onde os controles deslizantes voltam
+/// com um clique duplo.
+pub(crate) fn standard() -> &'static sonivitra_storage::WidgetConfig {
+    static STANDARD: std::sync::OnceLock<sonivitra_storage::WidgetConfig> =
+        std::sync::OnceLock::new();
+    STANDARD.get_or_init(Default::default)
+}
+
 /// Velocidade das animações (a mesma em Geral e na aba da ilha).
 pub(crate) fn animation_speed_setting(
     ui: &mut Ui,
@@ -30,6 +38,7 @@ pub(crate) fn animation_speed_setting(
         v,
         sonivitra_storage::ANIMATION_SPEED,
         0.25,
+        standard().animation_speed(),
     ) {
         model.config.widgets[index].animation_speed = Some(v);
         p.changed();
@@ -141,6 +150,7 @@ pub(crate) fn peek_seconds_setting(ui: &mut Ui, p: &mut PageCtx, model: &mut Mod
         secs,
         (lo, hi),
         1.0,
+        standard().peek_seconds,
     ) {
         model.config.widgets[index].peek_seconds = v;
         p.changed();
@@ -257,6 +267,7 @@ pub(crate) fn buttons_settings(
         b.size,
         BUTTON_SIZE,
         5.0,
+        standard().design.buttons.size,
     ) {
         b.size = v;
     }
@@ -285,6 +296,7 @@ pub(crate) fn marquee_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, 
         off,
         (shown - lo) / (hi - lo),
         5.0 / (hi - lo),
+        Some((standard().appearance.marquee_speed - lo) / (hi - lo)),
     ) {
         model.config.widgets[index].appearance.marquee_speed = match change {
             AutoSlider::Auto(true) => 0.0,
@@ -306,6 +318,7 @@ pub(crate) fn marquee_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, 
         pause,
         sonivitra_storage::MARQUEE_PAUSE,
         0.5,
+        standard().appearance.marquee_pause,
     ) {
         model.config.widgets[index].appearance.marquee_pause = (v * 2.0).round() / 2.0;
         p.changed();
@@ -346,6 +359,7 @@ pub(crate) fn wheel_volume_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Mo
             step,
             sonivitra_storage::VOLUME_STEP,
             1.0,
+            standard().placement.volume_step(),
         )
     {
         model.config.widgets[index].placement.volume_step = Some(v.round());

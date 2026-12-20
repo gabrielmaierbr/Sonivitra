@@ -119,6 +119,7 @@ pub(crate) fn sensitivity_setting(
         &label,
         (value - lo) / (hi - lo),
         0.05 / (hi - lo),
+        (1.0 - lo) / (hi - lo),
     )
     .map(|v| ((lo + v * (hi - lo)) * 20.0).round() / 20.0)
 }

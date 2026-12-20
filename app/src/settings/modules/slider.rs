@@ -7,7 +7,8 @@ use crate::settings::modules::card::setting_card;
 use crate::settings::ui::{Ui, id};
 
 /// Cartão com um controle deslizante (valor de 0 a 1) e o valor escrito ao
-/// lado; devolve o valor novo quando muda.
+/// lado; devolve o valor novo quando muda. O clique duplo no botão volta a
+/// `default`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn slider_setting(
     ui: &mut Ui,
@@ -18,6 +19,7 @@ pub(crate) fn slider_setting(
     label: &str,
     value: f32,
     step: f32,
+    default: f32,
 ) -> Option<f32> {
     let label_w = ui
         .st
@@ -39,8 +41,12 @@ pub(crate) fn slider_setting(
         Rect::new(c.x + label_w + 4.0, cy - 16.0, 216.0, 32.0),
         value,
         step,
+        default,
     )
 }
+
+/// Fora da faixa do controle: o clique duplo volta ao automático.
+const BACK_TO_AUTO: f32 = -1.0;
 
 /// O que mudou num [`auto_slider_setting`].
 pub(crate) enum AutoSlider {
@@ -51,7 +57,8 @@ pub(crate) enum AutoSlider {
 }
 
 /// Como [`slider_setting`], com um botão "Automático" à parte: o começo do
-/// controle é um valor de verdade, não o automático.
+/// controle é um valor de verdade, não o automático. O clique duplo volta a
+/// `default` (ausente = automático).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn auto_slider_setting(
     ui: &mut Ui,
@@ -64,6 +71,7 @@ pub(crate) fn auto_slider_setting(
     auto: bool,
     value: f32,
     step: f32,
+    default: Option<f32>,
 ) -> Option<AutoSlider> {
     let label_w = ui
         .st
@@ -91,13 +99,21 @@ pub(crate) fn auto_slider_setting(
         Rect::new(x, cy - 16.0, label_w, 32.0),
         ui.theme.text2,
     );
+    // No automático o botão pode estar desenhado bem no padrão: um nada fora
+    // dele, o clique duplo ainda conta como mudança.
+    let value = if auto { value + 1e-4 } else { value };
     if let Some(v) = ui.slider(
         id(key),
         Rect::new(x + label_w + 4.0, cy - 16.0, 176.0, 32.0),
         value,
         step,
+        default.unwrap_or(BACK_TO_AUTO),
     ) {
-        out = Some(AutoSlider::Value(v));
+        out = Some(if v == BACK_TO_AUTO {
+            AutoSlider::Auto(true)
+        } else {
+            AutoSlider::Value(v)
+        });
     }
     out
 }

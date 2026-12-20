@@ -159,6 +159,9 @@ pub(crate) fn lyrics_options(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, in
             &label,
             amount,
             0.05,
+            crate::settings::modules::common::standard()
+                .lyrics()
+                .blur_amount,
         ) {
             model.config.widgets[index].lyrics_mut().blur_amount =
                 ((v * 20.0).round() / 20.0).max(0.05);

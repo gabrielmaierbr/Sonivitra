@@ -376,7 +376,7 @@
 "island.mode.line" = "Línea"
 "island.mode.bubble" = "Burbuja (solo la portada)"
 "island.color.title" = "Color"
-"island.color.desc" = "El negro puro queda bien en pantallas OLED"
+"island.color.desc" = ""
 "island.color.black" = "Negro"
 "island.color.cover" = "Colores de la portada"
 "island.size" = "Tamaño de la portada"
@@ -438,7 +438,7 @@
 "section.screen" = "En pantalla"
 "section.mouse" = "Ratón"
 "section.music" = "Pausa"
-"island.place" = "Formato y lugar"
+"island.place" = "Lugar y tamaño"
 "island.open_close" = "Abrir y cerrar"
 "island.fullscreen_section" = "Ocultar"
 
@@ -696,8 +696,6 @@
 
 "island.add" = "Agregar isla"
 "island.name_n" = "Isla dinámica {n}"
-"island.name_desc" = "Para reconocer esta isla cuando haya más de una"
-"island.on_desc" = "Apagada, desaparece de la pantalla, pero sus opciones se guardan"
 "island.gap" = "Distancia al borde de la pantalla"
 "island.remove" = "Quitar isla"
 "island.remove_desc" = "Borra esta isla y todas sus opciones"

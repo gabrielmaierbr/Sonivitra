@@ -376,7 +376,7 @@
 "island.mode.line" = "Line"
 "island.mode.bubble" = "Bubble (cover only)"
 "island.color.title" = "Color"
-"island.color.desc" = "Pure black looks good on OLED screens"
+"island.color.desc" = ""
 "island.color.black" = "Black"
 "island.color.cover" = "Cover colors"
 "island.size" = "Cover size"
@@ -438,7 +438,7 @@
 "section.screen" = "On screen"
 "section.mouse" = "Mouse"
 "section.music" = "Pause"
-"island.place" = "Style and position"
+"island.place" = "Position and size"
 "island.open_close" = "Opening and closing"
 "island.fullscreen_section" = "Hiding"
 
@@ -696,8 +696,6 @@
 
 "island.add" = "Add island"
 "island.name_n" = "Dynamic island {n}"
-"island.name_desc" = "To tell this island apart when there is more than one"
-"island.on_desc" = "When off, it leaves the screen but its settings are kept"
 "island.gap" = "Distance from the screen edge"
 "island.remove" = "Remove island"
 "island.remove_desc" = "Deletes this island and all its settings"

@@ -211,6 +211,7 @@ pub(crate) fn text_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
         &label,
         (ts - lo) / (hi - lo),
         0.05 / (hi - lo),
+        (1.0 - lo) / (hi - lo),
     ) {
         let v = ((lo + v * (hi - lo)) * 20.0).round() / 20.0;
         model.config.widgets[index].design.text_scale = v;
@@ -267,6 +268,7 @@ pub(crate) fn opacity_setting(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, i
         &label,
         (opacity - lo) / (hi - lo),
         0.01 / (hi - lo),
+        (1.0 - lo) / (hi - lo),
     ) {
         let v = ((lo + v * (hi - lo)) * 100.0).round() / 100.0;
         model.config.widgets[index].design.opacity = v;
@@ -305,6 +307,9 @@ pub(crate) fn size_setting(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, inde
 pub(crate) fn background_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let s = model.strings;
     let opacity = model.config.widgets[index].design.background.opacity;
+    let base = &crate::settings::modules::common::standard()
+        .design
+        .background;
     let label = format!("{:.0}%", opacity * 100.0);
     if let Some(v) = slider_setting(
         ui,
@@ -315,6 +320,7 @@ pub(crate) fn background_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Mode
         &label,
         opacity,
         0.01,
+        base.opacity,
     ) {
         edit(model, index, |d| {
             d.background.opacity = (v * 100.0).round() / 100.0
@@ -367,6 +373,7 @@ pub(crate) fn background_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Mode
             &label,
             radius / 64.0,
             1.0 / 64.0,
+            base.radius / 64.0,
         ) {
             edit(model, index, |d| {
                 d.background.radius = (v * 64.0).round();
@@ -391,6 +398,7 @@ pub(crate) fn background_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Mode
             bg.border_width,
             (lo, hi),
             1.0,
+            base.border_width,
         ) {
             edit(model, index, |d| d.background.border_width = v.round());
             p.changed();
@@ -417,6 +425,7 @@ pub(crate) fn background_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Mode
                 &label,
                 bg.border_opacity,
                 0.01,
+                base.border_opacity,
             ) {
                 edit(model, index, |d| {
                     d.background.border_opacity = (v * 100.0).round() / 100.0
@@ -438,6 +447,7 @@ pub(crate) fn background_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Mode
             &label,
             bg.shadow,
             0.05,
+            base.shadow,
         ) {
             edit(model, index, |d| {
                 d.background.shadow = (v * 20.0).round() / 20.0;

@@ -1,6 +1,7 @@
 //! Onde o widget fica: área de trabalho ou barra de tarefas, e os itens dele
 //! na barra.
 
+use crate::settings::modules::common::standard;
 use sonivitra_render::Rect;
 
 use crate::settings::modules::card::{card_height, card_text};
@@ -59,6 +60,8 @@ pub(crate) fn bar_width(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: 
         wp.taskbar_adaptive,
         (width - lo) / (hi - lo),
         10.0 / (hi - lo),
+        (!standard().placement.taskbar_adaptive)
+            .then(|| (standard().placement.taskbar_width - lo) / (hi - lo)),
     ) else {
         return;
     };
@@ -619,6 +622,7 @@ fn bar_auto(
         auto,
         pos,
         step / (hi - lo),
+        None,
     )? {
         AutoSlider::Auto(true) => Some(0.0),
         AutoSlider::Auto(false) => Some(((lo + hi) / 2.0 / step).round() * step),

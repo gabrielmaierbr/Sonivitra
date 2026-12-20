@@ -1,6 +1,7 @@
 //! Página Letras: fontes, fonte do texto, romanização, dicionários e
 //! créditos.
 
+use crate::settings::modules::common::standard;
 use sonivitra_render::Rect;
 
 use crate::i18n::Strings;
@@ -67,6 +68,7 @@ pub(crate) fn page_lyrics(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
             off as f32 / 1000.0,
             (lo as f32 / 1000.0, hi as f32 / 1000.0),
             0.1,
+            0.0,
         ) {
             model.config.lyrics.offset_ms = ((v * 10.0).round() * 100.0) as i32;
             p.changed();
@@ -283,6 +285,7 @@ fn defaults_section(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
             &format!("{:.0}%", amount * 100.0),
             amount,
             0.05,
+            standard().lyrics().blur_amount,
         ) {
             model.config.lyrics.blur_amount = ((v * 20.0).round() / 20.0).max(0.05);
             p.changed();

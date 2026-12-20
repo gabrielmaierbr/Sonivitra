@@ -40,6 +40,7 @@ pub(crate) fn element_colors(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, in
         "colors.elements",
         s.get("colors.custom_title"),
         &values,
+        true,
     ) {
         return;
     }
@@ -74,7 +75,8 @@ fn has_part(w: &sonivitra_storage::WidgetConfig, key: &str) -> bool {
 }
 
 /// Cabeçalho de um compartimento de cores: o resumo das escolhidas e uma
-/// seta. Clicar abre ou recolhe; devolve se está aberto.
+/// seta. Clicar abre ou recolhe; devolve se está aberto. Com `summary`, diz
+/// quantas são próprias.
 pub(crate) fn color_group(
     ui: &mut Ui,
     p: &mut PageCtx,
@@ -82,13 +84,16 @@ pub(crate) fn color_group(
     key: &str,
     title: &str,
     values: &[String],
+    summary: bool,
 ) -> bool {
     let custom: Vec<sonivitra_render::Color> = values
         .iter()
         .filter_map(|v| sonivitra_storage::parse_hex(v))
         .map(|(r, g, b)| sonivitra_render::Color::rgba(r, g, b, 1.0))
         .collect();
-    let summary = if custom.is_empty() {
+    let summary = if !summary {
+        String::new()
+    } else if custom.is_empty() {
         s.get("colors.all_auto").to_string()
     } else if custom.len() == 1 {
         s.get("colors.custom_one").to_string()

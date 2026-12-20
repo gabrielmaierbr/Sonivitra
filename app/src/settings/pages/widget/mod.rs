@@ -156,13 +156,13 @@ pub(crate) fn page_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u3
     };
     let name = model.config.widgets[index].name.clone();
     let mut parents = vec![root, name.as_str()];
-    if part.in_style() {
-        parents.push(s.get(Part::Style.title_key_in(island)));
+    if let Some(parent) = part.parent() {
+        parents.push(s.get(parent.title_key_in(island)));
     }
     match crumbs(ui, p, &parents, s.get(part.title_key_in(island))) {
         Some(0) => *p.target = Some(root_page),
         Some(1) => *p.target = Some(home),
-        Some(_) => *p.target = Some(Page::Part(wid, Part::Style)),
+        Some(_) => *p.target = part.parent().map(|up| Page::Part(wid, up)),
         None => {}
     }
     let config = model.config.widgets[index].clone();
@@ -177,7 +177,12 @@ pub(crate) fn page_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u3
     }
     use crate::settings::pages::island as isl;
     match part {
-        Part::IslandCollapsed => isl::collapsed_settings(ui, p, model, index),
+        Part::IslandCollapsed
+        | Part::IslandPlace
+        | Part::IslandCover
+        | Part::IslandSpectrum
+        | Part::IslandLyrics
+        | Part::IslandColors => isl::collapsed_settings(ui, p, model, index, part),
         Part::IslandBehavior => {
             isl::behavior_settings(ui, p, model, index);
             // A bolha se arrasta: pode travar. A linha cuida sozinha dos cliques.

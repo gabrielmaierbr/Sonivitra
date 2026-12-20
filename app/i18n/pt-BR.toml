@@ -376,7 +376,7 @@
 "island.mode.line" = "Linha"
 "island.mode.bubble" = "Bolha (só a capa)"
 "island.color.title" = "Cor"
-"island.color.desc" = "Preto puro fica bom em telas OLED"
+"island.color.desc" = ""
 "island.color.black" = "Preto"
 "island.color.cover" = "Cores da capa"
 "island.size" = "Tamanho da capa"
@@ -438,7 +438,7 @@
 "section.screen" = "Na tela"
 "section.mouse" = "Mouse"
 "section.music" = "Pausa"
-"island.place" = "Formato e lugar"
+"island.place" = "Lugar e tamanho"
 "island.open_close" = "Abrir e fechar"
 "island.fullscreen_section" = "Esconder"
 
@@ -696,8 +696,6 @@
 
 "island.add" = "Adicionar ilha"
 "island.name_n" = "Ilha dinâmica {n}"
-"island.name_desc" = "Para reconhecer esta ilha quando houver mais de uma"
-"island.on_desc" = "Desligada, ela some da tela, mas as opções ficam guardadas"
 "island.gap" = "Distância da borda da tela"
 "island.remove" = "Remover ilha"
 "island.remove_desc" = "Apaga esta ilha e todas as opções dela"
