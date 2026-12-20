@@ -21,7 +21,7 @@ pub(super) const OPTIONS: &[(&str, &[&str])] = &[
     ("BUTTONS_STYLE", &crate::design::BUTTON_STYLES),
     ("ISLAND_MODE", &crate::ISLAND_MODES),
     ("ISLAND_ANIM", &crate::ISLAND_ANIMS),
-    ("ISLAND_POSITION", &crate::ISLAND_POSITIONS),
+    ("ISLAND_POSITION", &crate::ISLAND_POSITIONS_READ),
     ("ISLAND_COLOR", &crate::ISLAND_COLORS),
     ("ISLAND_SPECTRUM_STYLE", &crate::ISLAND_SPECTRUM_STYLES),
     ("ISLAND_COVER_SHAPE", &crate::ISLAND_COVER_SHAPES),

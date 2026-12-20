@@ -96,21 +96,6 @@ pub(crate) fn lyrics_options(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, in
         }
         p.changed();
     }
-    let fx = model.config.widgets[index].design.effects.lyrics.clone();
-    if by_word
-        && own.word_sync != "off"
-        && let Some(e) = crate::settings::modules::color::fx_colors(
-            ui,
-            p,
-            s,
-            "fx.lyrics",
-            fx.as_ref(),
-            &sonivitra_storage::effects::LYRICS,
-        )
-    {
-        model.config.widgets[index].design.effects.lyrics = Some(e);
-        p.changed();
-    }
     let modes = sonivitra_storage::LYRICS_GAPS;
     let options: Vec<String> = modes
         .iter()
@@ -167,5 +152,33 @@ pub(crate) fn lyrics_options(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, in
                 ((v * 20.0).round() / 20.0).max(0.05);
             p.changed();
         }
+    }
+}
+
+/// Cor do efeito de letra dos componentes, na página Cores: só com o efeito
+/// à mostra (letra ligada, por sílaba e com um efeito que tem cor).
+pub(crate) fn lyrics_fx_color(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    let s = model.strings;
+    let w = &model.config.widgets[index];
+    let wp = &w.placement;
+    let shown = model.config.lyrics.enabled
+        && w.shows_lyrics()
+        && (!wp.on_taskbar() || wp.taskbar_lyrics_words)
+        && model.config.lyrics_of(w).word_sync != "off";
+    let fx = w.design.effects.lyrics.clone().filter(|_| shown);
+    let Some(fx) = fx.filter(|e| sonivitra_storage::effects::colors_used(&e.style) > 0) else {
+        return;
+    };
+    crate::settings::modules::heading::section(ui, p, s.get("words.title"));
+    if let Some(e) = crate::settings::modules::color::fx_colors(
+        ui,
+        p,
+        s,
+        "fx.lyrics",
+        Some(&fx),
+        &sonivitra_storage::effects::LYRICS,
+    ) {
+        model.config.widgets[index].design.effects.lyrics = Some(e);
+        p.changed();
     }
 }

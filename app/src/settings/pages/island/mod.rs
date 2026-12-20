@@ -65,7 +65,7 @@ pub(crate) fn page_island(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         && (islands.is_empty()
             || model
                 .config
-                .free_island_spot(u32::MAX, None, false)
+                .free_island_spot(u32::MAX, None, &standard().island, None)
                 .is_some());
     let add = page_header(
         ui,
@@ -554,21 +554,28 @@ fn place_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize)
     let isl = model.config.widgets[index].island.clone();
     if !isl.bubble_free() {
         let monitor = model.config.widgets[index].placement.monitor.clone();
+        let free = |spot: &str| {
+            model
+                .config
+                .free_island_spot(wid, monitor.as_deref(), &isl, Some(spot))
+        };
+        // Cheia é a borda sem vaga nem no meio nem nas pontas.
         let taken: Vec<&str> = sonivitra_storage::ISLAND_POSITIONS
             .into_iter()
-            .filter(|spot| {
-                model
-                    .config
-                    .island_spot_taken(wid, monitor.as_deref(), spot)
-            })
+            .filter(|spot| *spot != isl.position && free(spot).is_none())
             .collect();
         // O notch é preso em cima ou embaixo.
         let blocked: Vec<&str> = sonivitra_storage::ISLAND_POSITIONS
             .into_iter()
             .filter(|spot| isl.needs_edge() && sonivitra_storage::Island::on_side(spot))
             .collect();
-        if let Some(spot) = position_picker(ui, p, s, &isl.position, &taken, &blocked) {
-            model.config.widgets[index].island.move_to(spot);
+        // A marca anda na borda com o deslocamento.
+        let (lo, hi) = crate::instance::island::geometry::free_travel(model.config, wid);
+        let slide = isl.slide.clamp(lo, hi);
+        let along = slide / hi.max(-lo).max(1.0);
+        let picked = position_picker(ui, p, s, (&isl.position, along), &taken, &blocked);
+        if let Some(lane) = picked.and_then(free) {
+            model.config.widgets[index].island.place(lane);
             p.changed();
         }
     }
@@ -634,7 +641,12 @@ fn place_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize)
         ) {
             // Arrastando perto do lugar de origem, volta para ele.
             let near = v.abs() < (hi - lo) * 0.012 && (v - now).abs() > 1.5;
-            model.config.widgets[index].island.slide = if near { 0.0 } else { v };
+            let w = &mut model.config.widgets[index];
+            w.island.slide = if near {
+                0.0
+            } else {
+                crate::instance::island::geometry::kept_slide(w, v)
+            };
             p.changed();
         }
     }

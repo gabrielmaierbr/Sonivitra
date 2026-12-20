@@ -140,7 +140,7 @@ pub(super) fn paint_nav(
             icon::EXTRAS,
             s.get("extras.title"),
             Page::Extras,
-            page == Page::Extras,
+            matches!(page, Page::Extras | Page::Water),
         ),
         (
             "nav.general",

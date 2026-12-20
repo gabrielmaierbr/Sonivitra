@@ -103,6 +103,8 @@ enum Page {
     Lyrics,
     Hotkeys,
     Extras,
+    /// Lembrete para beber água, aberto de Extras.
+    Water,
     General,
     Donate,
     About,
@@ -113,7 +115,7 @@ impl Page {
     /// lado a troca de página anda.
     fn depth(self) -> i32 {
         match self {
-            Page::Widget(_) | Page::IslandOne(_) | Page::ObsOne(_) => 1,
+            Page::Widget(_) | Page::IslandOne(_) | Page::ObsOne(_) | Page::Water => 1,
             Page::Part(_, part) if part.parent().is_some() => 3,
             Page::Part(..) => 2,
             Page::Editor(_) | Page::Styles(..) => 3,
@@ -625,6 +627,7 @@ impl Settings {
             Page::Lyrics => page_lyrics(&mut ui, &mut page, model),
             Page::Hotkeys => page_hotkeys(&mut ui, &mut page, model),
             Page::Extras => page_extras(&mut ui, &mut page, model),
+            Page::Water => pages::extras::page_water(&mut ui, &mut page, model),
             Page::Donate => page_donate(&mut ui, &mut page, model),
             Page::General => page_general(&mut ui, &mut page, model),
             Page::About => page_about(&mut ui, &mut page, model, self.logo.as_ref()),
@@ -707,6 +710,7 @@ impl Settings {
                 Page::Part(wid, part) => target = Some(part.back(model.config, wid)),
                 Page::IslandOne(_) => target = Some(Page::Island),
                 Page::ObsOne(_) => target = Some(Page::Obs),
+                Page::Water => target = Some(Page::Extras),
                 Page::Editor(wid) => target = Some(self.editor.back_to(wid)),
                 Page::Styles(wid, look) => {
                     target = Some(pages::styles::styles_back(model.config, wid, look))

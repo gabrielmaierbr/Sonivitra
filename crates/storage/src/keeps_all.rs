@@ -246,7 +246,7 @@ fn changed(surface: &str) -> WidgetConfig {
             bubble_ring: true,
             bubble_dock: "notch".into(),
             bubble_open: "left".into(),
-            position: "bottom_left".into(),
+            position: "bottom".into(),
             idle: "hide".into(),
             idle_seconds: 17.0,
             click_through: true,

@@ -60,10 +60,11 @@ pub(crate) fn merge_island(
     // Os estilos são feitos para uma borda: em pé na lateral, ela continua lá
     // (se o formato do estilo existe ali).
     let stays = keep.vertical() && new.mode == "line";
-    let (position, slide) = if stays || new.position == keep.position {
+    let same = new.position == keep.position && new.slide == 0.0;
+    let (position, slide) = if stays || same {
         (keep.position.clone(), keep.slide)
     } else {
-        (new.position.clone(), 0.0)
+        (new.position.clone(), new.slide)
     };
     sonivitra_storage::Island {
         position,

@@ -1,13 +1,14 @@
-//! Página Extras: cafeína (a tela não apaga) e lembrete para beber água.
+//! Página Extras: cafeína (a tela não apaga) e o lembrete para beber água,
+//! que tem a página dele.
 
 use sonivitra_render::Rect;
 use sonivitra_storage::WATER_MINUTES;
 
-use crate::settings::modules::card::{block_card, setting_card};
-use crate::settings::modules::heading::{page_header, section};
+use crate::settings::modules::card::{block_card, nav_card, setting_card};
+use crate::settings::modules::heading::{crumbs, page_header};
 use crate::settings::modules::toggle::toggle_setting;
 use crate::settings::ui::{Ui, icon, id};
-use crate::settings::{Model, PageCtx};
+use crate::settings::{Model, Page, PageCtx};
 
 /// Altura da prévia da imagem.
 const PICTURE_H: f32 = 168.0;
@@ -32,13 +33,24 @@ pub(crate) fn page_extras(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         p.changed();
     }
 
-    section(ui, p, s.get("water.section"));
+    if nav_card(ui, p, "water", icon::DROP, s.get("water.title"), "") {
+        *p.target = Some(Page::Water);
+    }
+}
+
+/// Lembrete para beber água: ligar, de quanto em quanto tempo e como é a
+/// notificação.
+pub(crate) fn page_water(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
+    let s = model.strings;
+    if crumbs(ui, p, &[s.get("extras.title")], s.get("water.title")).is_some() {
+        *p.target = Some(Page::Extras);
+    }
     if let Some(v) = toggle_setting(
         ui,
         p,
         "water",
         icon::DROP,
-        s.get("water.title"),
+        s.get("water.on"),
         s.get("water.desc"),
         model.config.extras.water.enabled,
     ) {

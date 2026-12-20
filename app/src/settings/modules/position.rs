@@ -15,7 +15,7 @@ pub(crate) fn position_picker(
     ui: &mut Ui,
     p: &mut PageCtx,
     s: &Strings,
-    current: &str,
+    (current, along): (&str, f32),
     taken: &[&str],
     blocked: &[&str],
 ) -> Option<&'static str> {
@@ -41,7 +41,7 @@ pub(crate) fn position_picker(
     let stand = Rect::new(screen.x + mw / 2.0 - 24.0, screen.bottom() + 4.0, 48.0, 5.0);
     ui.frame.fill_round_rect(stand, 2.5, t.control_stroke);
     // Cada lugar: o desenho (marca na borda) e a área de clique, maior.
-    let (e, long, corner) = (7.0, 52.0, 20.0);
+    let (e, long) = (7.0, 52.0);
     let (l, r, top, bot) = (
         screen.x + e,
         screen.right() - e,
@@ -54,17 +54,20 @@ pub(crate) fn position_picker(
             "top" => Rect::new(cx - long / 2.0, top, long, 8.0),
             "bottom" => Rect::new(cx - long / 2.0, bot - 8.0, long, 8.0),
             "left" => Rect::new(l, cy - long / 2.0, 8.0, long),
-            "right" => Rect::new(r - 8.0, cy - long / 2.0, 8.0, long),
-            "top_left" => Rect::new(l, top, corner, 8.0),
-            "top_right" => Rect::new(r - corner, top, corner, 8.0),
-            "bottom_left" => Rect::new(l, bot - 8.0, corner, 8.0),
-            _ => Rect::new(r - corner, bot - 8.0, corner, 8.0),
+            _ => Rect::new(r - 8.0, cy - long / 2.0, 8.0, long),
         }
     };
     let mut picked = None;
     let mut hovered_name = None;
     for name in sonivitra_storage::ISLAND_POSITIONS {
-        let mark = spot(name);
+        let mut mark = spot(name);
+        if name == current {
+            if sonivitra_storage::Island::on_side(name) {
+                mark.y += along * (bot - top - long) / 2.0;
+            } else {
+                mark.x += along * (r - l - long) / 2.0;
+            }
+        }
         let hit = Rect::new(mark.x - 10.0, mark.y - 10.0, mark.w + 20.0, mark.h + 20.0);
         let busy = taken.contains(&name);
         let off = blocked.contains(&name);

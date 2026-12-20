@@ -535,18 +535,19 @@ impl Previews {
         let (w, h) = (lw * k, lh * k);
         let notch = isl.notch();
         let pos = isl.position.as_str();
+        let (_, at_right) = isl.at_sides();
         let side = if notch {
             28.0
-        } else if turn != 0.0 && pos.ends_with("right") {
-            // Em pé na direita, fora do botão de fixar a prévia.
+        } else if at_right {
+            // Na direita, fora do botão de fixar a prévia.
             52.0
         } else {
             16.0
         };
         let gap = if notch { 0.0 } else { 6.0 * k };
-        let x = if isl.bubble_free() || !(pos.ends_with("left") || pos.ends_with("right")) {
+        let x = if isl.bubble_free() || !sonivitra_storage::Island::on_side(pos) {
             area.x + (area.w - w) / 2.0
-        } else if pos.ends_with("left") {
+        } else if pos == "left" {
             area.x + side
         } else {
             area.right() - w - side

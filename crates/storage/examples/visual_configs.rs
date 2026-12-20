@@ -37,6 +37,7 @@ fn island(mode: &str, open: bool, position: &str) -> WidgetConfig {
     let i = &mut w.island;
     i.mode = mode.into();
     i.position = position.into();
+    i.sanitize();
     i.open = if open { "always" } else { "hover" }.into();
     i.cover = true;
     i.spectrum = true;

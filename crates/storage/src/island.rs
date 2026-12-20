@@ -192,8 +192,12 @@ pub const ISLAND_OPACITY: (f32, f32) = (0.1, 1.0);
 /// Cores da ilha (`style` = a cor de fundo escolhida no widget, que é a do
 /// estilo pronto).
 pub const ISLAND_COLORS: [&str; 5] = ["black", "style", "cover", "accent", "wallpaper"];
-/// Lugares da ilha na tela.
-pub const ISLAND_POSITIONS: [&str; 8] = [
+/// Lugares da ilha na tela: o meio de cada borda. Ao longo dela, vale o
+/// deslocamento ([`Island::slide`]).
+pub const ISLAND_POSITIONS: [&str; 4] = ["top", "bottom", "left", "right"];
+/// Os lugares aceitos em arquivos: os cantos de antes viram a borda com a
+/// ilha encostada na ponta (ver [`Island::sanitize`]).
+pub const ISLAND_POSITIONS_READ: [&str; 8] = [
     "top",
     "bottom",
     "left",
@@ -203,6 +207,8 @@ pub const ISLAND_POSITIONS: [&str; 8] = [
     "bottom_left",
     "bottom_right",
 ];
+/// Onde uma ilha que chega procura vaga numa borda: no meio e nas pontas.
+const LANES: [f32; 3] = [0.0, ISLAND_SLIDE.0, ISLAND_SLIDE.1];
 /// Sem música: como fica, e depois de quanto tempo (s).
 pub const ISLAND_IDLES: [&str; 3] = ["keep", "shrink", "hide"];
 pub const ISLAND_IDLE_SECONDS: (f32, f32) = (1.0, 60.0);
@@ -391,6 +397,63 @@ impl Island {
         }
     }
 
+    /// Vai para `position`, na vaga `slide` dela.
+    pub fn place(&mut self, (position, slide): (&str, f32)) {
+        self.position = position.into();
+        self.slide = slide;
+    }
+
+    /// Encostada no começo (esquerda ou em cima) e no fim da borda: no
+    /// limite do deslocamento, ela fica na ponta em qualquer monitor e
+    /// tamanho.
+    pub fn at_ends(&self) -> (bool, bool) {
+        (self.slide <= ISLAND_SLIDE.0, self.slide >= ISLAND_SLIDE.1)
+    }
+
+    /// Presa no lado esquerdo e no direito da tela.
+    pub fn at_sides(&self) -> (bool, bool) {
+        if Self::on_side(&self.position) {
+            (self.position == "left", self.position == "right")
+        } else {
+            self.at_ends()
+        }
+    }
+
+    /// Presa em cima e embaixo.
+    pub fn at_top_bottom(&self) -> (bool, bool) {
+        if Self::on_side(&self.position) {
+            self.at_ends()
+        } else {
+            (self.position == "top", self.position == "bottom")
+        }
+    }
+
+    /// Comprimento ao longo da borda em que está, com a escala.
+    fn along(&self) -> f32 {
+        let (w, h) = self.collapsed_size();
+        let side = Self::on_side(&self.position);
+        self.scale * if side == self.vertical() { w } else { h }
+    }
+
+    /// Esta e `other`, no mesmo monitor, ficariam uma em cima da outra.
+    pub(crate) fn clashes(&self, other: &Self) -> bool {
+        let apart = (self.slide * self.scale - other.slide * other.scale).abs();
+        !self.bubble_free()
+            && !other.bubble_free()
+            && self.position == other.position
+            && apart < (self.along() + other.along()) / 4.0
+    }
+
+    /// As vagas em que esta ilha pode procurar lugar: o meio das bordas
+    /// antes das pontas.
+    pub(crate) fn lanes(&self) -> impl Iterator<Item = (&'static str, f32)> {
+        let edge = self.needs_edge();
+        LANES
+            .into_iter()
+            .flat_map(|slide| ISLAND_POSITIONS.into_iter().map(move |p| (p, slide)))
+            .filter(move |(p, _)| !edge || !Self::on_side(p))
+    }
+
     /// Presa à borda de cima ou de baixo: não tem forma para os lados.
     pub fn needs_edge(&self) -> bool {
         self.mode == "notch" || (self.bubble() && self.bubble_dock == "notch")
@@ -509,6 +572,15 @@ impl Island {
         }
         if !ISLAND_OPENS.contains(&self.open.as_str()) {
             self.open = d.open;
+        }
+        if let Some((edge, end)) = self.position.split_once('_') {
+            // Canto de antes: a ponta da borda.
+            let slide = match end {
+                "left" => ISLAND_SLIDE.0,
+                _ => ISLAND_SLIDE.1,
+            };
+            self.position = edge.to_string();
+            self.slide = slide;
         }
         if !ISLAND_POSITIONS.contains(&self.position.as_str()) {
             self.position = d.position.clone();
