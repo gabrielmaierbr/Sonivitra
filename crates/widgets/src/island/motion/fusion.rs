@@ -20,9 +20,13 @@ pub(super) fn paint(p: &Paint) {
         return;
     }
     let f = p.from;
-    let r = f.h / 2.0;
+    let r = f.w.min(f.h) / 2.0;
     let out = (std::f32::consts::PI * join).sin();
-    let cx = f.right() - r + r * 1.6 * out;
-    p.frame
-        .fill_circle(cx, f.y + r, r * (0.6 + 0.4 * out), p.fill);
+    // Em pé, a ponta é a de baixo.
+    let (cx, cy) = if f.h > f.w {
+        (f.x + r, f.bottom() - r + r * 1.6 * out)
+    } else {
+        (f.right() - r + r * 1.6 * out, f.y + r)
+    };
+    p.frame.fill_circle(cx, cy, r * (0.6 + 0.4 * out), p.fill);
 }

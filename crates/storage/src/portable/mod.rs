@@ -444,6 +444,10 @@ fn literal(s: &str, ty: Ty, max: usize) -> Option<Lit> {
         }
         Ty::U32 => None,
         Ty::F32 => decimal(s).map(Lit::F32),
+        Ty::Signed => match s.strip_prefix('-') {
+            Some(n) => decimal(n).map(|n| Lit::F32(-n)),
+            None => decimal(s).map(Lit::F32),
+        },
         Ty::Pair | Ty::Rect => {
             let a = s
                 .strip_prefix('[')?

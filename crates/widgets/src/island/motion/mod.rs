@@ -241,9 +241,18 @@ mod tests {
 
     #[test]
     fn comeca_na_ilha_e_termina_no_widget() {
-        let from = Rect::new(100.0, 8.0, 300.0, 36.0);
-        let card = Rect::new(60.0, 4.0, 380.0, 150.0);
-        for m in all() {
+        // Deitada em cima e em pé na esquerda.
+        let places = [
+            (
+                Rect::new(100.0, 8.0, 300.0, 36.0),
+                Rect::new(60.0, 4.0, 380.0, 150.0),
+            ),
+            (
+                Rect::new(5.0, 100.0, 30.0, 240.0),
+                Rect::new(5.0, 145.0, 380.0, 150.0),
+            ),
+        ];
+        for (m, (from, card)) in all().into_iter().flat_map(|m| places.map(|p| (m, p))) {
             let f = m.frame(0.0, from, card, 18.0, 28.0);
             assert_eq!(f.content, 0.0, "{:?}", m.style);
             if f.morph {

@@ -32,7 +32,7 @@ Electron. Available in **English**, **Spanish** and **Brazilian Portuguese**.
 | | |
 |---|---|
 | **Spectrum** | Up to 128 bars from the app's own audio, in seven styles (bars, mirrored, curve, blocks, dots, wave and line), with peaks, adjustable sensitivity and a ring around a round cover. |
-| **Dynamic island** | A pill at the top or in a corner of the screen with the cover, the spectrum and the line being sung; it opens into a full widget on hover, click or track change. Several islands, each with its own place and look. |
+| **Dynamic island** | A pill at the top or in a corner of the screen with the cover, the spectrum and the line being sung; it opens into a full widget on hover, click or track change. Slide it along the edge, or stand it upright on the left or right side, reading down or up. Several islands, each with its own place and look. |
 | **OBS** | Transparent windows made for OBS window capture, kept off your screen, each with its own style, size and frame rate. |
 | **Extras** | Keep the screen awake (caffeine) and a drink-water reminder through Windows notifications, with your own picture and interval. |
 | **Styles** | A gallery of ready-made styles (including Catppuccin in its four flavors), your own saved styles, and styles shared as `.rs` files. |

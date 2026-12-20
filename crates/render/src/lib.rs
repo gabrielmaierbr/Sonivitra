@@ -1159,7 +1159,12 @@ impl Frame<'_> {
         unsafe {
             let mut before = windows_numerics::Matrix3x2::identity();
             self.dc.GetTransform(&mut before);
-            let (s, c) = degrees.to_radians().sin_cos();
+            // Os quartos de volta são exatos: o texto em pé fica nítido.
+            let (s, c) = match degrees {
+                90.0 => (1.0, 0.0),
+                -90.0 => (-1.0, 0.0),
+                _ => degrees.to_radians().sin_cos(),
+            };
             // Gira em volta do centro: leva o centro à origem, gira, volta.
             let rot = windows_numerics::Matrix3x2 {
                 m11: c,

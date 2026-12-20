@@ -474,14 +474,27 @@ impl Previews {
             palette.placeholder = sonivitra_render::Color::rgba(r, g, b, 1.0);
         }
         let (lw, lh) = isl.collapsed_size();
+        let turn = isl.turn_degrees();
+        let (lw, lh) = if turn == 0.0 { (lw, lh) } else { (lh, lw) };
         // Ampliada, mas sem passar de uma boa parte da prévia.
         // A bolha já é grande: cresce menos.
         let most = if isl.bubble() { 1.3 } else { 2.0 };
-        let k = (area.w * 0.72 / lw).min(area.h * 0.5 / lh).clamp(0.3, most);
+        // Em pé, ela pode ocupar quase toda a altura.
+        let tall = if turn == 0.0 { 0.5 } else { 0.86 };
+        let k = (area.w * 0.72 / lw)
+            .min(area.h * tall / lh)
+            .clamp(0.3, most);
         let (w, h) = (lw * k, lh * k);
         let notch = isl.notch();
         let pos = isl.position.as_str();
-        let side = if notch { 28.0 } else { 16.0 };
+        let side = if notch {
+            28.0
+        } else if turn != 0.0 && pos == "right" {
+            // Em pé na direita, fora do botão de fixar a prévia.
+            52.0
+        } else {
+            16.0
+        };
         let gap = if notch { 0.0 } else { 6.0 * k };
         let x = if isl.bubble_free() || !(pos.ends_with("left") || pos.ends_with("right")) {
             area.x + (area.w - w) / 2.0
@@ -498,6 +511,17 @@ impl Previews {
             area.bottom() - h - gap
         } else {
             area.y + (area.h - h) / 2.0
+        };
+        // O deslocamento, na proporção de uma tela comum.
+        let nudge = |v: f32, by: f32, lo: f32, hi: f32| (v + by).clamp(lo.min(v), hi.max(v));
+        let (x, y) = if isl.bubble_free() || isl.slide == 0.0 {
+            (x, y)
+        } else if sonivitra_storage::Island::on_side(pos) {
+            let by = isl.slide * area.h / 1080.0;
+            (x, nudge(y, by, area.y + 6.0, area.bottom() - h - 6.0))
+        } else {
+            let by = isl.slide * area.w / 1920.0;
+            (nudge(x, by, area.x + side, area.right() - w - side), y)
         };
         // Desenha no tamanho de verdade, ampliado pela transformação.
         let rect = Rect::new(0.0, 0.0, lw, lh);
@@ -557,30 +581,39 @@ impl Previews {
             cover_size: isl.cover_size,
             angle: 0.0,
         };
+        let (mx, my) = c.middle();
+        let c = c.turned(turn);
         let fill = if isl.bubble() && !notch {
             line
         } else {
             line.with_alpha(0.0)
         };
-        island::paint_collapsed(frame, &palette, &now, &self.levels, &c, fill, 1.0);
-        if isl.tall() && isl.line_text {
-            view.paint_strip_text(
-                frame,
-                &palette,
-                &now,
-                island::live_text_rect(&c),
-                1.0,
-                island::StripText {
-                    center: isl.line_center,
-                    whole: isl.line_middle.then_some(rect),
-                    playing: true,
-                    words: if sung {
-                        sonivitra_widgets::widget::WordSync::On
-                    } else {
-                        sonivitra_widgets::widget::WordSync::Off
+        let inside = || {
+            island::paint_collapsed(frame, &palette, &now, &self.levels, &c, fill, 1.0);
+            if isl.tall() && isl.line_text {
+                view.paint_strip_text(
+                    frame,
+                    &palette,
+                    &now,
+                    island::live_text_rect(&c),
+                    1.0,
+                    island::StripText {
+                        center: isl.line_center,
+                        whole: isl.line_middle.then_some(c.rect),
+                        playing: true,
+                        words: if sung {
+                            sonivitra_widgets::widget::WordSync::On
+                        } else {
+                            sonivitra_widgets::widget::WordSync::Off
+                        },
                     },
-                },
-            );
+                );
+            }
+        };
+        if turn == 0.0 {
+            inside();
+        } else {
+            frame.rotated(turn, mx, my, inside);
         }
         frame.reset_transform();
         frame.pop_clip();

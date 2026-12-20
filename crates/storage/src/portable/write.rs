@@ -143,6 +143,8 @@ pub fn export(
 fn plain_behavior(i: &Island) -> bool {
     let d = Island::default();
     i.gap == d.gap
+        && i.slide == d.slide
+        && i.turn == d.turn
         && i.shift == d.shift
         && i.click_through == d.click_through
         && i.bubble_center == d.bubble_center
@@ -268,6 +270,8 @@ fn write_all(
             "ISLAND_SPECTRUM_SENSITIVITY" => island.is_none_or(|i| i.spectrum_sensitivity == 1.0),
             "ISLAND_SPECTRUM_LEFT" => !island.is_some_and(|i| i.spectrum_left),
             "ISLAND_LINE_MIDDLE" => !island.is_some_and(|i| i.line_middle),
+            "ISLAND_SLIDE" => island.is_none_or(|i| i.slide == 0.0),
+            "ISLAND_TURN" => island.is_none_or(|i| i.turn == "none"),
             "ISLAND_HEIGHT" => !island.is_some_and(|i| i.height > 0.0),
             _ => false,
         };
@@ -337,6 +341,11 @@ fn write_all(
                 Ty::Bool => value.and_then(Value::as_bool).unwrap_or(false).to_string(),
                 Ty::U32 => (fit_number(key, as_f32(value)).round() as u32).to_string(),
                 Ty::F32 => decimal(fit_number(key, as_f32(value))),
+                Ty::Signed => {
+                    let n = fit_number(key, as_f32(value));
+                    let sign = if n < 0.0 { "-" } else { "" };
+                    format!("{sign}{}", decimal(n.abs()))
+                }
                 Ty::Str => {
                     let mut s = clean(value.and_then(Value::as_str).unwrap_or(""), 256);
                     // O programa guarda o progresso em linha como vazio.

@@ -46,6 +46,31 @@ pub struct Collapsed {
     pub angle: f32,
 }
 
+impl Collapsed {
+    /// A linha em pé: `rect` é como ela fica na tela; devolve a mesma linha
+    /// deitada, para desenhar girada `degrees` em volta do meio
+    /// ([`Frame::rotated`]). A capa continua em pé, e o que fica à esquerda
+    /// vai para cima nos dois sentidos de leitura.
+    pub fn turned(mut self, degrees: f32) -> Self {
+        if degrees != 0.0 {
+            let r = self.rect;
+            self.rect = Rect::new(r.x + (r.w - r.h) / 2.0, r.y + (r.h - r.w) / 2.0, r.h, r.w);
+            self.angle -= degrees;
+            if degrees < 0.0 {
+                self.cover_right = !self.cover_right;
+                self.spectrum_left = !self.spectrum_left;
+            }
+        }
+        self
+    }
+
+    /// Meio da linha: em volta dele ela gira.
+    pub fn middle(&self) -> (f32, f32) {
+        let r = self.rect;
+        (r.x + r.w / 2.0, r.y + r.h / 2.0)
+    }
+}
+
 /// O espectro pequeno da linha recolhida.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LineSpectrum {
@@ -352,7 +377,8 @@ pub fn open_frame(
     match anim {
         "unfold" => {
             // Primeiro a largura, depois a altura.
-            let tw = (tt / 0.55).min(1.08);
+            // Só a mola passa do tamanho; parada, é o do widget.
+            let tw = (tt / 0.55).min(tt.max(1.0));
             let th = ((tt - 0.3) / 0.7).clamp(0.0, 1.08);
             let l = |a: f32, b: f32, k: f32| a + (b - a) * k;
             let rect = Rect::new(
@@ -385,7 +411,8 @@ pub fn open_frame(
         }
         "drop" => {
             // O contrário de desdobrar: primeiro a altura, depois a largura.
-            let th = (tt / 0.55).min(1.08);
+            // Só a mola passa do tamanho; parada, é o do widget.
+            let th = (tt / 0.55).min(tt.max(1.0));
             let tw = ((tt - 0.3) / 0.7).clamp(0.0, 1.08);
             let l = |a: f32, b: f32, k: f32| a + (b - a) * k;
             let rect = Rect::new(
@@ -455,7 +482,7 @@ pub fn open_frame(
             // Uma cápsula estreita desce da ilha até a altura do widget e só
             // então abre para os lados (com um pouco de sobra).
             let (cx, top) = (from.x + from.w / 2.0, from.y);
-            let narrow = from.h.max(card.w * 0.22).min(card.w);
+            let narrow = from.w.min(from.h).max(card.w * 0.22).min(card.w);
             // Antes, a ilha se recolhe na cápsula.
             let pinch = smoothstep(ramp(0.0, 0.2));
             let narrow = from.w + (narrow - from.w) * pinch;
@@ -490,20 +517,23 @@ pub fn open_frame(
                 (card.x + card.w / 2.0, card.y + card.h / 2.0),
             );
             let grow = smoothstep(ramp(0.12, 0.6));
-            let side = from.h + (card.h - from.h) * grow;
+            let dot = from.w.min(from.h);
+            let side = dot + (card.h - dot) * grow;
             let widen = ramp(0.5, 1.0);
             let widen = 1.0 - (1.0 - widen).powi(3);
             // Antes, a ilha se recolhe no círculo.
             let pinch = smoothstep(ramp(0.0, 0.2));
             let side0 = from.w + (side - from.w) * pinch;
             let w = side0 + (card.w - side0) * widen;
+            // Em pé, é a altura que se recolhe.
+            let h = side + (from.h - dot) * (1.0 - pinch);
             let (x, y) = (ic.0 + (cc.0 - ic.0) * grow, ic.1 + (cc.1 - ic.1) * grow);
             // Sai dos cantos da ilha recolhida e vira o círculo.
             let round = from_radius + (w.min(side) / 2.0 - from_radius) * pinch;
             riding(
                 OpenFrame {
                     morph: true,
-                    rect: Rect::new(x - w / 2.0, y - side / 2.0, w.max(1.0), side.max(1.0)),
+                    rect: Rect::new(x - w / 2.0, y - h / 2.0, w.max(1.0), h.max(1.0)),
                     radius: round + (card_radius - round) * ramp(0.75, 1.0),
                     fill: 1.0,
                     content: ramp(0.6, 0.95),
@@ -682,9 +712,19 @@ mod tests {
 
     #[test]
     fn fechada_nenhuma_animacao_passa_da_linha() {
-        let from = Rect::new(100.0, 8.0, 300.0, 36.0);
-        let card = Rect::new(60.0, 4.0, 380.0, 150.0);
-        for anim in sonivitra_storage::ISLAND_ANIMS {
+        let flat = (
+            Rect::new(100.0, 8.0, 300.0, 36.0),
+            Rect::new(60.0, 4.0, 380.0, 150.0),
+        );
+        // Em pé, na esquerda.
+        let tall = (
+            Rect::new(5.0, 100.0, 30.0, 240.0),
+            Rect::new(5.0, 145.0, 380.0, 150.0),
+        );
+        for (anim, (from, card)) in sonivitra_storage::ISLAND_ANIMS
+            .into_iter()
+            .flat_map(|a| [(a, flat), (a, tall)])
+        {
             let f = open_frame(anim, 0.0, from, card, 18.0, 28.0);
             assert_eq!(f.content, 0.0, "{anim}");
             // O fundo do widget, se aparece, é a própria linha.
@@ -698,7 +738,44 @@ mod tests {
                     "{anim}: {r:?}"
                 );
             }
+            let r = open_frame(anim, 1.0, from, card, 15.0, 28.0).rect;
+            assert!(
+                (r.x - card.x).abs() < 0.5 && (r.h - card.h).abs() < 0.5,
+                "{anim}: {r:?}"
+            );
         }
+    }
+
+    #[test]
+    fn em_pe_a_capa_fica_em_cima_nos_dois_sentidos() {
+        let c = Collapsed {
+            rect: Rect::new(5.0, 100.0, 30.0, 240.0),
+            bubble: false,
+            cover: true,
+            spectrum: true,
+            cover_right: false,
+            spectrum_left: false,
+            look: LineSpectrum::default(),
+            gain: 1.0,
+            ring: false,
+            cover_shape: "circle",
+            cover_ring: false,
+            ring_look: Default::default(),
+            cover_size: 1.0,
+            angle: 0.0,
+        };
+        let (mx, my) = c.middle();
+        for degrees in [90.0f32, -90.0] {
+            let t = c.turned(degrees);
+            assert_eq!((t.rect.w, t.rect.h), (240.0, 30.0));
+            assert_eq!(t.middle(), (mx, my));
+            // O meio da capa, girado para a tela.
+            let s = Slots::of(&t).cover.unwrap();
+            let y = my + (s.x + s.w / 2.0 - mx) * degrees.signum();
+            assert!(y < 130.0, "{degrees}: {y}");
+            assert_eq!(t.angle + degrees, 0.0);
+        }
+        assert_eq!(c.turned(0.0).rect, c.rect);
     }
 
     #[test]

@@ -4,7 +4,7 @@
 use std::time::Instant;
 
 use crate::instance::Instance;
-use crate::instance::island::{ROMAN_GROW, TALL_LINE};
+use crate::instance::island::geometry::grown;
 
 impl Instance {
     /// Ilha: confere o mouse (ela recolhida deixa os cliques passarem, então
@@ -55,15 +55,7 @@ impl Instance {
         // Recolhida, abre só sobre a forma desenhada da linha (cantos
         // arredondados inclusive, crescida pela romanização quando ela
         // aparece) e, com a linha quase na borda, no vão até ela.
-        let line = {
-            let r = g.collapsed;
-            let grow = (TALL_LINE + ROMAN_GROW - r.h).clamp(0.0, ROMAN_GROW) * st.roman;
-            if st.cfg.at_bottom() {
-                sonivitra_render::Rect::new(r.x, r.y - grow, r.w, r.h + grow)
-            } else {
-                sonivitra_render::Rect::new(r.x, r.y, r.w, r.h + grow)
-            }
-        };
+        let line = grown(g.collapsed, &st.cfg, st.roman);
         let radius = if st.cfg.bubble() {
             line.w / 2.0
         } else if st.cfg.notch() {

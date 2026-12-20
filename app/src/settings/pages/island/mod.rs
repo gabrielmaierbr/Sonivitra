@@ -330,6 +330,9 @@ pub(crate) fn collapsed_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model
     if !isl.style.is_empty() {
         let mut now = isl.clone();
         now.style = before.style.clone();
+        // O estilo não diz quanto ela anda na borda nem se fica em pé.
+        now.slide = before.slide;
+        now.turn = before.turn.clone();
         if now != before {
             isl.style.clear();
         }
@@ -380,7 +383,7 @@ fn collapsed_options(
             .filter(|spot| isl.needs_edge() && sonivitra_storage::Island::on_side(spot))
             .collect();
         if let Some(spot) = position_picker(ui, p, s, &isl.position, &taken, &blocked) {
-            model.config.widgets[index].island.position = spot.into();
+            model.config.widgets[index].island.move_to(spot);
             p.changed();
         }
     }
@@ -403,6 +406,49 @@ fn collapsed_options(
         model.config.widgets[index].island.gap = v;
         p.changed();
     }
+    // Ao longo da borda, a partir do lugar escolhido, até a ponta dela ou a
+    // ilha vizinha.
+    if !isl.bubble_free() {
+        let (lo, hi) = crate::instance::island::geometry::free_travel(model.config, wid);
+        let now = model.config.widgets[index].island.slide.clamp(lo, hi);
+        let side = sonivitra_storage::Island::on_side(&isl.position);
+        let label = match (now, side) {
+            (0.0, _) => "0 px".to_string(),
+            (n, false) if n < 0.0 => format!("← {:.0} px", -n),
+            (n, false) => format!("{n:.0} px →"),
+            (n, true) if n < 0.0 => format!("↑ {:.0} px", -n),
+            (n, true) => format!("↓ {n:.0} px"),
+        };
+        if let Some(v) = number_setting(
+            ui,
+            p,
+            "island.slide",
+            icon::RESIZE,
+            s.get(if side {
+                "island.slide.vertical"
+            } else {
+                "island.slide"
+            }),
+            &label,
+            now,
+            (lo, hi),
+            1.0,
+        ) {
+            // Arrastando perto do lugar de origem, volta para ele.
+            let near = v.abs() < (hi - lo) * 0.012 && (v - now).abs() > 1.5;
+            model.config.widgets[index].island.slide = if near { 0.0 } else { v };
+            p.changed();
+        }
+    }
+    // Nos lados, a linha pode ficar em pé.
+    if isl.mode == "line" && sonivitra_storage::Island::on_side(&isl.position) {
+        let turns = sonivitra_storage::ISLAND_TURNS;
+        if let Some(i) = island_combo(ui, p, s, "turn", icon::SYNC, &turns, &isl.turn) {
+            model.config.widgets[index].island.turn = turns[i].into();
+            p.changed();
+        }
+    }
+    let vertical = model.config.widgets[index].island.vertical();
     let scale = model.config.widgets[index].island.scale;
     if let Some(v) = number_setting(
         ui,
@@ -426,7 +472,11 @@ fn collapsed_options(
             p,
             "island.width",
             icon::RESIZE,
-            s.get("island.width"),
+            s.get(if vertical {
+                "island.length"
+            } else {
+                "island.width"
+            }),
             &format!("{:.0}%", width * 100.0),
             width,
             sonivitra_storage::ISLAND_WIDTH,
@@ -453,7 +503,11 @@ fn collapsed_options(
             p,
             "island.height",
             icon::RESIZE,
-            s.get("island.height"),
+            s.get(if vertical {
+                "island.thickness"
+            } else {
+                "island.height"
+            }),
             &label,
             now,
             (base, sonivitra_storage::ISLAND_HEIGHT.1),
@@ -552,11 +606,16 @@ fn collapsed_options(
         }
     } else {
         // Capa: sem, à esquerda ou à direita, num lugar só.
-        let sides = ["off", "left", "right"];
+        // Em pé, em cima ou embaixo.
+        let sides = if vertical {
+            ["off", "top", "bottom"]
+        } else {
+            ["off", "left", "right"]
+        };
         let side = match (isl.cover, isl.cover_right) {
-            (false, _) => "off",
-            (true, false) => "left",
-            (true, true) => "right",
+            (false, _) => sides[0],
+            (true, false) => sides[1],
+            (true, true) => sides[2],
         };
         if let Some(i) = island_combo(ui, p, s, "cover_side", icon::PICTURE, &sides, side) {
             next.cover = i != 0;
@@ -611,9 +670,9 @@ fn collapsed_options(
         }
         // Espectro: sem, à esquerda ou à direita, como a capa.
         let side = match (isl.spectrum, isl.spectrum_left) {
-            (false, _) => "off",
-            (true, true) => "left",
-            (true, false) => "right",
+            (false, _) => sides[0],
+            (true, true) => sides[1],
+            (true, false) => sides[2],
         };
         if let Some(i) = island_combo(ui, p, s, "spectrum_side", icon::BARS, &sides, side) {
             next.spectrum = i != 0;

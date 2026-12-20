@@ -1380,7 +1380,7 @@ impl Config {
             || (edge && Island::on_side(&w.island.position)))
             && let Some(spot) = self.free_island_spot(id, monitor.as_deref(), edge)
         {
-            self.widgets[i].island.position = spot.into();
+            self.widgets[i].island.move_to(spot);
         }
     }
 
@@ -1402,7 +1402,7 @@ impl Config {
                     && o.island.position == position
             });
             if taken && let Some(spot) = self.free_island_spot(id, monitor.as_deref(), edge) {
-                self.widgets[i].island.position = spot.into();
+                self.widgets[i].island.move_to(spot);
             }
         }
     }
@@ -1599,7 +1599,7 @@ impl Config {
                         &widget.island.position,
                     ) =>
                 {
-                    widget.island.position = spot.into();
+                    widget.island.move_to(spot);
                 }
                 None => return Err(Error::LimitReached),
                 _ => {}

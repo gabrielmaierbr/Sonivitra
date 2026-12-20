@@ -100,6 +100,15 @@ pub struct Island {
     /// ela fica, em DIP, de `ISLAND_GAP.0` a `ISLAND_GAP.1`. O notch fica
     /// sempre encostado.
     pub gap: f32,
+    /// Quanto ela anda ao longo da borda a partir do lugar escolhido, em
+    /// DIP: para a direita em cima e embaixo, para baixo nos lados. Ao
+    /// desenhar, não passa da área útil.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub slide: f32,
+    /// Linha em pé no meio da esquerda ou da direita, e o sentido da leitura
+    /// (um de [`ISLAND_TURNS`]). Nos outros lugares não vale.
+    #[serde(skip_serializing_if = "is_flat")]
+    pub turn: String,
     /// Largura da linha (ou do notch) recolhida, de `ISLAND_WIDTH.0` a
     /// `ISLAND_WIDTH.1`; 1 = normal. Diferente da escala, só estica.
     pub width: f32,
@@ -158,6 +167,10 @@ pub const ISLAND_COVER_SIZE: (f32, f32) = (0.5, 1.4);
 pub const ISLAND_HEIGHT: (f32, f32) = (0.0, 96.0);
 /// Distância até a borda da tela (DIP).
 pub const ISLAND_GAP: (f32, f32) = (0.0, 120.0);
+/// Deslocamento ao longo da borda (DIP); o monitor limita mais.
+pub const ISLAND_SLIDE: (f32, f32) = (-4000.0, 4000.0);
+/// Linha deitada ou em pé, lida de cima para baixo ou de baixo para cima.
+pub const ISLAND_TURNS: [&str; 3] = ["none", "down", "up"];
 /// Limites da opacidade da ilha recolhida.
 pub const ISLAND_OPACITY: (f32, f32) = (0.1, 1.0);
 /// Cores da ilha (`style` = a cor de fundo escolhida no widget, que é a do
@@ -189,6 +202,14 @@ pub const BUBBLE_OPENS: [&str; 5] = ["center", "down", "up", "left", "right"];
 pub const BUBBLE_SIZE: (f32, f32) = (32.0, 160.0);
 pub const ISLAND_DELAY: (f32, f32) = (0.0, 3.0);
 pub const ISLAND_TRACK: (f32, f32) = (0.0, 15.0);
+
+fn is_zero(v: &f32) -> bool {
+    *v == 0.0
+}
+
+fn is_flat(v: &str) -> bool {
+    v == "none"
+}
 
 fn is_one(v: &f32) -> bool {
     *v == 1.0
@@ -232,6 +253,8 @@ impl Default for Island {
             width: 1.0,
             height: 0.0,
             gap: 5.0,
+            slide: 0.0,
+            turn: "none".into(),
             text_color: String::new(),
             highlight_color: String::new(),
             spectrum_bars: 5,
@@ -277,6 +300,28 @@ impl Island {
         matches!(position, "left" | "right")
     }
 
+    /// Em pé: só a linha, no meio da esquerda ou da direita.
+    pub fn vertical(&self) -> bool {
+        self.mode == "line" && self.turn != "none" && Self::on_side(&self.position)
+    }
+
+    /// Giro do conteúdo da linha, em graus (0 = deitada).
+    pub fn turn_degrees(&self) -> f32 {
+        match (self.vertical(), self.turn.as_str()) {
+            (true, "up") => -90.0,
+            (true, _) => 90.0,
+            _ => 0.0,
+        }
+    }
+
+    /// Vai para outro lugar da tela, sem o deslocamento do anterior.
+    pub fn move_to(&mut self, position: &str) {
+        if self.position != position {
+            self.position = position.into();
+            self.slide = 0.0;
+        }
+    }
+
     /// Presa à borda de cima ou de baixo: não tem forma para os lados.
     pub fn needs_edge(&self) -> bool {
         self.mode == "notch" || (self.bubble() && self.bubble_dock == "notch")
@@ -314,7 +359,8 @@ impl Island {
     }
 
     /// Tamanho da ilha recolhida em DIP, antes da escala: a bolha, ou a
-    /// linha (ou o notch) com a largura escolhida.
+    /// linha (ou o notch) com a largura escolhida. Em pé, a largura é o
+    /// comprimento dela na tela e a altura, a espessura.
     pub fn collapsed_size(&self) -> (f32, f32) {
         if self.bubble() {
             return (self.bubble_size, self.bubble_size);
@@ -424,6 +470,14 @@ impl Island {
         } else {
             d.gap
         };
+        self.slide = if self.slide.is_finite() {
+            self.slide.round().clamp(ISLAND_SLIDE.0, ISLAND_SLIDE.1)
+        } else {
+            0.0
+        };
+        if !ISLAND_TURNS.contains(&self.turn.as_str()) {
+            self.turn = d.turn.clone();
+        }
         self.ring_look.sanitize();
         self.spectrum_sensitivity = crate::design::sensitivity(self.spectrum_sensitivity);
         self.cover_size = if self.cover_size.is_finite() {

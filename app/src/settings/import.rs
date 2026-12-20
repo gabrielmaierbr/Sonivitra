@@ -51,12 +51,23 @@ pub(crate) fn error_text(s: &Strings, e: &PortableError) -> String {
 }
 
 /// A ilha de um estilo, mantendo o que o formato não leva (lugar da bolha,
-/// clique atravessando, deslocamento, tela cheia e janela maximizada).
+/// linha em pé, distância da borda, clique atravessando, deslocamento, tela cheia e janela maximizada).
 pub(crate) fn merge_island(
     keep: &sonivitra_storage::Island,
     new: sonivitra_storage::Island,
 ) -> sonivitra_storage::Island {
+    // Os estilos são feitos para uma borda: em pé na lateral, ela continua lá
+    // (se o formato do estilo existe ali).
+    let stays = keep.vertical() && new.mode == "line";
+    let (position, slide) = if stays || new.position == keep.position {
+        (keep.position.clone(), keep.slide)
+    } else {
+        (new.position.clone(), 0.0)
+    };
     sonivitra_storage::Island {
+        position,
+        slide,
+        turn: keep.turn.clone(),
         bubble_center: keep.bubble_center,
         bubble_pos: keep.bubble_pos,
         click_through: keep.click_through,
@@ -280,6 +291,27 @@ mod tests {
     const ISLAND: &str = include_str!("../../../crates/storage/fixtures/portable/mare-island.rs");
     const COMPONENT: &str =
         include_str!("../../../crates/storage/presets/components/buttons/satellite.rs");
+
+    #[test]
+    fn estilo_pronto_mantem_a_ilha_em_pe() {
+        let mut keep = sonivitra_storage::Island {
+            position: "left".into(),
+            turn: "up".into(),
+            slide: 40.0,
+            ..Default::default()
+        };
+        let style = sonivitra_storage::Island::default();
+        let now = merge_island(&keep, style.clone());
+        assert!(now.vertical());
+        assert_eq!((now.position.as_str(), now.slide), ("left", 40.0));
+        // Deitada, vale o lugar do estilo, sem o deslocamento do outro.
+        keep.turn = "none".into();
+        let now = merge_island(&keep, style.clone());
+        assert_eq!((now.position.as_str(), now.slide), ("top", 0.0));
+        // No mesmo lugar, o deslocamento fica.
+        keep.position = "top".into();
+        assert_eq!(merge_island(&keep, style).slide, 40.0);
+    }
 
     #[test]
     fn importa_rs_e_guarda_o_que_o_arquivo_nao_leva() {

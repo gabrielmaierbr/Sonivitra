@@ -7,6 +7,8 @@ pub enum Ty {
     Bool,
     U32,
     F32,
+    /// Número que pode ser negativo.
+    Signed,
     Str,
     /// `[f32; 2]`
     Pair,
@@ -20,7 +22,7 @@ impl Ty {
         match self {
             Self::Bool => "bool",
             Self::U32 => "u32",
-            Self::F32 => "f32",
+            Self::F32 | Self::Signed => "f32",
             Self::Str => "&str",
             Self::Pair => "[f32; 2]",
             Self::Rect => "[f32; 4]",
@@ -200,6 +202,8 @@ pub const FIELDS: &[(&str, &str, Ty)] = &[
     ("ISLAND_IDLE", "island.idle", Ty::Str),
     ("ISLAND_IDLE_SECONDS", "island.idle_seconds", Ty::F32),
     ("ISLAND_GAP", "island.gap", Ty::F32),
+    ("ISLAND_SLIDE", "island.slide", Ty::Signed),
+    ("ISLAND_TURN", "island.turn", Ty::Str),
     ("ISLAND_SHIFT", "island.shift", Ty::Bool),
     ("ISLAND_CLICK_THROUGH", "island.click_through", Ty::Bool),
     ("ISLAND_BUBBLE_CENTER", "island.bubble_center", Ty::Bool),

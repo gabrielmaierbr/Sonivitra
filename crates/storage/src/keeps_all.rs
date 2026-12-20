@@ -276,6 +276,8 @@ fn changed(surface: &str) -> WidgetConfig {
             color: "accent".into(),
             scale: 1.25,
             gap: 22.0,
+            slide: -35.0,
+            turn: "up".into(),
             width: 1.5,
             height: 44.0,
             text_color: "#0A0A0A".into(),
@@ -560,6 +562,21 @@ fn combinacoes_sem_efeito() {
     c.settle_island(id);
     assert!(!Island::on_side(&c.widgets[0].island.position));
     assert_eq!(c.widgets[0].island.mode, "notch");
+    // Em pé só a linha, e só nos lados; noutro lugar ela volta a deitar, e o
+    // deslocamento era do lugar anterior.
+    let mut i = Island {
+        turn: "up".into(),
+        slide: 80.0,
+        ..Island::default()
+    };
+    assert!(!i.vertical());
+    i.move_to("top");
+    assert_eq!(i.slide, 80.0);
+    i.move_to("right");
+    assert!(i.vertical() && i.slide == 0.0);
+    assert_eq!(i.turn_degrees(), -90.0);
+    i.mode = "bubble".into();
+    assert_eq!(i.turn_degrees(), 0.0);
     // Passagem de cliques: cada lugar tem a sua.
     w.placement.click_through = true;
     assert!(!w.passes_clicks());

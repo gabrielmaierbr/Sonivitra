@@ -30,6 +30,7 @@ pub(super) const OPTIONS: &[(&str, &[&str])] = &[
     ("ISLAND_BUBBLE_OPEN", &crate::BUBBLE_OPENS),
     ("ISLAND_OPEN", &crate::ISLAND_OPENS),
     ("ISLAND_IDLE", &crate::ISLAND_IDLES),
+    ("ISLAND_TURN", &crate::ISLAND_TURNS),
     ("PICTURE_FIT", &["contain", "cover"]),
     ("LYRICS_WORDS", &crate::LYRICS_WORDS),
     ("LYRICS_GAPS", &crate::LYRICS_GAPS),
@@ -75,6 +76,7 @@ pub(super) const RANGES: &[(&str, f32, f32)] = &[
         crate::ANIMATION_SPEED.1,
     ),
     ("ISLAND_GAP", crate::ISLAND_GAP.0, crate::ISLAND_GAP.1),
+    ("ISLAND_SLIDE", crate::ISLAND_SLIDE.0, crate::ISLAND_SLIDE.1),
     ("ROTATE_COVER", 0.0, 360.0),
     ("ROTATE_TITLE", 0.0, 360.0),
     ("ROTATE_ARTIST", 0.0, 360.0),
@@ -123,6 +125,8 @@ const OPTIONAL: &[&str] = &[
     "ISLAND_COVER_SHAPE",
     "ISLAND_COVER_RING",
     "ISLAND_SPECTRUM_SENSITIVITY",
+    "ISLAND_SLIDE",
+    "ISLAND_TURN",
 ];
 
 pub(super) fn is_hex_color(c: &str) -> bool {

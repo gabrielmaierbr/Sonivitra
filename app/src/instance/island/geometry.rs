@@ -1,6 +1,6 @@
 //! Geometria da ilha: a janela em pixels e onde cada parte fica.
 
-use crate::instance::{island::ISLAND_MARGIN, island::IslandState, island::ROMAN_GROW};
+use crate::instance::island::{ISLAND_MARGIN, IslandState, ROMAN_GROW, TALL_LINE};
 
 /// Lugar da ilha: a janela em pixels e as partes em DIP da janela.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -37,6 +37,135 @@ impl IslandGeom {
             right: px(c.right()),
             bottom: px(c.bottom()),
         })
+    }
+}
+
+/// A linha recolhida no lugar dela (em DIP, a partir do canto do monitor) e
+/// até onde ela pode andar ao longo da borda.
+pub(crate) struct LineSpot {
+    pub(crate) line: sonivitra_render::Rect,
+    /// Menor e maior deslocamento ([`sonivitra_storage::Island::slide`]).
+    pub(crate) travel: (f32, f32),
+}
+
+/// Onde fica a linha, o notch ou a bolha presa de `c` no monitor `m`, com `s`
+/// pixels por DIP.
+pub(crate) fn line_spot(
+    c: &sonivitra_storage::Island,
+    m: &sonivitra_platform::monitor::MonitorInfo,
+    s: f32,
+) -> LineSpot {
+    let (b, w) = (&m.bounds, &m.work);
+    let d = |v: i32| v as f32 / s;
+    let mw = d(b.right - b.left);
+    let (wt, wb) = (d(w.top - b.top), d(w.bottom - b.top));
+    let (wl, wr) = (d(w.left - b.left), d(w.right - b.left));
+    let notch = c.notch();
+    // Largura escolhida (a bolha é redonda: não estica).
+    let (lw, lh) = c.collapsed_size();
+    let (lw, lh) = if c.vertical() {
+        (lh, lw.min(wb - wt - 2.0 * ISLAND_MARGIN))
+    } else if c.bubble() {
+        (lw, lh)
+    } else {
+        (lw.min(mw - 2.0 * ISLAND_MARGIN), lh)
+    };
+    let pos = c.position.as_str();
+    let (left, right) = (pos.ends_with("left"), pos.ends_with("right"));
+    let (top, bottom) = (pos.starts_with("top"), pos.starts_with("bottom"));
+    // O notch encosta na borda; a linha fica um pouco longe dela.
+    let gap = if notch { 0.0 } else { c.gap };
+    // Distância das pontas da borda (o notch precisa das curvas).
+    let end = if notch { 24.0 } else { 12.0 };
+    let side = if top || bottom { end } else { gap };
+    let x = if left {
+        wl + side
+    } else if right {
+        wr - lw - side
+    } else {
+        (mw - lw) / 2.0
+    };
+    let y = if top {
+        gap
+    } else if bottom {
+        wb - lh - gap
+    } else {
+        (wt + wb - lh) / 2.0
+    };
+    let travel = if top || bottom {
+        (wl + end - x, wr - lw - end - x)
+    } else {
+        (wt + end - y, wb - lh - end - y)
+    };
+    let travel = (travel.0.min(0.0).ceil(), travel.1.max(0.0).floor());
+    let slide = c.slide.clamp(travel.0, travel.1);
+    let (x, y) = if top || bottom {
+        (x + slide, y)
+    } else {
+        (x, y + slide)
+    };
+    LineSpot {
+        line: sonivitra_render::Rect::new(x, y, lw, lh),
+        travel,
+    }
+}
+
+/// Até onde a ilha `id` pode andar ao longo da borda sem sair da tela nem
+/// passar por cima de outra ilha do mesmo monitor.
+pub(crate) fn free_travel(config: &sonivitra_storage::Config, id: u32) -> (f32, f32) {
+    let Some(w) = config.widgets.iter().find(|w| w.id == id) else {
+        return (0.0, 0.0);
+    };
+    let m = sonivitra_platform::monitor::by_device_or_primary(w.placement.monitor.as_deref());
+    // Em pixels: cada ilha tem a própria escala.
+    let place = |c: &sonivitra_storage::Island| {
+        let s = m.scale() * c.scale;
+        let spot = line_spot(c, &m, s);
+        let r = spot.line;
+        let px = |v: f32| v * s;
+        ([px(r.x), px(r.y)], [px(r.right()), px(r.bottom())], spot)
+    };
+    let (a0, a1, spot) = place(&w.island);
+    let slide = w.island.slide.clamp(spot.travel.0, spot.travel.1);
+    let s = m.scale() * w.island.scale;
+    let i = usize::from(sonivitra_storage::Island::on_side(&w.island.position));
+    let cross = 1 - i;
+    let (mut lo, mut hi) = spot.travel;
+    for o in config.islands() {
+        if o.id == id || o.island.bubble_free() || o.placement.monitor != w.placement.monitor {
+            continue;
+        }
+        let (b0, b1, _) = place(&o.island);
+        if b0[cross] >= a1[cross] || b1[cross] <= a0[cross] {
+            continue;
+        }
+        if b0[i] + b1[i] < a0[i] + a1[i] {
+            lo = lo.max((slide + (b1[i] - a0[i]) / s + ISLAND_SPACE).ceil());
+        } else {
+            hi = hi.min((slide - (a1[i] - b0[i]) / s - ISLAND_SPACE).floor());
+        }
+    }
+    if lo <= hi { (lo, hi) } else { spot.travel }
+}
+
+/// Espaço (DIP) entre duas ilhas na mesma borda.
+const ISLAND_SPACE: f32 = 8.0;
+
+/// A linha `r` crescida para a romanização (`roman` de 0 a 1), para longe da
+/// borda em que está. Com a altura escolhida, só cresce o que falta.
+pub(crate) fn grown(
+    r: sonivitra_render::Rect,
+    c: &sonivitra_storage::Island,
+    roman: f32,
+) -> sonivitra_render::Rect {
+    use sonivitra_render::Rect;
+    let thick = if c.vertical() { r.w } else { r.h };
+    let grow = (TALL_LINE + ROMAN_GROW - thick).clamp(0.0, ROMAN_GROW) * roman;
+    match (c.vertical(), c.position.as_str()) {
+        (true, "right") => Rect::new(r.x - grow, r.y, r.w + grow, r.h),
+        (true, _) => Rect::new(r.x, r.y, r.w + grow, r.h),
+        _ if c.at_bottom() => Rect::new(r.x, r.y - grow, r.w, r.h + grow),
+        _ => Rect::new(r.x, r.y, r.w, r.h + grow),
     }
 }
 
@@ -90,17 +219,11 @@ impl IslandState {
             let b = &m.bounds;
             let w = &m.work;
             let d = |v: i32| v as f32 / s;
-            let mw = d(b.right - b.left);
             let (wt, wb) = (d(w.top - b.top), d(w.bottom - b.top));
             let (wl, wr) = (d(w.left - b.left), d(w.right - b.left));
             let notch = c.notch();
-            // Largura escolhida (a bolha é redonda: não estica).
-            let (lw, lh) = c.collapsed_size();
-            let lw = if c.bubble() {
-                lw
-            } else {
-                lw.min(mw - 2.0 * ISLAND_MARGIN)
-            };
+            let at = line_spot(c, &m, s).line;
+            let (lw, lh) = (at.w, at.h);
             // Telas OLED: a linha anda um pouco de tempos em tempos.
             let shift = if c.shift {
                 let secs = std::time::SystemTime::now()
@@ -115,36 +238,19 @@ impl IslandState {
             let right = pos.ends_with("right");
             let top = pos.starts_with("top");
             let bottom = pos.starts_with("bottom");
-            // O notch encosta na borda; a linha fica um pouco longe dela.
-            let gap = if notch { 0.0 } else { c.gap };
             let card_gap = if notch { 0.0 } else { c.gap + 3.0 };
-            // Nos cantos, longe do lado (o notch precisa das curvas).
-            let side = match (top || bottom, notch) {
-                (false, _) => gap,
-                (true, true) => 24.0,
-                (true, false) => 12.0,
-            };
-            let lx = if left {
-                wl + side
-            } else if right {
-                wr - lw - side
+            // Ao longo da borda em que ela está.
+            let line = if c.vertical() {
+                Rect::new(at.x, at.y + shift, lw, lh)
             } else {
-                (mw - lw) / 2.0
-            } + shift;
-            let ly = if top {
-                gap
-            } else if bottom {
-                wb - lh - gap
-            } else {
-                (wt + wb - lh) / 2.0
+                Rect::new(at.x + shift, at.y, lw, lh)
             };
-            let line = Rect::new(lx, ly, lw, lh);
             let cx = if left {
                 line.x
             } else if right {
                 line.right() - cw
             } else {
-                (mw - cw) / 2.0
+                at.x + (lw - cw) / 2.0
             };
             let cy = if top {
                 card_gap
@@ -163,6 +269,12 @@ impl IslandState {
                 0.0
             };
             let pad = if c.bubble() { 8.0 } else { 16.0 };
+            // Em pé, ela cresce para o lado.
+            let (pad, grow) = if c.vertical() {
+                (pad + grow, 0.0)
+            } else {
+                (pad, grow)
+            };
             let (hx0, hx1) = (
                 if left && !top && !bottom {
                     wl
@@ -230,5 +342,77 @@ impl IslandState {
             top: edge - oy,
             bottom: c.notch() && c.at_bottom(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sonivitra_storage::{Config, Island, WidgetConfig};
+
+    fn island(position: &str, f: impl FnOnce(&mut Island)) -> WidgetConfig {
+        let mut w = WidgetConfig::new(0, "x", "");
+        w.placement.surface = "island".into();
+        w.island.position = position.into();
+        f(&mut w.island);
+        w
+    }
+
+    #[test]
+    fn desloca_sem_sair_da_tela() {
+        let m = sonivitra_platform::monitor::by_device_or_primary(None);
+        let d = |v: i32| v as f32 / m.scale();
+        for position in sonivitra_storage::ISLAND_POSITIONS {
+            for turn in sonivitra_storage::ISLAND_TURNS {
+                for slide in [-4000.0, 0.0, 4000.0] {
+                    let w = island(position, |i| {
+                        i.turn = turn.into();
+                        i.slide = slide;
+                    });
+                    let r = line_spot(&w.island, &m, m.scale()).line;
+                    assert!(
+                        r.x >= 0.0
+                            && r.y >= 0.0
+                            && r.right() <= d(m.work.right - m.bounds.left)
+                            && r.bottom() <= d(m.work.bottom - m.bounds.top),
+                        "{position} {turn} {slide}: {r:?}"
+                    );
+                    assert_eq!(r.h > r.w, w.island.vertical());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn para_antes_da_ilha_vizinha() {
+        let mut c = Config::default();
+        c.widgets.clear();
+        let a = c.add(island("top", |_| {})).unwrap();
+        let alone = free_travel(&c, a);
+        assert!(alone.0 < 0.0 && alone.1 > 0.0);
+        c.add(island("top_right", |_| {})).unwrap();
+        let near = free_travel(&c, a);
+        assert_eq!(near.0, alone.0);
+        assert!(near.1 < alone.1);
+        // Embaixo não atrapalha.
+        c.add(island("bottom_left", |_| {})).unwrap();
+        assert_eq!(free_travel(&c, a), near);
+    }
+
+    #[test]
+    fn cresce_para_longe_da_borda() {
+        use sonivitra_render::Rect;
+        let grow = |p: &str, turn: &str, r| {
+            let w = island(p, |i| i.turn = turn.into());
+            grown(r, &w.island, 1.0)
+        };
+        let flat = Rect::new(50.0, 50.0, 240.0, 30.0);
+        let tall = Rect::new(50.0, 50.0, 30.0, 240.0);
+        assert_eq!(grow("top", "up", flat), Rect::new(50.0, 50.0, 240.0, 44.0));
+        let up = Rect::new(50.0, 36.0, 240.0, 44.0);
+        assert_eq!(grow("bottom", "none", flat), up);
+        assert_eq!(grow("left", "up", tall), Rect::new(50.0, 50.0, 44.0, 240.0));
+        let side = Rect::new(36.0, 50.0, 44.0, 240.0);
+        assert_eq!(grow("right", "down", tall), side);
     }
 }
