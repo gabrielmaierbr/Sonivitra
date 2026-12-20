@@ -1108,3 +1108,7 @@
 "island.no_lyrics.none" = "Nada"
 
 "water.on" = "Activar el recordatorio"
+
+"fx.lyrics.color" = "Resaltado por sílaba: efecto"
+"fx.lyrics.color_a" = "Resaltado por sílaba: efecto, color principal"
+"fx.lyrics.color_b" = "Resaltado por sílaba: efecto, color secundario"

@@ -490,7 +490,6 @@ fn colors_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize
         p.changed();
     }
     element_colors(ui, p, model, index);
-    crate::settings::modules::lyrics_options::lyrics_fx_color(ui, p, model, index);
 }
 
 /// Botões de reprodução: onde ficam e o estilo deles (na barra, são um item

@@ -1108,3 +1108,7 @@
 "island.no_lyrics.none" = "Nothing"
 
 "water.on" = "Turn on the reminder"
+
+"fx.lyrics.color" = "Syllable highlight: effect"
+"fx.lyrics.color_a" = "Syllable highlight: effect, main color"
+"fx.lyrics.color_b" = "Syllable highlight: effect, secondary color"

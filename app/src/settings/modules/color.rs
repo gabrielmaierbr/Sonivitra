@@ -14,8 +14,22 @@ pub(crate) const SWATCHES: [&str; 8] = [
     "#FFFFFF", "#1C1C22", "#7B61FF", "#FF5C8A", "#FFB547", "#4CD07D", "#3FA9F5", "#B0B0B8",
 ];
 
+/// O efeito de letra dos componentes com cor própria, se está à mostra: letra
+/// ligada, por sílaba e com um efeito que tem cor.
+fn lyrics_fx(model: &Model, index: usize) -> Option<sonivitra_storage::effects::Effect> {
+    let w = &model.config.widgets[index];
+    let wp = &w.placement;
+    let shown = model.config.lyrics.enabled
+        && w.shows_lyrics()
+        && (!wp.on_taskbar() || wp.taskbar_lyrics_words)
+        && model.config.lyrics_of(w).word_sync != "off";
+    let fx = w.design.effects.lyrics.as_ref().filter(|_| shown)?;
+    (sonivitra_storage::effects::colors_used(&fx.style) > 0).then(|| fx.clone())
+}
+
 /// Cor própria de cada elemento, num compartimento recolhido: amostras
-/// rápidas, campo `#RRGGBB` e voltar à automática.
+/// rápidas, campo `#RRGGBB` e voltar à automática. As do efeito de letra vêm
+/// logo depois do destaque da letra.
 pub(crate) fn element_colors(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     use sonivitra_storage::ElementColors;
     let s = model.strings;
@@ -23,7 +37,7 @@ pub(crate) fn element_colors(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, in
         .into_iter()
         .filter(|k| has_part(&model.config.widgets[index], k))
         .collect();
-    let values: Vec<String> = keys
+    let mut values: Vec<String> = keys
         .iter()
         .map(|key| {
             model.config.widgets[index]
@@ -33,6 +47,19 @@ pub(crate) fn element_colors(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, in
                 .to_string()
         })
         .collect();
+    let table = &sonivitra_storage::effects::LYRICS;
+    let fx = lyrics_fx(model, index);
+    if let Some(e) = &fx
+        && let Some((_, a, b)) = table.iter().find(|(k, _, _)| *k == e.style)
+    {
+        // No resumo, só as que não são as do efeito.
+        let used = sonivitra_storage::effects::colors_used(&e.style);
+        let own = [(&e.a, a), (&e.b, b)].into_iter().take(used);
+        values.extend(
+            own.filter(|(v, d)| !v.eq_ignore_ascii_case(d))
+                .map(|(v, _)| v.clone()),
+        );
+    }
     if !color_group(
         ui,
         p,
@@ -44,9 +71,17 @@ pub(crate) fn element_colors(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, in
     ) {
         return;
     }
-    for (key, value) in keys.iter().zip(&values) {
+    let after = keys.iter().position(|k| *k == "highlight");
+    let after = after.unwrap_or(keys.len().saturating_sub(1));
+    for (i, (key, value)) in keys.iter().zip(&values).enumerate() {
         if let Some(v) = color_setting(ui, p, s, key, s.get(&format!("color.{key}")), value) {
             model.config.widgets[index].appearance.custom.set(key, v);
+            p.changed();
+        }
+        if i == after
+            && let Some(e) = fx_colors(ui, p, s, "fx.lyrics", fx.as_ref(), table)
+        {
+            model.config.widgets[index].design.effects.lyrics = Some(e);
             p.changed();
         }
     }
@@ -276,7 +311,12 @@ pub(crate) fn fx_colors(
     let mut out = e.clone();
     // Só as cores que o efeito usa mesmo.
     let used = sonivitra_storage::effects::colors_used(&e.style);
-    let first = s.get(if used == 1 { "fx.color" } else { "fx.color_a" });
+    // No meio das outras cores, as da letra dizem de que são.
+    let [one, first, second] = match key {
+        "fx.lyrics" => ["fx.lyrics.color", "fx.lyrics.color_a", "fx.lyrics.color_b"],
+        _ => ["fx.color", "fx.color_a", "fx.color_b"],
+    };
+    let first = s.get(if used == 1 { one } else { first });
     if used >= 1
         && let Some(v) = color_setting(ui, p, s, &format!("{key}.a"), first, &shown(&e.a, da))
     {
@@ -288,7 +328,7 @@ pub(crate) fn fx_colors(
             p,
             s,
             &format!("{key}.b"),
-            s.get("fx.color_b"),
+            s.get(second),
             &shown(&e.b, db),
         )
     {

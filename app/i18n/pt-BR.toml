@@ -1108,3 +1108,7 @@
 "island.no_lyrics.none" = "Nada"
 
 "water.on" = "Ativar o lembrete"
+
+"fx.lyrics.color" = "Destaque por sílaba: efeito"
+"fx.lyrics.color_a" = "Destaque por sílaba: efeito, cor principal"
+"fx.lyrics.color_b" = "Destaque por sílaba: efeito, cor secundária"
