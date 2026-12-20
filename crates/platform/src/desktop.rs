@@ -187,6 +187,20 @@ pub fn attach(
     }
 }
 
+/// Prende a janela à área de trabalho ou a solta dela. Uma janela por cima de
+/// tudo precisa ficar solta: quando qualquer outra presa vai para o fundo, o
+/// Windows tira o "sempre no topo" de todas as que têm a mesma dona.
+pub fn set_owned(hwnd: HWND, owned: bool) {
+    unsafe {
+        let owner = if owned {
+            FindWindowW(w!("Progman"), None).map_or(0, |h| h.0 as isize)
+        } else {
+            0
+        };
+        SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, owner);
+    }
+}
+
 unsafe fn make_child(hwnd: HWND) {
     use windows::Win32::UI::WindowsAndMessaging::{
         GWL_EXSTYLE, LWA_ALPHA, SetLayeredWindowAttributes, WS_EX_LAYERED,

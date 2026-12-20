@@ -391,7 +391,11 @@ fn behavior_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) 
             p.changed();
         }
         // Por cima de tudo, ele pode atrapalhar um aplicativo: some nele.
-        if on_top && crate::settings::modules::hide_apps::hide_apps_setting(ui, p, model, index) {
+        use crate::settings::modules::app_lists::{AppList, app_list_setting};
+        if on_top && app_list_setting(ui, p, model, index, AppList::Hide) {
+            p.changed();
+        }
+        if app_list_setting(ui, p, model, index, AppList::Show) {
             p.changed();
         }
     }

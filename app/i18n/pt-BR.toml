@@ -672,9 +672,9 @@
 
 "island.open.manual" = "Só ao trocar de música ou pelo atalho"
 
-"hide_apps.title" = "Sumir nestes aplicativos"
-"hide_apps.add" = "Adicionar aplicativo aberto…"
-"hide_apps.remove" = "Remover"
+"hide_apps.title" = "Lista negra"
+"app_list.add" = "Adicionar aplicativo aberto…"
+"app_list.remove" = "Remover"
 
 "island.anim.capsule" = "Cápsula que incha"
 
@@ -1091,3 +1091,9 @@
 "island.cover_side.bottom" = "Embaixo"
 "island.spectrum_side.top" = "Em cima"
 "island.spectrum_side.bottom" = "Embaixo"
+
+"hide_apps.desc" = "Ele será oculto nestes aplicativos"
+"hide_apps.desc_island" = "Ela será oculta nestes aplicativos"
+"show_apps.title" = "Lista branca"
+"show_apps.desc" = "Ele será visível sempre nestes aplicativos"
+"show_apps.desc_island" = "Ela será visível sempre nestes aplicativos"

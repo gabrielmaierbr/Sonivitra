@@ -818,6 +818,11 @@ pub struct Placement {
     /// sempre por cima.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hide_in: Vec<String>,
+    /// Fica à vista enquanto um destes aplicativos está em uso, mesmo com
+    /// tela cheia, janela maximizada ou sem música; o widget passa para cima
+    /// das janelas. Quem está aqui não vale em `hide_in`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub show_in: Vec<String>,
     /// A roda do mouse sobre ele muda o volume; ausente = o geral de antes
     /// (preenchido ao ler, ver [`Placement::wheel_volume`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1014,6 +1019,7 @@ impl Default for Placement {
             on_top: false,
             peek: true,
             hide_in: Vec::new(),
+            show_in: Vec::new(),
             wheel_volume: Some(true),
             volume_step: Some(default_volume_step()),
         }

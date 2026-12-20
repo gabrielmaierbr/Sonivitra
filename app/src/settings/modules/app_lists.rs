@@ -1,5 +1,5 @@
-//! Aplicativos em que um widget (sempre por cima) ou a ilha some: escolher
-//! entre os abertos e tirar da lista.
+//! Lista negra (aplicativos em que um widget sempre por cima ou a ilha some)
+//! e lista branca (em que fica à vista): escolher entre os abertos e tirar.
 
 use std::cell::RefCell;
 use std::time::{Duration, Instant};
@@ -29,54 +29,74 @@ fn open_apps() -> Vec<String> {
     })
 }
 
-/// Lista de aplicativos em que o widget `index` some; devolve `true` se
-/// mudou.
-pub(crate) fn hide_apps_setting(
+/// Uma das duas listas.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum AppList {
+    Hide,
+    Show,
+}
+
+impl AppList {
+    fn of(self, w: &mut sonivitra_storage::WidgetConfig) -> &mut Vec<String> {
+        match self {
+            AppList::Hide => &mut w.placement.hide_in,
+            AppList::Show => &mut w.placement.show_in,
+        }
+    }
+}
+
+/// A lista `which` do widget `index`; devolve `true` se mudou. Um aplicativo
+/// fica numa lista só: posto nesta, sai da outra.
+pub(crate) fn app_list_setting(
     ui: &mut Ui,
     p: &mut PageCtx,
     model: &mut Model,
     index: usize,
+    which: AppList,
 ) -> bool {
     let s = model.strings;
-    let list = model.config.widgets[index].placement.hide_in.clone();
+    let w = &mut model.config.widgets[index];
+    let island = w.placement.on_island();
+    let (key, glyph, other) = match which {
+        AppList::Hide => ("hide_apps", icon::HIDE, AppList::Show),
+        AppList::Show => ("show_apps", icon::VIEW, AppList::Hide),
+    };
+    let list = which.of(w).clone();
     let choices: Vec<String> = open_apps()
         .into_iter()
         .filter(|a| !list.contains(a))
         .collect();
-    let mut options = vec![s.get("hide_apps.add").to_string()];
+    let mut options = vec![s.get("app_list.add").to_string()];
     options.extend(choices.iter().cloned());
     let mut changed = false;
+    let desc = if island { "desc_island" } else { "desc" };
     if let Some(i) = combo_setting(
         ui,
         p,
-        "hide_apps",
-        icon::HIDE,
-        s.get("hide_apps.title"),
-        "",
+        key,
+        glyph,
+        s.get(&format!("{key}.title")),
+        s.get(&format!("{key}.{desc}")),
         &options,
         0,
     ) && i > 0
     {
-        model.config.widgets[index]
-            .placement
-            .hide_in
-            .push(choices[i - 1].clone());
+        let app = choices[i - 1].clone();
+        other.of(w).retain(|a| *a != app);
+        which.of(w).push(app);
         changed = true;
     }
-    let label = s.get("hide_apps.remove");
+    let label = s.get("app_list.remove");
     let bw = ui.st.body.measure(label, 400.0).0 + 40.0;
     for app in &list {
         let (_, c) = setting_card(ui, p, icon::APPS, app, "", bw);
         if ui.button(
-            id(&format!("hide_apps.remove.{app}")),
+            id(&format!("{key}.remove.{app}")),
             Rect::new(c.x, c.y + (c.h - 32.0) / 2.0, c.w, 32.0),
             label,
             false,
         ) {
-            model.config.widgets[index]
-                .placement
-                .hide_in
-                .retain(|a| a != app);
+            which.of(w).retain(|a| a != app);
             changed = true;
         }
     }

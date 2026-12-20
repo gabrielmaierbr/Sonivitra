@@ -672,9 +672,9 @@
 
 "island.open.manual" = "Only on track change or with the shortcut"
 
-"hide_apps.title" = "Hide in these apps"
-"hide_apps.add" = "Add an open app…"
-"hide_apps.remove" = "Remove"
+"hide_apps.title" = "Blocklist"
+"app_list.add" = "Add an open app…"
+"app_list.remove" = "Remove"
 
 "island.anim.capsule" = "Swelling capsule"
 
@@ -1091,3 +1091,9 @@
 "island.cover_side.bottom" = "Bottom"
 "island.spectrum_side.top" = "Top"
 "island.spectrum_side.bottom" = "Bottom"
+
+"hide_apps.desc" = "It is hidden in these apps"
+"hide_apps.desc_island" = "It is hidden in these apps"
+"show_apps.title" = "Allowlist"
+"show_apps.desc" = "It is always visible in these apps"
+"show_apps.desc_island" = "It is always visible in these apps"

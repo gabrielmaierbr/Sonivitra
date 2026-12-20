@@ -695,9 +695,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
         }
-        let hide_in_apps = widgets.iter().any(Instance::hides_in_apps);
+        let watch_apps = widgets.iter().any(Instance::watches_apps);
         let check_fullscreen =
-            fullscreen_pause != FullscreenPause::Off || on_bar || islands || hide_in_apps;
+            fullscreen_pause != FullscreenPause::Off || on_bar || islands || watch_apps;
         if check_fullscreen && last_fullscreen_check.elapsed() >= Duration::from_millis(500) {
             last_fullscreen_check = Instant::now();
             // Só vale a tela cheia que dura: algo que cobre a tela por um
@@ -724,8 +724,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             } else {
                 None
             };
-            // Aplicativos em que o widget ou a ilha some.
-            let app = if hide_in_apps {
+            // Aplicativos em que o widget ou a ilha some ou fica à vista.
+            let app = if watch_apps {
                 sonivitra_platform::apps::foreground()
             } else {
                 None

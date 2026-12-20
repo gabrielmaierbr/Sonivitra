@@ -178,6 +178,8 @@ pub struct Host {
     /// Sempre por cima: escolha do usuário e, por um tempo, o atalho "mostrar".
     top_user: bool,
     top_peek: bool,
+    /// Por cima enquanto um aplicativo da lista branca está em uso.
+    top_app: bool,
     /// Ilha: lugar fixo na tela, em pixels (calculado por quem chama), e
     /// sempre por cima.
     fixed: Option<RECT>,
@@ -388,6 +390,7 @@ impl Host {
                 through_now: false,
                 top_user: false,
                 top_peek: false,
+                top_app: false,
                 fixed: None,
                 snap_body: None,
                 offscreen: false,
@@ -472,6 +475,7 @@ impl Host {
             self.target_rect(),
         )?;
         if self.on_top() {
+            desktop::set_owned(self.hwnd, false);
             raise(self.hwnd);
         }
         // `attach` exibe a janela; quem decide é `set_visible`.
@@ -801,7 +805,7 @@ impl Host {
 
     /// Fica por cima das outras janelas agora?
     pub fn on_top(&self) -> bool {
-        self.top_user || self.top_peek
+        self.top_user || self.top_peek || self.top_app
     }
 
     /// Sempre por cima das outras janelas (escolha do usuário).
@@ -818,6 +822,13 @@ impl Host {
         self.restack(was);
     }
 
+    /// Por cima enquanto um aplicativo da lista branca está em uso.
+    pub fn set_app_top(&mut self, on: bool) {
+        let was = self.on_top();
+        self.top_app = on;
+        self.restack(was);
+    }
+
     /// Passa para cima de tudo ou volta para o fundo, se mudou.
     fn restack(&mut self, was: bool) {
         let now = self.on_top();
@@ -830,8 +841,13 @@ impl Host {
         if now {
             watch_foreground(self.hwnd);
         }
+        // A ilha e a janela do OBS não são presas à área de trabalho.
+        let desktop = self.fixed.is_none() && !self.offscreen;
         unsafe {
             if now {
+                if desktop {
+                    desktop::set_owned(self.hwnd, false);
+                }
                 raise(self.hwnd);
             } else {
                 // Perde o "sempre no topo" e volta para trás das janelas.
@@ -844,6 +860,9 @@ impl Host {
                     0,
                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
                 );
+                if desktop {
+                    desktop::set_owned(self.hwnd, true);
+                }
             }
         }
     }

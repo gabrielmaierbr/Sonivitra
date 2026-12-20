@@ -1256,8 +1256,11 @@ pub(crate) fn behavior_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model,
         model.config.widgets[index].island.hide_maximized = v;
         p.changed();
     }
-    if crate::settings::modules::hide_apps::hide_apps_setting(ui, p, model, index) {
-        p.changed();
+    use crate::settings::modules::app_lists::{AppList, app_list_setting};
+    for list in [AppList::Hide, AppList::Show] {
+        if app_list_setting(ui, p, model, index, list) {
+            p.changed();
+        }
     }
 }
 

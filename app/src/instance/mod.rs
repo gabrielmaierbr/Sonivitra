@@ -165,6 +165,9 @@ pub struct Instance {
     /// um deles está em uso agora.
     pub(crate) hide_in: Vec<String>,
     pub(crate) app_hidden: bool,
+    /// Aplicativos em que ele fica sempre à vista e se um deles está em uso.
+    pub(crate) show_in: Vec<String>,
+    pub(crate) app_shown: bool,
     /// Atalho "mostrar": por cima de tudo até esta hora; depois some
     /// suavemente e volta ao lugar de sempre.
     pub(crate) peek_until: Option<Instant>,
@@ -410,6 +413,8 @@ impl Instance {
             hide_in: config.placement.hide_in.clone(),
             anim_speed: config.animation_speed(),
             app_hidden: false,
+            show_in: config.placement.show_in.clone(),
+            app_shown: false,
             accept_peek: config.placement.peek,
             peek_seconds: config.peek_seconds,
             peek_until: None,
@@ -529,6 +534,11 @@ impl Instance {
         }
         self.on_top = config.placement.on_top && self.taskbar.is_none() && self.island.is_none();
         self.hide_in = config.placement.hide_in.clone();
+        self.show_in = config.placement.show_in.clone();
+        if !self.watches_apps() {
+            // Sem listas ninguém mais olha o aplicativo em uso.
+            self.set_foreground_app(None);
+        }
         self.anim_speed = config.animation_speed();
         self.accept_peek = config.placement.peek;
         self.peek_seconds = config.peek_seconds;
@@ -628,21 +638,31 @@ impl Instance {
         self.host.monitor_handle()
     }
 
-    /// Aplicativo em uso agora (`chrome.exe`): some se ele está na lista
-    /// (a ilha sempre; o widget só sempre por cima, senão já fica atrás).
+    /// Aplicativo em uso agora (`chrome.exe`): na lista branca, fica à vista
+    /// por cima dele; na negra, some (a ilha sempre; o widget só sempre por
+    /// cima, senão já fica atrás).
     pub fn set_foreground_app(&mut self, app: Option<&str>) {
+        let listed = |list: &[String]| app.is_some_and(|a| list.iter().any(|h| h == a));
+        // Na barra e no OBS ele não fica atrás de janela nenhuma.
+        let floats = self.island.is_some() || (self.is_widget() && self.taskbar.is_none());
+        let shown = floats && listed(&self.show_in);
         let applies = self.island.is_some() || self.on_top;
-        let hidden = applies && app.is_some_and(|a| self.hide_in.iter().any(|h| h == a));
-        if hidden != self.app_hidden {
-            self.app_hidden = hidden;
-            self.drawn_settled = false;
-            self.next_frame = Instant::now();
+        let hidden = applies && !shown && listed(&self.hide_in);
+        if (hidden, shown) == (self.app_hidden, self.app_shown) {
+            return;
         }
+        self.app_hidden = hidden;
+        self.app_shown = shown;
+        if self.is_widget() {
+            self.host.set_app_top(shown);
+        }
+        self.drawn_settled = false;
+        self.next_frame = Instant::now();
     }
 
-    /// Algum aplicativo na lista de onde some.
-    pub fn hides_in_apps(&self) -> bool {
-        !self.hide_in.is_empty()
+    /// Algum aplicativo na lista negra ou na branca.
+    pub fn watches_apps(&self) -> bool {
+        !self.hide_in.is_empty() || !self.show_in.is_empty()
     }
 
     /// Pausa ou retoma; devolve `true` se mudou.
@@ -658,7 +678,7 @@ impl Instance {
 
     /// Precisa do áudio da fonte (visível e não pausado).
     pub fn consumes(&self) -> bool {
-        !self.hidden && (!self.paused || self.peek_until.is_some())
+        !self.hidden && (!self.paused || self.peek_until.is_some() || self.app_shown)
     }
 
     pub fn hwnd(&self) -> isize {

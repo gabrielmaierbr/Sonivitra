@@ -197,6 +197,7 @@ fn changed(surface: &str) -> WidgetConfig {
             on_top: true,
             peek: false,
             hide_in: vec!["c.exe".into()],
+            show_in: vec!["d.exe".into()],
             wheel_volume: Some(false),
             volume_step: Some(9.0),
         },

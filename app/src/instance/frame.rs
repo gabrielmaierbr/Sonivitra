@@ -22,7 +22,7 @@ impl Instance {
         if self.island.is_some() {
             return self.step_island(graphics, source, dt, now);
         }
-        if self.paused && self.peek_until.is_none() {
+        if self.paused && self.peek_until.is_none() && !self.app_shown {
             // Coberto pela tela cheia: o último quadro fica como está.
             return Ok(None);
         }
@@ -36,10 +36,12 @@ impl Instance {
             .hide_idle
             .zip(self.idle_since)
             .map(|(after, since)| since + after);
-        let idle_out = idle_until.is_some_and(|t| now >= t);
+        // No aplicativo da lista branca ele não some.
+        let idle_out = !self.app_shown && idle_until.is_some_and(|t| now >= t);
         let peek_on = self.peek_until.is_some_and(|t| now < t);
         // Fim do "mostrar": some por cima de tudo antes de voltar ao fundo.
-        let leaving = self.peek_until.is_some() && !peek_on && !self.on_top;
+        let floats = self.on_top || self.app_shown;
+        let leaving = self.peek_until.is_some() && !peek_on && !floats;
         let target = if leaving {
             0.0
         } else if source.present
@@ -80,7 +82,7 @@ impl Instance {
             self.palette = colors;
         }
 
-        if self.peek_until.is_some() && !peek_on && (self.opacity <= 0.0 || self.on_top) {
+        if self.peek_until.is_some() && !peek_on && (self.opacity <= 0.0 || floats) {
             self.peek_until = None;
             self.host.set_peek(false);
         }

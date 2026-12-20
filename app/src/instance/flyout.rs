@@ -58,6 +58,8 @@ fn card_config(config: &WidgetConfig) -> WidgetConfig {
     c.placement.locked = true;
     c.placement.click_through = false;
     c.placement.on_top = false;
+    c.placement.hide_in.clear();
+    c.placement.show_in.clear();
     c.design = Design::flyout();
     c.appearance.controls = "inline".into();
     c.hidden = false;

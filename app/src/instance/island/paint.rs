@@ -79,12 +79,13 @@ impl Instance {
             st.cfg = st.shown();
         }
         let quiet_wake = quiet_at.filter(|&t| t > now);
-        let quiet_hidden = quiet && st.saved.idle == "hide" && !forced && !st.pinned;
+        let quiet_hidden =
+            quiet && st.saved.idle == "hide" && !forced && !st.pinned && !self.app_shown;
         let want_open = st.cfg.open == "always" || st.by_pointer || forced || st.pinned;
         let target = if source.present
             && !self.hidden
             && (!self.global_hidden || forced || st.pinned)
-            && (!st.covered || forced || st.pinned)
+            && (!st.covered || forced || st.pinned || self.app_shown)
             // No aplicativo da lista, nem a troca de música mostra; só o atalho.
             && (!self.app_hidden || st.pinned)
             && !quiet_hidden
