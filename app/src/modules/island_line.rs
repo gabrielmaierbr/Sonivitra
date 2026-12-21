@@ -39,7 +39,7 @@ pub fn line_palette(
     let pick = |v: &str| sonivitra_storage::parse_hex(v).map(|(r, g, b)| Color::rgba(r, g, b, 1.0));
     let mut palette = match cfg.color.as_str() {
         "accent" => Palette::from_color(accent),
-        "wallpaper" => wallpaper.and_then(Palette::from_color),
+        "wallpaper" => Some(Palette::from_wallpaper(wallpaper)),
         _ => track,
     }
     .unwrap_or_else(Palette::brand);

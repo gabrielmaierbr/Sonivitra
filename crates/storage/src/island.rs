@@ -67,6 +67,16 @@ pub struct Island {
     pub ring_look: crate::design::Ring,
     /// Tamanho da capa da linha: 1 = o normal para a altura dela.
     pub cover_size: f32,
+    /// Linha recolhida com o ícone do aplicativo que está tocando, na ponta
+    /// direita (ou na esquerda, com [`Self::app_icon_left`]). Do mesmo lado
+    /// da capa, fica depois dela.
+    #[serde(skip_serializing_if = "is_false")]
+    pub app_icon: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    pub app_icon_left: bool,
+    /// Tamanho do ícone: 1 = o normal para a altura da linha.
+    #[serde(skip_serializing_if = "is_one")]
+    pub app_icon_size: f32,
     /// O espectro vai para a esquerda da linha (em vez da direita).
     pub spectrum_left: bool,
     /// Esse espectro: quantas barras, o estilo (um de
@@ -285,6 +295,9 @@ impl Default for Island {
             cover_ring: false,
             ring_look: Default::default(),
             cover_size: 1.0,
+            app_icon: false,
+            app_icon_left: false,
+            app_icon_size: 1.0,
             spectrum_left: false,
             spin: false,
             color: "black".into(),
@@ -517,7 +530,7 @@ impl Island {
 
     /// Linha ou notch mais alto, com capa, espectro ou texto dentro.
     pub fn tall(&self) -> bool {
-        !self.bubble() && (self.cover || self.spectrum || self.line_text)
+        !self.bubble() && (self.cover || self.spectrum || self.app_icon || self.line_text)
     }
 
     /// Aplica um estilo pronto: muda formato, animação e a capa e espectro da
@@ -629,6 +642,12 @@ impl Island {
         self.spectrum_sensitivity = crate::design::sensitivity(self.spectrum_sensitivity);
         self.cover_size = if self.cover_size.is_finite() {
             self.cover_size
+                .clamp(ISLAND_COVER_SIZE.0, ISLAND_COVER_SIZE.1)
+        } else {
+            1.0
+        };
+        self.app_icon_size = if self.app_icon_size.is_finite() {
+            self.app_icon_size
                 .clamp(ISLAND_COVER_SIZE.0, ISLAND_COVER_SIZE.1)
         } else {
             1.0

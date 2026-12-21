@@ -54,12 +54,8 @@ impl MediaWidget {
         if l.sync == sonivitra_lyrics::Sync::None {
             return None;
         }
-        let i = l.current(at.position_ms)?;
-        let quiet = at.gaps != Gaps::Off && l.gap(at.position_ms) > 0.5;
+        let i = l.shown(at.position_ms, at.gaps == Gaps::Off)?;
         let line = &l.lines[i];
-        if line.text.trim().is_empty() || quiet {
-            return None;
-        }
         let text = match (at.romanization, line.roman.as_deref()) {
             (Romanization::Only, Some(r)) => r,
             _ => &line.text,
@@ -265,8 +261,8 @@ impl MediaWidget {
                     .lyrics
                     .as_deref()
                     .filter(|l| l.sync != sonivitra_lyrics::Sync::None)
-                    .map(|l| (l.gap(pos), l.gap_progress(pos)))
-                    .filter(|&(k, _)| k > 0.0);
+                    .filter(|l| l.in_gap(pos))
+                    .map(|l| (l.gap(pos), l.gap_progress(pos)));
                 let alpha = fade(Color::rgba(255, 255, 255, 1.0)).a;
                 match (at.gaps, gap) {
                     (mode, Some((k, frac))) if mode.draws() => {

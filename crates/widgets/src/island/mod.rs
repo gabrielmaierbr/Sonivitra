@@ -3,6 +3,7 @@
 
 use sonivitra_render::{Color, Frame, Rect};
 
+use crate::modules::app_icon;
 use crate::modules::easing::smoothstep;
 use crate::modules::shapes::rounded_outline;
 use crate::modules::spectrum::{regroup, ring};
@@ -25,6 +26,13 @@ pub struct Collapsed {
     pub bubble: bool,
     /// Pílula com a capa pequena à esquerda.
     pub cover: bool,
+    /// Pílula com o ícone do aplicativo na ponta direita (ou na esquerda).
+    pub app_icon: bool,
+    pub app_icon_left: bool,
+    /// Tamanho do ícone (1 = o normal para a altura).
+    pub app_icon_size: f32,
+    /// Giro do ícone, em graus: o que o deixa de pé numa linha em pé.
+    pub upright: f32,
     /// Pílula com o espectro pequeno à direita.
     pub spectrum: bool,
     /// Capa à direita e espectro à esquerda (cada um por si).
@@ -58,9 +66,11 @@ impl Collapsed {
             let r = self.rect;
             self.rect = Rect::new(r.x + (r.w - r.h) / 2.0, r.y + (r.h - r.w) / 2.0, r.h, r.w);
             self.angle -= degrees;
+            self.upright -= degrees;
             if degrees < 0.0 {
                 self.cover_right = !self.cover_right;
                 self.spectrum_left = !self.spectrum_left;
+                self.app_icon_left = !self.app_icon_left;
             }
         }
         self
@@ -252,6 +262,15 @@ pub fn paint_collapsed(
             draw();
         }
     }
+    if let Some(area) = slots.app_icon {
+        let icon = now.app_icon.as_ref();
+        frame.rotated(
+            c.upright,
+            area.x + area.w / 2.0,
+            area.y + area.h / 2.0,
+            || app_icon::paint(frame, palette, icon, area, alpha),
+        );
+    }
     if let Some(x0) = slots.spectrum {
         c.look.paint(frame, palette, levels, c.gain, r, x0, alpha);
     }
@@ -260,6 +279,7 @@ pub fn paint_collapsed(
 /// Onde a capa e o espectro ficam na pílula e o espaço livre entre eles.
 struct Slots {
     cover: Option<Rect>,
+    app_icon: Option<Rect>,
     /// Começo do espectro.
     spectrum: Option<f32>,
     text: Rect,
@@ -275,8 +295,9 @@ impl Slots {
         let cover_pad = (r.h - side) / 2.0;
         let edge = r.h / 2.0;
         let (mut left, mut right) = (r.x + pad, r.right() - pad);
-        let (mut cover, mut spectrum) = (None, None);
-        // A capa fica na ponta; o espectro, do lado dela ou na outra ponta.
+        let (mut cover, mut spectrum, mut app_icon) = (None, None, None);
+        // A capa fica na ponta; o ícone, na outra ou depois dela; o espectro,
+        // depois dos dois.
         if c.cover {
             if c.cover_right {
                 let x = r.right() - cover_pad - side;
@@ -286,6 +307,28 @@ impl Slots {
                 let x = r.x + cover_pad;
                 cover = Some(Rect::new(x, r.y + cover_pad, side, side));
                 left = x + side + 8.0;
+            }
+        }
+        if c.app_icon {
+            // Um pouco menor que a capa: ele não é redondo e tem de caber na
+            // curva da ponta.
+            let side = ((r.h - 2.0 * pad) * 0.9 * c.app_icon_size).clamp(4.0, (r.h - 4.0).max(4.0));
+            let y = r.y + (r.h - side) / 2.0;
+            let tip = (r.h - side) / 2.0 + r.h * 0.05;
+            let x = match (
+                c.app_icon_left,
+                c.cover && c.cover_right == !c.app_icon_left,
+            ) {
+                (true, true) => left,
+                (true, false) => r.x + tip,
+                (false, true) => right - side,
+                (false, false) => r.right() - tip - side,
+            };
+            app_icon = Some(Rect::new(x, y, side, side));
+            if c.app_icon_left {
+                left = x + side + 8.0;
+            } else {
+                right = x - 8.0;
             }
         }
         if c.spectrum {
@@ -307,6 +350,7 @@ impl Slots {
         }
         Self {
             cover,
+            app_icon,
             spectrum,
             text: Rect::new(left, r.y, (right - left).max(0.0), r.h),
         }
@@ -771,6 +815,10 @@ mod tests {
             spectrum: true,
             cover_right: false,
             spectrum_left: false,
+            app_icon: true,
+            app_icon_left: false,
+            app_icon_size: 1.0,
+            upright: 0.0,
             look: LineSpectrum::default(),
             gain: 1.0,
             ring: false,
@@ -789,9 +837,51 @@ mod tests {
             let s = Slots::of(&t).cover.unwrap();
             let y = my + (s.x + s.w / 2.0 - mx) * degrees.signum();
             assert!(y < 130.0, "{degrees}: {y}");
+            // E o ícone, na outra ponta, de pé.
+            let s = Slots::of(&t).app_icon.unwrap();
+            let y = my + (s.x + s.w / 2.0 - mx) * degrees.signum();
+            assert!(y > 310.0, "{degrees}: {y}");
+            assert_eq!(t.upright + degrees, 0.0);
             assert_eq!(t.angle + degrees, 0.0);
         }
         assert_eq!(c.turned(0.0).rect, c.rect);
+    }
+
+    #[test]
+    fn capa_icone_e_espectro_nunca_se_cobrem() {
+        for i in 0..64u32 {
+            let on = |b: u32| i & (1 << b) != 0;
+            let c = Collapsed {
+                rect: Rect::new(10.0, 0.0, 300.0, 36.0),
+                bubble: false,
+                cover: on(0),
+                spectrum: on(1),
+                cover_right: on(2),
+                spectrum_left: on(3),
+                app_icon: on(4),
+                app_icon_left: on(5),
+                app_icon_size: 1.4,
+                upright: 0.0,
+                look: LineSpectrum::default(),
+                gain: 1.0,
+                ring: false,
+                cover_shape: "circle",
+                cover_ring: false,
+                ring_look: Default::default(),
+                cover_size: 1.4,
+                angle: 0.0,
+            };
+            let s = Slots::of(&c);
+            let mut parts = vec![(s.text.x, s.text.right())];
+            parts.extend(s.cover.map(|r| (r.x, r.right())));
+            parts.extend(s.app_icon.map(|r| (r.x, r.right())));
+            parts.extend(s.spectrum.map(|x| (x, x + c.look.width())));
+            parts.sort_by(|a, b| a.0.total_cmp(&b.0));
+            for w in parts.windows(2) {
+                assert!(w[0].1 <= w[1].0 + 0.01, "{i}: {parts:?}");
+            }
+            assert!(parts[0].0 >= 10.0 && parts[parts.len() - 1].1 <= 310.0);
+        }
     }
 
     #[test]

@@ -144,6 +144,7 @@ fn part_name(part: PartId) -> &'static str {
         PartId::Picture => "part.picture",
         PartId::Shuffle => "part.shuffle",
         PartId::Repeat => "part.repeat",
+        PartId::AppIcon => "part.app_icon",
     }
 }
 

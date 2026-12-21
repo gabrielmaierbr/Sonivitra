@@ -592,6 +592,7 @@ impl Settings {
             ui.frame.push_fade(ease);
         }
         self.previews.system_light = !ui.theme.dark;
+        self.previews.wallpaper = self.system.wallpaper;
         self.previews.bar_light = !self.system.taskbar_dark;
         let mut page = PageCtx {
             x: col_x,
@@ -792,6 +793,7 @@ pub(crate) enum Part {
     Text,
     Spectrum,
     Picture,
+    AppIcon,
     Background,
     Colors,
     Buttons,
@@ -801,6 +803,7 @@ pub(crate) enum Part {
     IslandPlace,
     IslandCover,
     IslandSpectrum,
+    IslandAppIcon,
     IslandLyrics,
     IslandColors,
     /// Abrir, fechar e quando a ilha some.
@@ -809,11 +812,12 @@ pub(crate) enum Part {
 
 impl Part {
     /// Os componentes do estilo, na ordem da página Estilo.
-    pub(crate) const COMPONENTS: [Part; 7] = [
+    pub(crate) const COMPONENTS: [Part; 8] = [
         Part::Cover,
         Part::Text,
         Part::Spectrum,
         Part::Picture,
+        Part::AppIcon,
         Part::Background,
         Part::Colors,
         Part::Buttons,
@@ -831,6 +835,7 @@ impl Part {
             Part::IslandPlace
                 | Part::IslandCover
                 | Part::IslandSpectrum
+                | Part::IslandAppIcon
                 | Part::IslandLyrics
                 | Part::IslandColors
         )
@@ -876,6 +881,7 @@ impl Part {
             Part::IslandPlace => "island.place",
             Part::IslandCover => "section.cover",
             Part::IslandSpectrum => "section.spectrum",
+            Part::IslandAppIcon | Part::AppIcon => "part.app_icon",
             Part::IslandLyrics => "section.lyrics",
             Part::IslandColors => "section.colors",
             Part::Music => "section.source",
@@ -911,6 +917,7 @@ impl Part {
             Part::IslandPlace => icon::LOCATION,
             Part::IslandCover => icon::ALBUM,
             Part::IslandSpectrum => icon::BARS,
+            Part::IslandAppIcon | Part::AppIcon => icon::APPS,
             Part::IslandLyrics => icon::LYRICS,
             Part::IslandColors => icon::THEME,
         }

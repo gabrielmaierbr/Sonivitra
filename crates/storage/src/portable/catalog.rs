@@ -18,11 +18,16 @@ pub const GROUPS: [&str; 6] = ["generic", "os", "themes", "oled", "catppuccin", 
 
 /// Chave, grupo e texto de cada estilo, na ordem da galeria. Um widget e
 /// uma ilha de mesma chave combinam.
-pub(crate) const WIDGETS: [(&str, &str, &str); 83] = [
+pub(crate) const WIDGETS: [(&str, &str, &str); 84] = [
     (
         "padrao",
         "generic",
         include_str!("../../presets/widgets/padrao.rs"),
+    ),
+    (
+        "papeldeparede",
+        "generic",
+        include_str!("../../presets/widgets/papeldeparede.rs"),
     ),
     (
         "minimo",
@@ -432,11 +437,16 @@ pub(crate) const WIDGETS: [(&str, &str, &str); 83] = [
     ),
 ];
 
-pub(crate) const ISLANDS: [(&str, &str, &str); 67] = [
+pub(crate) const ISLANDS: [(&str, &str, &str); 68] = [
     (
         "iadaptativa",
         "generic",
         include_str!("../../presets/islands/iadaptativa.rs"),
+    ),
+    (
+        "ipapeldeparede",
+        "generic",
+        include_str!("../../presets/islands/ipapeldeparede.rs"),
     ),
     (
         "iespectro",

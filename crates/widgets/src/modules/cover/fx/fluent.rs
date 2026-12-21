@@ -17,6 +17,14 @@ pub(super) fn mask() -> Path {
         .q(-71.0, -61.0, -59.0, -61.0)
 }
 
+/// As duas lâminas.
+pub(super) fn whole() -> Path {
+    let mut pts = mask().pts;
+    let (l, t, r, b, k) = (-58.0, -73.0, 71.0, 59.0, 4.0);
+    pts.extend([(l + k, t), (r - k, t), (r, t + k), (r, b)]);
+    super::hull(pts)
+}
+
 pub(super) fn paint(c: &Ctx) {
     c.frame.fill_round_rect(
         c.rect(-58.0, -73.0, 129.0, 132.0),

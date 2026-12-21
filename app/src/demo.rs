@@ -44,6 +44,9 @@ fn stamp(open: char, close: char, ms: i64) -> String {
     )
 }
 
+/// O "aplicativo" da demonstração e das prévias: o próprio programa.
+pub const APP_ICON: &[u8] = include_bytes!("../../assets/symbol.png");
+
 /// Capa: um degradê violeta com um disco claro e um anel, codificada como BMP para
 /// passar pelo mesmo decodificador das capas reais.
 pub fn cover() -> Vec<u8> {

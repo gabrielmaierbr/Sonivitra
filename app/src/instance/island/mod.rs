@@ -67,6 +67,7 @@ impl IslandState {
         if self.quiet && c.idle == "shrink" {
             c.cover = false;
             c.spectrum = false;
+            c.app_icon = false;
             c.line_text = false;
             // A altura escolhida é para a linha com conteúdo; encolhida,
             // ela fica fina também na altura, não só mais estreita.

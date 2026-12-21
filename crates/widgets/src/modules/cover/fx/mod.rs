@@ -149,6 +149,27 @@ impl Path {
     }
 }
 
+/// Menor contorno sem reentrâncias em volta dos pontos.
+fn hull(mut pts: Vec<(f32, f32)>) -> Path {
+    pts.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
+    let half = |pts: &mut dyn Iterator<Item = (f32, f32)>| {
+        let mut out: Vec<(f32, f32)> = Vec::new();
+        for p in pts {
+            while let [.., a, b] = out[..]
+                && (b.0 - a.0) * (p.1 - a.1) - (b.1 - a.1) * (p.0 - a.0) <= 0.0
+            {
+                out.pop();
+            }
+            out.push(p);
+        }
+        out.pop();
+        out
+    };
+    let mut out = half(&mut pts.iter().copied());
+    out.extend(half(&mut pts.iter().rev().copied()));
+    Path { pts: out }
+}
+
 /// Tudo o que um efeito precisa.
 pub(crate) struct Ctx<'a, 'f> {
     pub frame: &'a Frame<'f>,
@@ -241,6 +262,42 @@ impl Ctx<'_, '_> {
     }
 }
 
+/// Contorno da capa com o efeito, na tela (para o brilho em volta dela).
+pub fn contour(style: Style, area: Rect) -> Vec<(f32, f32)> {
+    let boxed = |inset: f32, r: f32| {
+        let side = 148.0 - 2.0 * inset;
+        let pts = crate::modules::shapes::rounded_outline(side, side, r);
+        Path {
+            pts: pts
+                .into_iter()
+                .map(|(x, y)| (x - side / 2.0, y - side / 2.0))
+                .collect(),
+        }
+    };
+    let path = match style {
+        Style::Arch => arch::mask(),
+        Style::Rosette => rosette::mask(),
+        Style::Gem => gem::mask(),
+        Style::Drop => drop::mask(),
+        Style::Ticket => ticket::mask(),
+        Style::Vinyl => vinyl::mask(),
+        Style::Fluent => fluent::whole(),
+        Style::Metro => boxed(2.0, 0.0),
+        Style::Material => material::mask(),
+        Style::Aqua => aqua::whole(),
+        Style::CtpMacchiato => boxed(6.0, 22.0),
+        Style::CtpFrappe => boxed(5.0, 31.0),
+        Style::CtpLatte => boxed(4.0, 18.0),
+        Style::CtpMocha => boxed(5.0, 24.0),
+    };
+    let u = area.w.min(area.h) / 148.0;
+    let (cx, cy) = (area.x + area.w / 2.0, area.y + area.h / 2.0);
+    path.pts
+        .into_iter()
+        .map(|(x, y)| (cx + x * u, cy + y * u))
+        .collect()
+}
+
 /// Desenha a capa em `area` com o efeito. `image` é a capa da faixa.
 pub fn paint(
     frame: &Frame<'_>,
@@ -293,6 +350,21 @@ mod tests {
             let e = Effect::cover(key).unwrap();
             assert_eq!((e.a.as_str(), e.b.as_str()), (a, b));
             assert!(CoverFx::from_effect(&e).is_some(), "{key}");
+        }
+    }
+
+    #[test]
+    fn contorno_cerca_a_capa_de_cada_efeito() {
+        let area = Rect::new(10.0, 20.0, 148.0, 180.0);
+        for (key, _, _) in sonivitra_storage::effects::COVER {
+            let style = Style::parse(key).unwrap();
+            let pts = contour(style, area);
+            assert!(pts.len() > 3, "{key}");
+            // Em volta do meio da área, dentro da caixa.
+            let xs = || pts.iter().map(|p| p.0);
+            let (l, r) = (xs().fold(f32::MAX, f32::min), xs().fold(0.0, f32::max));
+            assert!(l >= 7.0 && r <= 161.0 && r - l > 100.0, "{key}: {l} {r}");
+            assert!(pts.iter().all(|p| (p.1 - 110.0).abs() <= 77.0), "{key}");
         }
     }
 

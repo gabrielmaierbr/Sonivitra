@@ -23,9 +23,13 @@ pub struct Previews {
     pub system_light: bool,
     /// Barra de tarefas em modo claro (tem tema próprio no Windows).
     pub bar_light: bool,
+    /// Cor marcante do papel de parede, para os estilos que a seguem.
+    pub wallpaper: Option<sonivitra_widgets::palette::Rgb>,
     /// Prévias das galerias já desenhadas, por (galeria, índice): o que as
     /// gerou (tamanho, nitidez, tema e textos) e a imagem.
     thumbs: std::collections::HashMap<(u8, usize), (String, sonivitra_render::Snapshot)>,
+    /// Ícone de aplicativo de exemplo: o do próprio programa.
+    app_icon: Option<sonivitra_render::Image>,
     /// Imagem do lembrete de água, pelo nome do arquivo (vazio = a padrão).
     reminder: Option<(String, Option<sonivitra_render::Image>)>,
 }
@@ -34,7 +38,11 @@ pub struct Previews {
 /// destaque; `None` = a da marca.
 fn sample_cover(
     appearance: &sonivitra_storage::Appearance,
+    wallpaper: Option<sonivitra_widgets::palette::Rgb>,
 ) -> Option<sonivitra_widgets::palette::Rgb> {
+    if appearance.colors == "wallpaper" && wallpaper.is_some() {
+        return wallpaper;
+    }
     let custom = &appearance.custom;
     sonivitra_storage::parse_hex(&custom.spectrum)
         .or_else(|| sonivitra_storage::parse_hex(&custom.highlight))
@@ -91,8 +99,10 @@ impl Previews {
             levels,
             system_light: false,
             bar_light: false,
+            wallpaper: None,
             lyrics_sample: None,
             thumbs: std::collections::HashMap::new(),
+            app_icon: graphics.image(crate::demo::APP_ICON).ok(),
             reminder: None,
         })
     }
@@ -134,7 +144,7 @@ impl Previews {
             .lyrics_sample
             .as_ref()
             .map_or(String::new(), |(t, _)| t.clone());
-        let sig = format!("{dark}|{title}|{artist}|{lyrics}");
+        let sig = format!("{dark}|{:?}|{title}|{artist}|{lyrics}", self.wallpaper);
         // O mapa sai por um momento: o desenho usa o resto de `self`.
         let mut thumbs = std::mem::take(&mut self.thumbs);
         cached_in(&mut thumbs, graphics, frame, (0, j), &sig, area, |f, r| {
@@ -150,17 +160,28 @@ impl Previews {
 
     /// Cores de um estilo do catálogo: as dele, no claro ou no escuro
     /// (`auto` segue o tema da central).
-    pub fn catalog_palette(appearance: &sonivitra_storage::Appearance, dark_ui: bool) -> Palette {
+    pub fn catalog_palette(
+        &self,
+        appearance: &sonivitra_storage::Appearance,
+        dark_ui: bool,
+    ) -> Palette {
         let light = match appearance.theme.as_str() {
             "light" => true,
             "dark" => false,
             _ => !dark_ui,
         };
-        let base = if light {
-            Palette::brand().light()
+        self.base_palette(appearance, light)
+    }
+
+    /// Cores de `appearance` sem uma faixa tocando: as da marca (ou as do
+    /// papel de parede, para quem o segue), com as escolhidas por cima.
+    fn base_palette(&self, appearance: &sonivitra_storage::Appearance, light: bool) -> Palette {
+        let base = if appearance.colors == "wallpaper" {
+            Palette::from_wallpaper(self.wallpaper)
         } else {
             Palette::brand()
         };
+        let base = if light { base.light() } else { base };
         base.with_custom(&appearance.custom)
     }
 
@@ -191,21 +212,13 @@ impl Previews {
             ControlsPlacement::parse(&config.appearance.controls).unwrap_or_default()
         };
         view.bar_marquee = config.placement.taskbar_marquee;
-        view.marquee_speed.set((
-            config.appearance.marquee_speed,
-            config.appearance.marquee_pause,
-        ));
+        view.marquee_speed.set(config.marquee());
         let light = match config.appearance.theme.as_str() {
             "light" => true,
             "dark" => false,
             _ => self.system_light && !config.placement.on_island(),
         };
-        let palette = if light {
-            Palette::brand().light()
-        } else {
-            Palette::brand()
-        }
-        .with_custom(&config.appearance.custom);
+        let palette = self.base_palette(&config.appearance, light);
         let result = self.draw(frame, &view, &palette, area, title, artist, max_scale);
         self.current = Some(view);
         Ok(result)
@@ -276,6 +289,7 @@ impl Previews {
                 title: title.into(),
                 artist: artist.into(),
                 lyrics: self.lyrics_sample.as_ref().map(|(_, l)| l.clone()),
+                app_icon: self.app_icon.clone(),
                 ..Default::default()
             };
             let fit = BarFit::of(
@@ -305,12 +319,7 @@ impl Previews {
             "dark" => false,
             _ => self.bar_light,
         };
-        let palette = if light {
-            Palette::brand().light()
-        } else {
-            Palette::brand()
-        }
-        .with_custom(&config.appearance.custom);
+        let palette = self.base_palette(&config.appearance, light);
 
         // Ampliada quando cabe; uma largura grande encolhe a barra toda.
         let k = (area.w / (apps + width + tray))
@@ -395,10 +404,7 @@ impl Previews {
             }
             None => MediaWidget::new(graphics, &config.design)?,
         };
-        view.marquee_speed.set((
-            config.appearance.marquee_speed,
-            config.appearance.marquee_pause,
-        ));
+        view.marquee_speed.set(config.marquee());
         self.paint_island(
             frame,
             &view,
@@ -435,8 +441,8 @@ impl Previews {
             .as_ref()
             .map_or(String::new(), |(t, _)| t.clone());
         // A ilha entra na assinatura: a de um estilo salvo muda.
-        let custom = &appearance.custom;
-        let sig = format!("{accent:?}|{custom:?}|{title}|{artist}|{lyrics}|{isl:?}");
+        let (custom, wall) = (&appearance.custom, self.wallpaper);
+        let sig = format!("{accent:?}|{wall:?}|{custom:?}|{title}|{artist}|{lyrics}|{isl:?}");
         let mut thumbs = std::mem::take(&mut self.thumbs);
         cached_in(&mut thumbs, graphics, frame, slot, &sig, area, |f, r| {
             crate::settings::modules::scenery::paint_scenery(f, r, 4.0);
@@ -466,10 +472,15 @@ impl Previews {
         use sonivitra_widgets::island;
         // A capa de exemplo tem a cor do estilo; as cores que saem da capa
         // (o anel, o espectro automático) vêm dela, como na ilha de verdade.
-        let cover = sample_cover(appearance);
+        let cover = sample_cover(appearance, self.wallpaper);
         let track = cover.and_then(Palette::from_color);
-        let mut palette =
-            crate::modules::island_line::line_palette(isl, track, accent, None, &appearance.custom);
+        let mut palette = crate::modules::island_line::line_palette(
+            isl,
+            track,
+            accent,
+            self.wallpaper,
+            &appearance.custom,
+        );
         if let Some((r, g, b)) = cover {
             palette.placeholder = sonivitra_render::Color::rgba(r, g, b, 1.0);
         }
@@ -485,6 +496,7 @@ impl Previews {
                     l.clone()
                 }
             }),
+            app_icon: self.app_icon.clone(),
             ..Default::default()
         };
         view.lyrics_at.set(sonivitra_widgets::widget::LyricsFrame {
@@ -505,6 +517,10 @@ impl Previews {
             cover: isl.cover,
             spectrum: isl.spectrum,
             cover_right: isl.cover_right,
+            app_icon: isl.app_icon,
+            app_icon_left: isl.app_icon_left,
+            app_icon_size: isl.app_icon_size,
+            upright: 0.0,
             spectrum_left: isl.spectrum_left,
             look,
             gain: isl.spectrum_sensitivity,
@@ -696,6 +712,7 @@ impl Previews {
             title: title.into(),
             artist: artist.into(),
             lyrics: self.lyrics_sample.as_ref().map(|(_, l)| l.clone()),
+            app_icon: self.app_icon.clone(),
             ..Default::default()
         };
         // Segunda linha em foco, sem animação.

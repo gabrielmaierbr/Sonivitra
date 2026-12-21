@@ -89,7 +89,9 @@ impl MediaWidget {
         };
         // Só a linha cantada (com tempos): ela no alto, sem as vizinhas nem
         // a rolagem.
-        let single = (self.design.lyrics.single && synced).then(|| current.unwrap_or(0));
+        let single = (self.design.lyrics.single && synced)
+            .then(|| lyrics.shown(pos, at.gaps == Gaps::Off).or(current))
+            .map(|i| i.unwrap_or(0));
         // Só a linha cantada numa caixa de uma linha: com a romanização
         // embaixo, a caixa cresce para caber as duas, um terço para cima e o
         // resto para baixo (o que fica em cima é texto, embaixo, a barra).
@@ -178,7 +180,9 @@ impl MediaWidget {
                 // acende por cima da linha atenuada.
                 // Antes da primeira linha (introdução), ela já espera apagada
                 // no modo palavra a palavra: não aparece cheia e depois apaga.
-                let waiting = synced && current.is_none() && i == 0;
+                // A que vem logo depois de um trecho sem canto, também.
+                let waiting = synced
+                    && (current.is_none() && i == 0 || single.is_some() && current != Some(i));
                 let sung =
                     ((current == Some(i) || waiting) && at.scroll == 0.0 && main == line.text)
                         .then(|| match at.words {

@@ -5,9 +5,10 @@ use sonivitra_render::{Color, Frame, Rect, TextStyle};
 use sonivitra_storage::design::PartId;
 
 use crate::modules::buttons::{Button, ButtonStyle, ControlsView};
+use crate::modules::cover::glow as cover_glow;
 use crate::modules::marquee::marquee_text;
 use crate::modules::shapes::{outline, rect};
-use crate::modules::{buttons, progress, spectrum};
+use crate::modules::{app_icon, buttons, progress, spectrum};
 use crate::palette::Palette;
 use crate::widget::{MediaWidget, NowPlaying, VOLUME_SECONDS};
 
@@ -215,22 +216,24 @@ impl MediaWidget {
         let paint_part = |part: PartId| match part {
             PartId::Cover => {
                 if d.cover.visible {
+                    let fx = d
+                        .effects
+                        .cover
+                        .as_ref()
+                        .and_then(crate::modules::cover::fx::CoverFx::from_effect);
                     if d.cover.glow {
-                        // Brilho: camadas cada vez maiores e mais fracas na cor da capa.
-                        for i in (1..=6).rev() {
-                            let g = i as f32 * 3.0;
-                            let r = Rect::new(
-                                cover.x - g,
-                                cover.y - g,
-                                cover.w + 2.0 * g,
-                                cover.h + 2.0 * g,
-                            );
-                            frame.fill_round_rect(
-                                r,
-                                cover_radius + g,
-                                fade(palette.bar_low.with_alpha(0.07)),
-                            );
-                        }
+                        cover_glow::paint(
+                            frame,
+                            d,
+                            fx.as_ref(),
+                            cover,
+                            cover_radius,
+                            self.overflow,
+                            fade(palette.bar_low),
+                            now.cover
+                                .is_none()
+                                .then(|| fade(palette.background.with_alpha(1.0))),
+                        );
                     }
                     if ring {
                         let gain = d.spectrum.sensitivity;
@@ -244,11 +247,6 @@ impl MediaWidget {
                             opacity,
                         );
                     }
-                    let fx = d
-                        .effects
-                        .cover
-                        .as_ref()
-                        .and_then(crate::modules::cover::fx::CoverFx::from_effect);
                     let draw = || match &now.cover {
                         Some(image) => frame.image(image, cover, cover_radius, opacity),
                         None => {
@@ -366,6 +364,12 @@ impl MediaWidget {
                         };
                         frame.image(image, r, d.picture.radius, opacity);
                     }
+                }
+            }
+            PartId::AppIcon => {
+                if d.app_icon.visible {
+                    let area = rect(d.app_icon.rect);
+                    app_icon::paint(frame, palette, now.app_icon.as_ref(), area, opacity);
                 }
             }
             PartId::Progress => {

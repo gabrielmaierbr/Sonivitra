@@ -101,6 +101,16 @@ impl MediaWidget {
                 r.w = c.x - 4.0 - r.x;
             }
         }
+        // Nem por baixo do ícone do aplicativo, posto no fim da linha.
+        let icon = rect(self.design.app_icon.rect);
+        if self.design.app_icon.visible
+            && icon.y < r.bottom()
+            && r.y < icon.bottom()
+            && icon.x > r.x + r.w / 2.0
+            && icon.x < r.right()
+        {
+            r.w = icon.x - 6.0 - r.x;
+        }
         r
     }
 

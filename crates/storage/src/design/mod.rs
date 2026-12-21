@@ -50,6 +50,8 @@ pub struct Design {
     pub shuffle: Extras,
     /// Botão de repetir.
     pub repeat: Extras,
+    /// Ícone do aplicativo que está tocando.
+    pub app_icon: AppIcon,
     /// Efeitos (espectro, anel e brilho da capa) podem passar das bordas.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub overflow: bool,
@@ -464,6 +466,28 @@ impl Picture {
     }
 }
 
+/// O ícone do aplicativo que está tocando (o Spotify, o navegador…).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct AppIcon {
+    pub visible: bool,
+    /// Largura zero = ainda sem lugar: vai para o canto do widget.
+    pub rect: Rect,
+    pub locked: bool,
+}
+
+impl AppIcon {
+    /// Oculto, pequeno, no canto superior direito.
+    pub fn corner(size: [f32; 2]) -> Self {
+        let side = (size[0].min(size[1]) * 0.18).clamp(16.0, 32.0);
+        Self {
+            visible: false,
+            rect: [size[0] - side - 12.0, 12.0, side, side],
+            locked: false,
+        }
+    }
+}
+
 /// Um botão à parte dos de reprodução (aleatório ou repetir); também o
 /// elemento antigo que juntava os dois.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -577,12 +601,13 @@ pub enum PartId {
     Picture,
     Shuffle,
     Repeat,
+    AppIcon,
 }
 
 impl PartId {
     /// Ordem padrão das camadas, de baixo para cima (a de antes de haver
     /// camadas: capa, textos, letra, espectro, imagem, progresso, botões).
-    pub const LAYERS: [PartId; 12] = [
+    pub const LAYERS: [PartId; 13] = [
         Self::Cover,
         Self::Title,
         Self::Artist,
@@ -595,6 +620,7 @@ impl PartId {
         Self::Next,
         Self::Shuffle,
         Self::Repeat,
+        Self::AppIcon,
     ];
 
     /// Nome gravado no arquivo.
@@ -612,6 +638,7 @@ impl PartId {
             Self::Picture => "picture",
             Self::Shuffle => "shuffle",
             Self::Repeat => "repeat",
+            Self::AppIcon => "app_icon",
         }
     }
 
@@ -619,7 +646,7 @@ impl PartId {
         Self::ALL.into_iter().find(|p| p.key() == key)
     }
 
-    pub const ALL: [PartId; 12] = [
+    pub const ALL: [PartId; 13] = [
         Self::Cover,
         Self::Title,
         Self::Artist,
@@ -632,6 +659,7 @@ impl PartId {
         Self::Picture,
         Self::Shuffle,
         Self::Repeat,
+        Self::AppIcon,
     ];
 }
 
@@ -759,6 +787,9 @@ impl Design {
         }
         if self.picture.rect[2].is_nan() || self.picture.rect[2] <= 0.0 {
             self.picture = Picture::corner(self.size);
+        }
+        if self.app_icon == AppIcon::default() {
+            self.app_icon = AppIcon::corner(self.size);
         }
         self.place_extras();
         self.place_buttons();
@@ -889,6 +920,7 @@ impl Design {
             PartId::Picture => self.picture.rect,
             PartId::Shuffle => self.shuffle.rect,
             PartId::Repeat => self.repeat.rect,
+            PartId::AppIcon => self.app_icon.rect,
         }
     }
 
@@ -906,6 +938,7 @@ impl Design {
             PartId::Picture => &mut self.picture.rect,
             PartId::Shuffle => &mut self.shuffle.rect,
             PartId::Repeat => &mut self.repeat.rect,
+            PartId::AppIcon => &mut self.app_icon.rect,
         }
     }
 
@@ -923,6 +956,7 @@ impl Design {
             PartId::Picture => self.picture.visible,
             PartId::Shuffle => self.shuffle.visible,
             PartId::Repeat => self.repeat.visible,
+            PartId::AppIcon => self.app_icon.visible,
         }
     }
 
@@ -940,6 +974,7 @@ impl Design {
             PartId::Picture => self.picture.visible = on,
             PartId::Shuffle => self.shuffle.visible = on,
             PartId::Repeat => self.repeat.visible = on,
+            PartId::AppIcon => self.app_icon.visible = on,
         }
     }
 
@@ -957,6 +992,7 @@ impl Design {
             PartId::Picture => self.picture.locked,
             PartId::Shuffle => self.shuffle.locked,
             PartId::Repeat => self.repeat.locked,
+            PartId::AppIcon => self.app_icon.locked,
         }
     }
 
@@ -974,6 +1010,7 @@ impl Design {
             PartId::Picture => self.picture.locked = on,
             PartId::Shuffle => self.shuffle.locked = on,
             PartId::Repeat => self.repeat.locked = on,
+            PartId::AppIcon => self.app_icon.locked = on,
         }
     }
 
@@ -1034,6 +1071,13 @@ impl Design {
                 visible: keep.visible,
                 file: keep.file,
                 ..Picture::corner(self.size)
+            };
+        }
+        if self.app_icon.rect[2].is_nan() || self.app_icon.rect[2] <= 0.0 {
+            self.app_icon = AppIcon {
+                visible: self.app_icon.visible,
+                locked: self.app_icon.locked,
+                ..AppIcon::corner(self.size)
             };
         }
         if !["contain", "cover"].contains(&self.picture.fit.as_str()) {

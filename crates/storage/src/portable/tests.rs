@@ -109,6 +109,7 @@ fn modelos_ja_dentro_dos_limites() {
 fn portable_part(d: &crate::design::Design) -> crate::design::Design {
     let mut d = d.clone();
     d.picture = crate::design::Picture::corner(d.size);
+    d.app_icon = crate::design::AppIcon::corner(d.size);
     d.extras = crate::design::Extras::default();
     d.shuffle = crate::design::Extras::default();
     d.repeat = crate::design::Extras::default();
@@ -404,6 +405,13 @@ fn versao_3_leva_camadas_giro_extras_e_imagem() {
     order.push(PartId::Cover);
     design.set_layers(&order);
     design.shuffle.visible = true;
+    // Escondido, o ícone do aplicativo não aparece no arquivo: a versão
+    // anterior do programa ainda o lê.
+    let hidden = write("x", &design, &crate::Appearance::default(), None, &[]).unwrap();
+    assert!(!hidden.contains("APP_ICON") && !hidden.contains("app_icon"));
+    design.app_icon.visible = true;
+    design.app_icon.rect = [30.0, 6.0, 22.0, 24.0];
+    design.set_rotation(PartId::AppIcon, 20.0);
     design.picture.visible = true;
     design.picture.file = "abc.gif".into();
     design.picture.fit = "cover".into();
@@ -428,6 +436,8 @@ fn versao_3_leva_camadas_giro_extras_e_imagem() {
     assert_eq!(w.design.layers().last(), Some(&PartId::Cover));
     assert!(w.design.shuffle.visible && !w.design.repeat.visible);
     assert_eq!(w.design.shuffle.rect, design.shuffle.rect);
+    assert_eq!(w.design.app_icon, design.app_icon);
+    assert_eq!(w.design.rotation(PartId::AppIcon), 20.0);
     assert!(w.design.picture.visible);
     assert_eq!(w.design.picture.rect, design.picture.rect);
     assert_eq!(w.design.picture.fit, "cover");

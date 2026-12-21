@@ -109,7 +109,7 @@ impl MediaWidget {
         };
         let amount = l.gap(pos);
         match mode {
-            _ if amount <= 0.0 => Rest::Title { dim: 1.0 },
+            _ if !l.in_gap(pos) => Rest::Title { dim: 1.0 },
             mode if mode.draws() => Rest::Symbol {
                 mode,
                 amount,
@@ -163,13 +163,8 @@ impl MediaWidget {
             .lyrics
             .as_deref()
             .filter(|l| l.sync != sonivitra_lyrics::Sync::None)?;
-        let i = l.current(pos)?;
+        let i = l.shown(pos, self.line_gaps.get() == Gaps::Off)?;
         let line = &l.lines[i];
-        // Sem tratamento de trecho sem canto: a última linha fica.
-        let quiet = self.line_gaps.get() != Gaps::Off && l.gap(pos) > 0.5;
-        if line.text.trim().is_empty() || quiet {
-            return None;
-        }
         let (text, roman) = match (at.romanization, line.roman.as_deref()) {
             (Romanization::Only, Some(r)) => (r.to_string(), None),
             (Romanization::Both, Some(r)) => (line.text.clone(), Some(r.to_string())),

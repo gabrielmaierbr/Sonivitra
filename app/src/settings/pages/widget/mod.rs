@@ -181,6 +181,7 @@ pub(crate) fn page_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u3
         | Part::IslandPlace
         | Part::IslandCover
         | Part::IslandSpectrum
+        | Part::IslandAppIcon
         | Part::IslandLyrics
         | Part::IslandColors => isl::collapsed_settings(ui, p, model, index, part),
         Part::IslandBehavior => {
@@ -212,6 +213,7 @@ pub(crate) fn page_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u3
         Part::Text => style::text_settings(ui, p, model, index),
         Part::Spectrum => style::spectrum_settings(ui, p, model, index),
         Part::Picture => style::picture_settings(ui, p, model, index),
+        Part::AppIcon => style::app_icon_settings(ui, p, model, index),
         Part::Background => style::background_settings(ui, p, model, index),
         Part::Colors => colors_settings(ui, p, model, index),
         Part::Buttons => buttons_part(ui, p, model, index),

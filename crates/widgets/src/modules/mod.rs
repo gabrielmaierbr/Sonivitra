@@ -1,5 +1,6 @@
 //! Peças de desenho usadas por mais de uma tela (widget, barra e ilha).
 
+pub mod app_icon;
 pub mod blurred_text;
 pub mod buttons;
 pub mod cover;

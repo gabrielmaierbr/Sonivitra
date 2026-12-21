@@ -10,6 +10,7 @@ pub mod awake;
 pub mod desktop;
 pub mod fullscreen;
 pub mod http;
+pub mod icon;
 pub mod monitor;
 pub mod process;
 pub mod taskbar;

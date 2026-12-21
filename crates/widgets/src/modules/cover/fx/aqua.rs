@@ -13,6 +13,13 @@ pub(super) fn mask() -> Path {
         .c((-76.0, -64.0), (-73.0, -67.0), -11.0, -67.0)
 }
 
+/// A capa e o disco que sai dela.
+pub(super) fn whole() -> Path {
+    let mut pts = mask().pts;
+    pts.extend(Path::circle(13.0, 0.0, 62.0).pts);
+    super::hull(pts)
+}
+
 pub(super) fn paint(c: &Ctx) {
     let (dx, dy) = c.p(13.0, 0.0);
     c.frame.fill_circle(

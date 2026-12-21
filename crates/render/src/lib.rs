@@ -341,6 +341,24 @@ impl Graphics {
         }
     }
 
+    /// Imagem já decodificada: `px` em BGRA com o alfa pré-multiplicado.
+    pub fn pixels(&self, width: u32, height: u32, px: &[u8]) -> Result<Image> {
+        unsafe {
+            let bitmap = self.wic.CreateBitmapFromMemory(
+                width,
+                height,
+                &GUID_WICPixelFormat32bppPBGRA,
+                width * 4,
+                px,
+            )?;
+            Ok(Image {
+                bitmap: self.resources.CreateBitmapFromWicBitmap(&bitmap, None)?,
+                width,
+                height,
+            })
+        }
+    }
+
     /// Imagem do disco do usuário: estática (PNG, JPEG, WebP…) ou GIF
     /// animado, com os quadros já compostos e o tempo de cada um.
     pub fn animation(&self, bytes: &[u8]) -> Result<Animation> {
@@ -898,6 +916,44 @@ impl Frame<'_> {
             unsafe {
                 self.brush.SetColor(&color.d2d());
                 self.dc.DrawGeometry(&path, self.brush, width, None);
+            }
+        }
+    }
+
+    /// Brilho em volta do contorno `points`: segue o formato e apaga aos
+    /// poucos até sumir a `spread` dele. Também entra um tanto por dentro:
+    /// desenhar antes do que o contorno cerca.
+    pub fn glow(&self, points: &[(f32, f32)], spread: f32, color: Color) {
+        use windows::Win32::Graphics::Direct2D::{
+            D2D1_LINE_JOIN_ROUND, D2D1_STROKE_STYLE_PROPERTIES1, ID2D1StrokeStyle,
+        };
+        let Some(path) = self.polygon(points).filter(|_| spread > 0.5) else {
+            return;
+        };
+        let round = D2D1_STROKE_STYLE_PROPERTIES1 {
+            lineJoin: D2D1_LINE_JOIN_ROUND,
+            miterLimit: 1.0,
+            ..Default::default()
+        };
+        unsafe {
+            let style = self
+                .factory
+                .CreateStrokeStyle(&round, None)
+                .and_then(|s| s.cast::<ID2D1StrokeStyle>())
+                .ok();
+            // Uma faixa por DIP, mais ou menos: não dá para ver os degraus.
+            let steps = spread.ceil().clamp(6.0, 20.0) as usize;
+            let mut outer = 0.0;
+            // De fora para dentro, cada traço soma o que falta para a faixa.
+            for i in (0..steps).rev() {
+                let d = (i as f32 + 0.5) / steps as f32;
+                let level = color.a * (1.0 - d) * (1.0 - d);
+                let add = 1.0 - (1.0 - level) / (1.0 - outer);
+                outer = level;
+                let width = 2.0 * spread * (i + 1) as f32 / steps as f32;
+                self.brush.SetColor(&color.with_alpha(add).d2d());
+                self.dc
+                    .DrawGeometry(&path, self.brush, width, style.as_ref());
             }
         }
     }

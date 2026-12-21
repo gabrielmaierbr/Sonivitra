@@ -172,6 +172,7 @@ fn glyph(part: PartId) -> &'static str {
         PartId::Picture => icon::PICTURE,
         PartId::Shuffle => icon::SHUFFLE,
         PartId::Repeat => icon::REPEAT,
+        PartId::AppIcon => icon::APPS,
     }
 }
 

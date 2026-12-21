@@ -24,6 +24,8 @@ pub struct NowPlaying {
     pub title: String,
     pub artist: String,
     pub cover: Option<Image>,
+    /// Ícone do aplicativo que está tocando, quando algum widget o mostra.
+    pub app_icon: Option<Image>,
     /// Cores tiradas da capa; `None` sem capa ou com capa sem cor marcante.
     pub palette: Option<Palette>,
     /// Letra da faixa, quando as letras estão ligadas e o provedor a tem.

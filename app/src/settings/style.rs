@@ -611,6 +611,54 @@ pub(crate) fn picture_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, 
     }
 }
 
+/// Ícone do aplicativo que está tocando: mostrar e tamanho (o lugar é no
+/// editor).
+pub(crate) fn app_icon_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    let s = model.strings;
+    let d = &model.config.widgets[index].design;
+    let (on, [_, _, w, h], size) = (d.app_icon.visible, d.app_icon.rect, d.size);
+    if let Some(v) = toggle_setting(
+        ui,
+        p,
+        "app_icon",
+        icon::APPS,
+        s.get("app_icon.title"),
+        s.get("app_icon.desc"),
+        on,
+    ) {
+        edit(model, index, |d| d.app_icon.visible = v);
+        p.changed();
+    }
+    if !on {
+        return;
+    }
+    let side = w.min(h);
+    let most = size[0].min(size[1]).clamp(24.0, 128.0);
+    if let Some(v) = crate::settings::modules::number::number_setting(
+        ui,
+        p,
+        "app_icon.size",
+        icon::RESIZE,
+        s.get("app_icon.size"),
+        &format!("{side:.0} px"),
+        side,
+        (12.0, most),
+        1.0,
+        sonivitra_storage::design::AppIcon::corner(size).rect[2].round(),
+    ) {
+        edit(model, index, |d| {
+            // Cresce em volta do meio, sem sair do widget.
+            let r = &mut d.app_icon.rect;
+            for i in 0..2 {
+                let at = r[i] + (r[i + 2] - v) / 2.0;
+                r[i] = at.clamp(0.0, (size[i] - v).max(0.0));
+                r[i + 2] = v;
+            }
+        });
+        p.changed();
+    }
+}
+
 fn edit(model: &mut Model, index: usize, f: impl FnOnce(&mut Design)) {
     let d = &mut model.config.widgets[index].design;
     f(d);
@@ -700,10 +748,9 @@ pub(super) fn gallery(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: us
                     preview_h - 14.0,
                 );
                 p.previews.set_lyrics_sample(s.get("preview.lyrics"));
-                let tile_palette = super::preview::Previews::catalog_palette(
-                    &entry.file.appearance,
-                    ui.theme.dark,
-                );
+                let tile_palette = p
+                    .previews
+                    .catalog_palette(&entry.file.appearance, ui.theme.dark);
                 p.previews.draw_catalog(
                     p.graphics,
                     ui.frame,

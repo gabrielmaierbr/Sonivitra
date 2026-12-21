@@ -141,6 +141,8 @@ pub const FIELDS: &[(&str, &str, Ty)] = &[
     ("PICTURE_FIT", "design.picture.fit", Ty::Str),
     ("PICTURE_RADIUS", "design.picture.radius", Ty::F32),
     ("PICTURE_FILE", "design.picture.file", Ty::Str),
+    ("APP_ICON_VISIBLE", "design.app_icon.visible", Ty::Bool),
+    ("APP_ICON_RECT", "design.app_icon.rect", Ty::Rect),
     ("LAYERS", "", Ty::Str),
     ("ROTATE_COVER", "", Ty::F32),
     ("ROTATE_TITLE", "", Ty::F32),
@@ -154,6 +156,7 @@ pub const FIELDS: &[(&str, &str, Ty)] = &[
     ("ROTATE_NEXT", "", Ty::F32),
     ("ROTATE_SHUFFLE", "", Ty::F32),
     ("ROTATE_REPEAT", "", Ty::F32),
+    ("ROTATE_APP_ICON", "", Ty::F32),
     ("PICTURE_DATA", "", Ty::Str),
     ("ISLAND_MODE", "island.mode", Ty::Str),
     ("ISLAND_ANIM", "island.anim", Ty::Str),
@@ -176,6 +179,9 @@ pub const FIELDS: &[(&str, &str, Ty)] = &[
     ("ISLAND_COVER_SIZE", "island.cover_size", Ty::F32),
     ("ISLAND_RING_BARS", "island.ring_look.bars", Ty::U32),
     ("ISLAND_RING_HEIGHT", "island.ring_look.height", Ty::F32),
+    ("ISLAND_APP_ICON", "island.app_icon", Ty::Bool),
+    ("ISLAND_APP_ICON_LEFT", "island.app_icon_left", Ty::Bool),
+    ("ISLAND_APP_ICON_SIZE", "island.app_icon_size", Ty::F32),
     ("ISLAND_SPECTRUM_LEFT", "island.spectrum_left", Ty::Bool),
     ("ISLAND_SPECTRUM_BARS", "island.spectrum_bars", Ty::U32),
     ("ISLAND_SPECTRUM_STYLE", "island.spectrum_style", Ty::Str),
@@ -267,11 +273,11 @@ pub const OPTIONS_OF_USE: &[&str] = &[
     "ISLAND_LINE_GAPS",
 ];
 
-/// Campos da versão 3 (aleatório, repetir, imagem, camadas e giro): todos
+/// Campos da versão 3 (aleatório, repetir, imagem, ícone, camadas e giro): todos
 /// opcionais; com qualquer um deles o arquivo é da versão 3.
 pub fn later(key: &str) -> bool {
     key == "LAYERS"
-        || ["SHUFFLE_", "REPEAT_", "PICTURE_", "ROTATE_"]
+        || ["SHUFFLE_", "REPEAT_", "PICTURE_", "APP_ICON_", "ROTATE_"]
             .iter()
             .any(|p| key.starts_with(p))
 }

@@ -284,6 +284,18 @@ pub(crate) fn marquee_settings(
     switch: bool,
 ) {
     let s = model.strings;
+    // A largura que segue a letra já mostra o texto inteiro: rolar só vale
+    // para o que passa da maior largura, e aí é sempre.
+    let w = &model.config.widgets[index];
+    if switch && w.island.fits_text() {
+        let desc = s.get(if w.island.vertical() {
+            "marquee.fits.length"
+        } else {
+            "marquee.fits"
+        });
+        toggle_unavailable(ui, p, icon::FONT, s.get("marquee.title"), desc);
+        return;
+    }
     let a = &model.config.widgets[index].appearance;
     let (speed, pause) = (a.marquee_speed, a.marquee_pause);
     // Parado (velocidade zero), o texto que não cabe termina em reticências.

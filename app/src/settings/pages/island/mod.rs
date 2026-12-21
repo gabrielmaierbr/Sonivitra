@@ -316,6 +316,7 @@ pub(crate) fn collapsed_settings(
         Part::IslandPlace => place_settings(ui, p, model, index),
         Part::IslandCover => line_cover(ui, p, model, index),
         Part::IslandSpectrum => line_spectrum(ui, p, model, index),
+        Part::IslandAppIcon => line_app_icon(ui, p, model, index),
         Part::IslandLyrics => line_lyrics(ui, p, model, index),
         Part::IslandColors => line_colors(ui, p, model, index),
         _ => collapsed_options(ui, p, model, index),
@@ -333,6 +334,10 @@ pub(crate) fn collapsed_settings(
         now.fit_text = before.fit_text;
         now.fit_width = before.fit_width;
         now.no_lyrics = before.no_lyrics.clone();
+        // Nem se ela mostra o ícone do aplicativo.
+        now.app_icon = before.app_icon;
+        now.app_icon_left = before.app_icon_left;
+        now.app_icon_size = before.app_icon_size;
         if now != before {
             isl.style.clear();
         }
@@ -390,6 +395,7 @@ fn collapsed_options(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usi
             Part::IslandPlace,
             Part::IslandCover,
             Part::IslandSpectrum,
+            Part::IslandAppIcon,
             Part::IslandLyrics,
         ]
     };
@@ -996,6 +1002,42 @@ fn line_spectrum(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) 
         && let Some(v) = sensitivity_setting(ui, p, s, isl.spectrum_sensitivity)
     {
         next.spectrum_sensitivity = v;
+    }
+    apply(p, model, index, next);
+}
+
+/// Ícone do aplicativo na linha: lado e tamanho.
+fn line_app_icon(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    let s = model.strings;
+    let isl = model.config.widgets[index].island.clone();
+    let mut next = isl.clone();
+    let sides = sides(&isl);
+    let side = match (isl.app_icon, isl.app_icon_left) {
+        (false, _) => sides[0],
+        (true, true) => sides[1],
+        (true, false) => sides[2],
+    };
+    if let Some(i) = island_combo(ui, p, s, "app_icon_side", icon::APPS, &sides, side) {
+        next.app_icon = i != 0;
+        if i != 0 {
+            next.app_icon_left = i == 1;
+        }
+    }
+    if isl.app_icon
+        && let Some(v) = number_setting(
+            ui,
+            p,
+            "island.app_icon_size",
+            icon::RESIZE,
+            s.get("app_icon.size"),
+            &format!("{:.0}%", isl.app_icon_size * 100.0),
+            isl.app_icon_size,
+            sonivitra_storage::ISLAND_COVER_SIZE,
+            0.05,
+            standard().island.app_icon_size,
+        )
+    {
+        next.app_icon_size = (v * 20.0).round() / 20.0;
     }
     apply(p, model, index, next);
 }

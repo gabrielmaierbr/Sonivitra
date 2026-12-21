@@ -209,12 +209,11 @@ impl Lyrics {
     /// para dar tempo de ler.
     pub fn gap(&self, pos_ms: i64) -> f32 {
         const IN: f32 = 400.0;
-        const OUT: f32 = 600.0;
         let Some((a, b)) = self.gap_span(pos_ms) else {
             return 0.0;
         };
         let up = ((pos_ms - a) as f32 / IN).min(1.0);
-        let down = ((b - pos_ms) as f32 / OUT).min(1.0);
+        let down = ((b - pos_ms) as f32 / Self::OUT as f32).min(1.0);
         let k = up.min(down);
         k * k * (3.0 - 2.0 * k)
     }
@@ -226,35 +225,99 @@ impl Lyrics {
         (b < i64::MAX / 8).then(|| ((pos_ms - a) as f32 / (b - a) as f32).clamp(0.0, 1.0))
     }
 
-    /// Começo e fim do trecho sem canto que contém `pos_ms`.
+    /// O momento `pos_ms` está num trecho sem canto (mesmo no primeiro
+    /// instante, com [`Self::gap`] ainda em 0).
+    pub fn in_gap(&self, pos_ms: i64) -> bool {
+        self.gap_span(pos_ms).is_some()
+    }
+
+    /// A linha que já pode aparecer porque vai ser cantada logo: no fim de
+    /// um trecho sem canto ou numa pausa curta demais para ser um. É ela que
+    /// quem mostra uma linha só põe no lugar do símbolo, sem nada no meio.
+    /// `None` cantando ou longe da próxima linha.
+    pub fn coming(&self, pos_ms: i64) -> Option<usize> {
+        if self.sync == Sync::None {
+            return None;
+        }
+        let current = self.current(pos_ms);
+        let next = self.sung_after(current)?;
+        if let Some((_, b)) = self.gap_span(pos_ms) {
+            return (b - pos_ms <= Self::OUT / 2).then_some(next);
+        }
+        match current {
+            // Cantada e já terminada: só depois do trecho sem canto dela.
+            Some(i) if !self.lines[i].text.trim().is_empty() => {
+                let n = self.lines[next].time_ms?;
+                (pos_ms >= n - Self::EARLY && self.in_gap(n - Self::EARLY - 1)).then_some(next)
+            }
+            _ => Some(next),
+        }
+    }
+
+    /// A linha para quem mostra uma só: a cantada ou, perto dela, a que
+    /// vem. `None` num trecho sem canto, a não ser que ele não conte
+    /// (`keep`): aí a última cantada fica.
+    pub fn shown(&self, pos_ms: i64, keep: bool) -> Option<usize> {
+        let sung = self
+            .current(pos_ms)
+            .filter(|&i| !self.lines[i].text.trim().is_empty());
+        if keep && sung.is_some() {
+            return sung;
+        }
+        self.coming(pos_ms)
+            .or_else(|| sung.filter(|_| self.gap(pos_ms) <= 0.5))
+    }
+
+    /// Quanto o trecho sem canto leva para sumir, em ms.
+    const OUT: i64 = 600;
+    /// O trecho acaba este tanto antes da próxima linha.
+    const EARLY: i64 = 700;
+
+    /// Primeira linha com texto e tempo depois de `i` (do começo, sem `i`).
+    fn sung_after(&self, i: Option<usize>) -> Option<usize> {
+        let from = i.map_or(0, |i| i + 1);
+        (from..self.lines.len()).find(|&k| {
+            let l = &self.lines[k];
+            l.time_ms.is_some() && !l.text.trim().is_empty()
+        })
+    }
+
+    /// Começo e fim do trecho sem canto que contém `pos_ms`. Linhas vazias
+    /// seguidas são um trecho só.
     fn gap_span(&self, pos_ms: i64) -> Option<(i64, i64)> {
         if self.sync == Sync::None {
             return None;
         }
         const MIN: i64 = 3_000;
-        const EARLY: i64 = 700;
-        let interval = match self.current(pos_ms) {
-            None => {
-                let first = self.lines.iter().find_map(|l| l.time_ms);
-                first.map(|f| (0, f))
-            }
+        let current = self.current(pos_ms);
+        // A última linha cantada até aqui.
+        let last = current.and_then(|c| {
+            (0..=c)
+                .rev()
+                .find(|&k| !self.lines[k].text.trim().is_empty())
+        });
+        let next = self.sung_after(current).and_then(|k| self.lines[k].time_ms);
+        let start = match last {
+            None => Some(0),
             Some(i) => {
-                let line = &self.lines[i];
-                let next = self.lines[i + 1..].iter().find_map(|l| l.time_ms);
-                let start = line.time_ms.unwrap_or(0);
-                match next {
-                    _ if line.text.trim().is_empty() => next.map(|n| (start, n)),
-                    Some(n) => {
-                        // Depois do fim cantado, se a letra disser quando é.
-                        let end = line.end_ms.unwrap_or(n);
-                        (n - end >= MIN + 600).then_some((end + 600, n))
-                    }
-                    None => line.end_ms.map(|e| (e + 1_500, i64::MAX / 4)),
+                // O fim cantado, se a letra disser; senão, a linha vazia.
+                let end = self.lines[i].end_ms.map(|e| e + 600);
+                let empty = self
+                    .lines
+                    .get(i + 1)
+                    .filter(|l| l.text.trim().is_empty())
+                    .and_then(|l| l.time_ms);
+                match (end, empty) {
+                    (Some(a), Some(b)) => Some(a.min(b)),
+                    (a, b) => a.or(b),
                 }
             }
+        }?;
+        let (a, b) = match next {
+            Some(n) => (start, n - Self::EARLY),
+            // Depois da última: só se a letra disser quando ela acabou.
+            None => (self.lines[last?].end_ms? + 1_500, i64::MAX / 4),
         };
-        let (a, b) = interval?;
-        let b = b - EARLY;
         (b - a >= MIN && pos_ms >= a && pos_ms < b).then_some((a, b))
     }
 }
@@ -441,5 +504,50 @@ mod tests {
         assert_eq!(l.gap(19_500), 0.0);
         // Linhas seguidas: nunca.
         assert_eq!(l.gap(20_500), 0.0);
+    }
+    #[test]
+    fn a_proxima_linha_vem_logo_depois_do_trecho_sem_canto() {
+        let l = Lyrics::parse_lrc(
+            "[00:08.00]Um\n[00:11.00]\n[00:13.00]\n[00:20.00]Dois\n[00:22.00]\n[00:23.50]Tres\n[00:26.00]Quatro\n[00:30.00]",
+            "t",
+        )
+        .unwrap();
+        // Em nenhum momento falta o que mostrar: a linha cantada, o trecho
+        // sem canto ou a linha que vem.
+        for pos in (0..30_000).step_by(20) {
+            let sung = l
+                .current(pos)
+                .is_some_and(|i| !l.lines[i].text.trim().is_empty());
+            assert!(sung || l.in_gap(pos) || l.coming(pos).is_some(), "{pos}");
+        }
+        assert_eq!(l.coming(4_000), None);
+        assert_eq!(l.coming(7_500), Some(0));
+        assert_eq!(l.coming(9_000), None);
+        // Linhas vazias seguidas: um trecho só, de 11 a 19,3 s.
+        assert_eq!(l.gap_progress(11_000), Some(0.0));
+        assert_eq!(l.gap(13_000), 1.0);
+        assert_eq!(l.coming(18_900), None);
+        assert_eq!(l.coming(19_100), Some(3));
+        assert_eq!(l.coming(19_900), Some(3));
+        // Pausa curta: direto para a próxima.
+        assert_eq!(l.coming(22_100), Some(5));
+        assert_eq!(l.coming(24_000), None);
+        assert_eq!(l.coming(31_000), None);
+    }
+
+    #[test]
+    fn linha_com_fim_cantado_nao_volta_antes_da_proxima() {
+        let l = Lyrics::parse_lrc(
+            "[00:01.00]<00:01.00>Um <00:01.50>dois<00:02.00>\n[00:12.00]<00:12.00>Tres<00:12.50>\n[00:14.00]Fim",
+            "t",
+        )
+        .unwrap();
+        assert_eq!(l.coming(1_500), None);
+        assert_eq!(l.coming(6_000), None);
+        assert!(l.in_gap(6_000));
+        assert_eq!(l.coming(11_200), Some(1));
+        assert_eq!(l.coming(11_900), Some(1));
+        // Sem trecho sem canto entre elas: a linha cantada fica.
+        assert_eq!(l.coming(13_900), None);
     }
 }

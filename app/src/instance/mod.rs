@@ -335,10 +335,7 @@ impl Instance {
         view.bar_order = BarOrder::parse(&config.appearance.bar_order).unwrap_or_default();
         view.bar_words = config.placement.taskbar_lyrics_words;
         view.bar_marquee = config.placement.taskbar_marquee || config.placement.on_flyout();
-        view.marquee_speed.set((
-            config.appearance.marquee_speed,
-            config.appearance.marquee_pause,
-        ));
+        view.marquee_speed.set(config.marquee());
         view.no_lyrics
             .set(sonivitra_widgets::island::NoLyrics::parse(
                 &config.island.no_lyrics,
@@ -552,10 +549,7 @@ impl Instance {
         self.view.bar_order = BarOrder::parse(&config.appearance.bar_order).unwrap_or_default();
         self.view.bar_words = config.placement.taskbar_lyrics_words;
         self.view.bar_marquee = config.placement.taskbar_marquee;
-        self.view.marquee_speed.set((
-            config.appearance.marquee_speed,
-            config.appearance.marquee_pause,
-        ));
+        self.view.marquee_speed.set(config.marquee());
         self.view
             .no_lyrics
             .set(sonivitra_widgets::island::NoLyrics::parse(

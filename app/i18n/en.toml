@@ -1114,3 +1114,22 @@
 "fx.lyrics.color_b" = "Word being sung: secondary color"
 
 "color.highlight_done" = "Lyrics already sung"
+
+"marquee.fits" = "Doesn't apply with “Width follows the lyrics”: the island already shows the whole text, and only what exceeds the maximum width scrolls"
+"marquee.fits.length" = "Doesn't apply with “Length follows the lyrics”: the island already shows the whole text, and only what exceeds the maximum length scrolls"
+
+"part.app_icon" = "App icon"
+"app_icon.title" = "Show the app icon"
+"app_icon.desc" = "The icon of the app that is playing, such as Spotify; move it in the editor"
+"app_icon.size" = "Icon size"
+"bar_items.app_icon" = "App icon"
+"island.app_icon_side.title" = "App icon"
+"island.app_icon_side.desc" = "The icon of the app that is playing, such as Spotify"
+"island.app_icon_side.off" = "No icon"
+"island.app_icon_side.left" = "Left"
+"island.app_icon_side.right" = "Right"
+"island.app_icon_side.top" = "Top"
+"island.app_icon_side.bottom" = "Bottom"
+
+"catalog.papeldeparede" = "Wallpaper"
+"catalog.ipapeldeparede" = "Wallpaper"

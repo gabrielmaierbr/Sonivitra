@@ -85,6 +85,17 @@ pub(crate) fn merge_island(
         } else {
             new.no_lyrics.clone()
         },
+        app_icon: keep.app_icon || new.app_icon,
+        app_icon_left: if new.app_icon {
+            new.app_icon_left
+        } else {
+            keep.app_icon_left
+        },
+        app_icon_size: if new.app_icon {
+            new.app_icon_size
+        } else {
+            keep.app_icon_size
+        },
         click_through: keep.click_through,
         shift: keep.shift,
         hide_fullscreen: keep.hide_fullscreen,

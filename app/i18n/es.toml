@@ -1114,3 +1114,22 @@
 "fx.lyrics.color_b" = "Palabra que se canta: color secundario"
 
 "color.highlight_done" = "Letra ya cantada"
+
+"marquee.fits" = "No se aplica con «Ancho según la letra»: la isla ya muestra el texto entero y solo se desplaza lo que supera el ancho máximo"
+"marquee.fits.length" = "No se aplica con «Longitud según la letra»: la isla ya muestra el texto entero y solo se desplaza lo que supera la longitud máxima"
+
+"part.app_icon" = "Icono de la aplicación"
+"app_icon.title" = "Mostrar el icono de la aplicación"
+"app_icon.desc" = "El de la aplicación que está sonando, como Spotify; su lugar se cambia en el editor"
+"app_icon.size" = "Tamaño del icono"
+"bar_items.app_icon" = "Icono de la aplicación"
+"island.app_icon_side.title" = "Icono de la aplicación"
+"island.app_icon_side.desc" = "El de la aplicación que está sonando, como Spotify"
+"island.app_icon_side.off" = "Sin icono"
+"island.app_icon_side.left" = "A la izquierda"
+"island.app_icon_side.right" = "A la derecha"
+"island.app_icon_side.top" = "Arriba"
+"island.app_icon_side.bottom" = "Abajo"
+
+"catalog.papeldeparede" = "Fondo de pantalla"
+"catalog.ipapeldeparede" = "Fondo de pantalla"

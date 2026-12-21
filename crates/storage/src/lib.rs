@@ -676,6 +676,18 @@ impl WidgetConfig {
         }
     }
 
+    /// Velocidade e pausa do texto que não cabe. Na ilha que acompanha a
+    /// letra, o desligado não vale: ela já mostra tudo, e só o que passa da
+    /// maior largura rola.
+    pub fn marquee(&self) -> (f32, f32) {
+        let a = &self.appearance;
+        if a.marquee_speed <= 0.0 && self.placement.on_island() && self.island.fits_text() {
+            let normal = Appearance::default();
+            return (normal.marquee_speed, normal.marquee_pause);
+        }
+        (a.marquee_speed, a.marquee_pause)
+    }
+
     /// Os cliques atravessam o widget (ou a ilha): só os botões de
     /// reprodução respondem ao mouse.
     pub fn passes_clicks(&self) -> bool {
@@ -684,6 +696,14 @@ impl WidgetConfig {
         } else {
             self.placement.surface == "desktop" && self.placement.click_through
         }
+    }
+
+    /// O ícone do aplicativo aparece em algum lugar deste widget?
+    pub fn shows_app_icon(&self) -> bool {
+        let bar = self.placement.on_taskbar()
+            && self.placement.taskbar_items.iter().any(|i| i == "app_icon");
+        let line = self.placement.on_island() && self.island.tall() && self.island.app_icon;
+        bar || line || self.design.app_icon.visible
     }
 
     /// A letra aparece em algum lugar deste widget?
@@ -753,7 +773,7 @@ pub struct Placement {
     /// bandeja), dentro do espaço livre.
     pub taskbar_align: String,
     /// Na barra: os itens, da esquerda para a direita (`cover`, `text`,
-    /// `spectrum`, `controls`). Os que faltam ficam escondidos.
+    /// `spectrum`, `controls`, `app_icon`). Os que faltam ficam escondidos.
     #[serde(default = "default_bar_items")]
     pub taskbar_items: Vec<String>,
     /// Na barra: a segunda linha mostra a linha cantada da letra (o artista
@@ -877,10 +897,11 @@ pub fn idle_seconds(v: f32) -> f32 {
 }
 
 /// Itens que podem ir na barra, na ordem padrão.
-pub const BAR_ITEMS: [&str; 4] = ["cover", "text", "spectrum", "controls"];
+pub const BAR_ITEMS: [&str; 5] = ["cover", "text", "spectrum", "controls", "app_icon"];
 
 fn default_bar_items() -> Vec<String> {
-    BAR_ITEMS.iter().map(|s| s.to_string()).collect()
+    // O ícone do aplicativo começa escondido.
+    BAR_ITEMS[..4].iter().map(|s| s.to_string()).collect()
 }
 
 impl Placement {

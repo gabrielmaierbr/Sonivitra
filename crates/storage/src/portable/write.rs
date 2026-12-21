@@ -13,6 +13,7 @@ use super::error::PortableError;
 use super::schema::{BEHAVIOR, FIELDS, OPTIONS_OF_USE, Ty, later, rotate_key};
 use super::{Fx, Options};
 use crate::design::Design;
+use crate::design::PartId;
 use crate::{Appearance, Island};
 
 /// Comentário antes do primeiro campo de cada seção.
@@ -32,7 +33,7 @@ const SECTIONS: &[(&str, &str)] = &[
     ("BUTTONS_STYLE", "Botões"),
     (
         "SHUFFLE_VISIBLE",
-        "Aleatório, repetir, imagem, camadas (de baixo para cima) e giro em graus",
+        "Aleatório, repetir, imagem, ícone do aplicativo, camadas (de baixo para cima) e giro em graus",
     ),
     ("ISLAND_MODE", "Ilha recolhida"),
     ("ISLAND_COVER", "Linha e notch"),
@@ -196,6 +197,7 @@ fn write_all(
     let later_used = design.shuffle.visible
         || design.repeat.visible
         || design.picture.visible
+        || design.app_icon.visible
         || !design.layers.is_empty()
         || !design.rotation.is_empty();
     let version = if later_used {
@@ -264,6 +266,11 @@ fn write_all(
             "ISLAND_COVER_RING" => !island.is_some_and(|i| i.cover_ring),
             "COVER_RING_BARS" | "COVER_RING_HEIGHT" => design.cover.ring_look.is_default(),
             "ISLAND_COVER_SIZE" => island.is_none_or(|i| i.cover_size == 1.0),
+            // Escondido, ele não vai: os programas de antes leem o arquivo.
+            "APP_ICON_VISIBLE" | "APP_ICON_RECT" => !design.app_icon.visible,
+            "ISLAND_APP_ICON" | "ISLAND_APP_ICON_LEFT" | "ISLAND_APP_ICON_SIZE" => {
+                !island.is_some_and(|i| i.app_icon)
+            }
             "ISLAND_RING_BARS" | "ISLAND_RING_HEIGHT" => {
                 island.is_none_or(|i| i.ring_look.is_default())
             }
@@ -302,6 +309,7 @@ fn write_all(
                 design
                     .layers()
                     .iter()
+                    .filter(|p| **p != PartId::AppIcon || design.app_icon.visible)
                     .map(|p| p.key())
                     .collect::<Vec<_>>()
                     .join(",")
@@ -311,8 +319,9 @@ fn write_all(
                 None => continue,
             },
             _ if key.starts_with("ROTATE_") => {
-                let part = crate::design::PartId::ALL
+                let part = PartId::ALL
                     .into_iter()
+                    .filter(|p| *p != PartId::AppIcon || design.app_icon.visible)
                     .find(|&p| rotate_key(p) == key);
                 let deg = part.map_or(0.0, |p| design.rotation(p));
                 if deg == 0.0 {

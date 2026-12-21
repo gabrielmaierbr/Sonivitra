@@ -52,6 +52,7 @@ pub(super) const RANGES: &[(&str, f32, f32)] = &[
     ("COVER_RING_BARS", 12.0, 120.0),
     ("COVER_RING_HEIGHT", 0.1, 0.6),
     ("ISLAND_COVER_SIZE", 0.5, 1.4),
+    ("ISLAND_APP_ICON_SIZE", 0.5, 1.4),
     ("ISLAND_RING_BARS", 12.0, 120.0),
     ("ISLAND_RING_HEIGHT", 0.1, 0.6),
     ("SPECTRUM_BANDS", 4.0, 128.0),
@@ -95,6 +96,7 @@ pub(super) const RANGES: &[(&str, f32, f32)] = &[
     ("ROTATE_NEXT", 0.0, 360.0),
     ("ROTATE_SHUFFLE", 0.0, 360.0),
     ("ROTATE_REPEAT", 0.0, 360.0),
+    ("ROTATE_APP_ICON", 0.0, 360.0),
 ];
 
 /// Números que andam em passos (como os controles da central).
@@ -113,6 +115,9 @@ const OPTIONAL: &[&str] = &[
     "COVER_RING_BARS",
     "COVER_RING_HEIGHT",
     "ISLAND_COVER_SIZE",
+    "ISLAND_APP_ICON",
+    "ISLAND_APP_ICON_LEFT",
+    "ISLAND_APP_ICON_SIZE",
     "ISLAND_RING_BARS",
     "ISLAND_RING_HEIGHT",
     "OPACITY",

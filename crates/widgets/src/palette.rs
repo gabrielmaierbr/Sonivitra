@@ -125,6 +125,42 @@ impl Palette {
         Self::from_cover(&[rgb])
     }
 
+    /// Paleta inteira no tom do papel de parede: fundo, textos de apoio,
+    /// botões, espectro, destaque da letra e linha romanizada. Sem cor
+    /// marcante (`None` ou cinza), a mesma paleta em cinza.
+    pub fn from_wallpaper(rgb: Option<Rgb>) -> Self {
+        let hue = rgb.and_then(|c| dominant_hue(&[c]));
+        let (h, s) = hue.unwrap_or((0.0, 0.0));
+        let color = |s: f32, l: f32| {
+            let (r, g, b) = hsl(h, s, l);
+            Color { r, g, b, a: 1.0 }
+        };
+        let base = rgb.and_then(Self::from_color).unwrap_or_else(|| {
+            let mut p = Self::brand();
+            (p.bar_low, p.bar_high) = (color(0.0, 0.62), color(0.0, 0.85));
+            p.placeholder = p.bar_low.with_alpha(0.35);
+            p
+        });
+        // Vivo o bastante para se notar a cor, sem estourar.
+        let k = if hue.is_some() {
+            s.clamp(0.45, 0.8)
+        } else {
+            0.0
+        };
+        let background = color(s.min(0.42), 0.14);
+        Self {
+            background: background.with_alpha(BACKGROUND_ALPHA),
+            secondary: color(k * 0.6, 0.8),
+            peak: color(k * 0.8, 0.85).with_alpha(0.7),
+            button: color(k, 0.84),
+            on_button: background,
+            lyrics_dim: color(k * 0.6, 0.8).with_alpha(0.75),
+            highlight: Some(color(k, 0.74)),
+            roman: Some(color(k * 0.8, 0.78)),
+            ..base
+        }
+    }
+
     /// Cor marcante de uma imagem (miniatura), se houver.
     pub fn dominant_color(pixels: &[Rgb]) -> Option<Rgb> {
         let (h, s) = dominant_hue(pixels)?;
@@ -147,7 +183,8 @@ impl Palette {
     }
 
     /// Ilha com a cor de destaque ou do papel de parede: o fundo é a
-    /// própria cor, escurecida só o bastante para o texto claro ser lido.
+    /// própria cor, escurecida só o bastante para o texto claro ser lido. O
+    /// que é do mesmo tom clareia até se destacar dele.
     pub fn with_island_fill(mut self, rgb: Rgb) -> Self {
         let c = |v: u8| v as f32 / 255.0;
         let (r, g, b) = (c(rgb.0), c(rgb.1), c(rgb.2));
@@ -159,6 +196,17 @@ impl Palette {
             b: b * k,
             a: 1.0,
         };
+        let back = self.background;
+        let over = |c: Color, least: f32| {
+            (0..=20)
+                .map(|i| mix(c, Color::WHITE.with_alpha(c.a), i as f32 / 20.0))
+                .find(|c| contrast((c.r, c.g, c.b), (back.r, back.g, back.b)) >= least)
+                .unwrap_or(Color::WHITE)
+        };
+        self.bar_low = over(self.bar_low, 3.0);
+        self.bar_high = over(self.bar_high, 4.0);
+        self.highlight = self.highlight.map(|c| over(c, 4.5));
+        self.roman = self.roman.map(|c| over(c, 4.5));
         self
     }
 
@@ -169,10 +217,10 @@ impl Palette {
         let (h, s, _) = to_hsl((bg.r, bg.g, bg.b));
         let back = hsl(h, s.min(0.3), 0.94);
         let ink = Color::rgba(0x1B, 0x1B, 0x1F, 1.0);
-        let bar = |c: Color| {
+        let ink_of = |c: Color, least: f32| {
             let mut v = (c.r, c.g, c.b);
             for _ in 0..60 {
-                if contrast(v, back) >= 3.0 {
+                if contrast(v, back) >= least {
                     break;
                 }
                 v = darken(v, 0.93);
@@ -184,7 +232,11 @@ impl Palette {
                 a: c.a,
             }
         };
+        let bar = |c: Color| ink_of(c, 3.0);
         let low = bar(self.bar_low);
+        // Uma paleta com destaque próprio (a do papel de parede) tem os
+        // botões e a letra no tom dela também aqui.
+        let tone = self.highlight.map(|_| ink_of(self.bar_low, 4.5));
         let background = Color {
             r: back.0,
             g: back.1,
@@ -198,14 +250,14 @@ impl Palette {
             bar_low: low,
             bar_high: bar(self.bar_high),
             peak: ink.with_alpha(0.45),
-            button: ink,
+            button: tone.unwrap_or(ink),
             on_button: background.with_alpha(1.0),
             placeholder: low.with_alpha(0.3),
             outline: self.outline,
             lyrics: ink,
             lyrics_dim: ink.with_alpha(0.62),
-            highlight: None,
-            roman: None,
+            highlight: tone,
+            roman: tone,
         }
     }
 
@@ -428,6 +480,41 @@ mod tests {
 
     fn rgb(c: Color) -> (f32, f32, f32) {
         (c.r, c.g, c.b)
+    }
+
+    #[test]
+    fn papel_de_parede_da_a_paleta_inteira_e_legivel() {
+        let rgb = |c: Color| (c.r, c.g, c.b);
+        let walls = [
+            Some((20, 90, 200)),
+            Some((230, 200, 40)),
+            Some((40, 160, 80)),
+            Some((210, 40, 60)),
+            Some((128, 128, 128)),
+            None,
+        ];
+        for w in walls {
+            let dark = Palette::from_wallpaper(w);
+            let filled = w.map(|c| dark.with_island_fill(c));
+            for p in [Some(dark), Some(dark.light()), filled]
+                .into_iter()
+                .flatten()
+            {
+                let bg = rgb(p.background);
+                let over = |c: Color| contrast(rgb(c), bg);
+                assert!(over(p.text) >= 4.5, "{w:?} texto");
+                assert!(over(p.highlight.unwrap()) >= 4.4, "{w:?} destaque");
+                assert!(over(p.roman.unwrap()) >= 4.4, "{w:?} romanizada");
+                assert!(over(p.bar_low) >= 2.9, "{w:?} espectro");
+                assert!(over(p.button) >= 3.0, "{w:?} botões");
+                assert!(contrast(rgb(p.on_button), rgb(p.button)) >= 3.0, "{w:?}");
+            }
+            // Cinza de verdade, não o roxo da marca.
+            if w.is_none_or(|c| c.0 == c.1) {
+                let b = dark.bar_low;
+                assert!((b.r - b.b).abs() < 0.01);
+            }
+        }
     }
 
     #[test]

@@ -14,7 +14,7 @@ impl Instance {
         let palette = match self.colors.as_str() {
             "brand" => None,
             "accent" => Palette::from_color(self.appearance.accent),
-            "wallpaper" => self.appearance.wallpaper.and_then(Palette::from_color),
+            "wallpaper" => Some(Palette::from_wallpaper(self.appearance.wallpaper)),
             _ => source.now.palette,
         }
         .unwrap_or_else(Palette::brand);
@@ -41,6 +41,18 @@ impl Instance {
             && self.colors == "cover"
         {
             palette.background = self.target_line_palette(source).background;
+        }
+        // O mesmo com as do papel de parede, na linha e no widget.
+        if let Some(island) = &self.island
+            && !light
+            && self.custom_colors.background.is_empty()
+            && self.colors == "wallpaper"
+            && island.cfg.color == "wallpaper"
+            && let Some(c) = self.appearance.wallpaper
+        {
+            palette = Palette::from_wallpaper(Some(c))
+                .with_island_fill(c)
+                .with_custom(&self.custom_colors);
         }
         palette
     }

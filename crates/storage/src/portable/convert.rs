@@ -10,6 +10,7 @@ use super::error::PortableError;
 use super::schema::FIELDS;
 use super::schema::rotate_key;
 use super::{Fields, Fx, FxKind, Lit, Portable, PortableIsland, PortableWidget};
+use crate::design::AppIcon;
 use crate::design::{Design, Extras, PartId, Picture};
 use crate::{Appearance, Island};
 
@@ -131,6 +132,9 @@ pub(super) fn convert(f: &Fields) -> Result<Portable, PortableError> {
     }
     if !f.has("REPEAT_RECT") {
         design.repeat = Extras::default();
+    }
+    if !f.has("APP_ICON_RECT") {
+        design.app_icon = AppIcon::default();
     }
     design.sanitize_extras();
     if f.has("LAYERS") {

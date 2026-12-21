@@ -78,6 +78,7 @@ impl Design {
                 style: String::new(),
             },
             picture: Picture::default(),
+            app_icon: AppIcon::default(),
             extras: Extras::default(),
             shuffle: Extras::default(),
             repeat: Extras::default(),
@@ -126,6 +127,7 @@ impl Design {
             effects: Default::default(),
             progress: Progress::default(),
             picture: Picture::default(),
+            app_icon: AppIcon::default(),
             extras: Extras::default(),
             shuffle: Extras::default(),
             repeat: Extras::default(),
@@ -167,6 +169,7 @@ impl Design {
             effects: Default::default(),
             progress: Progress::default(),
             picture: Picture::default(),
+            app_icon: AppIcon::default(),
             extras: Extras::default(),
             shuffle: Extras::default(),
             repeat: Extras::default(),
@@ -218,6 +221,7 @@ impl Design {
             effects: Default::default(),
             progress: Progress::default(),
             picture: Picture::default(),
+            app_icon: AppIcon::default(),
             extras: Extras::default(),
             shuffle: Extras::default(),
             repeat: Extras::default(),
@@ -270,6 +274,7 @@ impl Design {
             effects: Default::default(),
             progress: Progress::default(),
             picture: Picture::default(),
+            app_icon: AppIcon::default(),
             extras: Extras::default(),
             shuffle: Extras::default(),
             repeat: Extras::default(),
@@ -325,6 +330,7 @@ impl Design {
                 style: String::new(),
             },
             picture: Picture::default(),
+            app_icon: AppIcon::default(),
             extras: Extras::default(),
             shuffle: Extras::default(),
             repeat: Extras::default(),
@@ -377,6 +383,7 @@ impl Design {
             effects: Default::default(),
             progress: Progress::default(),
             picture: Picture::default(),
+            app_icon: AppIcon::default(),
             extras: Extras::default(),
             shuffle: Extras::default(),
             repeat: Extras::default(),
@@ -434,6 +441,7 @@ impl Design {
                 style: String::new(),
             },
             picture: Picture::default(),
+            app_icon: AppIcon::default(),
             extras: Extras::default(),
             shuffle: Extras::default(),
             repeat: Extras::default(),
@@ -491,6 +499,7 @@ impl Design {
                 style: String::new(),
             },
             picture: Picture::default(),
+            app_icon: AppIcon::default(),
             extras: Extras::default(),
             shuffle: Extras::default(),
             repeat: Extras::default(),
@@ -549,6 +558,7 @@ impl Design {
                 style: String::new(),
             },
             picture: Picture::default(),
+            app_icon: AppIcon::default(),
             extras: Extras::default(),
             shuffle: Extras::default(),
             repeat: Extras::default(),
@@ -739,6 +749,7 @@ impl Design {
             effects: Default::default(),
             progress: Progress::below(size),
             picture: Picture::default(),
+            app_icon: AppIcon::default(),
             extras: Extras::default(),
             shuffle: Extras::default(),
             repeat: Extras::default(),
@@ -837,6 +848,7 @@ impl Design {
                 .map(|k| match k.as_str() {
                     "cover" => h - 2.0 * bar_pad(h) + BAR_GAP,
                     "controls" => bar_controls(w, h) + BAR_GAP,
+                    "app_icon" => bar_icon(h) + BAR_GAP,
                     "spectrum" => bar_spectrum(w, spectrum) + BAR_GAP,
                     _ => 0.0,
                 })
@@ -847,8 +859,8 @@ impl Design {
     }
 
     /// Desenho para a barra de tarefas: os itens de `items` (`cover`,
-    /// `text`, `spectrum`, `controls`) lado a lado, nessa ordem; o texto fica
-    /// com o que sobra. Com `lyrics`, a letra vai ao lado do título e do
+    /// `text`, `spectrum`, `controls`, `app_icon`) lado a lado, nessa ordem; o
+    /// texto fica com o que sobra. Com `lyrics`, a letra vai ao lado do título e do
     /// artista ou embaixo do título. Calculado a cada mudança de tamanho; não
     /// é editável.
     pub fn taskbar(w: f32, h: f32, items: &[String], lyrics: bool, style: BarStyle) -> Self {
@@ -866,6 +878,7 @@ impl Design {
             cover_w
         };
         let controls_w = bar_controls(w, h);
+        let icon_w = bar_icon(h);
         let mut spectrum_w = bar_spectrum(w, style.spectrum.width);
         if style.spectrum.width > 0.0 {
             // A largura escolhida cede lugar ao texto e aos outros itens.
@@ -874,6 +887,7 @@ impl Design {
                 .map(|k| match k.as_str() {
                     "cover" => cover_w + gap,
                     "controls" => controls_w + gap,
+                    "app_icon" => icon_w + gap,
                     "spectrum" => gap,
                     "text" => BAR_TEXT_MIN,
                     _ => 0.0,
@@ -885,6 +899,7 @@ impl Design {
         let width = |k: &str, spectrum: bool| match k {
             "cover" => cover_w,
             "controls" => controls_w,
+            "app_icon" => icon_w,
             "spectrum" if spectrum => spectrum_w,
             _ => 0.0,
         };
@@ -1049,6 +1064,16 @@ impl Design {
             effects: Default::default(),
             progress: Progress::default(),
             picture: Picture::default(),
+            app_icon: AppIcon {
+                visible: at("app_icon").is_some(),
+                rect: [
+                    at("app_icon").unwrap_or(pad),
+                    (h - icon_w) / 2.0,
+                    icon_w,
+                    icon_w,
+                ],
+                locked: false,
+            },
             extras: Extras::default(),
             shuffle: Extras::default(),
             repeat: Extras::default(),
@@ -1082,6 +1107,11 @@ const BAR_TEXT_MIN: f32 = 110.0;
 
 fn bar_pad(h: f32) -> f32 {
     (h * 0.1).clamp(2.0, 6.0)
+}
+
+/// Lado do ícone do aplicativo: como os ícones da barra.
+fn bar_icon(h: f32) -> f32 {
+    (h * 0.5).clamp(MIN_PART, 32.0)
 }
 
 fn bar_controls(w: f32, h: f32) -> f32 {

@@ -17,6 +17,7 @@
 // saída padrão quando ela é redirecionada).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod app_icons;
 mod clicks;
 mod demo;
 mod extras;
@@ -180,6 +181,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             title: strings.get("demo.title").to_string(),
             artist: "Sonivitra".to_string(),
             cover,
+            app_icon: graphics.image(demo::APP_ICON).ok(),
             palette,
             // `--demo-no-lyrics`: como uma música sem letra.
             lyrics: (!args.iter().any(|a| a == "--demo-no-lyrics"))
@@ -227,6 +229,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut all_hidden = false;
 
     let mut extras = extras::Extras::default();
+    let mut app_icons = app_icons::AppIcons::default();
     'main: loop {
         let mut msg = MSG::default();
         let mut pressed: Vec<&'static str> = Vec::new();
@@ -822,6 +825,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 w.invalidate();
             }
         }
+        app_icons.update(&graphics, &config, &mut sources, &mut widgets);
         update_lyrics(&mut lyrics, &config, &strings, &mut sources, &mut widgets);
         // Romanização: línguas ligadas e dicionários prontos agora; letras
         // romanizadas com outra escolha são refeitas.
@@ -1005,6 +1009,7 @@ fn preview_appearance(
     for item in spec.split(',').map(str::trim) {
         match item.split_once('=') {
             Some(("text", v)) => a.text_scale = v.parse().unwrap_or(1.0f32).clamp(1.0, 2.25),
+            Some(("wallpaper", v)) => a.wallpaper = sonivitra_storage::parse_hex(v),
             _ => match item {
                 "contrast" => {
                     // Cores do tema "Noite" de alto contraste do Windows 11.
