@@ -30,6 +30,8 @@ pub struct Previews {
     thumbs: std::collections::HashMap<(u8, usize), (String, sonivitra_render::Snapshot)>,
     /// Ícone de aplicativo de exemplo: o do próprio programa.
     app_icon: Option<sonivitra_render::Image>,
+    /// Imagens da linha recolhida que está sendo desenhada.
+    line_pictures: sonivitra_widgets::modules::picture::Pictures,
     /// Imagem do lembrete de água, pelo nome do arquivo (vazio = a padrão).
     reminder: Option<(String, Option<sonivitra_render::Image>)>,
 }
@@ -103,6 +105,7 @@ impl Previews {
             lyrics_sample: None,
             thumbs: std::collections::HashMap::new(),
             app_icon: graphics.image(crate::demo::APP_ICON).ok(),
+            line_pictures: Default::default(),
             reminder: None,
         })
     }
@@ -322,7 +325,17 @@ impl Previews {
         let palette = self.base_palette(&config.appearance, light);
 
         // Ampliada quando cabe; uma largura grande encolhe a barra toda.
-        let k = (area.w / (apps + width + tray))
+        // Com os aplicativos no centro, há espaço livre dos dois lados.
+        let centered = !tile && sonivitra_platform::taskbar::centered();
+        let side = crate::settings::pages::widget::place::bar_side(wp, centered);
+        let before = side == "before";
+        let whole = if centered {
+            let room = width + if before { 20.0 } else { tray + 10.0 };
+            apps + 2.0 * room
+        } else {
+            apps + width + tray
+        };
+        let k = (area.w / whole)
             .min(1.4)
             .min(area.h * if tile { 1.0 } else { 0.5 } / BAR_H);
         let y = if tile {
@@ -350,7 +363,12 @@ impl Previews {
         frame.fill_rect(bar, back);
         let cy = bar.y + bar.h / 2.0;
         for i in 0..if tile { 0 } else { 3 } {
-            let x = bar.x + (14.0 + i as f32 * 42.0) * k;
+            let first = if centered {
+                bar.x + bar.w / 2.0 - 54.0 * k
+            } else {
+                bar.x + 14.0 * k
+            };
+            let x = first + i as f32 * 42.0 * k;
             frame.fill_round_rect(
                 Rect::new(x, cy - 12.0 * k, 24.0 * k, 24.0 * k),
                 5.0 * k,
@@ -368,14 +386,20 @@ impl Previews {
         if clipped {
             frame.pop_shape_clip();
         }
-        let free = (bar.w - (apps + tray + width) * k).max(0.0);
-        let x = bar.x
-            + apps * k
+        let (start, end) = match (centered, before) {
+            (false, _) => (bar.x + apps * k, bar.right() - tray * k),
+            (true, true) => (bar.x, bar.x + (bar.w - apps * k) / 2.0),
+            (true, false) => (bar.x + (bar.w + apps * k) / 2.0, bar.right() - tray * k),
+        };
+        let free = (end - start - width * k).max(0.0);
+        let x = start
             + match wp.taskbar_align.as_str() {
                 "start" => 0.0,
                 "center" => free / 2.0,
                 _ => free,
             };
+        let shift = if tile { 0.0 } else { wp.taskbar_shift * k };
+        let x = (x + shift).clamp(start, start + free);
         let spot = Rect::new(x, bar.y, width * k, bar.h);
         self.draw(frame, &view, &palette, spot, title, artist, k);
         self.current = Some(view);
@@ -405,6 +429,8 @@ impl Previews {
             None => MediaWidget::new(graphics, &config.design)?,
         };
         view.marquee_speed.set(config.marquee());
+        let files = config.island.pictures.iter().map(|p| p.file.as_str());
+        self.line_pictures.set(graphics, files);
         self.paint_island(
             frame,
             &view,
@@ -443,6 +469,8 @@ impl Previews {
         // A ilha entra na assinatura: a de um estilo salvo muda.
         let (custom, wall) = (&appearance.custom, self.wallpaper);
         let sig = format!("{accent:?}|{wall:?}|{custom:?}|{title}|{artist}|{lyrics}|{isl:?}");
+        let files = isl.pictures.iter().map(|p| p.file.as_str());
+        self.line_pictures.set(graphics, files);
         let mut thumbs = std::mem::take(&mut self.thumbs);
         cached_in(&mut thumbs, graphics, frame, slot, &sig, area, |f, r| {
             crate::settings::modules::scenery::paint_scenery(f, r, 4.0);
@@ -520,6 +548,7 @@ impl Previews {
             app_icon: isl.app_icon,
             app_icon_left: isl.app_icon_left,
             app_icon_size: isl.app_icon_size,
+            pictures: island::line_pictures(isl, &self.line_pictures),
             upright: 0.0,
             spectrum_left: isl.spectrum_left,
             look,
@@ -617,6 +646,7 @@ impl Previews {
         };
         let inside = || {
             island::paint_collapsed(frame, &palette, &now, &self.levels, &c, fill, 1.0);
+            island::paint_pictures(frame, &c, &self.line_pictures, true, 1.0);
             if isl.tall() && isl.line_text {
                 view.paint_strip_text(
                     frame,

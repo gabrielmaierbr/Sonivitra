@@ -8,7 +8,7 @@ pub use crate::modules::buttons::{Button, ButtonStyle, ControlsView};
 pub use crate::modules::lyrics::options::{Gaps, Romanization, WordSync};
 pub use crate::modules::lyrics::text::LyricsFrame;
 use crate::modules::lyrics::text::NOTE_SECONDS;
-use crate::modules::picture::load_picture;
+use crate::modules::picture::{Pictures, files_of};
 pub use crate::modules::spectrum::BarOrder;
 use crate::modules::text_style::{lyrics_style, roman_style, text_style};
 use crate::palette::Palette;
@@ -120,9 +120,8 @@ pub struct MediaWidget {
     pub controls: ControlsPlacement,
     /// Posição para a letra no próximo quadro (quem desenha atualiza).
     pub lyrics_at: std::cell::Cell<LyricsFrame>,
-    /// Imagem do elemento Imagem (arquivo e quadros) e desde quando anima.
-    pub(crate) picture: Option<(String, sonivitra_render::Animation)>,
-    pub(crate) picture_start: std::time::Instant,
+    /// Imagens dos elementos Imagem.
+    pub(crate) pictures: Pictures,
     /// Quem captura mistura a transparência em luz linear (o OBS): o fundo
     /// compensa, para ficar com a mesma força que teria na tela.
     pub linear_blend: bool,
@@ -145,6 +144,8 @@ pub(crate) const VOLUME_SECONDS: f32 = 1.4;
 
 impl MediaWidget {
     pub fn new(graphics: &Graphics, design: &Design) -> windows::core::Result<Self> {
+        let mut pictures = Pictures::default();
+        pictures.set(graphics, files_of(design));
         Ok(Self {
             title: text_style(
                 graphics,
@@ -206,21 +207,19 @@ impl MediaWidget {
             marquee: std::cell::RefCell::new((String::new(), std::time::Instant::now())),
             controls: ControlsPlacement::default(),
             lyrics_at: std::cell::Cell::new(LyricsFrame::default()),
-            picture: load_picture(graphics, &design.picture.file),
-            picture_start: std::time::Instant::now(),
+            pictures,
             volume_hint: std::cell::Cell::new(None),
             bare: std::cell::Cell::new(false),
             overflow: 0.0,
         })
     }
 
-    /// O elemento Imagem é um GIF animado à vista: precisa de quadros.
+    /// Um elemento Imagem é um GIF animado à vista: precisa de quadros.
     pub fn animating(&self) -> bool {
-        let gif = self.design.picture.visible
-            && self
-                .picture
-                .as_ref()
-                .is_some_and(|(_, a)| a.frames.len() > 1);
+        let gif = sonivitra_storage::PartId::PICTURES
+            .into_iter()
+            .enumerate()
+            .any(|(i, p)| self.design.visible(p) && self.pictures.animated(i));
         // O aviso da letra ainda vai sumir: continua desenhando até lá.
         let note = {
             let n = self.note_since.borrow();
@@ -266,10 +265,7 @@ impl MediaWidget {
             self.roman = roman_style(graphics, &design.shown_text(&design.lyrics), &design.font)?;
             *self.heights.borrow_mut() = Default::default();
         }
-        if self.picture.as_ref().map(|p| p.0.as_str()) != Some(design.picture.file.as_str()) {
-            self.picture = load_picture(graphics, &design.picture.file);
-            self.picture_start = std::time::Instant::now();
-        }
+        self.pictures.set(graphics, files_of(design));
         self.design = design.clone();
         Ok(())
     }

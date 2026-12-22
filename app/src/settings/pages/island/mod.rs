@@ -13,11 +13,12 @@ use crate::settings::modules::common::{
 use crate::settings::modules::heading::{page_header, section};
 use crate::settings::modules::hero::preview_hero;
 use crate::settings::modules::list::{Row, RowAction, choice_card, item_row};
+use crate::settings::modules::monitor::monitor_setting;
 use crate::settings::modules::number::number_setting;
 use crate::settings::modules::position::position_picker;
 use crate::settings::modules::source::source_summary;
 use crate::settings::modules::spectrum::sensitivity_setting;
-use crate::settings::modules::toggle::toggle_setting;
+use crate::settings::modules::toggle::{toggle_setting, toggle_unavailable};
 use crate::settings::pages::island::share::island_share;
 use crate::settings::ui::{Ui, icon, id};
 use crate::settings::{Model, Page, PageCtx, Part};
@@ -45,7 +46,7 @@ fn new_island(model: &mut Model) -> Option<u32> {
         .iter()
         .find(|e| e.key == catalog::NEW_ISLAND)
     {
-        styles::apply_island_style(&mut w, e);
+        styles::start_with(&mut w, e);
     }
     model.config.add(w).ok()
 }
@@ -317,6 +318,7 @@ pub(crate) fn collapsed_settings(
         Part::IslandCover => line_cover(ui, p, model, index),
         Part::IslandSpectrum => line_spectrum(ui, p, model, index),
         Part::IslandAppIcon => line_app_icon(ui, p, model, index),
+        Part::IslandPicture => line_pictures(ui, p, model, index),
         Part::IslandLyrics => line_lyrics(ui, p, model, index),
         Part::IslandColors => line_colors(ui, p, model, index),
         _ => collapsed_options(ui, p, model, index),
@@ -338,6 +340,8 @@ pub(crate) fn collapsed_settings(
         now.app_icon = before.app_icon;
         now.app_icon_left = before.app_icon_left;
         now.app_icon_size = before.app_icon_size;
+        // Nem as imagens de quem usa.
+        now.pictures = before.pictures.clone();
         if now != before {
             isl.style.clear();
         }
@@ -396,6 +400,7 @@ fn collapsed_options(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usi
             Part::IslandCover,
             Part::IslandSpectrum,
             Part::IslandAppIcon,
+            Part::IslandPicture,
             Part::IslandLyrics,
         ]
     };
@@ -823,32 +828,11 @@ fn place_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize)
     }
     apply(p, model, index, next);
     // Monitor: o principal ou um escolhido.
-    let monitors = sonivitra_platform::monitor::all();
-    if monitors.len() > 1 {
-        let mut options = vec![s.get("island.monitor.primary").to_string()];
-        options.extend(
-            (1..=monitors.len()).map(|n| s.fmt("island.monitor.n", &[("n", &n.to_string())])),
-        );
-        let current = model.config.widgets[index].placement.monitor.clone();
-        let sel = current
-            .as_deref()
-            .and_then(|d| monitors.iter().position(|m| m.device == d))
-            .map_or(0, |i| i + 1);
-        if let Some(i) = combo_setting(
-            ui,
-            p,
-            "island.monitor",
-            icon::FULL_SCREEN,
-            s.get("island.monitor.title"),
-            "",
-            &options,
-            sel,
-        ) {
-            model.config.widgets[index].placement.monitor =
-                (i > 0).then(|| monitors[i - 1].device.clone());
-            model.config.settle_island(wid);
-            p.changed();
-        }
+    let current = model.config.widgets[index].placement.monitor.clone();
+    if let Some(m) = monitor_setting(ui, p, s, current.as_deref(), "") {
+        model.config.widgets[index].placement.monitor = m;
+        model.config.settle_island(wid);
+        p.changed();
     }
 }
 
@@ -1042,6 +1026,108 @@ fn line_app_icon(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) 
     apply(p, model, index, next);
 }
 
+/// Imagens (ou GIFs) da linha: o arquivo, o lado, o tamanho e o formato de
+/// cada uma.
+fn line_pictures(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    use crate::settings::style::{PictureChange, picture_card};
+    let s = model.strings;
+    let isl = model.config.widgets[index].island.clone();
+    let mut next = isl.clone();
+    let mut removed = None;
+    let sides = sides(&isl);
+    let side_names: Vec<String> = sides
+        .iter()
+        .map(|v| s.get(&format!("island.picture_side.{v}")).to_string())
+        .collect();
+    let shapes = sonivitra_storage::ISLAND_COVER_SHAPES;
+    let shape_names: Vec<String> = shapes
+        .iter()
+        .map(|v| s.get(&format!("island.picture_shape.{v}")).to_string())
+        .collect();
+    for (i, pic) in isl.pictures.iter().enumerate() {
+        let key = format!("island.picture.{i}");
+        if isl.pictures.len() > 1 {
+            section(ui, p, &s.fmt("picture.n", &[("n", &(i + 1).to_string())]));
+        }
+        match picture_card(ui, p, s, &key, (s.get("picture.title"), ""), true) {
+            Some(PictureChange::File(name)) => next.pictures[i].file = name,
+            Some(PictureChange::Remove) => removed = Some(i),
+            None => {}
+        }
+        let side = match (pic.visible, pic.left) {
+            (false, _) => 0,
+            (true, true) => 1,
+            (true, false) => 2,
+        };
+        if let Some(n) = combo_setting(
+            ui,
+            p,
+            &format!("{key}.side"),
+            icon::ALIGN,
+            s.get("island.picture_side.title"),
+            "",
+            &side_names,
+            side,
+        ) {
+            next.pictures[i].visible = n != 0;
+            if n != 0 {
+                next.pictures[i].left = n == 1;
+            }
+        }
+        if !pic.visible {
+            continue;
+        }
+        let sel = shapes.iter().position(|v| *v == pic.shape).unwrap_or(1);
+        if let Some(n) = combo_setting(
+            ui,
+            p,
+            &format!("{key}.shape"),
+            icon::SHAPE,
+            s.get("island.picture_shape.title"),
+            "",
+            &shape_names,
+            sel,
+        ) {
+            next.pictures[i].shape = shapes[n].into();
+        }
+        if let Some(v) = number_setting(
+            ui,
+            p,
+            &format!("{key}.size"),
+            icon::RESIZE,
+            s.get("picture.size"),
+            &format!("{:.0}%", pic.size * 100.0),
+            pic.size,
+            sonivitra_storage::ISLAND_COVER_SIZE,
+            0.05,
+            1.0,
+        ) {
+            next.pictures[i].size = (v * 20.0).round() / 20.0;
+        }
+    }
+    if let Some(i) = removed {
+        next.pictures.remove(i);
+    }
+    if isl.pictures.len() < sonivitra_storage::LINE_PICTURES {
+        let title = if isl.pictures.is_empty() {
+            "picture.title"
+        } else {
+            p.y += 16.0;
+            "picture.add"
+        };
+        let texts = (s.get(title), s.get("island.picture.desc"));
+        if let Some(PictureChange::File(file)) =
+            picture_card(ui, p, s, "island.picture.add", texts, false)
+        {
+            next.pictures.push(sonivitra_storage::LinePicture {
+                file,
+                ..Default::default()
+            });
+        }
+    }
+    apply(p, model, index, next);
+}
+
 /// Letra da linha: posição, deslocar de tempos em tempos e texto que rola.
 fn line_lyrics(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let s = model.strings;
@@ -1086,19 +1172,26 @@ fn line_lyrics(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
 fn line_colors(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let s = model.strings;
     let color = model.config.widgets[index].island.color.clone();
-    let own = &model.config.widgets[index].appearance.custom.background;
-    let colors = color_options(&sonivitra_storage::ISLAND_COLORS, own, &color);
+    // As do estilo da recolhida ou, sem elas, as do widget aberto.
+    let w = &model.config.widgets[index];
+    let own = if w.island.own.is_empty() {
+        sonivitra_storage::LineColors::of(&w.appearance.custom)
+    } else {
+        w.island.own.clone()
+    };
+    let colors = color_options(&sonivitra_storage::ISLAND_COLORS, &own.background, &color);
     if let Some(i) = island_combo(ui, p, s, "color", icon::COLOR, &colors, &color) {
-        model.config.widgets[index].island.color = colors[i].into();
+        let w = &mut model.config.widgets[index];
+        w.island.color = colors[i].into();
+        w.island.keep_colors(&w.appearance.custom);
         p.changed();
     }
     let isl = model.config.widgets[index].island.clone();
     if !isl.bubble() && isl.spectrum {
         let mut next = isl.clone();
-        let own = &model.config.widgets[index].appearance.custom.spectrum;
         let colors = color_options(
             &sonivitra_storage::ISLAND_SPECTRUM_COLORS,
-            own,
+            &own.spectrum,
             &isl.spectrum_color,
         );
         if let Some(i) = island_combo(
@@ -1111,6 +1204,7 @@ fn line_colors(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
             &isl.spectrum_color,
         ) {
             next.spectrum_color = colors[i].into();
+            next.keep_colors(&model.config.widgets[index].appearance.custom);
         }
         apply(p, model, index, next);
     }
@@ -1261,7 +1355,7 @@ pub(crate) fn behavior_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model,
         model.config.widgets[index].island.open_delay = v;
         p.changed();
     }
-    if isl.open != "always"
+    if !matches!(isl.open.as_str(), "always" | "never")
         && let Some(v) = number_setting(
             ui,
             p,
@@ -1286,7 +1380,7 @@ pub(crate) fn behavior_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model,
     } else {
         s.get("island.track_off").to_string()
     };
-    if isl.open != "always"
+    if !matches!(isl.open.as_str(), "always" | "never")
         && let Some(v) = number_setting(
             ui,
             p,
@@ -1304,7 +1398,10 @@ pub(crate) fn behavior_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model,
         p.changed();
     }
 
-    peek_seconds_setting(ui, p, model, index);
+    if !isl.never_opens() {
+        peek_seconds_setting(ui, p, model, index);
+    }
+    section(ui, p, s.get("section.mouse"));
     if let Some(v) = toggle_setting(
         ui,
         p,
@@ -1313,7 +1410,7 @@ pub(crate) fn behavior_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model,
         s.get("island.click_through"),
         s.get(match isl.open.as_str() {
             "click" => "island.click_through_click",
-            "always" | "manual" => "island.click_through_only",
+            "always" | "manual" | "never" => "island.click_through_only",
             _ => "island.click_through_desc",
         }),
         isl.click_through,
@@ -1321,9 +1418,49 @@ pub(crate) fn behavior_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model,
         model.config.widgets[index].island.click_through = v;
         p.changed();
     }
+    // Sem abrir, não há botões para clicar.
+    if isl.click_through
+        && !isl.never_opens()
+        && let Some(v) = toggle_setting(
+            ui,
+            p,
+            "island.through_all",
+            icon::PLAY,
+            s.get("through_all.title"),
+            s.get("through_all.desc"),
+            isl.click_through_all,
+        )
+    {
+        model.config.widgets[index].island.click_through_all = v;
+        p.changed();
+    }
+    if let Some(v) = toggle_setting(
+        ui,
+        p,
+        "island.fullscreen_mouse",
+        icon::MOUSE,
+        s.get("fullscreen_mouse.title"),
+        s.get("fullscreen_mouse.desc"),
+        isl.fullscreen_mouse,
+    ) {
+        model.config.widgets[index].island.fullscreen_mouse = v;
+        p.changed();
+    }
 
-    // Quando ela some ou encolhe.
+    // Na frente das janelas, e quando ela some ou encolhe.
     section(ui, p, s.get("island.fullscreen_section"));
+    if let Some(v) = toggle_setting(
+        ui,
+        p,
+        "island.on_top",
+        icon::PIN,
+        s.get("island.on_top.title"),
+        s.get("island.on_top.desc"),
+        isl.on_top,
+    ) {
+        model.config.widgets[index].island.on_top = v;
+        p.changed();
+    }
     // Encolher só aparece quando muda alguma coisa.
     let idles: Vec<&str> = sonivitra_storage::ISLAND_IDLES
         .into_iter()
@@ -1354,6 +1491,20 @@ pub(crate) fn behavior_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model,
             p.changed();
         }
     }
+    use crate::settings::modules::app_lists::{AppList, app_list_setting};
+    if !isl.on_top {
+        // Atrás das janelas, elas já a cobrem: não há o que esconder.
+        for (glyph, key) in [
+            (icon::FULL_SCREEN, "island.fullscreen"),
+            (icon::CHROME_MAXIMIZE, "island.maximized"),
+        ] {
+            toggle_unavailable(ui, p, glyph, s.get(key), s.get("island.behind"));
+        }
+        if app_list_setting(ui, p, model, index, AppList::Show) {
+            p.changed();
+        }
+        return;
+    }
     if let Some(v) = toggle_setting(
         ui,
         p,
@@ -1378,7 +1529,6 @@ pub(crate) fn behavior_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model,
         model.config.widgets[index].island.hide_maximized = v;
         p.changed();
     }
-    use crate::settings::modules::app_lists::{AppList, app_list_setting};
     for list in [AppList::Hide, AppList::Show] {
         if app_list_setting(ui, p, model, index, list) {
             p.changed();

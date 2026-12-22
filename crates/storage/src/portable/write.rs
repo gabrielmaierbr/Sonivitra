@@ -46,7 +46,10 @@ fn at<'a>(root: &'a Table, path: &str) -> Option<&'a Value> {
     let mut parts = path.split('.');
     let mut v = root.get(parts.next()?)?;
     for p in parts {
-        v = v.as_table()?.get(p)?;
+        v = match v {
+            Value::Array(a) => a.get(p.parse::<usize>().ok()?)?,
+            v => v.as_table()?.get(p)?,
+        };
     }
     Some(v)
 }
@@ -101,21 +104,21 @@ pub fn write(
     island: Option<&Island>,
     effects: &[Fx],
 ) -> Result<String, PortableError> {
-    write_with_picture(name, design, appearance, island, effects, None)
+    write_with_pictures(name, design, appearance, island, effects, &[])
 }
 
-/// Como [`write`], levando os bytes da imagem do desenho (`picture`) dentro
-/// do arquivo, se ela estiver à mostra e couber em [`super::PICTURE_MAX`].
+/// Como [`write`], levando os bytes das imagens (`pictures`) dentro do
+/// arquivo, até somarem [`super::PICTURE_MAX`].
 /// Com aleatório, repetir, imagem, camadas ou giro o arquivo é da versão 3.
-pub fn write_with_picture(
+pub fn write_with_pictures(
     name: &str,
     design: &Design,
     appearance: &Appearance,
     island: Option<&Island>,
     effects: &[Fx],
-    picture: Option<&[u8]>,
+    pictures: &[(&'static str, Vec<u8>)],
 ) -> Result<String, PortableError> {
-    write_all(name, design, appearance, island, effects, picture, None)
+    write_all(name, design, appearance, island, effects, pictures, None)
 }
 
 /// Exporta o widget `w` (com a ilha, se `island`) com tudo o que o formato
@@ -126,7 +129,7 @@ pub fn write_with_picture(
 pub fn export(
     w: &crate::WidgetConfig,
     island: bool,
-    picture: Option<&[u8]>,
+    pictures: &[(&'static str, Vec<u8>)],
 ) -> Result<String, PortableError> {
     let options = Options::of(w);
     write_all(
@@ -135,7 +138,7 @@ pub fn export(
         &w.appearance,
         island.then_some(&w.island),
         &[],
-        picture,
+        pictures,
         Some(&options),
     )
 }
@@ -152,6 +155,9 @@ fn plain_behavior(i: &Island) -> bool {
         && i.bubble_pos == d.bubble_pos
         && i.hide_fullscreen == d.hide_fullscreen
         && i.hide_maximized == d.hide_maximized
+        && i.on_top == d.on_top
+        && i.click_through_all == d.click_through_all
+        && i.fullscreen_mouse == d.fullscreen_mouse
 }
 
 fn write_all(
@@ -160,7 +166,7 @@ fn write_all(
     appearance: &Appearance,
     island: Option<&Island>,
     effects: &[Fx],
-    picture: Option<&[u8]>,
+    pictures: &[(&'static str, Vec<u8>)],
     options: Option<&Options>,
 ) -> Result<String, PortableError> {
     let full = options.is_some();
@@ -192,12 +198,20 @@ fn write_all(
     }
     all.sort_by_key(|e| super::FxKind::ALL.iter().position(|k| *k == e.kind));
     let effects = all.as_slice();
-    let picture = picture
-        .filter(|b| design.picture.visible && b.len() <= super::PICTURE_MAX && super::is_image(b));
+    let mut room = super::PICTURE_MAX;
+    let pictures: Vec<&(&str, Vec<u8>)> = pictures
+        .iter()
+        .filter(|(_, b)| {
+            let fits = b.len() <= room && super::is_image(b);
+            room -= if fits { b.len() } else { 0 };
+            fits
+        })
+        .collect();
     let later_used = design.shuffle.visible
         || design.repeat.visible
         || design.picture.visible
         || design.app_icon.visible
+        || PartId::PICTURES[1..].iter().any(|p| design.has(*p))
         || !design.layers.is_empty()
         || !design.rotation.is_empty();
     let version = if later_used {
@@ -271,6 +285,23 @@ fn write_all(
             "ISLAND_APP_ICON" | "ISLAND_APP_ICON_LEFT" | "ISLAND_APP_ICON_SIZE" => {
                 !island.is_some_and(|i| i.app_icon)
             }
+            _ if key.starts_with("PICTURE") && !key.starts_with("PICTURE_") => {
+                let i = key[7..8].parse::<usize>().unwrap_or(2) - 1;
+                design.picture_at(i).file.is_empty()
+            }
+            _ if key.starts_with("ISLAND_PICTURE") => {
+                let i = key[14..15].parse::<usize>().unwrap_or(1) - 1;
+                island.is_none_or(|x| x.pictures.get(i).is_none())
+            }
+            // Iguais às do widget aberto, ficam de fora.
+            "ISLAND_BACK_COLOR" | "ISLAND_INK_COLOR" | "ISLAND_BARS_COLOR" => {
+                island.is_none_or(|i| {
+                    i.own.is_empty() || i.own == crate::LineColors::of(&appearance.custom)
+                })
+            }
+            "ISLAND_ON_TOP" => !behavior || island.is_none_or(|i| i.on_top),
+            "ISLAND_CLICK_THROUGH_ALL" => !behavior || !island.is_some_and(|i| i.click_through_all),
+            "ISLAND_FULLSCREEN_MOUSE" => !behavior || !island.is_some_and(|i| i.fullscreen_mouse),
             "ISLAND_RING_BARS" | "ISLAND_RING_HEIGHT" => {
                 island.is_none_or(|i| i.ring_look.is_default())
             }
@@ -309,13 +340,14 @@ fn write_all(
                 design
                     .layers()
                     .iter()
+                    .filter(|p| design.has(**p))
                     .filter(|p| **p != PartId::AppIcon || design.app_icon.visible)
                     .map(|p| p.key())
                     .collect::<Vec<_>>()
                     .join(",")
             )),
-            "PICTURE_DATA" => match picture {
-                Some(b) => Some(format!("\"{}\"", super::base64::encode(b))),
+            _ if key.ends_with("_DATA") => match pictures.iter().find(|(k, _)| *k == key) {
+                Some((_, b)) => Some(format!("\"{}\"", super::base64::encode(b))),
                 None => continue,
             },
             _ if key.starts_with("ROTATE_") => {

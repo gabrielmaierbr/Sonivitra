@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicIsize, Ordering};
 use std::time::{Duration, Instant};
 
 use sonivitra_platform::monitor;
-use sonivitra_platform::taskbar::{self, Align, OverlayPlacement, OverlayRequest};
+use sonivitra_platform::taskbar::{self, Align, OverlayPlacement, OverlayRequest, Side};
 use sonivitra_platform::wide;
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
@@ -161,11 +161,17 @@ fn relayout(count: usize, verbose: bool) {
             width: m.px(w_dip),
             min_width: m.px(min_dip),
             align: Align::End,
+            side: Side::Auto,
+            shift: 0,
         })
         .collect();
     let placements = if taskbar::is_ready(&items) {
         let gaps = taskbar::free_gaps(&bar, &items, m.px(4.0));
-        taskbar::place_overlays(&bar, &gaps, &reqs, m.px(8.0))
+        let apps = taskbar::apps_span(&items);
+        taskbar::place_overlays(&bar, &gaps, apps, &reqs, m.px(8.0))
+            .into_iter()
+            .map(|(p, _)| p)
+            .collect()
     } else {
         vec![OverlayPlacement::Hidden; count]
     };

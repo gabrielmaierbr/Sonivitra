@@ -16,12 +16,24 @@ impl Instance {
         self.click_through && self.is_widget() && self.taskbar.is_none()
     }
 
+    /// Precisa conferir o mouse de tempos em tempos ([`Self::track_through`]).
+    pub fn watches_mouse(&self) -> bool {
+        let floats = self.is_widget() && self.taskbar.is_none();
+        floats && (self.click_through || self.host.on_top() || self.mouse_away)
+    }
+
     /// Passagem de cliques num widget da área de trabalho: os cliques
     /// atravessam, menos sobre os botões de reprodução. Com a janela sem
     /// receber o mouse, a posição dele é conferida daqui (botões que só
     /// aparecem com o mouse em cima também aparecem).
     pub fn track_through(&mut self) {
+        let away = self.mouse_elsewhere();
         if !self.passes_clicks() {
+            // Por cima de um jogo, a janela deixa de receber o mouse.
+            if away != self.mouse_away {
+                self.mouse_away = away;
+                self.host.set_click_through(away);
+            }
             return;
         }
         use windows::Win32::Foundation::RECT;
@@ -29,6 +41,7 @@ impl Instance {
         let (cursor, p) = crate::host::cursor_pos();
         let mut r = RECT::default();
         let inside = cursor
+            && !away
             && self.opacity > 0.0
             && unsafe { GetWindowRect(self.host.hwnd, &mut r).is_ok() }
             && p.x >= r.left
@@ -44,7 +57,9 @@ impl Instance {
                 (p.y - r.top) as f32 * scale - oy,
             )
         });
-        let button = local.and_then(|(x, y)| self.view.hit_test(x, y));
+        let button = local
+            .filter(|_| !self.click_through_all)
+            .and_then(|(x, y)| self.view.hit_test(x, y));
         match local {
             Some(l) if !self.mouse_inside || self.pointer_at != Some(l) => {
                 self.mouse_inside = true;
@@ -80,6 +95,7 @@ impl Instance {
     pub fn peek(&mut self, until: Instant) {
         if let Some(st) = &mut self.island {
             st.forced_until = Some(until);
+            st.called_until = Some(until);
             self.drawn_settled = false;
             self.next_frame = Instant::now();
             return;

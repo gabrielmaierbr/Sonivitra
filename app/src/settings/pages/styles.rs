@@ -54,14 +54,14 @@ pub(crate) fn current_label(model: &Model, index: usize, look: bool) -> String {
             .map(|k| s.get(&format!("catalog.{k}")).to_string())
     };
     if w.placement.on_taskbar() {
-        return saved::current(&model.config.styles, w)
+        return saved::current(&model.config.styles, w, saved::Look::Bar)
             .map(|s| s.name.clone())
             .unwrap_or_default();
     }
     if look {
         let style = &w.island.style;
         if style.is_empty() {
-            return saved::current(&model.config.styles, w)
+            return saved::current(&model.config.styles, w, saved::Look::Island)
                 .map(|s| s.name.clone())
                 .unwrap_or_default();
         }

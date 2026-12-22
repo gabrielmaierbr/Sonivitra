@@ -45,6 +45,22 @@ fn put(table: &mut Table, path: &str, v: Value) {
     }
 }
 
+/// A tabela `key`, com os lugares como nomes (`0`, `1`…), vira uma lista.
+fn listed(table: &mut Table, key: &str) {
+    let Some(Value::Table(t)) = table.get(key) else {
+        return;
+    };
+    let len = t.keys().filter_map(|k| k.parse::<usize>().ok()).max();
+    let list = (0..len.map_or(0, |n| n + 1))
+        .map(|i| {
+            t.get(&i.to_string())
+                .cloned()
+                .unwrap_or_else(|| Value::Table(Table::new()))
+        })
+        .collect();
+    table.insert(key.into(), Value::Array(list));
+}
+
 /// Lê uma seção da tabela como `T` (campos ausentes ficam no padrão).
 fn section<T: serde::de::DeserializeOwned + Default>(root: &Table, name: &str) -> T {
     root.get(name)
@@ -120,6 +136,11 @@ pub(super) fn convert(f: &Fields) -> Result<Portable, PortableError> {
     // Desenho próprio: não é um dos estilos prontos do programa.
     put(&mut root, "design.preset", Value::String("custom".into()));
 
+    for section in ["design", "island"] {
+        if let Some(Value::Table(t)) = root.get_mut(section) {
+            listed(t, "pictures");
+        }
+    }
     let mut design: Design = section(&root, "design");
     // Imagem, aleatório e repetir só vêm na versão 3; sem eles, ocultos e
     // no canto do tamanho do desenho.
@@ -151,7 +172,10 @@ pub(super) fn convert(f: &Fields) -> Result<Portable, PortableError> {
             design.set_rotation(part, f.num(&key));
         }
     }
-    let picture = super::picture(f);
+    let pictures: super::Pictures = super::schema::PICTURE_DATA
+        .into_iter()
+        .filter_map(|k| Some((k, super::picture(f, k)?)))
+        .collect();
     let mut appearance: Appearance = section(&root, "appearance");
     design.sanitize();
     appearance.sanitize();
@@ -195,7 +219,7 @@ pub(super) fn convert(f: &Fields) -> Result<Portable, PortableError> {
             behavior,
             options,
             effects,
-            picture,
+            pictures,
         })))
     } else {
         Ok(Portable::Widget(Box::new(PortableWidget {
@@ -204,7 +228,7 @@ pub(super) fn convert(f: &Fields) -> Result<Portable, PortableError> {
             appearance,
             options,
             effects,
-            picture,
+            pictures,
         })))
     }
 }

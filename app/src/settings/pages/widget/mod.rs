@@ -15,6 +15,7 @@ use crate::settings::modules::common::{
 use crate::settings::modules::heading::{crumb, crumbs, section};
 use crate::settings::modules::hero::preview_hero_as;
 use crate::settings::modules::lyrics_options::lyrics_options;
+use crate::settings::modules::monitor::monitor_setting;
 use crate::settings::modules::source::app_label;
 use crate::settings::modules::toggle::{toggle_locked, toggle_setting};
 use crate::settings::ui::{Ui, icon, id};
@@ -77,7 +78,7 @@ pub(crate) fn page_widget(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: 
     place::surface_setting(ui, p, model, index);
     let on_bar = model.config.widgets[index].placement.on_taskbar();
     if on_bar {
-        place::bar_align(ui, p, model, index);
+        place::bar_place(ui, p, model, index);
     }
 
     // Um cartão por parte, cada uma na sua página.
@@ -182,6 +183,7 @@ pub(crate) fn page_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u3
         | Part::IslandCover
         | Part::IslandSpectrum
         | Part::IslandAppIcon
+        | Part::IslandPicture
         | Part::IslandLyrics
         | Part::IslandColors => isl::collapsed_settings(ui, p, model, index, part),
         Part::IslandBehavior => {
@@ -191,7 +193,10 @@ pub(crate) fn page_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, wid: u3
                 section(ui, p, s.get("section.mouse"));
                 locked_setting(ui, p, model, index);
             }
-            crate::settings::modules::common::wheel_volume_settings(ui, p, model, index);
+            // A que não abre ignora o mouse, a roda também.
+            if !model.config.widgets[index].island.never_opens() {
+                crate::settings::modules::common::wheel_volume_settings(ui, p, model, index);
+            }
         }
         Part::Music => music_part(ui, p, model, index),
         Part::Place if model.config.widgets[index].placement.on_taskbar() => {
@@ -269,8 +274,13 @@ fn romanize_setting(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usiz
 
 /// Lugar (só na área de trabalho): travar e passagem de cliques.
 fn place_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
-    locked_setting(ui, p, model, index);
     let s = model.strings;
+    let now = model.config.widgets[index].placement.monitor.clone();
+    if let Some(m) = monitor_setting(ui, p, s, now.as_deref(), "") {
+        model.config.widgets[index].placement.monitor = m;
+        p.changed();
+    }
+    locked_setting(ui, p, model, index);
     let through = model.config.widgets[index].placement.click_through;
     if let Some(v) = toggle_setting(
         ui,
@@ -282,6 +292,20 @@ fn place_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
         through,
     ) {
         model.config.widgets[index].placement.click_through = v;
+        p.changed();
+    }
+    if through
+        && let Some(v) = toggle_setting(
+            ui,
+            p,
+            "through_all",
+            icon::PLAY,
+            s.get("through_all.title"),
+            s.get("through_all.desc"),
+            model.config.widgets[index].placement.click_through_all,
+        )
+    {
+        model.config.widgets[index].placement.click_through_all = v;
         p.changed();
     }
 }
@@ -320,6 +344,12 @@ fn locked_setting(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize)
 /// só a capa, o texto e as cores.
 fn style_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let s = model.strings;
+    if model.config.widgets[index].placement.on_island()
+        && model.config.widgets[index].island.never_opens()
+    {
+        let (title, desc) = (s.get("island.never.title"), s.get("island.never.desc"));
+        setting_card(ui, p, icon::ISLAND, title, desc, 0.0);
+    }
     let on_bar = model.config.widgets[index].placement.on_taskbar();
     if on_bar {
         crate::settings::pages::styles::styles_card(ui, p, model, index, false);
@@ -390,6 +420,21 @@ fn behavior_part(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) 
             on_top,
         ) {
             model.config.widgets[index].placement.on_top = v;
+            p.changed();
+        }
+        // Atrás das janelas ele nunca fica por cima de um jogo.
+        if on_top
+            && let Some(v) = toggle_setting(
+                ui,
+                p,
+                "fullscreen_mouse",
+                icon::MOUSE,
+                s.get("fullscreen_mouse.title"),
+                s.get("fullscreen_mouse.desc"),
+                model.config.widgets[index].placement.fullscreen_mouse,
+            )
+        {
+            model.config.widgets[index].placement.fullscreen_mouse = v;
             p.changed();
         }
         // Por cima de tudo, ele pode atrapalhar um aplicativo: some nele.

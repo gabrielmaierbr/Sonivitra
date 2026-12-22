@@ -38,11 +38,14 @@ impl Instance {
             }
         }
         let dragging = self.host.is_dragging() || self.seeking.is_some();
+        let away = self.mouse_elsewhere();
+        let all_through = self.click_through_all;
         let (ox, oy) = self.origin();
         let Some(st) = &mut self.island else {
             return Ok(());
         };
         let (cursor, p) = crate::host::cursor_pos();
+        let cursor = cursor && !away;
         let g = st.geom;
         let (x, y) = (
             (p.x - g.window.left) as f32 / g.scale,
@@ -108,6 +111,7 @@ impl Instance {
         // Clique duplo sobre a ilha recolhida (pelo gancho: vale com a
         // passagem de cliques também).
         let double = !open
+            && !away
             && self.opacity > 0.0
             && doubles.iter().any(|d| {
                 let (dx, dy) = (
@@ -141,8 +145,9 @@ impl Instance {
                     // No modo manual, os cliques passam pela linha.
                     (st.cfg.open != "manual" && inside(line)) || (catches && on_line(x, y))
                 });
-        // Com a passagem de cliques, só os botões de reprodução do widget
-        let on_button = open && cursor && inside(g.card) && {
+        // Com a passagem de cliques, só os botões de reprodução do widget (se
+        // eles também não deixam passar)
+        let on_button = open && cursor && !all_through && inside(g.card) && {
             let (lx, ly) = self.view.to_content(x - ox, y - oy);
             self.view.hit_test(lx, ly).is_some()
         };

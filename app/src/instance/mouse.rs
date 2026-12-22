@@ -46,6 +46,29 @@ impl Instance {
             open && view.over_track(x, y)
         };
         let mut outcome = MouseOutcome::None;
+        // A ilha que não abre só segura os cliques (e a bolha solta pode ser
+        // arrastada).
+        if let Some(st) = &self.island
+            && st.cfg.never_opens()
+            && st.t < 0.5
+        {
+            match event {
+                Mouse::Down(..) if !self.locked => self.host.begin_drag(),
+                Mouse::Wheel(_) => return outcome,
+                _ if self.host.is_dragging() => {}
+                _ => {
+                    self.host.set_cursor(if self.locked {
+                        Cursor::Arrow
+                    } else {
+                        Cursor::Move
+                    });
+                    return outcome;
+                }
+            }
+            if matches!(event, Mouse::Down(..)) {
+                return outcome;
+            }
+        }
         // Ilha recolhida no modo clique: o clique abre. No clique duplo, o
         // gancho de cliques é que abre; o clique só não passa adiante.
         if let (Some(st), Mouse::Down(..)) = (&mut self.island, event)

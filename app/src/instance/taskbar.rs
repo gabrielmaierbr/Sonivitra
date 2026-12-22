@@ -2,7 +2,7 @@
 
 use std::time::Instant;
 
-use sonivitra_platform::taskbar::{Align, OverlayPlacement, OverlayRequest, Snapshot};
+use sonivitra_platform::taskbar::{Align, OverlayPlacement, OverlayRequest, Side, Snapshot};
 use sonivitra_render::Graphics;
 use sonivitra_storage::design::BarStyle;
 use sonivitra_storage::effects::Effect;
@@ -12,15 +12,47 @@ use sonivitra_widgets::widget::{MediaWidget, NowPlaying, Romanization};
 use crate::instance::Instance;
 use crate::source::Source;
 
-pub(crate) fn taskbar_request(config: &WidgetConfig) -> Option<(f32, f32, Align)> {
+/// Lugar do widget na barra: qual espaço livre, onde nele, quanto anda (DIP) e
+/// em que monitor.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct BarSpot {
+    side: Side,
+    align: Align,
+    shift: f32,
+    monitor: Option<String>,
+}
+
+impl BarSpot {
+    pub fn of(config: &WidgetConfig) -> Self {
+        let p = &config.placement;
+        Self {
+            side: Side::parse(&p.taskbar_side),
+            align: Align::parse(&p.taskbar_align).unwrap_or(Align::End),
+            shift: p.taskbar_shift,
+            monitor: p.monitor.clone(),
+        }
+    }
+}
+
+/// Quanto cada widget da barra pode andar agora, em DIP, para a central.
+static TRAVEL: std::sync::Mutex<Vec<(u32, (f32, f32))>> = std::sync::Mutex::new(Vec::new());
+
+/// Quanto o widget `id` pode andar para a esquerda (negativo) e para a direita
+/// a partir do lugar escolhido; `None` se ele não está na barra.
+pub(crate) fn travel(id: u32) -> Option<(f32, f32)> {
+    let list = TRAVEL.lock().ok()?;
+    list.iter().find(|(i, _)| *i == id).map(|(_, t)| *t)
+}
+
+pub(crate) fn set_travel(list: Vec<(u32, (f32, f32))>) {
+    if let Ok(mut l) = TRAVEL.lock() {
+        *l = list;
+    }
+}
+
+pub(crate) fn taskbar_request(config: &WidgetConfig) -> Option<(f32, f32)> {
     let p = &config.placement;
-    p.on_taskbar().then(|| {
-        (
-            p.taskbar_width,
-            p.taskbar_min,
-            Align::parse(&p.taskbar_align).unwrap_or(Align::End),
-        )
-    })
+    p.on_taskbar().then_some((p.taskbar_width, p.taskbar_min))
 }
 
 /// Largura adaptativa: o que o texto da música pede.
@@ -168,9 +200,14 @@ impl Instance {
         )
     }
 
+    /// Monitor escolhido para o widget da barra (ausente = principal).
+    pub fn bar_monitor(&self) -> Option<&str> {
+        self.bar_spot.monitor.as_deref()
+    }
+
     /// Pedido de espaço na barra, em pixels (`scale` = pixels por DIP).
     pub fn taskbar_request(&self, scale: f32) -> Option<OverlayRequest> {
-        let (mut width, mut min, align) = self.taskbar?;
+        let (mut width, mut min) = self.taskbar?;
         if let Some(f) = self.bar_fit {
             width = f.width;
             min = BAR_WIDTH.0.min(width);
@@ -178,7 +215,9 @@ impl Instance {
         Some(OverlayRequest {
             width: (width * scale).round() as i32,
             min_width: (min * scale).round() as i32,
-            align,
+            align: self.bar_spot.align,
+            side: self.bar_spot.side,
+            shift: (self.bar_spot.shift * scale).round() as i32,
         })
     }
 

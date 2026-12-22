@@ -111,6 +111,15 @@ enum Page {
 }
 
 impl Page {
+    /// O widget de que a página trata.
+    fn widget(self) -> Option<u32> {
+        match self {
+            Page::Widget(w) | Page::IslandOne(w) | Page::ObsOne(w) | Page::Editor(w) => Some(w),
+            Page::Part(w, _) | Page::Styles(w, _) => Some(w),
+            _ => None,
+        }
+    }
+
     /// Quão fundo a página fica (as seções da navegação são 0): diz para que
     /// lado a troca de página anda.
     fn depth(self) -> i32 {
@@ -180,8 +189,12 @@ pub struct Settings {
     /// para que lado o conteúdo entra (+1 mais fundo, -1 voltando).
     turn: f32,
     turn_dir: f32,
-    /// O botão lateral do mouse pediu para voltar.
+    /// O botão lateral do mouse pediu para voltar ou para avançar.
     mouse_back: bool,
+    mouse_forward: bool,
+    /// Páginas de onde se voltou, da mais antiga à última: o avançar
+    /// retorna a elas.
+    forward: Vec<Page>,
     /// Altura que a prévia presa cobre no alto da vista (do quadro
     /// anterior): as opções embaixo dela não recebem o mouse.
     hero_band: f32,
@@ -227,6 +240,8 @@ impl Settings {
             turn: 1.0,
             turn_dir: 0.0,
             mouse_back: false,
+            mouse_forward: false,
+            forward: Vec::new(),
             hero_band: 0.0,
         };
         settings.state.still = appearance.reduce_motion;
@@ -305,8 +320,33 @@ impl Settings {
         self.needs_frame = true;
     }
 
+    /// Vai para a página anterior, guardando esta para o avançar.
+    fn go_back(&mut self, page: Page) {
+        let mut forward = std::mem::take(&mut self.forward);
+        forward.push(self.page);
+        self.go(page);
+        self.forward = forward;
+    }
+
+    /// Retorna à página de antes do último voltar; as de um widget removido
+    /// ficam para trás.
+    fn go_forward(&mut self, config: &sonivitra_storage::Config) {
+        let mut forward = std::mem::take(&mut self.forward);
+        while let Some(page) = forward.pop() {
+            if page
+                .widget()
+                .is_none_or(|wid| config.widgets.iter().any(|w| w.id == wid))
+            {
+                self.go(page);
+                break;
+            }
+        }
+        self.forward = forward;
+    }
+
     fn go(&mut self, page: Page) {
         if self.page != page {
+            self.forward.clear();
             self.turn = 0.0;
             self.turn_dir = (page.depth() - self.page.depth()).signum() as f32;
             self.page = page;
@@ -373,6 +413,10 @@ impl Settings {
                 Event::Wheel(clicks) => self.input.wheel += clicks,
                 Event::Back => {
                     self.mouse_back = true;
+                    self.needs_frame = true;
+                }
+                Event::Forward => {
+                    self.mouse_forward = true;
                     self.needs_frame = true;
                 }
                 Event::Caption(state) => {
@@ -705,20 +749,20 @@ impl Settings {
 
         // Voltar à lista (fora de um campo de texto, onde essas teclas editam).
         let mouse_back = std::mem::take(&mut self.mouse_back);
+        let above = match self.page {
+            Page::Widget(wid) => Some(parent_page(model.config, wid)),
+            Page::Part(wid, part) => Some(part.back(model.config, wid)),
+            Page::IslandOne(_) => Some(Page::Island),
+            Page::ObsOne(_) => Some(Page::Obs),
+            Page::Water => Some(Page::Extras),
+            Page::Editor(wid) => Some(self.editor.back_to(wid)),
+            Page::Styles(wid, look) => Some(pages::styles::styles_back(model.config, wid, look)),
+            _ => None,
+        };
         if mouse_back || (!ui.editing() && (ui.key(Key::Back) || ui.key(Key::Escape))) {
-            match self.page {
-                Page::Widget(wid) => target = Some(parent_page(model.config, wid)),
-                Page::Part(wid, part) => target = Some(part.back(model.config, wid)),
-                Page::IslandOne(_) => target = Some(Page::Island),
-                Page::ObsOne(_) => target = Some(Page::Obs),
-                Page::Water => target = Some(Page::Extras),
-                Page::Editor(wid) => target = Some(self.editor.back_to(wid)),
-                Page::Styles(wid, look) => {
-                    target = Some(pages::styles::styles_back(model.config, wid, look))
-                }
-                _ => {}
-            }
+            target = above.or(target);
         }
+        let mouse_forward = std::mem::take(&mut self.mouse_forward);
         chrome::paint_caption(&ui, self.caption, self.window.maximized(), w);
         let animating = ui.finish(bounds);
         frame.present()?;
@@ -734,8 +778,12 @@ impl Settings {
         }
         self.input.next_frame();
         self.needs_frame = animating || fading || (self.scroll - self.scroll_target).abs() > 0.5;
-        if let Some(p) = target {
-            self.go(p);
+        match target {
+            // Pelo nome no alto da página também se volta.
+            Some(p) if above == Some(p) => self.go_back(p),
+            Some(p) => self.go(p),
+            None if mouse_forward => self.go_forward(model.config),
+            None => {}
         }
         if outcome.language {
             self.window.set_title(
@@ -804,6 +852,7 @@ pub(crate) enum Part {
     IslandCover,
     IslandSpectrum,
     IslandAppIcon,
+    IslandPicture,
     IslandLyrics,
     IslandColors,
     /// Abrir, fechar e quando a ilha some.
@@ -836,6 +885,7 @@ impl Part {
                 | Part::IslandCover
                 | Part::IslandSpectrum
                 | Part::IslandAppIcon
+                | Part::IslandPicture
                 | Part::IslandLyrics
                 | Part::IslandColors
         )
@@ -891,7 +941,7 @@ impl Part {
             Part::Cover => "section.cover",
             Part::Text => "section.text",
             Part::Spectrum => "section.spectrum",
-            Part::Picture => "section.picture",
+            Part::Picture | Part::IslandPicture => "section.picture",
             Part::Background => "section.background",
             Part::Colors => "section.colors",
             Part::Buttons => "section.controls",
@@ -908,7 +958,7 @@ impl Part {
             Part::Cover => icon::ALBUM,
             Part::Text => icon::FONT,
             Part::Spectrum => icon::BARS,
-            Part::Picture => icon::PICTURE,
+            Part::Picture | Part::IslandPicture => icon::PICTURE,
             Part::Background => icon::PERSONALIZE,
             Part::Colors => icon::THEME,
             Part::Buttons => icon::PLAY,

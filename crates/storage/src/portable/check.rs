@@ -33,6 +33,14 @@ pub(super) const OPTIONS: &[(&str, &[&str])] = &[
     ("ISLAND_TURN", &crate::ISLAND_TURNS),
     ("ISLAND_NO_LYRICS", &crate::ISLAND_NO_LYRICS),
     ("PICTURE_FIT", &["contain", "cover"]),
+    ("PICTURE2_FIT", &["contain", "cover"]),
+    ("PICTURE3_FIT", &["contain", "cover"]),
+    ("PICTURE4_FIT", &["contain", "cover"]),
+    ("PICTURE5_FIT", &["contain", "cover"]),
+    ("PICTURE6_FIT", &["contain", "cover"]),
+    ("ISLAND_PICTURE_SHAPE", &crate::ISLAND_COVER_SHAPES),
+    ("ISLAND_PICTURE2_SHAPE", &crate::ISLAND_COVER_SHAPES),
+    ("ISLAND_PICTURE3_SHAPE", &crate::ISLAND_COVER_SHAPES),
     ("LYRICS_WORDS", &crate::LYRICS_WORDS),
     ("LYRICS_GAPS", &crate::LYRICS_GAPS),
 ];
@@ -71,6 +79,14 @@ pub(super) const RANGES: &[(&str, f32, f32)] = &[
     ("ISLAND_TRACK_SECONDS", 0.0, 15.0),
     ("ISLAND_IDLE_SECONDS", 1.0, 60.0),
     ("PICTURE_RADIUS", 0.0, 200.0),
+    ("PICTURE2_RADIUS", 0.0, 200.0),
+    ("PICTURE3_RADIUS", 0.0, 200.0),
+    ("PICTURE4_RADIUS", 0.0, 200.0),
+    ("PICTURE5_RADIUS", 0.0, 200.0),
+    ("PICTURE6_RADIUS", 0.0, 200.0),
+    ("ISLAND_PICTURE_SIZE", 0.5, 1.4),
+    ("ISLAND_PICTURE2_SIZE", 0.5, 1.4),
+    ("ISLAND_PICTURE3_SIZE", 0.5, 1.4),
     ("LYRICS_BLUR_AMOUNT", 0.05, 1.0),
     (
         "ANIMATION_SPEED",
@@ -90,6 +106,11 @@ pub(super) const RANGES: &[(&str, f32, f32)] = &[
     ("ROTATE_LYRICS", 0.0, 360.0),
     ("ROTATE_SPECTRUM", 0.0, 360.0),
     ("ROTATE_PICTURE", 0.0, 360.0),
+    ("ROTATE_PICTURE2", 0.0, 360.0),
+    ("ROTATE_PICTURE3", 0.0, 360.0),
+    ("ROTATE_PICTURE4", 0.0, 360.0),
+    ("ROTATE_PICTURE5", 0.0, 360.0),
+    ("ROTATE_PICTURE6", 0.0, 360.0),
     ("ROTATE_PROGRESS", 0.0, 360.0),
     ("ROTATE_PREVIOUS", 0.0, 360.0),
     ("ROTATE_PLAY", 0.0, 360.0),
@@ -141,6 +162,12 @@ const OPTIONAL: &[&str] = &[
     "ISLAND_SPECTRUM_SENSITIVITY",
     "ISLAND_SLIDE",
     "ISLAND_TURN",
+    "ISLAND_BACK_COLOR",
+    "ISLAND_INK_COLOR",
+    "ISLAND_BARS_COLOR",
+    "ISLAND_ON_TOP",
+    "ISLAND_CLICK_THROUGH_ALL",
+    "ISLAND_FULLSCREEN_MOUSE",
 ];
 
 pub(super) fn is_hex_color(c: &str) -> bool {
@@ -191,6 +218,7 @@ pub(super) fn check(f: &Fields) -> Result<(), PortableError> {
             (true, false)
                 if !OPTIONAL.contains(&key)
                     && !later(key)
+                    && !key.starts_with("ISLAND_PICTURE")
                     && !BEHAVIOR.contains(&key)
                     && !OPTIONS_OF_USE.contains(&key) =>
             {
@@ -337,22 +365,31 @@ pub(super) fn check(f: &Fields) -> Result<(), PortableError> {
             ));
         }
     }
-    if f.has("PICTURE_DATA") && super::picture(f).is_none() {
-        return Err(at(
-            "PICTURE_DATA",
-            ErrorKind::BadLiteral {
-                field: "PICTURE_DATA".into(),
-                expected: "base64",
-            },
-        ));
+    for key in super::schema::PICTURE_DATA {
+        if f.has(key) && super::picture(f, key).is_none() {
+            return Err(at(
+                key,
+                ErrorKind::BadLiteral {
+                    field: key.into(),
+                    expected: "base64",
+                },
+            ));
+        }
     }
     let [w, h] = f.array("SIZE");
     if !(24.0..=800.0).contains(&w) || !(24.0..=800.0).contains(&h) {
         return Err(at("SIZE", ErrorKind::Size));
     }
     for k in f.keys() {
-        let color =
-            k.starts_with("COLOR_") || matches!(k, "ISLAND_TEXT_COLOR" | "ISLAND_HIGHLIGHT_COLOR");
+        let color = k.starts_with("COLOR_")
+            || matches!(
+                k,
+                "ISLAND_TEXT_COLOR"
+                    | "ISLAND_HIGHLIGHT_COLOR"
+                    | "ISLAND_BACK_COLOR"
+                    | "ISLAND_INK_COLOR"
+                    | "ISLAND_BARS_COLOR"
+            );
         if color && !f.text(k).is_empty() && !is_hex_color(f.text(k)) {
             return Err(at(k, ErrorKind::Color(k.into())));
         }

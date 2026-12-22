@@ -125,6 +125,14 @@ fn design() -> Design {
             radius: 8.0,
             locked: true,
         },
+        pictures: std::array::from_fn(|i| Picture {
+            visible: true,
+            rect: [20.0 * i as f32, 30.0, 40.0, 41.0],
+            file: format!("mais{i}.png"),
+            fit: "cover".into(),
+            radius: 3.0,
+            locked: true,
+        }),
         app_icon: AppIcon {
             visible: true,
             rect: [371.0, 17.0, 27.0, 28.0],
@@ -173,6 +181,8 @@ fn changed(surface: &str) -> WidgetConfig {
             taskbar_min: 210.0,
             taskbar_adaptive: true,
             taskbar_align: "start".into(),
+            taskbar_side: "before".into(),
+            taskbar_shift: -14.0,
             taskbar_items: vec!["text".into(), "app_icon".into(), "cover".into()],
             taskbar_lyrics: true,
             taskbar_fonts: [11.0, 12.0, 13.0],
@@ -200,6 +210,8 @@ fn changed(surface: &str) -> WidgetConfig {
                 width: 120.0,
             },
             on_top: true,
+            click_through_all: true,
+            fullscreen_mouse: true,
             peek: false,
             hide_in: vec!["c.exe".into()],
             show_in: vec!["d.exe".into()],
@@ -272,6 +284,13 @@ fn changed(surface: &str) -> WidgetConfig {
             app_icon: true,
             app_icon_left: true,
             app_icon_size: 1.2,
+            pictures: vec![LinePicture {
+                visible: false,
+                file: "linha.gif".into(),
+                left: true,
+                size: 1.3,
+                shape: "circle".into(),
+            }],
             spectrum_left: true,
             spectrum_bars: 9,
             spectrum_style: "dots".into(),
@@ -294,6 +313,14 @@ fn changed(surface: &str) -> WidgetConfig {
             height: 44.0,
             text_color: "#0A0A0A".into(),
             highlight_color: "#0B0B0B".into(),
+            own: LineColors {
+                background: "#0C0C0C".into(),
+                text: "#0D0D0D".into(),
+                spectrum: "#0E0E0E".into(),
+            },
+            on_top: false,
+            click_through_all: true,
+            fullscreen_mouse: true,
             collapsed_opacity: 0.6,
             shift: true,
             hide_fullscreen: false,
@@ -313,6 +340,11 @@ fn leaves(w: &WidgetConfig) -> BTreeMap<String, String> {
             toml::Value::Table(t) => {
                 for (k, v) in t {
                     walk(&format!("{path}.{k}"), v, out);
+                }
+            }
+            toml::Value::Array(a) if a.iter().any(toml::Value::is_table) => {
+                for (i, v) in a.iter().enumerate() {
+                    walk(&format!("{path}.{i}"), v, out);
                 }
             }
             v => {
@@ -428,6 +460,34 @@ fn estilo_salvo_noutro_tipo_de_lugar() {
     assert_eq!(w.design.size, old.design.size);
 }
 
+/// A recolhida e a aberta são escolhidas à parte: um estilo aplicado numa não
+/// mexe na outra.
+#[test]
+fn estilo_salvo_so_da_recolhida_ou_so_da_aberta() {
+    let saved = SavedStyle::of("Ilha", &changed("island"));
+    let mut w = WidgetConfig::new(1, "Outra", "x.exe");
+    w.placement.surface = "island".into();
+    w.appearance.custom.background = "#123456".into();
+    w.island.color = "style".into();
+    let before = w.clone();
+    saved.apply_collapsed(&mut w);
+    assert_eq!(
+        (&w.design, &w.appearance),
+        (&before.design, &before.appearance)
+    );
+    assert_eq!(w.island, changed("island").island);
+    assert!(saved.same_collapsed(&SavedStyle::of("", &w)));
+    assert!(!saved.same_open(&SavedStyle::of("", &w)));
+    let mut w = before.clone();
+    saved.apply_open(&mut w);
+    assert_eq!(w.design.size, saved.design.size);
+    // A cor que vinha do tema de antes continua na recolhida.
+    assert_eq!(w.island.own.background, "#123456");
+    assert_eq!(w.island.width, before.island.width);
+    assert!(saved.same_open(&SavedStyle::of("", &w)));
+    assert!(!saved.same_collapsed(&SavedStyle::of("", &w)));
+}
+
 #[test]
 fn estilo_salvo_continua_marcado_depois_de_gravar() {
     let mut d = Design::fluent();
@@ -462,9 +522,12 @@ const NOT_IN_RS: &[&str] = &[
 #[test]
 fn formato_rs_leva_toda_a_aparencia() {
     let mut w = changed("island");
-    let gif = b"GIF89a\x01\x00\x01\x00\x00\x00\x00;";
+    let gif = vec![(
+        "PICTURE_DATA",
+        b"GIF89a\x01\x00\x01\x00\x00\x00\x00;".to_vec(),
+    )];
     let check = |w: &WidgetConfig| {
-        let text = portable::export(w, true, Some(gif)).unwrap();
+        let text = portable::export(w, true, &gif).unwrap();
         let Portable::Island(i) = portable::parse(&text).unwrap() else {
             panic!("ilha");
         };
@@ -506,7 +569,7 @@ fn formato_rs_leva_toda_a_aparencia() {
 fn formato_rs_so_leva_o_que_mudou() {
     let mut w = WidgetConfig::new(0, "x", "");
     w.lyrics_mut().standard = true;
-    let text = portable::export(&w, true, None).unwrap();
+    let text = portable::export(&w, true, &[]).unwrap();
     for k in portable::schema::BEHAVIOR
         .iter()
         .chain(portable::schema::OPTIONS_OF_USE)
@@ -528,7 +591,14 @@ fn imagens_vao_junto() {
     let gif = b"GIF89a\x01\x00\x01\x00\x00\x00\x00;";
     let name = save_picture(gif, "gif").unwrap();
     let mut w = WidgetConfig::new(0, "x", "");
+    let other = save_picture(b"GIF89a\x02\x00\x01\x00\x00\x00\x00;", "gif").unwrap();
     w.design.picture.file = name.clone();
+    w.design.pictures[2].file = other.clone();
+    w.island.pictures = vec![LinePicture {
+        file: other.clone(),
+        ..Default::default()
+    }];
+    w.sanitize();
     let text = Config::widget_text(&w).unwrap();
     let mut c = Config::default();
     c.extras.water.picture = name.clone();
@@ -537,13 +607,16 @@ fn imagens_vao_junto() {
     // Outro computador: a pasta vazia.
     let file = dir.join(&name);
     std::fs::remove_file(&file).unwrap();
-    assert_eq!(
-        Config::read_widget(&text).unwrap().design.picture.file,
-        name
-    );
+    std::fs::remove_file(dir.join(&other)).unwrap();
+    let back = Config::read_widget(&text).unwrap();
+    assert_eq!(back.design.picture.file, name);
+    assert_eq!(back.design.pictures[2].file, other);
+    assert_eq!(back.island.pictures[0].file, other);
+    std::fs::remove_file(dir.join(&other)).unwrap();
     assert_eq!(std::fs::read(&file).unwrap(), gif);
     std::fs::remove_file(&file).unwrap();
     assert_eq!(Config::restore(&backup).unwrap(), c);
+    assert!(dir.join(&other).is_file());
     assert_eq!(std::fs::read(&file).unwrap(), gif);
     let _ = std::fs::remove_dir_all(dir.parent().unwrap());
 }

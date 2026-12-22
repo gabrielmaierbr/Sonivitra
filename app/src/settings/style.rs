@@ -524,89 +524,136 @@ fn labels(s: &crate::i18n::Strings, keys: &[&str]) -> Vec<String> {
     keys.iter().map(|k| s.get(k).to_string()).collect()
 }
 
-/// Ajuste guiado: altera o desenho e o marca como personalizado.
-/// Imagem ou GIF do computador, como mais um elemento do widget.
-pub(crate) fn picture_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
-    let s = model.strings;
-    let pic = model.config.widgets[index].design.picture.clone();
-    let has = !pic.file.is_empty();
-    let (choose, remove) = (s.get("picture.choose"), s.get("picture.remove"));
+/// Pergunta a imagem e a copia para a pasta do programa; devolve o nome dela.
+fn ask_picture(p: &mut PageCtx, s: &crate::i18n::Strings) -> Option<String> {
+    let path = super::files::open_image(p.hwnd, s.get("picture.choose"), s.get("picture.kind"))?;
+    match sonivitra_storage::import_picture(&path) {
+        Ok(name) => Some(name),
+        Err(e) => {
+            eprintln!("imagem não copiada: {e}");
+            *p.notice = Some(s.get("picture.error").to_string());
+            None
+        }
+    }
+}
+
+/// O que foi pedido no cartão de uma imagem.
+pub(crate) enum PictureChange {
+    /// Outro arquivo (já na pasta do programa).
+    File(String),
+    Remove,
+}
+
+/// Cartão de uma imagem (`key` a distingue das outras): escolher o arquivo e,
+/// se há um, trocar ou remover.
+pub(crate) fn picture_card(
+    ui: &mut Ui,
+    p: &mut PageCtx,
+    s: &crate::i18n::Strings,
+    key: &str,
+    (title, desc): (&str, &str),
+    has: bool,
+) -> Option<PictureChange> {
+    let choose = s.get(if has {
+        "picture.change"
+    } else {
+        "picture.choose"
+    });
+    let remove = s.get("picture.remove");
     let bw = |ui: &Ui, t: &str| ui.st.body.measure(t, 500.0).0 + 32.0;
     let cw = bw(ui, choose);
     let rw = if has { bw(ui, remove) } else { 0.0 };
     let control = cw + if has { rw + 8.0 } else { 0.0 };
-    let desc = if has {
-        s.get("picture.chosen")
-    } else {
-        s.get("picture.desc")
-    };
-    let (_, c) = setting_card(ui, p, icon::PICTURE, s.get("picture.title"), desc, control);
+    let (_, c) = setting_card(ui, p, icon::PICTURE, title, desc, control);
     let y = c.y + (c.h - 32.0) / 2.0;
-    if ui.button(
-        id("picture.choose"),
-        Rect::new(c.x, y, cw, 32.0),
-        choose,
-        !has,
-    ) && let Some(path) =
-        super::files::open_image(p.hwnd, s.get("picture.choose"), s.get("picture.kind"))
-    {
-        match sonivitra_storage::import_picture(&path) {
-            Ok(name) => {
-                edit(model, index, |d| {
-                    d.picture.file = name;
-                    d.picture.visible = true;
-                });
+    let pick = Rect::new(c.x, y, cw, 32.0);
+    if ui.button(id(&format!("{key}.choose")), pick, choose, !has) {
+        return ask_picture(p, s).map(PictureChange::File);
+    }
+    let del = Rect::new(c.x + cw + 8.0, y, rw, 32.0);
+    (has && ui.button(id(&format!("{key}.remove")), del, remove, false))
+        .then_some(PictureChange::Remove)
+}
+
+/// Imagens ou GIFs do computador, cada uma como mais um elemento do widget.
+pub(crate) fn picture_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    let s = model.strings;
+    let slots = sonivitra_storage::PartId::PICTURES;
+    let design = &model.config.widgets[index].design;
+    let used: Vec<usize> = (0..slots.len())
+        .filter(|&i| !design.picture_at(i).file.is_empty())
+        .collect();
+    for &i in &used {
+        let pic = model.config.widgets[index].design.picture_at(i).clone();
+        let key = format!("picture.{i}");
+        if used.len() > 1 {
+            section(ui, p, &s.fmt("picture.n", &[("n", &(i + 1).to_string())]));
+        }
+        let texts = (s.get("picture.title"), s.get("picture.chosen"));
+        match picture_card(ui, p, s, &key, texts, true) {
+            Some(PictureChange::File(name)) => {
+                edit(model, index, |d| d.picture_at_mut(i).file = name);
                 p.changed();
             }
-            Err(e) => {
-                eprintln!("imagem não copiada: {e}");
-                *p.notice = Some(s.get("picture.error").to_string());
+            Some(PictureChange::Remove) => {
+                edit(model, index, |d| {
+                    d.set_rotation(slots[i], 0.0);
+                    let pic = d.picture_at_mut(i);
+                    pic.file.clear();
+                    pic.visible = false;
+                });
+                p.changed();
+                continue;
             }
+            None => {}
+        }
+        if let Some(v) = toggle_setting(
+            ui,
+            p,
+            &format!("{key}.visible"),
+            icon::VIEW,
+            s.get("picture.show"),
+            "",
+            pic.visible,
+        ) {
+            edit(model, index, |d| d.picture_at_mut(i).visible = v);
+            p.changed();
+        }
+        let fits = ["contain", "cover"];
+        let options = labels(s, &["picture.contain", "picture.cover"]);
+        let sel = fits.iter().position(|f| *f == pic.fit).unwrap_or(0);
+        if let Some(n) = combo_setting(
+            ui,
+            p,
+            &format!("{key}.fit"),
+            icon::RESIZE,
+            s.get("picture.fit"),
+            "",
+            &options,
+            sel,
+        ) {
+            edit(model, index, |d| d.picture_at_mut(i).fit = fits[n].into());
+            p.changed();
         }
     }
-    if has
-        && ui.button(
-            id("picture.remove"),
-            Rect::new(c.x + cw + 8.0, y, rw, 32.0),
-            remove,
-            false,
-        )
-    {
-        edit(model, index, |d| {
-            d.picture.file.clear();
-            d.picture.visible = false;
-        });
-        p.changed();
-    }
-    if !has {
+    let Some(free) = (0..slots.len()).find(|i| !used.contains(i)) else {
         return;
-    }
-    if let Some(v) = toggle_setting(
-        ui,
-        p,
-        "picture.visible",
-        icon::VIEW,
-        s.get("picture.show"),
-        "",
-        pic.visible,
-    ) {
-        edit(model, index, |d| d.picture.visible = v);
-        p.changed();
-    }
-    let fits = ["contain", "cover"];
-    let options = labels(s, &["picture.contain", "picture.cover"]);
-    let sel = fits.iter().position(|f| *f == pic.fit).unwrap_or(0);
-    if let Some(i) = combo_setting(
-        ui,
-        p,
-        "picture.fit",
-        icon::RESIZE,
-        s.get("picture.fit"),
-        "",
-        &options,
-        sel,
-    ) {
-        edit(model, index, |d| d.picture.fit = fits[i].into());
+    };
+    let texts = if used.is_empty() {
+        (s.get("picture.title"), s.get("picture.desc"))
+    } else {
+        p.y += 16.0;
+        (s.get("picture.add"), s.get("picture.desc"))
+    };
+    if let Some(PictureChange::File(name)) = picture_card(ui, p, s, "picture.add", texts, false) {
+        edit(model, index, |d| {
+            // Uma ao lado da outra, para a nova não cobrir a anterior.
+            let mut pic = sonivitra_storage::design::Picture::corner(d.size);
+            pic.rect[0] = (pic.rect[0] - used.len() as f32 * (pic.rect[2] + 6.0)).max(0.0);
+            pic.file = name;
+            pic.visible = true;
+            *d.picture_at_mut(free) = pic;
+        });
         p.changed();
     }
 }
@@ -659,6 +706,7 @@ pub(crate) fn app_icon_settings(ui: &mut Ui, p: &mut PageCtx, model: &mut Model,
     }
 }
 
+/// Ajuste guiado: altera o desenho e o marca como personalizado.
 fn edit(model: &mut Model, index: usize, f: impl FnOnce(&mut Design)) {
     let d = &mut model.config.widgets[index].design;
     f(d);
@@ -806,6 +854,10 @@ pub(crate) fn apply_catalog(
         sonivitra_storage::portable::PortableWidget,
     >,
 ) {
+    if w.placement.on_island() {
+        // A recolhida que usava as cores deste tema fica com elas.
+        w.island.keep_colors(&w.appearance.custom);
+    }
     let font = w.design.font.clone();
     let text_scale = w.design.text_scale;
     let opacity = w.design.opacity;

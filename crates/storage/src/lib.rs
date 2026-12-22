@@ -168,6 +168,63 @@ impl SavedStyle {
         w.sanitize();
     }
 
+    /// A ilha recolhida guardada no estilo, com as cores dela.
+    fn collapsed(&self) -> Option<(Island, WidgetLyrics)> {
+        if self.surface() != "island" {
+            return None;
+        }
+        let saved: WidgetConfig = self.options.clone().try_into().ok()?;
+        let lyrics = saved.lyrics();
+        let mut island = saved.island;
+        island.keep_colors(&self.appearance.custom);
+        Some((island, lyrics))
+    }
+
+    /// Aplica só a ilha recolhida: o tema da aberta fica como está.
+    pub fn apply_collapsed(&self, w: &mut WidgetConfig) {
+        if let Some((island, lyrics)) = self.collapsed() {
+            w.island = island;
+            let l = w.lyrics_mut();
+            l.line_word_sync = lyrics.line_word_sync;
+            l.line_gaps = lyrics.line_gaps;
+            w.sanitize();
+        }
+    }
+
+    /// Aplica tudo menos a ilha recolhida (o tema da aberta).
+    pub fn apply_open(&self, w: &mut WidgetConfig) {
+        w.island.keep_colors(&w.appearance.custom);
+        let (island, lyrics) = (w.island.clone(), w.lyrics());
+        self.apply(w);
+        w.island = island;
+        let l = w.lyrics_mut();
+        l.line_word_sync = lyrics.line_word_sync;
+        l.line_gaps = lyrics.line_gaps;
+    }
+
+    /// A mesma ilha recolhida ([`Self::apply_collapsed`])?
+    pub fn same_collapsed(&self, o: &Self) -> bool {
+        self.collapsed()
+            .zip(o.collapsed())
+            .is_some_and(|((a, la), (b, lb))| {
+                a == b && la.line_word_sync == lb.line_word_sync && la.line_gaps == lb.line_gaps
+            })
+    }
+
+    /// O mesmo tema da aberta ([`Self::apply_open`])?
+    pub fn same_open(&self, o: &Self) -> bool {
+        let bare = |s: &Self| {
+            let mut s = s.clone();
+            s.options.remove("island");
+            if let Some(toml::Value::Table(l)) = s.options.get_mut("lyrics") {
+                l.remove("line_word_sync");
+                l.remove("line_gaps");
+            }
+            s
+        };
+        bare(self).same(&bare(o))
+    }
+
     /// O mesmo estilo, sem olhar o nome?
     pub fn same(&self, o: &Self) -> bool {
         let design = |d: &Design| Design {
@@ -760,7 +817,7 @@ pub struct Placement {
     /// Cliques atravessam o widget até a área de trabalho (sem botões nem arraste).
     pub click_through: bool,
     /// Onde o widget fica: `desktop` ou `taskbar` (sobreposto a um espaço
-    /// livre da barra de tarefas principal; não reserva espaço).
+    /// livre da barra de tarefas; não reserva espaço).
     pub surface: String,
     /// Na barra: largura pedida e mínima (abaixo dela o widget some), em DIP.
     pub taskbar_width: f32,
@@ -772,6 +829,14 @@ pub struct Placement {
     /// Na barra: `start` (junto aos aplicativos), `center` ou `end` (junto à
     /// bandeja), dentro do espaço livre.
     pub taskbar_align: String,
+    /// Na barra: qual espaço livre, `before` (antes dos aplicativos) ou
+    /// `after` (entre eles e a bandeja); `auto` = o maior.
+    #[serde(default = "auto", skip_serializing_if = "is_auto")]
+    pub taskbar_side: String,
+    /// Na barra: quanto ele anda a partir desse lugar, em DIP (para a direita
+    /// é positivo); para nas pontas do espaço livre.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub taskbar_shift: f32,
     /// Na barra: os itens, da esquerda para a direita (`cover`, `text`,
     /// `spectrum`, `controls`, `app_icon`). Os que faltam ficam escondidos.
     #[serde(default = "default_bar_items")]
@@ -830,6 +895,12 @@ pub struct Placement {
     /// Na área de trabalho: sempre por cima das outras janelas.
     #[serde(default)]
     pub on_top: bool,
+    /// Com a passagem de cliques, os botões também deixam passar.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub click_through_all: bool,
+    /// Recebe o mouse também por cima de um jogo ou tela cheia.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fullscreen_mouse: bool,
     /// Aparece por cima de tudo com o atalho "mostrar".
     #[serde(default = "yes")]
     pub peek: bool,
@@ -865,6 +936,23 @@ impl Placement {
             .clamp(VOLUME_STEP.0, VOLUME_STEP.1)
     }
 }
+
+fn auto() -> String {
+    "auto".into()
+}
+
+fn is_auto(v: &str) -> bool {
+    v == "auto"
+}
+
+fn is_zero(v: &f32) -> bool {
+    *v == 0.0
+}
+
+/// Espaços livres da barra (ver [`Placement::taskbar_side`]).
+pub const BAR_SIDES: [&str; 3] = ["auto", "before", "after"];
+/// Quanto o widget da barra anda a partir do lugar escolhido, em DIP.
+pub const BAR_SHIFT: (f32, f32) = (-4000.0, 4000.0);
 
 fn beside() -> String {
     "beside".into()
@@ -968,6 +1056,14 @@ impl Placement {
         if !["start", "center", "end"].contains(&self.taskbar_align.as_str()) {
             self.taskbar_align = d.taskbar_align.clone();
         }
+        if !BAR_SIDES.contains(&self.taskbar_side.as_str()) {
+            self.taskbar_side = auto();
+        }
+        self.taskbar_shift = if self.taskbar_shift.is_finite() {
+            self.taskbar_shift.round().clamp(BAR_SHIFT.0, BAR_SHIFT.1)
+        } else {
+            0.0
+        };
         let mut seen = Vec::new();
         self.taskbar_items.retain(|k| {
             BAR_ITEMS.contains(&k.as_str()) && !seen.contains(k) && {
@@ -1020,6 +1116,8 @@ impl Default for Placement {
             taskbar_min: 160.0,
             taskbar_adaptive: false,
             taskbar_align: "end".into(),
+            taskbar_side: auto(),
+            taskbar_shift: 0.0,
             taskbar_items: default_bar_items(),
             taskbar_lyrics: false,
             taskbar_fonts: [0.0; 3],
@@ -1038,6 +1136,8 @@ impl Default for Placement {
             taskbar_cover_size: 0.0,
             taskbar_spectrum: design::BarSpectrum::default(),
             on_top: false,
+            click_through_all: false,
+            fullscreen_mouse: false,
             peek: true,
             hide_in: Vec::new(),
             show_in: Vec::new(),
@@ -1266,6 +1366,23 @@ pub fn pictures_dir() -> PathBuf {
 
 /// A imagem `name` da pasta das imagens em base64, para ir dentro de um
 /// arquivo; `None` se não existe ou é grande demais.
+/// Os arquivos das imagens de um desenho.
+fn design_files(d: &Design) -> impl Iterator<Item = &str> {
+    std::iter::once(&d.picture)
+        .chain(&d.pictures)
+        .map(|p| p.file.as_str())
+}
+
+/// Os arquivos das imagens de um widget: a do desenho, as outras dele e as
+/// da linha recolhida.
+fn widget_files(w: &mut WidgetConfig) -> Vec<&mut String> {
+    let d = &mut w.design;
+    std::iter::once(&mut d.picture.file)
+        .chain(d.pictures.iter_mut().map(|p| &mut p.file))
+        .chain(w.island.pictures.iter_mut().map(|p| &mut p.file))
+        .collect()
+}
+
 fn picture_text(name: &str) -> Option<String> {
     let name = Path::new(name).file_name()?;
     let path = pictures_dir().join(name);
@@ -1499,6 +1616,9 @@ impl Config {
             }
             w.sanitize();
             portable::catalog::refresh_island(&mut w.island);
+            if w.placement.on_island() {
+                w.island.keep_colors(&w.appearance.custom);
+            }
         }
         config.spread_islands();
         Ok(self)
@@ -1529,12 +1649,21 @@ impl Config {
     /// atalhos) num arquivo só, que [`Config::parse`] lê de volta.
     pub fn backup_text(&self) -> Result<String, Error> {
         let mut table = toml::Table::try_from(self).map_err(|e| Error::Parse(e.to_string()))?;
+        // Os estilos salvos guardam a ilha deles à parte.
+        let saved: Vec<WidgetConfig> = self
+            .styles
+            .iter()
+            .filter_map(|s| s.options.clone().try_into().ok())
+            .collect();
         // As imagens em uso, pelo nome: em outro computador elas não existem.
         let designs = self.widgets.iter().map(|w| &w.design);
         let designs = designs.chain(self.styles.iter().map(|s| &s.design));
+        let names = designs.flat_map(design_files);
+        let lines = self.widgets.iter().flat_map(|w| &w.island.pictures);
+        let lines = lines.chain(saved.iter().flat_map(|w| &w.island.pictures));
         let names =
-            designs
-                .map(|d| d.picture.file.as_str())
+            names
+                .chain(lines.map(|p| p.file.as_str()))
                 .chain([self.extras.water.picture.as_str()]);
         let pictures: toml::Table = names
             .filter_map(|n| Some((n.to_string(), picture_text(n)?.into())))
@@ -1576,6 +1705,15 @@ impl Config {
         if let Some(data) = picture_text(&w.design.picture.file) {
             table.insert("picture_data".into(), data.into());
         }
+        // E as outras, pelo nome.
+        let more: toml::Table = widget_files(&mut w)
+            .into_iter()
+            .skip(1)
+            .filter_map(|n| Some((n.clone(), picture_text(n)?.into())))
+            .collect();
+        if !more.is_empty() {
+            table.insert("pictures".into(), more.into());
+        }
         toml::to_string_pretty(&table).map_err(|e| Error::Parse(e.to_string()))
     }
 
@@ -1586,6 +1724,7 @@ impl Config {
             .parse()
             .map_err(|e: toml::de::Error| Error::Parse(e.to_string()))?;
         let data = table.get("picture_data").cloned();
+        let more = table.get("pictures").cloned();
         let mut w: WidgetConfig = table
             .try_into()
             .map_err(|e: toml::de::Error| Error::Parse(e.to_string()))?;
@@ -1593,6 +1732,13 @@ impl Config {
         w.sanitize();
         if let Some(name) = data.and_then(|d| keep_picture(&w.design.picture.file, &d)) {
             w.design.picture.file = name;
+        }
+        if let Some(toml::Value::Table(more)) = more {
+            for file in widget_files(&mut w).into_iter().skip(1) {
+                if let Some(name) = more.get(file.as_str()).and_then(|d| keep_picture(file, d)) {
+                    *file = name;
+                }
+            }
         }
         Ok(w)
     }

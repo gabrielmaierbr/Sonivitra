@@ -46,7 +46,7 @@ impl Instance {
         };
         // Faixa nova: abre sozinha por alguns segundos.
         if !source.now.title.is_empty() && source.now.title != st.last_title {
-            if !st.last_title.is_empty() && st.cfg.track_seconds > 0.0 {
+            if !st.last_title.is_empty() && st.cfg.track_seconds > 0.0 && !st.cfg.never_opens() {
                 st.forced_until = Some(now + Duration::from_secs_f32(st.cfg.track_seconds));
             }
             st.last_title = source.now.title.clone();
@@ -55,6 +55,11 @@ impl Instance {
         if st.forced_until.is_some() && !forced {
             st.forced_until = None;
         }
+        // Sempre no topo, ou só enquanto é chamada (pelo atalho ou num
+        // aplicativo da lista branca).
+        let called = st.pinned || st.called_until.is_some_and(|t| now < t);
+        self.host
+            .set_on_top(st.saved.on_top || called || self.app_shown);
         // Sem música há um tempo: reduz ou some, se pedido.
         if source.state == PlaybackState::Playing {
             st.quiet_since = None;
@@ -79,7 +84,8 @@ impl Instance {
         let quiet_wake = quiet_at.filter(|&t| t > now);
         let quiet_hidden =
             quiet && st.saved.idle == "hide" && !forced && !st.pinned && !self.app_shown;
-        let want_open = st.cfg.open == "always" || st.by_pointer || forced || st.pinned;
+        let want_open = !st.cfg.never_opens()
+            && (st.cfg.open == "always" || st.by_pointer || forced || st.pinned);
         let target = if source.present
             && !self.hidden
             && (!self.global_hidden || forced || st.pinned)
@@ -168,8 +174,11 @@ impl Instance {
         };
         let roman_moving = roman != roman_target;
         // O comprimento segue o texto que ela mostra agora.
-        let line_as =
-            |rect, angle| line_parts(&cfg, &self.line_palette, &self.appearance, rect, angle);
+        let line_as = |rect, angle| {
+            let mut c = line_parts(&cfg, &self.line_palette, &self.appearance, rect, angle);
+            c.pictures = island::line_pictures(&cfg, &st.pictures);
+            c
+        };
         let fit = cfg.fits_text().then(|| {
             let c = line_as(g.collapsed, 0.0).turned(cfg.turn_degrees());
             let text = self.view.strip_width(&source.now, playing_now);
@@ -196,6 +205,11 @@ impl Instance {
             && (t > 0.0
                 || (cfg.bubble() && (cfg.bubble_ring || cfg.spins()))
                 || (cfg.tall() && (cfg.spectrum || cfg.line_text || cfg.spins())));
+        // Um GIF na linha anima mesmo sem música, como no widget.
+        let gif = t < 1.0
+            && !still
+            && (0..cfg.pictures.len()).any(|i| cfg.pictures[i].visible && st.pictures.animated(i))
+            && !cfg.bubble();
         let settled = spring_settled
             && controls_settled
             && palette_settled
@@ -203,7 +217,8 @@ impl Instance {
             && !length_moving
             && self.opacity == target
             && !moving
-            && !self.view.animating();
+            && !gif
+            && !(t > 0.0 && self.view.animating());
         // A capa gira no widget aberto (desenho) ou na ilha recolhida (opção).
         let spin = cfg.spins();
         let angle = if (spin || self.view.design().cover.spin) && playing && !still {
@@ -433,7 +448,10 @@ impl Instance {
             a.rect
         };
         let angle = if spin { angle } else { 0.0 };
-        let c = line_parts(&cfg, &self.line_palette, &self.appearance, rect, angle);
+        let mut c = line_parts(&cfg, &self.line_palette, &self.appearance, rect, angle);
+        if let Some(st) = &self.island {
+            c.pictures = island::line_pictures(&cfg, &st.pictures);
+        }
         let turn = cfg.turn_degrees();
         let (mx, my) = c.middle();
         let c = c.turned(turn);
@@ -449,6 +467,10 @@ impl Instance {
                 line.with_alpha(if cfg.bubble() && !notch { line.a } else { 0.0 }),
                 a.collapsed * line_content * faint,
             );
+            if let Some(st) = &self.island {
+                let alpha = a.collapsed * line_content * faint;
+                island::paint_pictures(&frame, &c, &st.pictures, still, alpha);
+            }
             if cfg.tall() && cfg.line_text && c.rect.h >= 16.0 {
                 let free = island::live_text_rect(&c);
                 let room = match (fit, length) {
@@ -542,6 +564,7 @@ fn line_parts(
         app_icon: cfg.app_icon,
         app_icon_left: cfg.app_icon_left,
         app_icon_size: cfg.app_icon_size,
+        pictures: Default::default(),
         upright: 0.0,
         spectrum_left: cfg.spectrum_left,
         look: line_spectrum(cfg, palette, Color::rgba(r, g, b, 1.0)),

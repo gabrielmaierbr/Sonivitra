@@ -26,7 +26,7 @@ use std::collections::BTreeMap;
 
 pub use error::{ErrorKind, PortableError};
 use schema::Ty;
-pub use write::{export, write, write_with_picture};
+pub use write::{export, write, write_with_pictures};
 
 use crate::design::Design;
 use crate::{Appearance, Island, WidgetLyrics};
@@ -302,6 +302,27 @@ impl Options {
     }
 }
 
+/// Bytes das imagens, pela constante de cada uma ([`schema::PICTURE_DATA`]).
+pub type Pictures = Vec<(&'static str, Vec<u8>)>;
+
+/// As imagens em uso em `w`: a constante dos bytes e o nome do arquivo (o
+/// das da linha recolhida só com `island`). Escondida, a imagem não vai.
+pub fn picture_files(
+    w: &mut crate::WidgetConfig,
+    island: bool,
+) -> impl Iterator<Item = (&'static str, &mut String)> {
+    let d = &mut w.design;
+    let design = std::iter::once(&mut d.picture).chain(&mut d.pictures);
+    let design = design.map(|p| (p.visible, &mut p.file));
+    let line = w.island.pictures.iter_mut().take(crate::LINE_PICTURES);
+    let line = line.map(move |p| (island && p.visible, &mut p.file));
+    let (own, rest) = schema::PICTURE_DATA.split_at(1 + crate::design::MORE_PICTURES);
+    let own = own.iter().zip(design);
+    own.chain(rest.iter().zip(line))
+        .filter(|(_, (visible, file))| *visible && !file.is_empty())
+        .map(|(key, (_, file))| (*key, file))
+}
+
 /// Widget da área de trabalho.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PortableWidget {
@@ -311,8 +332,8 @@ pub struct PortableWidget {
     /// Letra e animações, se o arquivo trouxe.
     pub options: Option<Options>,
     pub effects: Vec<Fx>,
-    /// Bytes da imagem do desenho, se o arquivo trouxe.
-    pub picture: Option<Vec<u8>>,
+    /// Bytes das imagens que o arquivo trouxe.
+    pub pictures: Pictures,
 }
 
 /// Ilha: o widget aberto e a ilha recolhida.
@@ -327,8 +348,8 @@ pub struct PortableIsland {
     /// Letra e animações, se o arquivo trouxe.
     pub options: Option<Options>,
     pub effects: Vec<Fx>,
-    /// Bytes da imagem do desenho, se o arquivo trouxe.
-    pub picture: Option<Vec<u8>>,
+    /// Bytes das imagens que o arquivo trouxe.
+    pub pictures: Pictures,
 }
 
 /// O que um arquivo `.rs` contém, já conferido e dentro dos limites.
@@ -391,7 +412,7 @@ pub fn read(text: &str) -> Result<Fields, PortableError> {
                 expected: ty.rust(),
             }));
         }
-        let max = if k == "PICTURE_DATA" {
+        let max = if schema::PICTURE_DATA.contains(&k) {
             PICTURE_MAX.div_ceil(3) * 4
         } else {
             256
@@ -471,7 +492,7 @@ pub fn is_image(b: &[u8]) -> bool {
         || (b.len() > 12 && b.starts_with(b"RIFF") && &b[8..12] == b"WEBP")
 }
 
-/// A imagem do campo `PICTURE_DATA`, se for uma.
-fn picture(f: &Fields) -> Option<Vec<u8>> {
-    base64::decode(f.text("PICTURE_DATA")).filter(|b| !b.is_empty() && is_image(b))
+/// A imagem do campo `key`, se for uma.
+fn picture(f: &Fields, key: &str) -> Option<Vec<u8>> {
+    base64::decode(f.text(key)).filter(|b| !b.is_empty() && is_image(b))
 }

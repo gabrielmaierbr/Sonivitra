@@ -74,6 +74,12 @@ pub fn all() -> Vec<MonitorInfo> {
     handles.into_iter().filter_map(info).collect()
 }
 
+/// Monitor em que a janela está (o mais perto, se ela está fora da tela).
+pub fn of_window(hwnd: windows::Win32::Foundation::HWND) -> Option<MonitorInfo> {
+    use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromWindow};
+    info(unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) })
+}
+
 /// Monitor pelo nome do dispositivo; se ele sumiu, cai no principal (remapeamento).
 pub fn by_device_or_primary(device: Option<&str>) -> MonitorInfo {
     if let Some(m) = device.and_then(|d| all().into_iter().find(|m| m.device == d)) {

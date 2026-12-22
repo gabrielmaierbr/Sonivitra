@@ -126,7 +126,7 @@ fn mouse_point(lp: LPARAM) -> (i32, i32) {
 }
 
 /// Onde o widget fica: monitor (ausente = principal), âncora e deslocamento em DIP.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Placement {
     pub monitor: Option<String>,
     pub anchor: Anchor,
@@ -243,6 +243,7 @@ impl Host {
             right: 1,
             bottom: 1,
         });
+        host.top_user = true;
         watch_foreground(host.hwnd);
         Ok(host)
     }
@@ -646,8 +647,23 @@ impl Host {
         });
     }
 
+    /// Outro monitor, âncora ou distância (escolhidos na central).
+    pub fn set_placement(&mut self, placement: Placement) {
+        if self.drag.is_none() && placement != self.placement {
+            self.placement = placement;
+            self.apply(Changes {
+                layout: true,
+                ..Default::default()
+            });
+        }
+    }
+
     /// Reage a mudanças de tela e ao reinício do Explorer ([`take_changes`]).
     pub fn apply(&self, changes: Changes) {
+        if changes.shell_restarted && self.fixed.is_some() && !self.offscreen && !self.on_top() {
+            // A ilha atrás das janelas é presa à área de trabalho.
+            self.sink();
+        }
         if self.taskbar.is_some() || self.fixed.is_some() {
             // Quem posiciona é o laço principal, com a leitura da barra.
             return;
@@ -674,7 +690,11 @@ impl Host {
     pub fn set_cursor(&self, kind: Cursor) {
         CURSOR_HWND.store(self.hwnd.0 as isize, Ordering::Relaxed);
         CURSOR_KIND.store(kind as u8, Ordering::Relaxed);
-        if let Some(c) = load_cursor(kind as u8) {
+        // Só com o mouse mesmo sobre ela: fora daí (a saída do mouse, a janela
+        // deixando os cliques passarem) o cursor é do programa que está
+        // atrás, e um jogo que o escondeu o via aparecer.
+        let ours = !passing(self.hwnd) && cursor_inside(self.hwnd) && !cursor_hidden();
+        if let Some(c) = load_cursor(kind as u8).filter(|_| ours) {
             unsafe {
                 SetCursor(Some(c));
             }
@@ -841,29 +861,41 @@ impl Host {
         if now {
             watch_foreground(self.hwnd);
         }
-        // A ilha e a janela do OBS não são presas à área de trabalho.
-        let desktop = self.fixed.is_none() && !self.offscreen;
-        unsafe {
-            if now {
-                if desktop {
-                    desktop::set_owned(self.hwnd, false);
-                }
-                raise(self.hwnd);
-            } else {
-                // Perde o "sempre no topo" e volta para trás das janelas.
-                let _ = SetWindowPos(
-                    self.hwnd,
-                    Some(HWND_BOTTOM),
-                    0,
-                    0,
-                    0,
-                    0,
-                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-                );
-                if desktop {
-                    desktop::set_owned(self.hwnd, true);
-                }
+        if now {
+            // A janela do OBS não é presa à área de trabalho.
+            if !self.offscreen {
+                desktop::set_owned(self.hwnd, false);
             }
+            raise(self.hwnd);
+        } else {
+            self.sink();
+        }
+    }
+
+    /// Perde o "sempre no topo" e volta para trás das janelas, presa à área
+    /// de trabalho.
+    fn sink(&self) {
+        unsafe {
+            let _ = SetWindowPos(
+                self.hwnd,
+                Some(HWND_BOTTOM),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            );
+        }
+        if !self.offscreen {
+            desktop::set_owned(self.hwnd, true);
+        }
+    }
+
+    /// Volta para cima das outras "sempre no topo" (um jogo que se pôs por
+    /// cima ao entrar).
+    pub fn lift(&self) {
+        if self.shown() && self.on_top() {
+            raise(self.hwnd);
         }
     }
 
@@ -942,10 +974,7 @@ impl Host {
         unsafe {
             if self.shown() {
                 let r = self.target_rect();
-                let top = (self.taskbar.is_some()
-                    || (self.fixed.is_some() && !self.offscreen)
-                    || self.on_top())
-                .then_some(HWND_TOPMOST);
+                let top = (self.taskbar.is_some() || self.on_top()).then_some(HWND_TOPMOST);
                 let _ = SetWindowPos(
                     self.hwnd,
                     top,
@@ -1290,7 +1319,9 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
                 if (lp.0 & 0xFFFF) as u32 == HTCLIENT
                     && CURSOR_HWND.load(Ordering::Relaxed) == hwnd.0 as isize =>
             {
-                if let Some(c) = load_cursor(CURSOR_KIND.load(Ordering::Relaxed)) {
+                if !cursor_hidden()
+                    && let Some(c) = load_cursor(CURSOR_KIND.load(Ordering::Relaxed))
+                {
                     SetCursor(Some(c));
                 }
                 LRESULT(1)
@@ -1320,7 +1351,29 @@ pub fn cursor_pos() -> (bool, windows::Win32::Foundation::POINT) {
         }
     }
     let ok = unsafe { GetCursorPos(&mut p).is_ok() };
-    (ok, p)
+    (ok && !cursor_hidden(), p)
+}
+
+/// O programa em uso escondeu o cursor (um jogo olhando com o mouse, um
+/// vídeo)? Escondido pelo toque na tela não conta: o dedo ainda usa a ilha.
+pub fn cursor_hidden() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{CURSORINFO, GetCursorInfo};
+    let mut info = CURSORINFO {
+        cbSize: size_of::<CURSORINFO>() as u32,
+        ..Default::default()
+    };
+    unsafe { GetCursorInfo(&mut info).is_ok() && info.flags.0 == 0 }
+}
+
+/// O programa em uso prende o mouse numa parte da tela (jogos em janela)?
+pub fn cursor_confined() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{GetClipCursor, SM_CYVIRTUALSCREEN};
+    let mut r = RECT::default();
+    unsafe {
+        GetClipCursor(&mut r).is_ok()
+            && (r.right - r.left < GetSystemMetrics(SM_CXVIRTUALSCREEN)
+                || r.bottom - r.top < GetSystemMetrics(SM_CYVIRTUALSCREEN))
+    }
 }
 
 /// Título da janela para o OBS: é por ele que o OBS a encontra na lista.

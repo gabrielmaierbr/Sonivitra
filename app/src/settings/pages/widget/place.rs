@@ -6,6 +6,8 @@ use sonivitra_render::Rect;
 
 use crate::settings::modules::card::{card_height, card_text};
 use crate::settings::modules::combo::combo_setting;
+use crate::settings::modules::monitor::monitor_setting;
+use crate::settings::modules::number::number_setting;
 use crate::settings::modules::toggle::{toggle_setting, toggle_unavailable};
 use crate::settings::ui::{Ui, icon, id};
 use crate::settings::{Model, PageCtx};
@@ -79,30 +81,122 @@ pub(crate) fn bar_width(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: 
     p.changed();
 }
 
-/// Em que parte do espaço livre da barra o widget fica.
-pub(crate) fn bar_align(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+/// Lugares na barra: o espaço livre, a ponta dele e o texto. Com os aplicativos
+/// no centro há espaço dos dois lados deles; à esquerda, só até a bandeja.
+const PLACES: [(&str, &str, &str); 3] = [
+    ("after", "start", "bar_place.apps"),
+    ("after", "center", "bar_place.middle"),
+    ("after", "end", "bar_place.clock"),
+];
+const PLACES_CENTERED: [(&str, &str, &str); 6] = [
+    ("before", "start", "bar_place.corner"),
+    ("before", "center", "bar_place.left_middle"),
+    ("before", "end", "bar_place.left_apps"),
+    ("after", "start", "bar_place.right_apps"),
+    ("after", "center", "bar_place.right_middle"),
+    ("after", "end", "bar_place.clock"),
+];
+
+/// O lado dos aplicativos em que o widget está: o escolhido ou, sem escolha,
+/// o do maior espaço livre.
+pub(crate) fn bar_side(wp: &sonivitra_storage::Placement, centered: bool) -> &'static str {
+    use sonivitra_platform::taskbar::{Side, latest, on_monitor};
+    match wp.taskbar_side.as_str() {
+        _ if !centered => "after",
+        "before" => "before",
+        "after" => "after",
+        _ => {
+            let bars = latest();
+            let bar = on_monitor(&bars, wp.monitor.as_deref());
+            let largest = bar.and_then(|b| Some((b.gaps.iter().max_by_key(|g| g.len())?, b.apps)));
+            match largest {
+                Some((gap, apps)) if Side::After.holds(gap, apps) => "after",
+                _ => "before",
+            }
+        }
+    }
+}
+
+/// Onde o widget fica na barra: o monitor, o lugar e o ajuste fino.
+pub(crate) fn bar_place(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+    use sonivitra_platform::{monitor, taskbar};
     let s = model.strings;
-    let wp = &model.config.widgets[index].placement;
-    let aligns = ["start", "center", "end"];
-    let options: Vec<String> = ["bar_align.start", "bar_align.center", "bar_align.end"]
+    let wp = model.config.widgets[index].placement.clone();
+    // O Windows só mostra a barra nos outros monitores com a opção dele ligada.
+    let other = wp.monitor.as_deref().filter(|d| {
+        let bars = taskbar::secondary(false);
+        let on = |b: &taskbar::Taskbar| monitor::of_window(b.hwnd).is_some_and(|m| m.device == *d);
+        monitor::by_device_or_primary(None).device != *d && !bars.iter().any(on)
+    });
+    let desc = if other.is_some() {
+        s.get("monitor.no_bar")
+    } else {
+        ""
+    };
+    if let Some(m) = monitor_setting(ui, p, s, wp.monitor.as_deref(), desc) {
+        model.config.widgets[index].placement.monitor = m;
+        p.changed();
+    }
+    let centered = taskbar::centered();
+    let places: &[(&str, &str, &str)] = if centered { &PLACES_CENTERED } else { &PLACES };
+    let options: Vec<String> = places
         .iter()
-        .map(|k| s.get(k).to_string())
+        .map(|(_, _, k)| s.get(k).to_string())
         .collect();
-    let sel = aligns
+    let side = bar_side(&wp, centered);
+    let sel = places
         .iter()
-        .position(|a| *a == wp.taskbar_align)
-        .unwrap_or(2);
+        .position(|(b, a, _)| *b == side && *a == wp.taskbar_align)
+        .unwrap_or(places.len() - 1);
     if let Some(i) = combo_setting(
         ui,
         p,
-        "bar_align",
+        "bar_place",
         icon::ALIGN,
-        s.get("bar_align.title"),
-        s.get("bar_align.desc"),
+        s.get("bar_place.title"),
+        s.get(if centered {
+            "bar_place.centered"
+        } else {
+            "bar_place.left"
+        }),
         &options,
         sel,
     ) {
-        model.config.widgets[index].placement.taskbar_align = aligns[i].into();
+        let wp = &mut model.config.widgets[index].placement;
+        wp.taskbar_side = places[i].0.into();
+        wp.taskbar_align = places[i].1.into();
+        wp.taskbar_shift = 0.0;
+        p.changed();
+    }
+    // A partir desse lugar, até as pontas do espaço livre (ou o widget
+    // vizinho).
+    let Some((lo, hi)) = crate::instance::taskbar::travel(model.config.widgets[index].id) else {
+        return;
+    };
+    if hi - lo < 2.0 {
+        return;
+    }
+    let now = wp.taskbar_shift.clamp(lo, hi);
+    let label = match now {
+        n if n < 0.0 => format!("← {:.0} px", -n),
+        n if n > 0.0 => format!("{n:.0} px →"),
+        _ => "0 px".to_string(),
+    };
+    if let Some(v) = number_setting(
+        ui,
+        p,
+        "bar_shift",
+        icon::RESIZE,
+        s.get("bar_shift.title"),
+        &label,
+        now,
+        (lo, hi),
+        1.0,
+        0.0,
+    ) {
+        // Arrastando perto do lugar escolhido, volta para ele.
+        let near = v.abs() < (hi - lo) * 0.012 && (v - now).abs() > 1.5;
+        model.config.widgets[index].placement.taskbar_shift = if near { 0.0 } else { v.round() };
         p.changed();
     }
 }

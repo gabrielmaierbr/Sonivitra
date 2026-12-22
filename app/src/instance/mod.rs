@@ -8,7 +8,6 @@ use std::time::{Duration, Instant};
 use sonivitra_media::Control;
 use sonivitra_platform::appearance::Appearance;
 use sonivitra_platform::monitor::Anchor;
-use sonivitra_platform::taskbar::Align;
 use sonivitra_render::{Graphics, Surface};
 use sonivitra_storage::design::BarStyle;
 use sonivitra_storage::{Design, WidgetConfig};
@@ -120,13 +119,22 @@ pub struct Instance {
     /// cliques atravessam agora (não atravessam sobre os botões).
     pub(crate) click_through: bool,
     pub(crate) through_pass: bool,
+    /// Com a passagem de cliques, os botões também deixam passar.
+    pub(crate) click_through_all: bool,
+    /// Recebe o mouse também por cima de um jogo ou tela cheia.
+    pub(crate) fullscreen_mouse: bool,
+    /// Há uma tela cheia no monitor dele, e se por isso (ou pelo cursor
+    /// escondido) o mouse não vale para ele agora.
+    pub(crate) under_fullscreen: bool,
+    pub(crate) mouse_away: bool,
     /// Ilha: cores da linha recolhida (a cor da ilha e as cores próprias
     /// dela); o widget aberto usa [`Self::palette`].
     pub(crate) line_palette: Palette,
     /// Preferências do Windows (contraste, transparência, texto, animações).
     pub(crate) appearance: Appearance,
-    /// Na barra de tarefas: largura pedida e mínima (DIP) e alinhamento.
-    pub(crate) taskbar: Option<(f32, f32, Align)>,
+    /// Na barra de tarefas: largura pedida e mínima (DIP), e o lugar.
+    pub(crate) taskbar: Option<(f32, f32)>,
+    pub(crate) bar_spot: taskbar::BarSpot,
     /// Na barra: itens em ordem e a letra no lugar do artista.
     pub(crate) bar_items: Vec<String>,
     pub(crate) bar_lyrics: bool,
@@ -244,17 +252,34 @@ pub(crate) fn scaled((w, h): (f32, f32), appearance: &Appearance) -> (f32, f32) 
     (w * appearance.text_scale, h * appearance.text_scale)
 }
 
+/// Onde o widget da área de trabalho fica.
+fn placement_of(config: &WidgetConfig) -> Placement {
+    let p = &config.placement;
+    Placement {
+        monitor: p.monitor.clone(),
+        anchor: Anchor::parse(&p.anchor).unwrap_or_default(),
+        offset_dip: (p.offset[0], p.offset[1]),
+    }
+}
+
+/// Com a passagem de cliques, os botões também passam; e o mouse vale por
+/// cima de um jogo. Na ilha, as opções são as dela.
+fn mouse_options(config: &WidgetConfig) -> (bool, bool) {
+    let (p, i) = (&config.placement, &config.island);
+    if p.on_island() {
+        (i.click_through_all, i.fullscreen_mouse)
+    } else {
+        (p.click_through_all, p.fullscreen_mouse)
+    }
+}
+
 impl Instance {
     pub fn new(
         graphics: &Graphics,
         config: &WidgetConfig,
         appearance: &Appearance,
     ) -> windows::core::Result<Self> {
-        let placement = Placement {
-            monitor: config.placement.monitor.clone(),
-            anchor: Anchor::parse(&config.placement.anchor).unwrap_or_default(),
-            offset_dip: (config.placement.offset[0], config.placement.offset[1]),
-        };
+        let placement = placement_of(config);
         let taskbar = taskbar_request(config);
         let controls = controls_for(config);
         let island = config
@@ -303,6 +328,7 @@ impl Instance {
         };
         let mut island = island;
         if let Some(st) = &mut island {
+            st.load_pictures(graphics);
             st.geom = st.geometry(view.size(), appearance.text_scale);
             host.set_fixed(st.geom.window);
             host.set_snap_body(st.geom.snap_body());
@@ -388,8 +414,13 @@ impl Instance {
             line_palette: Palette::brand(),
             click_through: config.placement.click_through && !config.placement.on_island(),
             through_pass: config.placement.click_through && !config.placement.on_island(),
+            click_through_all: mouse_options(config).0,
+            fullscreen_mouse: mouse_options(config).1,
+            under_fullscreen: false,
+            mouse_away: false,
             appearance: *appearance,
             taskbar,
+            bar_spot: taskbar::BarSpot::of(config),
             bar_items: config.placement.taskbar_items.clone(),
             bar_lyrics: config.placement.taskbar_lyrics,
             bar_style: config.placement.bar_style(),
@@ -489,6 +520,7 @@ impl Instance {
             st.saved = config.island.clone();
             st.cfg = st.shown();
             st.monitor = config.placement.monitor.clone();
+            st.load_pictures(graphics);
             let design = config.drawn_design();
             if design != *self.view.design() {
                 self.view.set_design(graphics, &design)?;
@@ -528,7 +560,16 @@ impl Instance {
         self.locked = config.placement.locked
             || self.taskbar.is_some()
             || (self.island.is_some() && !config.island.bubble_free());
+        (self.click_through_all, self.fullscreen_mouse) = mouse_options(config);
         if self.is_widget() {
+            if self.taskbar.is_none() && !self.card {
+                let before = self.host.monitor().device;
+                self.host.set_placement(placement_of(config));
+                if self.host.monitor().device != before {
+                    self.apply_changes(Changes::default())?;
+                }
+            }
+            self.mouse_away = false;
             self.click_through = config.placement.click_through;
             self.through_pass = self.click_through;
             self.host.set_click_through(config.placement.click_through);
@@ -557,6 +598,7 @@ impl Instance {
             ));
         self.view.controls = controls_for(config);
         self.taskbar = taskbar_request(config);
+        self.bar_spot = taskbar::BarSpot::of(config);
         let (items, lyrics, style) = (
             &config.placement.taskbar_items,
             config.placement.taskbar_lyrics,
@@ -638,6 +680,10 @@ impl Instance {
     }
 
     pub fn monitor(&self) -> windows::Win32::Graphics::Gdi::HMONITOR {
+        if self.taskbar.is_some() {
+            // Escondida, a janela pode estar em qualquer lugar: vale a barra.
+            return self.host.monitor().handle;
+        }
         self.host.monitor_handle()
     }
 
@@ -661,6 +707,22 @@ impl Instance {
         }
         self.drawn_settled = false;
         self.next_frame = Instant::now();
+    }
+
+    /// Tela cheia no monitor dele (jogo, vídeo), assim que aparece.
+    pub fn set_under_fullscreen(&mut self, on: bool) {
+        if on && !self.under_fullscreen {
+            // O jogo pode ter entrado por cima.
+            self.host.lift();
+        }
+        self.under_fullscreen = on;
+    }
+
+    /// O mouse é do programa que está atrás: ele escondeu ou prendeu o
+    /// cursor, ou ocupa a tela inteira. A janela não o recebe nem mexe nele.
+    pub(crate) fn mouse_elsewhere(&self) -> bool {
+        crate::host::cursor_hidden()
+            || !self.fullscreen_mouse && (self.under_fullscreen || crate::host::cursor_confined())
     }
 
     /// Algum aplicativo na lista negra ou na branca.

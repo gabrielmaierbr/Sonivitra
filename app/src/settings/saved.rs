@@ -42,16 +42,29 @@ fn saved_key(name: &str) -> String {
 
 /// O estilo salvo em uso no widget `w`, se ele está exatamente como foi
 /// salvo.
-pub(crate) fn current<'a>(styles: &'a [SavedStyle], w: &WidgetConfig) -> Option<&'a SavedStyle> {
+pub(crate) fn current<'a>(
+    styles: &'a [SavedStyle],
+    w: &WidgetConfig,
+    look: Look,
+) -> Option<&'a SavedStyle> {
     if styles.is_empty() {
         return None;
     }
     let now = SavedStyle::of("", w);
-    styles.iter().find(|s| in_use(s, &now, w))
+    styles
+        .iter()
+        .filter(|s| look.shows(s))
+        .find(|s| in_use(s, &now, w, look))
 }
 
-fn in_use(style: &SavedStyle, now: &SavedStyle, w: &WidgetConfig) -> bool {
-    if style.options.is_empty() {
+/// Na ilha, a recolhida e a aberta são escolhidas à parte: cada galeria olha
+/// (e aplica) só a dela.
+fn in_use(style: &SavedStyle, now: &SavedStyle, w: &WidgetConfig, look: Look) -> bool {
+    if look == Look::Island {
+        style.same_collapsed(now)
+    } else if w.placement.on_island() && style.surface() == "island" {
+        style.same_open(now)
+    } else if style.options.is_empty() {
         // Salvo por uma versão anterior: só o desenho diz.
         w.design.preset == saved_key(&style.name)
     } else {
@@ -104,7 +117,7 @@ pub(crate) fn saved_styles(
         if r.hovered {
             ui.frame.fill_round_rect(tile, 6.0, ui.theme.subtle_hover);
         }
-        let selected = in_use(style, &now, &model.config.widgets[index]);
+        let selected = in_use(style, &now, &model.config.widgets[index], look);
         if selected {
             ui.frame
                 .stroke_round_rect(super::ui::inset(tile, 1.0), 6.0, 2.0, ui.theme.accent);
@@ -145,7 +158,7 @@ pub(crate) fn saved_styles(
             }
             Look::Island => {
                 let mut w = model.config.widgets[index].clone();
-                style.apply(&mut w);
+                style.apply_collapsed(&mut w);
                 p.previews.draw_island_thumb(
                     p.graphics,
                     ui.frame,
@@ -187,8 +200,16 @@ pub(crate) fn saved_styles(
     if let Some(i) = apply {
         let style = model.config.styles[i].clone();
         let w = &mut model.config.widgets[index];
-        style.apply(w);
-        w.design.preset = saved_key(&style.name);
+        if look == Look::Island {
+            style.apply_collapsed(w);
+        } else {
+            if w.placement.on_island() {
+                style.apply_open(w);
+            } else {
+                style.apply(w);
+            }
+            w.design.preset = saved_key(&style.name);
+        }
         let wid = w.id;
         // O lugar dela pode estar ocupado por outra ilha.
         model.config.settle_island(wid);
@@ -205,12 +226,12 @@ pub(crate) fn saved_styles(
         p.changed();
     }
     if model.config.styles.len() < MAX_STYLES {
-        save_card(ui, p, model, index);
+        save_card(ui, p, model, index, look);
     }
 }
 
 /// Salvar o que está escolhido agora, com um nome.
-fn save_card(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
+fn save_card(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize, look: Look) {
     let s = model.strings;
     let save = s.get("styles.save");
     let save_w = ui.st.body.measure(save, 500.0).0 + 32.0;
@@ -260,7 +281,9 @@ fn save_card(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
         Some(k) => model.config.styles[k] = style,
         None => model.config.styles.push(style),
     }
-    model.config.widgets[index].design.preset = saved_key(&name);
+    if look != Look::Island {
+        model.config.widgets[index].design.preset = saved_key(&name);
+    }
     *p.notice = Some(s.fmt("styles.saved", &[("name", &name)]));
     p.changed();
 }

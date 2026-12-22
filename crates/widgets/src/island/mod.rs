@@ -5,10 +5,12 @@ use sonivitra_render::{Color, Frame, Rect};
 
 use crate::modules::app_icon;
 use crate::modules::easing::smoothstep;
+use crate::modules::picture::Pictures;
 use crate::modules::shapes::rounded_outline;
 use crate::modules::spectrum::{regroup, ring};
 use crate::palette::Palette;
 use crate::widget::NowPlaying;
+use sonivitra_storage::LINE_PICTURES;
 
 pub mod bubble;
 pub mod motion;
@@ -16,6 +18,34 @@ pub mod strip;
 
 pub use bubble::open_from_bubble;
 pub use strip::{NoLyrics, StripText};
+
+/// Imagem na linha recolhida: lado, tamanho (1 = o normal), formato e a
+/// proporção (largura pela altura) dela.
+#[derive(Debug, Clone, Copy)]
+pub struct LinePicture {
+    pub left: bool,
+    pub size: f32,
+    pub shape: &'static str,
+    pub aspect: f32,
+}
+
+/// As imagens da ilha `cfg`, carregadas em `loaded`, cada uma na vaga dela
+/// (as escondidas ficam vazias).
+pub fn line_pictures(
+    cfg: &sonivitra_storage::Island,
+    loaded: &Pictures,
+) -> [Option<LinePicture>; LINE_PICTURES] {
+    std::array::from_fn(|i| {
+        let p = cfg.pictures.get(i).filter(|p| p.visible && !cfg.bubble())?;
+        let shapes = sonivitra_storage::ISLAND_COVER_SHAPES;
+        Some(LinePicture {
+            left: p.left,
+            size: p.size,
+            shape: shapes.into_iter().find(|s| *s == p.shape)?,
+            aspect: loaded.aspect(i),
+        })
+    })
+}
 
 /// Como a ilha recolhida aparece.
 #[derive(Debug, Clone, Copy)]
@@ -31,7 +61,9 @@ pub struct Collapsed {
     pub app_icon_left: bool,
     /// Tamanho do ícone (1 = o normal para a altura).
     pub app_icon_size: f32,
-    /// Giro do ícone, em graus: o que o deixa de pé numa linha em pé.
+    /// Imagens da pílula, depois da capa e do ícone.
+    pub pictures: [Option<LinePicture>; LINE_PICTURES],
+    /// Giro do ícone e das imagens, em graus: o que o deixa de pé numa linha em pé.
     pub upright: f32,
     /// Pílula com o espectro pequeno à direita.
     pub spectrum: bool,
@@ -71,6 +103,9 @@ impl Collapsed {
                 self.cover_right = !self.cover_right;
                 self.spectrum_left = !self.spectrum_left;
                 self.app_icon_left = !self.app_icon_left;
+                for p in self.pictures.iter_mut().flatten() {
+                    p.left = !p.left;
+                }
             }
         }
         self
@@ -276,10 +311,49 @@ pub fn paint_collapsed(
     }
 }
 
+/// Desenha as imagens da linha recolhida (depois de [`paint_collapsed`]).
+pub fn paint_pictures(
+    frame: &Frame<'_>,
+    c: &Collapsed,
+    loaded: &Pictures,
+    still: bool,
+    alpha: f32,
+) {
+    if alpha <= 0.0 || c.bubble || c.rect.h < 16.0 {
+        return;
+    }
+    let slots = Slots::of(c);
+    for (i, (slot, p)) in slots.pictures.iter().zip(&c.pictures).enumerate() {
+        let (Some(slot), Some(p)) = (slot, p) else {
+            continue;
+        };
+        let Some(image) = loaded.frame(i, still) else {
+            continue;
+        };
+        let (cx, cy) = (slot.x + slot.w / 2.0, slot.y + slot.h / 2.0);
+        // Numa linha em pé ela é girada de volta: a vaga troca de lados.
+        let (w, h) = if c.upright == 0.0 {
+            (slot.w, slot.h)
+        } else {
+            (slot.h, slot.w)
+        };
+        let area = Rect::new(cx - w / 2.0, cy - h / 2.0, w, h);
+        let radius = match p.shape {
+            "circle" => w.min(h) / 2.0,
+            "rounded" => w.min(h) * 0.22,
+            _ => 0.0,
+        };
+        frame.rotated(c.upright, cx, cy, || {
+            frame.image(image, area, radius, alpha)
+        });
+    }
+}
+
 /// Onde a capa e o espectro ficam na pílula e o espaço livre entre eles.
 struct Slots {
     cover: Option<Rect>,
     app_icon: Option<Rect>,
+    pictures: [Option<Rect>; LINE_PICTURES],
     /// Começo do espectro.
     spectrum: Option<f32>,
     text: Rect,
@@ -331,6 +405,35 @@ impl Slots {
                 right = x - 8.0;
             }
         }
+        let mut pictures = [None; LINE_PICTURES];
+        // Já há algo na ponta esquerda e na direita?
+        let mut ends = [left > r.x + pad, right < r.right() - pad];
+        for (slot, p) in pictures.iter_mut().zip(c.pictures) {
+            let Some(p) = p else { continue };
+            let round = p.shape == "circle";
+            let full = (r.h - 2.0 * pad) * if round { 1.0 } else { 0.9 };
+            let h = (full * p.size).clamp(4.0, (r.h - 3.0).max(4.0));
+            // Redonda, é cortada num círculo; nos outros formatos ela
+            // aparece inteira, na proporção dela.
+            let aspect = match (round, c.upright == 0.0) {
+                (true, _) => 1.0,
+                (_, true) => p.aspect,
+                (_, false) => 1.0 / p.aspect.max(0.01),
+            };
+            let w = h * aspect.clamp(0.4, 3.0);
+            let tip = (r.h - h) / 2.0 + if round { 0.0 } else { r.h * 0.05 };
+            let x = if p.left {
+                let x = if ends[0] { left } else { r.x + tip };
+                left = x + w + 8.0;
+                x
+            } else {
+                let end = if ends[1] { right } else { r.right() - tip };
+                right = end - w - 8.0;
+                end - w
+            };
+            ends[usize::from(!p.left)] = true;
+            *slot = Some(Rect::new(x, r.y + (r.h - h) / 2.0, w, h));
+        }
         if c.spectrum {
             let w = c.look.width() + 2.0;
             if c.spectrum_left {
@@ -351,6 +454,7 @@ impl Slots {
         Self {
             cover,
             app_icon,
+            pictures,
             spectrum,
             text: Rect::new(left, r.y, (right - left).max(0.0), r.h),
         }
@@ -818,6 +922,7 @@ mod tests {
             app_icon: true,
             app_icon_left: false,
             app_icon_size: 1.0,
+            pictures: [None; LINE_PICTURES],
             upright: 0.0,
             look: LineSpectrum::default(),
             gain: 1.0,
@@ -861,6 +966,7 @@ mod tests {
                 app_icon: on(4),
                 app_icon_left: on(5),
                 app_icon_size: 1.4,
+                pictures: [None; LINE_PICTURES],
                 upright: 0.0,
                 look: LineSpectrum::default(),
                 gain: 1.0,
@@ -930,5 +1036,70 @@ mod tests {
             max = max.max(t);
         }
         assert!(max > 1.0 && max < 1.1, "{max}");
+    }
+
+    #[test]
+    fn imagens_da_linha_ficam_depois_da_capa() {
+        let pic = |left, shape, aspect| {
+            Some(LinePicture {
+                left,
+                size: 1.0,
+                shape,
+                aspect,
+            })
+        };
+        let cfg = sonivitra_storage::Island::default();
+        let mut c = Collapsed {
+            rect: Rect::new(10.0, 5.0, 300.0, 30.0),
+            bubble: false,
+            cover: true,
+            spectrum: true,
+            cover_right: false,
+            app_icon: false,
+            app_icon_left: false,
+            app_icon_size: 1.0,
+            pictures: [
+                pic(true, "circle", 1.0),
+                pic(false, "square", 2.0),
+                pic(false, "rounded", 1.0),
+            ],
+            upright: 0.0,
+            spectrum_left: false,
+            look: LineSpectrum::default(),
+            gain: 1.0,
+            ring: false,
+            cover_shape: "circle",
+            cover_ring: false,
+            ring_look: cfg.ring_look,
+            cover_size: 1.0,
+            angle: 0.0,
+        };
+        for degrees in [0.0, 90.0, -90.0] {
+            if degrees != 0.0 {
+                c.rect = Rect::new(10.0, 5.0, 30.0, 300.0);
+            }
+            let c = c.turned(degrees);
+            let s = Slots::of(&c);
+            let mut spans: Vec<(f32, f32)> = s
+                .pictures
+                .iter()
+                .chain([&s.cover])
+                .flatten()
+                .map(|r| (r.x, r.right()))
+                .collect();
+            let x = s.spectrum.unwrap();
+            spans.push((x, x + c.look.width()));
+            spans.push((s.text.x, s.text.right()));
+            spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+            assert_eq!(spans.len(), 6);
+            for w in spans.windows(2) {
+                assert!(w[0].1 <= w[1].0, "{degrees}: {spans:?}");
+            }
+            assert!(spans[0].0 >= c.rect.x && spans[5].1 <= c.rect.right());
+        }
+        // Inteira, ela mantém a proporção.
+        c.rect = Rect::new(10.0, 5.0, 300.0, 30.0);
+        let wide = Slots::of(&c).pictures[1].unwrap();
+        assert!((wide.w / wide.h - 2.0).abs() < 0.01);
     }
 }

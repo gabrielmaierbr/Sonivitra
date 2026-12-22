@@ -415,15 +415,26 @@ fn versao_3_leva_camadas_giro_extras_e_imagem() {
     design.picture.visible = true;
     design.picture.file = "abc.gif".into();
     design.picture.fit = "cover".into();
+    // Uma vaga no meio continua livre.
+    design.pictures[1] = crate::design::Picture {
+        visible: true,
+        file: "outra.png".into(),
+        radius: 4.0,
+        ..Default::default()
+    };
     design.sanitize();
+    design.set_rotation(PartId::Picture3, 45.0);
     let gif = b"GIF89a\x01\x00\x01\x00\x00\x00\x00;".to_vec();
-    let text = super::write_with_picture(
+    let text = super::write_with_pictures(
         "Girado",
         &design,
         &crate::Appearance::default(),
         None,
         &[],
-        Some(&gif),
+        &[
+            ("PICTURE_DATA", gif.clone()),
+            ("PICTURE3_DATA", gif.clone()),
+        ],
     )
     .unwrap();
     assert!(text.contains("SONIVITRA: u32 = 3;"), "{text}");
@@ -433,7 +444,9 @@ fn versao_3_leva_camadas_giro_extras_e_imagem() {
     };
     assert_eq!(w.design.rotation(PartId::Cover), -10.0);
     assert_eq!(w.design.rotation(PartId::Title), 15.5);
-    assert_eq!(w.design.layers().last(), Some(&PartId::Cover));
+    // A imagem nova entra por cima.
+    assert_eq!(w.design.layers(), design.layers());
+    assert_eq!(w.design.layers().last(), Some(&PartId::Picture3));
     assert!(w.design.shuffle.visible && !w.design.repeat.visible);
     assert_eq!(w.design.shuffle.rect, design.shuffle.rect);
     assert_eq!(w.design.app_icon, design.app_icon);
@@ -442,7 +455,11 @@ fn versao_3_leva_camadas_giro_extras_e_imagem() {
     assert_eq!(w.design.picture.rect, design.picture.rect);
     assert_eq!(w.design.picture.fit, "cover");
     assert_eq!(w.design.picture.file, "abc.gif");
-    assert_eq!(w.picture.as_deref(), Some(gif.as_slice()));
+    assert_eq!(w.design.pictures, design.pictures);
+    assert_eq!(w.design.rotation(PartId::Picture3), 45.0);
+    let keys: Vec<&str> = w.pictures.iter().map(|(k, _)| *k).collect();
+    assert_eq!(keys, ["PICTURE_DATA", "PICTURE3_DATA"]);
+    assert_eq!(w.pictures[0].1, gif);
 
     // Imagem que não é imagem: recusada com a linha.
     let bad = text.replacen(

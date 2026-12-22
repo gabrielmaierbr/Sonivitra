@@ -42,6 +42,10 @@ pub struct Design {
     pub progress: Progress,
     /// Imagem ou GIF escolhido pelo usuário.
     pub picture: Picture,
+    /// As outras imagens ([`PartId::Picture2`] em diante); sem arquivo, a
+    /// vaga está livre.
+    #[serde(with = "more_pictures", skip_serializing_if = "no_pictures")]
+    pub pictures: [Picture; MORE_PICTURES],
     /// Aleatório e repetir num elemento só, como eram antes de cada um ser
     /// o seu: só lido, para os arquivos antigos (vira `shuffle` e `repeat`).
     #[serde(skip_serializing)]
@@ -435,6 +439,31 @@ impl Progress {
     }
 }
 
+/// Imagens além da primeira.
+pub const MORE_PICTURES: usize = 5;
+
+fn no_pictures(p: &[Picture; MORE_PICTURES]) -> bool {
+    p.iter().all(|p| p.file.is_empty())
+}
+
+/// As outras imagens no arquivo: uma lista até a última em uso.
+mod more_pictures {
+    use super::{MORE_PICTURES, Picture};
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    pub fn serialize<S: Serializer>(p: &[Picture; MORE_PICTURES], s: S) -> Result<S::Ok, S::Error> {
+        let used = p.iter().rposition(|p| !p.file.is_empty());
+        p[..used.map_or(0, |i| i + 1)].serialize(s)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(
+        d: D,
+    ) -> Result<[Picture; MORE_PICTURES], D::Error> {
+        let mut list = Vec::<Picture>::deserialize(d)?.into_iter();
+        Ok(std::array::from_fn(|_| list.next().unwrap_or_default()))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct Picture {
@@ -464,6 +493,35 @@ impl Picture {
             locked: false,
         }
     }
+
+    /// Encaixe conhecido, só o nome do arquivo e cantos nos limites.
+    fn sanitize(&mut self, size: [f32; 2]) {
+        if self.rect[2].is_nan() || self.rect[2] <= 0.0 {
+            let keep = std::mem::take(self);
+            *self = Self {
+                visible: keep.visible,
+                file: keep.file,
+                ..Self::corner(size)
+            };
+        }
+        if !["contain", "cover"].contains(&self.fit.as_str()) {
+            self.fit = "contain".into();
+        }
+        self.file = file_only(&self.file);
+        self.radius = if self.radius.is_finite() {
+            self.radius.clamp(0.0, 200.0)
+        } else {
+            0.0
+        };
+    }
+}
+
+/// Só o nome do arquivo: nada de caminhos vindos de estilos importados.
+pub(crate) fn file_only(name: &str) -> String {
+    std::path::Path::new(name)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }
 
 /// O ícone do aplicativo que está tocando (o Spotify, o navegador…).
@@ -602,18 +660,28 @@ pub enum PartId {
     Shuffle,
     Repeat,
     AppIcon,
+    Picture2,
+    Picture3,
+    Picture4,
+    Picture5,
+    Picture6,
 }
 
 impl PartId {
     /// Ordem padrão das camadas, de baixo para cima (a de antes de haver
     /// camadas: capa, textos, letra, espectro, imagem, progresso, botões).
-    pub const LAYERS: [PartId; 13] = [
+    pub const LAYERS: [PartId; 13 + MORE_PICTURES] = [
         Self::Cover,
         Self::Title,
         Self::Artist,
         Self::Lyrics,
         Self::Spectrum,
         Self::Picture,
+        Self::Picture2,
+        Self::Picture3,
+        Self::Picture4,
+        Self::Picture5,
+        Self::Picture6,
         Self::Progress,
         Self::Previous,
         Self::Play,
@@ -639,6 +707,11 @@ impl PartId {
             Self::Shuffle => "shuffle",
             Self::Repeat => "repeat",
             Self::AppIcon => "app_icon",
+            Self::Picture2 => "picture2",
+            Self::Picture3 => "picture3",
+            Self::Picture4 => "picture4",
+            Self::Picture5 => "picture5",
+            Self::Picture6 => "picture6",
         }
     }
 
@@ -646,7 +719,7 @@ impl PartId {
         Self::ALL.into_iter().find(|p| p.key() == key)
     }
 
-    pub const ALL: [PartId; 13] = [
+    pub const ALL: [PartId; 13 + MORE_PICTURES] = [
         Self::Cover,
         Self::Title,
         Self::Artist,
@@ -660,7 +733,27 @@ impl PartId {
         Self::Shuffle,
         Self::Repeat,
         Self::AppIcon,
+        Self::Picture2,
+        Self::Picture3,
+        Self::Picture4,
+        Self::Picture5,
+        Self::Picture6,
     ];
+
+    /// Os elementos de imagem, na ordem.
+    pub const PICTURES: [PartId; 1 + MORE_PICTURES] = [
+        Self::Picture,
+        Self::Picture2,
+        Self::Picture3,
+        Self::Picture4,
+        Self::Picture5,
+        Self::Picture6,
+    ];
+
+    /// Qual das imagens este elemento é (0 = a primeira).
+    pub fn picture_index(self) -> Option<usize> {
+        Self::PICTURES.into_iter().position(|p| p == self)
+    }
 }
 
 /// Máximo de barras do espectro (é também o número de bandas analisadas).
@@ -870,16 +963,22 @@ impl Design {
     }
 
     /// As camadas, de baixo para cima: as gravadas e, depois, as que faltam
-    /// na ordem padrão.
+    /// na ordem padrão. Vagas de imagem livres ficam de fora.
     pub fn layers(&self) -> Vec<PartId> {
-        complete(self.layers.iter().filter_map(|k| PartId::from_key(k)))
+        let mut all = complete(self.layers.iter().filter_map(|k| PartId::from_key(k)));
+        all.retain(|p| self.has(*p));
+        all
     }
 
     /// Grava a ordem das camadas (de baixo para cima); a padrão não vai
     /// para o arquivo.
     pub fn set_layers(&mut self, order: &[PartId]) {
-        let full = complete(order.iter().copied());
-        self.layers = if full == PartId::LAYERS {
+        let mut full = complete(order.iter().copied());
+        full.retain(|p| self.has(*p));
+        self.layers = if full
+            .iter()
+            .eq(PartId::LAYERS.iter().filter(|p| self.has(**p)))
+        {
             Vec::new()
         } else {
             full.iter().map(|p| p.key().to_string()).collect()
@@ -906,6 +1005,29 @@ impl Design {
         }
     }
 
+    /// A imagem `i` (0 = a primeira).
+    pub fn picture_at(&self, i: usize) -> &Picture {
+        match i {
+            0 => &self.picture,
+            i => &self.pictures[i - 1],
+        }
+    }
+
+    pub fn picture_at_mut(&mut self, i: usize) -> &mut Picture {
+        match i {
+            0 => &mut self.picture,
+            i => &mut self.pictures[i - 1],
+        }
+    }
+
+    /// O elemento existe neste desenho? As imagens a mais só com um arquivo.
+    pub fn has(&self, part: PartId) -> bool {
+        match part.picture_index() {
+            Some(i) if i > 0 => !self.pictures[i - 1].file.is_empty(),
+            _ => true,
+        }
+    }
+
     pub fn rect(&self, part: PartId) -> Rect {
         match part {
             PartId::Cover => self.cover.rect,
@@ -921,6 +1043,11 @@ impl Design {
             PartId::Shuffle => self.shuffle.rect,
             PartId::Repeat => self.repeat.rect,
             PartId::AppIcon => self.app_icon.rect,
+            PartId::Picture2 => self.pictures[0].rect,
+            PartId::Picture3 => self.pictures[1].rect,
+            PartId::Picture4 => self.pictures[2].rect,
+            PartId::Picture5 => self.pictures[3].rect,
+            PartId::Picture6 => self.pictures[4].rect,
         }
     }
 
@@ -939,6 +1066,11 @@ impl Design {
             PartId::Shuffle => &mut self.shuffle.rect,
             PartId::Repeat => &mut self.repeat.rect,
             PartId::AppIcon => &mut self.app_icon.rect,
+            PartId::Picture2 => &mut self.pictures[0].rect,
+            PartId::Picture3 => &mut self.pictures[1].rect,
+            PartId::Picture4 => &mut self.pictures[2].rect,
+            PartId::Picture5 => &mut self.pictures[3].rect,
+            PartId::Picture6 => &mut self.pictures[4].rect,
         }
     }
 
@@ -957,6 +1089,11 @@ impl Design {
             PartId::Shuffle => self.shuffle.visible,
             PartId::Repeat => self.repeat.visible,
             PartId::AppIcon => self.app_icon.visible,
+            PartId::Picture2 => self.pictures[0].visible,
+            PartId::Picture3 => self.pictures[1].visible,
+            PartId::Picture4 => self.pictures[2].visible,
+            PartId::Picture5 => self.pictures[3].visible,
+            PartId::Picture6 => self.pictures[4].visible,
         }
     }
 
@@ -975,6 +1112,11 @@ impl Design {
             PartId::Shuffle => self.shuffle.visible = on,
             PartId::Repeat => self.repeat.visible = on,
             PartId::AppIcon => self.app_icon.visible = on,
+            PartId::Picture2 => self.pictures[0].visible = on,
+            PartId::Picture3 => self.pictures[1].visible = on,
+            PartId::Picture4 => self.pictures[2].visible = on,
+            PartId::Picture5 => self.pictures[3].visible = on,
+            PartId::Picture6 => self.pictures[4].visible = on,
         }
     }
 
@@ -993,6 +1135,11 @@ impl Design {
             PartId::Shuffle => self.shuffle.locked,
             PartId::Repeat => self.repeat.locked,
             PartId::AppIcon => self.app_icon.locked,
+            PartId::Picture2 => self.pictures[0].locked,
+            PartId::Picture3 => self.pictures[1].locked,
+            PartId::Picture4 => self.pictures[2].locked,
+            PartId::Picture5 => self.pictures[3].locked,
+            PartId::Picture6 => self.pictures[4].locked,
         }
     }
 
@@ -1011,6 +1158,11 @@ impl Design {
             PartId::Shuffle => self.shuffle.locked = on,
             PartId::Repeat => self.repeat.locked = on,
             PartId::AppIcon => self.app_icon.locked = on,
+            PartId::Picture2 => self.pictures[0].locked = on,
+            PartId::Picture3 => self.pictures[1].locked = on,
+            PartId::Picture4 => self.pictures[2].locked = on,
+            PartId::Picture5 => self.pictures[3].locked = on,
+            PartId::Picture6 => self.pictures[4].locked = on,
         }
     }
 
@@ -1065,13 +1217,14 @@ impl Design {
                 ..Progress::below(self.size)
             };
         }
-        if self.picture.rect[2].is_nan() || self.picture.rect[2] <= 0.0 {
-            let keep = self.picture.clone();
-            self.picture = Picture {
-                visible: keep.visible,
-                file: keep.file,
-                ..Picture::corner(self.size)
-            };
+        self.picture.sanitize(self.size);
+        for p in &mut self.pictures {
+            p.file = file_only(&p.file);
+            if p.file.is_empty() {
+                *p = Picture::default();
+            } else {
+                p.sanitize(self.size);
+            }
         }
         if self.app_icon.rect[2].is_nan() || self.app_icon.rect[2] <= 0.0 {
             self.app_icon = AppIcon {
@@ -1080,22 +1233,15 @@ impl Design {
                 ..AppIcon::corner(self.size)
             };
         }
-        if !["contain", "cover"].contains(&self.picture.fit.as_str()) {
-            self.picture.fit = "contain".into();
-        }
-        // Só o nome: nada de caminhos vindos de presets importados.
-        if let Some(name) = std::path::Path::new(&self.picture.file).file_name() {
-            self.picture.file = name.to_string_lossy().into_owned();
-        } else {
-            self.picture.file.clear();
-        }
-        self.picture.radius = finite(self.picture.radius, 0.0).clamp(0.0, 200.0);
         if !BUTTON_STYLES.contains(&self.buttons.style.as_str()) {
             self.buttons.style = "fluent".into();
         }
         self.buttons.size = finite(self.buttons.size, 100.0).clamp(BUTTON_SIZE.0, BUTTON_SIZE.1);
         self.place_buttons();
         for part in PartId::ALL {
+            if !self.has(part) {
+                continue;
+            }
             let r = self.rect_mut(part);
             for v in r.iter_mut() {
                 *v = finite(*v, 0.0);
@@ -1240,14 +1386,18 @@ mod tests {
     #[test]
     fn camadas_e_giro_vao_e_voltam() {
         let mut d = Design::fluent();
-        assert_eq!(d.layers(), PartId::LAYERS);
+        let base: Vec<PartId> = PartId::LAYERS
+            .into_iter()
+            .filter(|p| p.picture_index().is_none_or(|i| i == 0))
+            .collect();
+        assert_eq!(d.layers(), base);
         // Capa no topo: só a ordem nova vai para o arquivo.
         let mut order = d.layers();
         order.retain(|&p| p != PartId::Cover);
         order.push(PartId::Cover);
         d.set_layers(&order);
         assert_eq!(d.layers().last(), Some(&PartId::Cover));
-        assert_eq!(d.layers.len(), PartId::LAYERS.len());
+        assert_eq!(d.layers.len(), base.len());
         d.set_layers(&PartId::LAYERS);
         assert!(d.layers.is_empty());
         // Giro: de -180 a 180, e 0 sai do arquivo.

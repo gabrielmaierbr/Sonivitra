@@ -27,8 +27,9 @@ pub fn line_spectrum(
 
 /// Cores da linha recolhida: a "cor da ilha" (da faixa `track`, de destaque
 /// do Windows, do papel de parede, do estilo ou preta) e as cores próprias da
-/// linha. `custom` são as cores escolhidas no widget; sem a que a ilha pede,
-/// valem as da faixa.
+/// linha. As do estilo são as que ela guardou ao aplicá-lo ou, sem elas,
+/// `custom`, as escolhidas no widget; sem a que a ilha pede, valem as da
+/// faixa.
 pub fn line_palette(
     cfg: &sonivitra_storage::Island,
     track: Option<Palette>,
@@ -36,6 +37,11 @@ pub fn line_palette(
     wallpaper: Option<Rgb>,
     custom: &sonivitra_storage::ElementColors,
 ) -> Palette {
+    let own = if cfg.own.is_empty() {
+        sonivitra_storage::LineColors::of(custom)
+    } else {
+        cfg.own.clone()
+    };
     let pick = |v: &str| sonivitra_storage::parse_hex(v).map(|(r, g, b)| Color::rgba(r, g, b, 1.0));
     let mut palette = match cfg.color.as_str() {
         "accent" => Palette::from_color(accent),
@@ -50,11 +56,11 @@ pub fn line_palette(
         _ => palette,
     };
     if cfg.color == "style"
-        && let Some(c) = pick(&custom.background)
+        && let Some(c) = pick(&own.background)
     {
         palette.background = c;
         // Sem cor de texto escolhida, a que se lê sobre o fundo.
-        let ink = pick(&custom.text).unwrap_or_else(|| {
+        let ink = pick(&own.text).unwrap_or_else(|| {
             if 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b > 0.5 {
                 Color::rgba(0x1B, 0x1B, 0x1F, 1.0)
             } else {
@@ -67,7 +73,7 @@ pub fn line_palette(
         palette.lyrics_dim = ink.with_alpha(0.6);
     }
     if cfg.spectrum_color == "style"
-        && let Some(c) = pick(&custom.spectrum)
+        && let Some(c) = pick(&own.spectrum)
     {
         // O anel em volta da capa também.
         palette.bar_low = c;

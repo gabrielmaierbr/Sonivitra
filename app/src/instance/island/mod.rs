@@ -38,6 +38,8 @@ pub(crate) struct IslandState {
     pub(crate) by_pointer: bool,
     /// Aberta até esta hora (troca de faixa, atalho "mostrar").
     pub(crate) forced_until: Option<Instant>,
+    /// Chamada pelo atalho "mostrar" até esta hora.
+    pub(crate) called_until: Option<Instant>,
     /// Aberta pelo atalho até ele ser apertado de novo.
     pub(crate) pinned: bool,
     /// Faixa vista por último (para abrir quando ela muda).
@@ -52,6 +54,8 @@ pub(crate) struct IslandState {
     /// inteiro).
     pub(crate) length: Option<f32>,
     pub(crate) geom: IslandGeom,
+    /// Imagens da linha recolhida.
+    pub(crate) pictures: sonivitra_widgets::modules::picture::Pictures,
 }
 
 /// Quanto a linha recolhida cresce para mostrar a romanização, em DIP.
@@ -68,6 +72,7 @@ impl IslandState {
             c.cover = false;
             c.spectrum = false;
             c.app_icon = false;
+            c.pictures.clear();
             c.line_text = false;
             // A altura escolhida é para a linha com conteúdo; encolhida,
             // ela fica fina também na altura, não só mais estreita.
@@ -85,6 +90,12 @@ impl IslandState {
         geometry::grown(r, &self.cfg, self.roman)
     }
 
+    /// Lê as imagens da linha que ainda não estão carregadas.
+    pub(crate) fn load_pictures(&mut self, graphics: &sonivitra_render::Graphics) {
+        let files = self.saved.pictures.iter().map(|p| p.file.as_str());
+        self.pictures.set(graphics, files);
+    }
+
     pub(crate) fn new(config: &WidgetConfig) -> Self {
         Self {
             cfg: config.island.clone(),
@@ -98,6 +109,7 @@ impl IslandState {
             away_since: None,
             by_pointer: false,
             forced_until: None,
+            called_until: None,
             pinned: false,
             last_title: String::new(),
             pass: true,
@@ -114,6 +126,7 @@ impl IslandState {
                 top: 0.0,
                 bottom: false,
             },
+            pictures: Default::default(),
         }
     }
 }

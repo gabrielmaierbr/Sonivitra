@@ -96,7 +96,16 @@ pub(crate) fn merge_island(
         } else {
             keep.app_icon_size
         },
+        // A imagem da linha é de quem usa; a do estilo entra se não há outra.
+        pictures: if keep.pictures.is_empty() {
+            new.pictures.clone()
+        } else {
+            keep.pictures.clone()
+        },
+        on_top: keep.on_top,
         click_through: keep.click_through,
+        click_through_all: keep.click_through_all,
+        fullscreen_mouse: keep.fullscreen_mouse,
         shift: keep.shift,
         hide_fullscreen: keep.hide_fullscreen,
         hide_maximized: keep.hide_maximized,
@@ -134,7 +143,7 @@ pub(crate) fn read(
                 if let Some(o) = w.options {
                     o.apply(&mut config);
                 }
-                keep_picture(&mut config, w.picture.as_deref());
+                keep_pictures(&mut config, &w.pictures);
             }
             (Portable::Island(i), Target::Widget) => {
                 config.design = i.design;
@@ -142,7 +151,7 @@ pub(crate) fn read(
                 if let Some(o) = i.options {
                     o.apply(&mut config);
                 }
-                keep_picture(&mut config, i.picture.as_deref());
+                keep_pictures(&mut config, &i.pictures);
             }
             (Portable::Island(i), Target::Island) => {
                 config.design = i.design;
@@ -156,7 +165,8 @@ pub(crate) fn read(
                 if let Some(o) = i.options {
                     o.apply(&mut config);
                 }
-                keep_picture(&mut config, i.picture.as_deref());
+                config.island.keep_colors(&config.appearance.custom);
+                keep_pictures(&mut config, &i.pictures);
             }
         }
         name
@@ -193,31 +203,42 @@ pub(crate) fn read(
     })
 }
 
-/// A imagem que veio no arquivo vai para a pasta das imagens (nome pelo
+/// As imagens que vieram no arquivo vão para a pasta das imagens (nome pelo
 /// conteúdo, então descartar o estilo não deixa lixo repetido).
-fn keep_picture(config: &mut WidgetConfig, bytes: Option<&[u8]>) {
-    let Some(bytes) = bytes else {
-        return;
-    };
-    let ext = Path::new(&config.design.picture.file)
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or_default()
-        .to_string();
-    if let Ok(name) = sonivitra_storage::save_picture(bytes, &ext) {
-        config.design.picture.file = name;
+fn keep_pictures(config: &mut WidgetConfig, pictures: &portable::Pictures) {
+    for (key, file) in portable::picture_files(config, true) {
+        let Some((_, bytes)) = pictures.iter().find(|(k, _)| *k == key) else {
+            continue;
+        };
+        let ext = Path::new(file.as_str())
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or_default()
+            .to_string();
+        if let Ok(name) = sonivitra_storage::save_picture(bytes, &ext) {
+            *file = name;
+        }
     }
 }
 
-/// Bytes da imagem do desenho, para ir dentro do arquivo exportado.
-fn picture_bytes(config: &WidgetConfig) -> Option<Vec<u8>> {
-    let p = &config.design.picture;
-    if !p.visible || p.file.is_empty() {
-        return None;
+/// Bytes das imagens à mostra, para irem dentro do arquivo exportado, e se
+/// alguma ficou de fora por não caber.
+fn picture_bytes(config: &WidgetConfig, island: bool) -> (portable::Pictures, bool) {
+    let mut config = config.clone();
+    let (mut list, mut room, mut left) = (Vec::new(), portable::PICTURE_MAX as u64, false);
+    for (key, file) in portable::picture_files(&mut config, island) {
+        let path = sonivitra_storage::pictures_dir().join(file.as_str());
+        let Ok(size) = std::fs::metadata(&path).map(|m| m.len()) else {
+            continue;
+        };
+        if size > room {
+            left = true;
+        } else if let Ok(bytes) = std::fs::read(&path) {
+            room -= size;
+            list.push((key, bytes));
+        }
     }
-    let path = sonivitra_storage::pictures_dir().join(&p.file);
-    let small = std::fs::metadata(&path).is_ok_and(|m| m.len() <= portable::PICTURE_MAX as u64);
-    small.then(|| std::fs::read(&path).ok()).flatten()
+    (list, left)
 }
 
 /// Nome de arquivo a partir do nome do widget.
@@ -236,11 +257,18 @@ pub(crate) fn file_name(name: &str) -> String {
 /// Exporta o widget `index` (com a ilha, se `target` for a ilha) para
 /// `path`; devolve o aviso a mostrar.
 pub(crate) fn export(s: &Strings, path: &Path, config: &WidgetConfig, target: Target) -> String {
-    let picture = picture_bytes(config);
-    let text = portable::export(config, target == Target::Island, picture.as_deref())
-        .map_err(|e| error_text(s, &e));
+    let island = target == Target::Island;
+    let (pictures, left) = picture_bytes(config, island);
+    let text = portable::export(config, island, &pictures).map_err(|e| error_text(s, &e));
     match text.and_then(|t| std::fs::write(path, t).map_err(|e| e.to_string())) {
-        Ok(()) => s.fmt("share.exported", &[("file", &path.display().to_string())]),
+        Ok(()) => {
+            let done = s.fmt("share.exported", &[("file", &path.display().to_string())]);
+            if left {
+                format!("{done} {}", s.get("share.pictures_left"))
+            } else {
+                done
+            }
+        }
         Err(e) => s.fmt("share.error", &[("error", &e)]),
     }
 }

@@ -134,6 +134,8 @@ pub enum Event {
     Caption(CaptionState),
     /// Botão lateral "voltar" do mouse.
     Back,
+    /// Botão lateral da frente.
+    Forward,
 }
 
 thread_local! {
@@ -524,10 +526,13 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
                 push(Event::Up(x, y));
                 LRESULT(0)
             }
-            // Botões laterais: o de trás volta uma página.
+            // Botões laterais: o de trás volta uma página e o da frente
+            // retorna a ela.
             WM_XBUTTONUP => {
-                if (wp.0 >> 16) & 0xFFFF == 1 {
-                    push(Event::Back);
+                match (wp.0 >> 16) & 0xFFFF {
+                    1 => push(Event::Back),
+                    2 => push(Event::Forward),
+                    _ => {}
                 }
                 LRESULT(1)
             }

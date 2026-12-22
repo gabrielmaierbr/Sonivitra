@@ -215,7 +215,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut lyrics: Option<sonivitra_lyrics::Fetcher> = None;
     // Leitura da barra de tarefas, só enquanto algum widget fica nela.
     let mut bar_watch: Option<taskbar::Watcher> = None;
-    let mut bar: Option<taskbar::Snapshot> = None;
+    let mut bars: Vec<taskbar::Snapshot> = Vec::new();
     let mut last_bar_track = Instant::now();
     let mut last = Instant::now();
     let mut last_capture_check = Instant::now();
@@ -504,24 +504,30 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             bar_watch = Some(taskbar::Watcher::start());
         } else if !on_bar && bar_watch.is_some() {
             bar_watch = None;
-            bar = None;
+            bars.clear();
         }
         let mut relayout = config_changed;
         if let Some(watch) = &mut bar_watch {
             if changes.any() {
                 watch.refresh();
             }
+            let main = sonivitra_platform::monitor::by_device_or_primary(None).device;
+            watch.set_every(
+                widgets
+                    .iter()
+                    .any(|w| w.on_taskbar() && w.bar_monitor().is_some_and(|m| m != main)),
+            );
             if let Some(new) = watch.take() {
-                bar = new;
+                bars = new;
                 relayout = true;
             }
         }
         if on_bar && relayout {
-            place_on_taskbar(&mut widgets, &graphics, bar.as_ref())?;
+            place_on_taskbar(&mut widgets, &graphics, &bars)?;
         }
         let overflowing = widgets.iter().any(|w| w.overflows());
         let islands = widgets.iter().any(Instance::is_island);
-        let through = widgets.iter().any(Instance::passes_clicks);
+        let through = widgets.iter().any(Instance::watches_mouse);
         if (on_bar || overflowing || islands || through) && last_bar_track.elapsed() >= BAR_TRACK {
             last_bar_track = Instant::now();
             // Clique duplo: só observado se alguma ilha abre assim.
@@ -700,12 +706,17 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
         let watch_apps = widgets.iter().any(Instance::watches_apps);
         let check_fullscreen =
-            fullscreen_pause != FullscreenPause::Off || on_bar || islands || watch_apps;
+            fullscreen_pause != FullscreenPause::Off || on_bar || islands || watch_apps || through;
         if check_fullscreen && last_fullscreen_check.elapsed() >= Duration::from_millis(500) {
             last_fullscreen_check = Instant::now();
             // Só vale a tela cheia que dura: algo que cobre a tela por um
             // instante não faz o widget da barra sumir e voltar, piscando.
             let seen = sonivitra_platform::fullscreen::occupied_monitor();
+            // O mouse é do jogo assim que ele entra, sem esperar.
+            for w in &mut widgets {
+                let on = seen == Some(w.monitor());
+                w.set_under_fullscreen(on);
+            }
             fullscreen_seen = match (seen, fullscreen_seen) {
                 (Some(m), Some((was, since))) if m == was => Some((m, since)),
                 (Some(m), _) => Some((m, Instant::now())),
@@ -857,7 +868,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         if refit {
-            place_on_taskbar(&mut widgets, &graphics, bar.as_ref())?;
+            place_on_taskbar(&mut widgets, &graphics, &bars)?;
         }
         if last_capture_check.elapsed() >= Duration::from_secs(1) {
             last_capture_check = Instant::now();
@@ -1009,6 +1020,10 @@ fn preview_appearance(
     for item in spec.split(',').map(str::trim) {
         match item.split_once('=') {
             Some(("text", v)) => a.text_scale = v.parse().unwrap_or(1.0f32).clamp(1.0, 2.25),
+            Some(("bar", v)) => {
+                let n = if v == "center" { 2 } else { 1 };
+                taskbar::SIMULATED.store(n, std::sync::atomic::Ordering::Relaxed);
+            }
             Some(("wallpaper", v)) => a.wallpaper = sonivitra_storage::parse_hex(v),
             _ => match item {
                 "contrast" => {
@@ -1088,33 +1103,58 @@ fn sync_widgets(
 const FULLSCREEN_AFTER: Duration = Duration::from_millis(1500);
 const BAR_TRACK: Duration = Duration::from_millis(50);
 
-/// Distribui os widgets da barra pelos espaços livres, na ordem da configuração.
+/// Distribui os widgets da barra pelos espaços livres da barra do monitor de
+/// cada um, na ordem da configuração.
 fn place_on_taskbar(
     widgets: &mut [Instance],
     graphics: &Graphics,
-    bar: Option<&taskbar::Snapshot>,
+    bars: &[taskbar::Snapshot],
 ) -> windows::core::Result<()> {
-    let ready = bar.filter(|b| b.ready);
-    let reqs: Vec<_> = widgets
-        .iter()
-        .filter_map(|w| w.taskbar_request(ready.map_or(1.0, |b| b.scale)))
-        .collect();
-    let placed = match ready {
-        Some(b) => taskbar::place_overlays(&b.bar, &b.gaps, &reqs, (8.0 * b.scale).round() as i32),
-        None => vec![taskbar::OverlayPlacement::Hidden; reqs.len()],
+    let hidden = (taskbar::OverlayPlacement::Hidden, (0, 0));
+    let mut travels = Vec::new();
+    // Quem fica em cada barra; sem barra nenhuma, todos escondidos.
+    let bar_of = |w: &Instance| {
+        let found = taskbar::on_monitor(bars, w.bar_monitor());
+        found.map(|b| b.bar.hwnd.0 as isize)
     };
-    for (w, p) in widgets.iter_mut().filter(|w| w.on_taskbar()).zip(placed) {
-        let what = match p {
-            taskbar::OverlayPlacement::Full(r) => format!("{} px", r.right - r.left),
-            taskbar::OverlayPlacement::Compact(r) => format!("compactado, {} px", r.right - r.left),
-            taskbar::OverlayPlacement::Hidden if ready.is_none() => {
-                "oculto (barra carregando)".into()
+    let mut groups: Vec<Option<&taskbar::Snapshot>> = bars.iter().map(Some).collect();
+    groups.push(None);
+    for bar in groups {
+        let key = bar.map(|b| b.bar.hwnd.0 as isize);
+        let mut here: Vec<&mut Instance> = widgets
+            .iter_mut()
+            .filter(|w| w.on_taskbar() && bar_of(w) == key)
+            .collect();
+        let ready = bar.filter(|b| b.ready);
+        let scale = ready.map_or(1.0, |b| b.scale);
+        let reqs: Vec<_> = here
+            .iter()
+            .filter_map(|w| w.taskbar_request(scale))
+            .collect();
+        let placed = match ready {
+            Some(b) => {
+                let spacing = (8.0 * b.scale).round() as i32;
+                taskbar::place_overlays(&b.bar, &b.gaps, b.apps, &reqs, spacing)
             }
-            taskbar::OverlayPlacement::Hidden => "oculto (sem espaço)".into(),
+            None => vec![hidden; reqs.len()],
         };
-        println!("\"{}\" na barra: {what}", w.name);
-        w.place_on_taskbar(graphics, p, bar)?;
+        for (w, (p, (lo, hi))) in here.iter_mut().zip(placed) {
+            let what = match p {
+                taskbar::OverlayPlacement::Full(r) => format!("{} px", r.right - r.left),
+                taskbar::OverlayPlacement::Compact(r) => {
+                    format!("compactado, {} px", r.right - r.left)
+                }
+                taskbar::OverlayPlacement::Hidden if ready.is_none() => {
+                    "oculto (barra carregando)".into()
+                }
+                taskbar::OverlayPlacement::Hidden => "oculto (sem espaço)".into(),
+            };
+            println!("\"{}\" na barra: {what}", w.name);
+            travels.push((w.id, (lo as f32 / scale, hi as f32 / scale)));
+            w.place_on_taskbar(graphics, p, bar)?;
+        }
     }
+    instance::taskbar::set_travel(travels);
     Ok(())
 }
 

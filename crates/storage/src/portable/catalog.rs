@@ -805,6 +805,7 @@ pub(crate) fn refresh_island(island: &mut crate::Island) {
         island.spectrum_color = file.island.spectrum_color;
         island.text_color = file.island.text_color;
         island.highlight_color = file.island.highlight_color;
+        island.own = crate::LineColors::of(&file.appearance.custom);
     }
 }
 

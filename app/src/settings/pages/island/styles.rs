@@ -59,12 +59,15 @@ pub(crate) fn island_styles(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
                 // formato que o estilo deixa; o quadro faz o papel da tela.
                 let screen = Rect::new(tile.x + 8.0, tile.y + 8.0, tile.w - 16.0, preview_h - 8.0);
                 p.previews.set_lyrics_sample(s.get("preview.lyrics"));
+                // Com a fonte da ilha: o estilo não troca a dela.
+                let mut design = entry.file.design.clone();
+                design.font = model.config.widgets[index].design.font.clone();
                 p.previews.draw_island_thumb(
                     p.graphics,
                     ui.frame,
                     (1, n_all),
                     &entry.file.island,
-                    &entry.file.design,
+                    &design,
                     &entry.file.appearance,
                     screen,
                     crate::settings::modules::hero::accent_rgb(ui),
@@ -96,22 +99,52 @@ pub(crate) fn island_styles(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, ind
     crate::settings::saved::saved_styles(ui, p, model, index, cols, preview_h, look);
 }
 
-/// Aplica um estilo oficial de ilha: desenho, cores e ilha dele; o lugar
-/// da bolha e o resto que o formato não leva continuam.
-pub(crate) fn apply_island_style(
-    w: &mut sonivitra_storage::WidgetConfig,
-    e: &sonivitra_storage::portable::catalog::Entry<sonivitra_storage::portable::PortableIsland>,
-) {
-    let font = w.design.font.clone();
-    let text_scale = w.design.text_scale;
-    let opacity = w.design.opacity;
-    w.design = e.file.design.clone();
-    if w.design.font.is_empty() {
-        w.design.font = font;
-    }
-    w.design.text_scale = text_scale;
-    w.design.opacity = opacity;
-    w.appearance = e.file.appearance.clone();
+type IslandEntry =
+    sonivitra_storage::portable::catalog::Entry<sonivitra_storage::portable::PortableIsland>;
+
+/// Aplica um estilo oficial na ilha recolhida, com as cores dele; o tema da
+/// ilha aberta, o lugar da bolha e o que o formato não leva continuam.
+pub(crate) fn apply_island_style(w: &mut sonivitra_storage::WidgetConfig, e: &IslandEntry) {
     w.island = crate::settings::import::merge_island(&w.island, e.file.island.clone());
+    w.island.own = sonivitra_storage::LineColors::of(&e.file.appearance.custom);
     w.island.style = sonivitra_storage::portable::catalog::full_key(e.key);
+}
+
+/// Uma ilha nova nasce com o estilo inteiro: o da recolhida e o da aberta.
+pub(crate) fn start_with(w: &mut sonivitra_storage::WidgetConfig, e: &IslandEntry) {
+    w.design = e.file.design.clone();
+    w.appearance = e.file.appearance.clone();
+    apply_island_style(w, e);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sonivitra_storage::portable::catalog;
+
+    #[test]
+    fn estilo_da_recolhida_nao_muda_a_aberta() {
+        let mut w = sonivitra_storage::WidgetConfig::new(1, "Ilha", "");
+        w.placement.surface = "island".into();
+        start_with(&mut w, &catalog::islands()[0]);
+        crate::settings::style::apply_catalog(&mut w, &catalog::widgets()[3]);
+        let (design, appearance) = (w.design.clone(), w.appearance.clone());
+        for e in catalog::islands() {
+            apply_island_style(&mut w, e);
+            assert_eq!(
+                (&w.design, &w.appearance),
+                (&design, &appearance),
+                "{}",
+                e.key
+            );
+            // As cores do estilo vão com a recolhida.
+            assert_eq!(w.island.own.background, e.file.appearance.custom.background);
+        }
+        // E o contrário: outro tema na aberta não mexe na recolhida.
+        let island = w.island.clone();
+        for e in catalog::widgets() {
+            crate::settings::style::apply_catalog(&mut w, e);
+            assert_eq!(w.island, island, "{}", e.key);
+        }
+    }
 }

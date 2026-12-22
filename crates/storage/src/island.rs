@@ -43,8 +43,9 @@ pub struct Island {
     /// Os cliques atravessam a ilha (o mouse ainda abre ela).
     pub click_through: bool,
     /// Como abre: `hover` (mouse em cima), `click`, `double_click` (clique
-    /// duplo, também com a passagem de cliques), `always` (sempre aberta) ou
-    /// `manual` (o mouse não abre: só a troca de música e o atalho).
+    /// duplo, também com a passagem de cliques), `always` (sempre aberta),
+    /// `manual` (o mouse não abre: só a troca de música e o atalho) ou
+    /// `never` (nada abre).
     pub open: String,
     /// Atraso para abrir com o mouse e para fechar depois que ele sai, em s.
     pub open_delay: f32,
@@ -77,6 +78,9 @@ pub struct Island {
     /// Tamanho do ícone: 1 = o normal para a altura da linha.
     #[serde(skip_serializing_if = "is_one")]
     pub app_icon_size: f32,
+    /// Imagens (ou GIFs) na linha recolhida.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub pictures: Vec<LinePicture>,
     /// O espectro vai para a esquerda da linha (em vez da direita).
     pub spectrum_left: bool,
     /// Esse espectro: quantas barras, o estilo (um de
@@ -144,11 +148,25 @@ pub struct Island {
     pub text_color: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub highlight_color: String,
+    /// As cores do estilo pronto da recolhida, para as opções `style`: são
+    /// dela, e trocar o tema da ilha aberta não mexe nelas.
+    #[serde(skip_serializing_if = "LineColors::is_empty")]
+    pub own: LineColors,
     /// Opacidade da ilha recolhida (aberta, ela fica inteira), de
     /// `ISLAND_OPACITY.0` a 1.
     pub collapsed_opacity: f32,
     /// Desloca a linha alguns pixels de tempos em tempos (telas OLED).
     pub shift: bool,
+    /// Por cima de todas as janelas; desligado, ela fica atrás delas (e só
+    /// passa para cima ao ser chamada).
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub on_top: bool,
+    /// Com a passagem de cliques, os botões também deixam passar.
+    #[serde(skip_serializing_if = "is_false")]
+    pub click_through_all: bool,
+    /// Recebe o mouse também por cima de um jogo ou tela cheia.
+    #[serde(skip_serializing_if = "is_false")]
+    pub fullscreen_mouse: bool,
     /// Some com um jogo ou vídeo em tela cheia.
     pub hide_fullscreen: bool,
     /// Some enquanto a janela em primeiro plano no monitor dela está
@@ -159,9 +177,73 @@ pub struct Island {
     pub motion: Option<crate::effects::Effect>,
 }
 
+/// Imagem da linha recolhida.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LinePicture {
+    pub visible: bool,
+    /// Nome na pasta das imagens.
+    pub file: String,
+    /// Na ponta esquerda (ou na direita); do mesmo lado da capa e do ícone,
+    /// fica depois deles.
+    pub left: bool,
+    /// Tamanho: 1 = o normal para a altura da linha.
+    pub size: f32,
+    /// Um de [`ISLAND_COVER_SHAPES`].
+    pub shape: String,
+}
+
+impl Default for LinePicture {
+    fn default() -> Self {
+        Self {
+            visible: true,
+            file: String::new(),
+            left: false,
+            size: 1.0,
+            shape: "rounded".into(),
+        }
+    }
+}
+
+/// Imagens que cabem na linha recolhida.
+pub const LINE_PICTURES: usize = 3;
+
+/// Cores do estilo da recolhida (`#RRGGBB`; vazia = a do widget aberto).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LineColors {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub background: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub text: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub spectrum: String,
+}
+
+impl LineColors {
+    pub fn is_empty(&self) -> bool {
+        self.background.is_empty() && self.text.is_empty() && self.spectrum.is_empty()
+    }
+
+    pub fn of(c: &crate::ElementColors) -> Self {
+        Self {
+            background: c.background.clone(),
+            text: c.text.clone(),
+            spectrum: c.spectrum.clone(),
+        }
+    }
+}
+
 /// Como a ilha abre: com o mouse em cima, clique, clique duplo, sempre
-/// aberta ou só sozinha (ao trocar de música) e pelo atalho.
-pub const ISLAND_OPENS: [&str; 5] = ["hover", "click", "double_click", "always", "manual"];
+/// aberta, só sozinha (ao trocar de música) e pelo atalho, ou nunca.
+pub const ISLAND_OPENS: [&str; 6] = [
+    "hover",
+    "click",
+    "double_click",
+    "always",
+    "manual",
+    "never",
+];
 
 /// Formatos da ilha recolhida.
 pub const ISLAND_MODES: [&str; 3] = ["line", "notch", "bubble"];
@@ -247,6 +329,14 @@ fn is_false(v: &bool) -> bool {
     !*v
 }
 
+fn yes() -> bool {
+    true
+}
+
+fn is_true(v: &bool) -> bool {
+    *v
+}
+
 fn is_name(v: &str) -> bool {
     v == "name"
 }
@@ -298,6 +388,7 @@ impl Default for Island {
             app_icon: false,
             app_icon_left: false,
             app_icon_size: 1.0,
+            pictures: Vec::new(),
             spectrum_left: false,
             spin: false,
             color: "black".into(),
@@ -310,6 +401,10 @@ impl Default for Island {
             turn: "none".into(),
             text_color: String::new(),
             highlight_color: String::new(),
+            own: LineColors::default(),
+            on_top: true,
+            click_through_all: false,
+            fullscreen_mouse: false,
             spectrum_bars: 5,
             spectrum_style: "pill".into(),
             spectrum_color: "auto".into(),
@@ -331,6 +426,27 @@ impl Island {
             .copied()
             .find(|s| *s == self.cover_shape)
             .unwrap_or("circle")
+    }
+
+    /// Guarda as cores do estilo na própria recolhida (`custom` = as que o
+    /// widget aberto tem agora), se ela usa e ainda não tem as dela.
+    pub fn keep_colors(&mut self, custom: &crate::ElementColors) {
+        if self.own.is_empty() && (self.color == "style" || self.spectrum_color == "style") {
+            self.own = LineColors::of(custom);
+        }
+    }
+
+    /// Nada abre a ilha: nem o mouse, nem a música nova, nem o atalho.
+    pub fn never_opens(&self) -> bool {
+        self.open == "never"
+    }
+
+    /// As imagens da linha à mostra.
+    pub fn shown_pictures(&self) -> impl Iterator<Item = &LinePicture> {
+        let line = !self.bubble();
+        self.pictures
+            .iter()
+            .filter(move |p| line && p.visible && !p.file.is_empty())
     }
 
     pub(crate) fn is_default(&self) -> bool {
@@ -530,7 +646,12 @@ impl Island {
 
     /// Linha ou notch mais alto, com capa, espectro ou texto dentro.
     pub fn tall(&self) -> bool {
-        !self.bubble() && (self.cover || self.spectrum || self.app_icon || self.line_text)
+        !self.bubble()
+            && (self.cover
+                || self.spectrum
+                || self.app_icon
+                || self.line_text
+                || self.shown_pictures().next().is_some())
     }
 
     /// Aplica um estilo pronto: muda formato, animação e a capa e espectro da
@@ -652,6 +773,25 @@ impl Island {
         } else {
             1.0
         };
+        for p in &mut self.pictures {
+            p.file = crate::design::file_only(&p.file);
+            p.size = if p.size.is_finite() {
+                p.size.clamp(ISLAND_COVER_SIZE.0, ISLAND_COVER_SIZE.1)
+            } else {
+                1.0
+            };
+            if !ISLAND_COVER_SHAPES.contains(&p.shape.as_str()) {
+                p.shape = "rounded".into();
+            }
+        }
+        self.pictures.retain(|p| !p.file.is_empty());
+        self.pictures.truncate(LINE_PICTURES);
+        let own = &mut self.own;
+        for c in [&mut own.background, &mut own.text, &mut own.spectrum] {
+            if parse_hex(c).is_none() {
+                c.clear();
+            }
+        }
         self.roundness = if self.roundness.is_finite() {
             self.roundness.clamp(0.0, 1.0)
         } else {

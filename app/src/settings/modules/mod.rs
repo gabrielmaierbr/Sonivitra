@@ -10,6 +10,7 @@ pub(crate) mod heading;
 pub(crate) mod hero;
 pub(crate) mod list;
 pub(crate) mod lyrics_options;
+pub(crate) mod monitor;
 pub(crate) mod number;
 pub(crate) mod position;
 pub(crate) mod ring;

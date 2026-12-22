@@ -337,19 +337,19 @@ impl MediaWidget {
                     );
                 }
             }
-            PartId::Picture => {
-                if d.picture.visible
-                    && let Some((_, anim)) = &self.picture
-                {
+            PartId::Picture
+            | PartId::Picture2
+            | PartId::Picture3
+            | PartId::Picture4
+            | PartId::Picture5
+            | PartId::Picture6 => {
+                let i = part.picture_index().unwrap_or(0);
+                let picture = d.picture_at(i);
+                if picture.visible {
                     let still = self.lyrics_at.get().still;
-                    let ms = if still {
-                        0
-                    } else {
-                        self.picture_start.elapsed().as_millis() as u64
-                    };
-                    if let Some(image) = anim.frame_at(ms) {
-                        let area = rect(d.picture.rect);
-                        let r = if d.picture.fit == "cover" {
+                    if let Some(image) = self.pictures.frame(i, still) {
+                        let area = rect(picture.rect);
+                        let r = if picture.fit == "cover" {
                             area
                         } else {
                             // Inteira, centrada, sem distorcer.
@@ -362,7 +362,7 @@ impl MediaWidget {
                                 ih,
                             )
                         };
-                        frame.image(image, r, d.picture.radius, opacity);
+                        frame.image(image, r, picture.radius, opacity);
                     }
                 }
             }

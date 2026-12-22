@@ -24,7 +24,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicIsize, AtomicU32, Ordering}
 use std::time::{Duration, Instant};
 
 use sonivitra_platform::monitor;
-use sonivitra_platform::taskbar::{self, Align, OverlayPlacement, OverlayRequest, Taskbar};
+use sonivitra_platform::taskbar::{self, Align, OverlayPlacement, OverlayRequest, Side, Taskbar};
 use sonivitra_platform::wide;
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
@@ -182,6 +182,8 @@ fn relayout(reason: &str, verbose: bool) {
         width: m.px(w_dip),
         min_width: m.px(min_dip),
         align,
+        side: Side::Auto,
+        shift: 0,
     };
     let ready = taskbar::is_ready(&items);
     // Escondida ("ocultar automaticamente"), a barra não expõe os botões: mantém a
@@ -193,7 +195,7 @@ fn relayout(reason: &str, verbose: bool) {
         return;
     }
     let new = if ready {
-        taskbar::place_overlay(&bar, &gaps, &req)
+        taskbar::place_overlay(&bar, &gaps, taskbar::apps_span(&items), &req).0
     } else {
         OverlayPlacement::Hidden
     };
