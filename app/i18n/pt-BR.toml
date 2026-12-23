@@ -1174,3 +1174,5 @@
 "bar_place.right_apps" = "À direita dos aplicativos"
 "bar_place.right_middle" = "No meio do espaço à direita"
 "bar_shift.title" = "Ajuste fino da posição"
+
+"update.busy" = "O GitHub recebeu pedidos demais desta rede; tente de novo mais tarde"

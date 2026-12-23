@@ -87,7 +87,11 @@ pub(crate) fn update_cards(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, gene
         ),
         Status::Failed(e) if general => (
             s.get("update.failed").to_string(),
-            e.clone(),
+            if e.starts_with("HTTP 403") || e.starts_with("HTTP 429") {
+                s.get("update.busy").to_string()
+            } else {
+                e.clone()
+            },
             vec![("update.check", s.get("update.check"), false)],
         ),
         Status::Checking if general => (

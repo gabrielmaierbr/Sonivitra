@@ -116,7 +116,62 @@ fn parse_release(json: &[u8]) -> Result<Option<Release>, String> {
 }
 
 /// Release estável mais recente. `Ok(None)` se ainda não há nenhum.
+///
+/// A API do GitHub só aceita 60 pedidos por hora de cada endereço de internet,
+/// somando todos os programas (e os vizinhos que dividem o endereço); acima
+/// disso responde 403. Sem ela, vale o arquivo de somas do release mais novo,
+/// que não tem esse limite.
 pub fn latest(user_agent: &str) -> Result<Option<Release>, String> {
+    from_api(user_agent).or_else(|e| match from_sums(user_agent) {
+        Ok(r) => Ok(Some(r)),
+        Err(other) => {
+            eprintln!("somas do release mais novo: {other}");
+            Err(e)
+        }
+    })
+}
+
+/// O release mais novo pelo `SHA256SUMS.txt` anexado a ele.
+fn from_sums(user_agent: &str) -> Result<Release, String> {
+    let path = format!("/{REPO}/releases/latest/download/SHA256SUMS.txt");
+    let r = http::get(user_agent, "github.com", &path).map_err(|e| e.to_string())?;
+    if r.status != 200 {
+        return Err(format!("HTTP {}", r.status));
+    }
+    release_from_sums(&String::from_utf8_lossy(&r.body)).ok_or_else(|| "arquivo ilegível".into())
+}
+
+/// Os nomes dos arquivos dizem a versão; os endereços seguem dela.
+fn release_from_sums(sums: &str) -> Option<Release> {
+    let names: Vec<&str> = sums
+        .lines()
+        .filter_map(|l| l.split_whitespace().nth(1))
+        .map(|n| n.trim_start_matches('*'))
+        .collect();
+    let (zip, version) = names.iter().find_map(|n| {
+        let v = n.strip_prefix("Sonivitra-")?;
+        Some((*n, v.strip_suffix("-windows-x64.zip")?))
+    })?;
+    parse_version(version)?;
+    let asset = |name: &str| Asset {
+        name: name.to_string(),
+        url: format!("https://github.com/{REPO}/releases/download/v{version}/{name}"),
+        size: 0,
+    };
+    let signature = format!("{zip}.minisig");
+    Some(Release {
+        version: version.to_string(),
+        notes: String::new(),
+        page: format!("https://github.com/{REPO}/releases/tag/v{version}"),
+        zip: Some(asset(zip)),
+        signature: names
+            .contains(&signature.as_str())
+            .then(|| asset(&signature)),
+        sums: Some(asset("SHA256SUMS.txt")),
+    })
+}
+
+fn from_api(user_agent: &str) -> Result<Option<Release>, String> {
     let r = http::get(
         user_agent,
         "api.github.com",
@@ -407,6 +462,44 @@ mod tests {
         assert!(r.signature.is_some() && r.sums.is_some());
         let pre = br#"{"tag_name":"v0.3.0-beta","html_url":"x","prerelease":true}"#;
         assert_eq!(parse_release(pre).unwrap(), None);
+    }
+
+    #[test]
+    fn release_pelas_somas() {
+        let sum = "a".repeat(64);
+        let text = format!(
+            "{sum}  Sonivitra-1.4.5-windows-x64.zip\r\n{sum}  Sonivitra-1.4.5-windows-x64.zip.minisig\r\n"
+        );
+        let r = release_from_sums(&text).unwrap();
+        assert_eq!(r.version, "1.4.5");
+        assert!(r.installable());
+        assert_eq!(
+            r.zip.unwrap().url,
+            format!(
+                "https://github.com/{REPO}/releases/download/v1.4.5/Sonivitra-1.4.5-windows-x64.zip"
+            )
+        );
+        // Sem a assinatura, só a página; outra coisa não é um release.
+        let unsigned = format!("{sum}  Sonivitra-1.4.5-windows-x64.zip");
+        assert!(!release_from_sums(&unsigned).unwrap().installable());
+        assert!(release_from_sums("<html>erro</html>").is_none());
+        assert!(release_from_sums(&format!("{sum}  Sonivitra-../x-windows-x64.zip")).is_none());
+    }
+
+    /// Pela internet: os dois caminhos acham o mesmo release.
+    #[test]
+    #[ignore]
+    fn api_e_somas_concordam() {
+        let api = from_api("Sonivitra/teste").unwrap().unwrap();
+        let sums = from_sums("Sonivitra/teste").unwrap();
+        let url = |a: Option<Asset>| a.unwrap().url;
+        assert_eq!((&api.version, &api.page), (&sums.version, &sums.page));
+        assert_eq!(url(api.zip), url(sums.zip.clone()));
+        assert_eq!(url(api.signature), url(sums.signature.clone()));
+        assert_eq!(url(api.sums), url(sums.sums.clone()));
+        let dir = std::env::temp_dir().join(format!("sonivitra-somas-{}", std::process::id()));
+        download("Sonivitra/teste", &sums, &dir, &mut |_, _| {}).unwrap();
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

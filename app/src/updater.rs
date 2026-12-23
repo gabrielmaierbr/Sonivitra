@@ -10,6 +10,8 @@ use sonivitra_update::Release;
 
 /// Intervalo entre procuras automáticas.
 const EVERY: u64 = 24 * 60 * 60;
+/// Depois de uma falha, tenta de novo mais cedo.
+const RETRY: u64 = 60 * 60;
 /// Espera depois de abrir o programa antes da procura (toda abertura).
 const AFTER_START: Duration = Duration::from_secs(8);
 
@@ -149,11 +151,18 @@ impl Updater {
     /// Devolve `true` se a configuração mudou (data da última procura).
     pub fn tick(&mut self, config: &mut Config) -> bool {
         let mut changed = false;
+        let every = match self.status {
+            Status::Failed(_) => RETRY,
+            _ => EVERY,
+        };
         if config.updates.check == "on"
             && !self.busy
-            && matches!(self.status, Status::Idle | Status::UpToDate)
+            && matches!(
+                self.status,
+                Status::Idle | Status::UpToDate | Status::Failed(_)
+            )
             && self.started.elapsed() >= AFTER_START
-            && (!self.checked || now_unix().saturating_sub(config.updates.last_check) >= EVERY)
+            && (!self.checked || now_unix().saturating_sub(config.updates.last_check) >= every)
         {
             self.check(config);
             changed = true;
