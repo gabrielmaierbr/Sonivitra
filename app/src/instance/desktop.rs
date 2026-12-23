@@ -112,4 +112,51 @@ impl Instance {
         self.drawn_settled = false;
         self.next_frame = Instant::now();
     }
+
+    /// Consegue mostrar um aviso agora? Escondido (pelo usuário ou num
+    /// aplicativo da lista negra) ou sem lugar na barra, não.
+    pub fn can_notify(&self) -> bool {
+        if self.hidden || self.global_hidden || self.app_hidden || self.is_obs() {
+            return false;
+        }
+        match &self.island {
+            // A que não abre mostra o aviso no texto da linha.
+            Some(st) => {
+                let i = &st.saved;
+                !i.never_opens() || (i.line_text && !i.bubble())
+            }
+            None => self.taskbar.is_none() || self.host.has_spot(),
+        }
+    }
+
+    /// Mostra o aviso até `notice.until`, por cima das janelas.
+    pub fn notify(&mut self, notice: sonivitra_widgets::widget::notice::Notice) {
+        let until = notice.until;
+        self.view.show_notice(notice);
+        if let Some(st) = &mut self.island {
+            st.forced_until = Some(until);
+            st.called_until = Some(until);
+        } else if self.taskbar.is_none() {
+            if !self.host.on_top() {
+                self.opacity = 0.0;
+            }
+            self.host.set_peek(true);
+            self.peek_until = Some(self.peek_until.map_or(until, |t| t.max(until)));
+        }
+        self.drawn_settled = false;
+        self.next_frame = Instant::now();
+    }
+
+    /// Um clique no aviso o dispensa.
+    pub(crate) fn dismiss_notice(&mut self) {
+        self.view.dismiss_notice();
+        let soon = Instant::now() + std::time::Duration::from_millis(350);
+        if let Some(st) = &mut self.island {
+            st.forced_until = st.forced_until.map(|t| t.min(soon));
+            st.called_until = st.called_until.map(|t| t.min(soon));
+        }
+        self.peek_until = self.peek_until.map(|t| t.min(soon));
+        self.drawn_settled = false;
+        self.next_frame = Instant::now();
+    }
 }

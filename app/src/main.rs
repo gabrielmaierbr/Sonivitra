@@ -460,7 +460,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 None => {}
             }
             if outcome.remind {
-                extras::remind(&config.extras.water, &tray, &strings);
+                let water = &config.extras.water;
+                extras::remind(water, &tray, &strings, &mut widgets, &graphics);
             }
             if outcome.language {
                 strings = Strings::new(Lang::resolve(config.language.as_deref()));
@@ -474,6 +475,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         if config_changed {
+            // O widget do lembrete foi removido: volta à notificação, para não
+            // passar a um novo que herde o número dele.
+            let wid = config.extras.water.widget;
+            if wid != 0 && !config.widgets.iter().any(|w| w.id == wid) {
+                config.extras.water.widget = 0;
+            }
             match config.save(&config_path) {
                 Ok(()) => println!("configuração salva"),
                 Err(e) => eprintln!("não foi possível salvar a configuração: {e}"),
@@ -488,7 +495,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
 
-        extras.step(&config.extras, &tray, &strings);
+        extras.step(&config.extras, &tray, &strings, &mut widgets, &graphics);
 
         let changes = host::take_changes();
         if changes.any() {

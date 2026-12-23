@@ -923,7 +923,7 @@ fn line_cover(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
         }
         // O espectro em volta da capa tem a mesma sensibilidade do da linha,
         // que fica na página dele.
-        if !isl.spectrum
+        if !isl.line_spectrum()
             && isl.cover
             && isl.cover_shape == "circle"
             && isl.cover_ring
@@ -940,20 +940,31 @@ fn line_spectrum(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) 
     let s = model.strings;
     let isl = model.config.widgets[index].island.clone();
     let mut next = isl.clone();
-    // Espectro: sem, à esquerda ou à direita, como a capa.
-    let sides = sides(&isl);
-    let side = match (isl.spectrum, isl.spectrum_left) {
-        (false, _) => sides[0],
-        (true, true) => sides[1],
-        (true, false) => sides[2],
+    // Espectro: sem, à esquerda ou à direita, como a capa, ou em toda a
+    // parte de baixo.
+    let [off, left, right] = sides(&isl);
+    let places = [off, left, right, "floor"];
+    let place = match (isl.floors(), isl.spectrum, isl.spectrum_left) {
+        (true, ..) => places[3],
+        (_, false, _) => places[0],
+        (_, true, true) => places[1],
+        (_, true, false) => places[2],
     };
-    if let Some(i) = island_combo(ui, p, s, "spectrum_side", icon::BARS, &sides, side) {
-        next.spectrum = i != 0;
-        if i != 0 {
+    if let Some(i) = island_combo(ui, p, s, "spectrum_side", icon::BARS, &places, place) {
+        next.spectrum = matches!(i, 1 | 2);
+        if next.spectrum {
             next.spectrum_left = i == 1;
         }
+        if i != 3 {
+            next.floor.style.clear();
+        } else if !isl.floors() {
+            next.floor.style = sonivitra_storage::FLOOR_STYLE.into();
+        }
     }
-    if isl.spectrum {
+    if isl.floors() {
+        floor_settings(ui, p, s, &mut next.floor);
+    }
+    if isl.spectrum && !isl.floors() {
         let (lo, hi) = sonivitra_storage::ISLAND_SPECTRUM_BARS;
         if let Some(v) = number_setting(
             ui,
@@ -982,12 +993,74 @@ fn line_spectrum(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) 
             next.spectrum_style = styles[i].into();
         }
     }
-    if isl.spectrum
+    if isl.line_spectrum()
         && let Some(v) = sensitivity_setting(ui, p, s, isl.spectrum_sensitivity)
     {
         next.spectrum_sensitivity = v;
     }
     apply(p, model, index, next);
+}
+
+/// Espectro de baixo: desenho, barras e altura.
+fn floor_settings(
+    ui: &mut Ui,
+    p: &mut PageCtx,
+    s: &crate::i18n::Strings,
+    floor: &mut sonivitra_storage::FloorSpectrum,
+) {
+    use sonivitra_storage::{FLOOR_BANDS, FLOOR_HEIGHT, design::SPECTRUM_STYLES};
+    let normal = sonivitra_storage::FloorSpectrum::default();
+    let options: Vec<String> = SPECTRUM_STYLES
+        .iter()
+        .map(|v| s.get(&format!("spectrum.{v}")).to_string())
+        .collect();
+    let sel = SPECTRUM_STYLES
+        .iter()
+        .position(|v| *v == floor.style)
+        .unwrap_or(0);
+    if let Some(i) = combo_setting(
+        ui,
+        p,
+        "island.floor",
+        icon::BARS,
+        s.get("island.spectrum_style.title"),
+        "",
+        &options,
+        sel,
+    ) {
+        floor.style = SPECTRUM_STYLES[i].into();
+        p.changed();
+    }
+    if let Some(v) = number_setting(
+        ui,
+        p,
+        "island.floor_bands",
+        icon::BARS,
+        s.get("island.spectrum_bars"),
+        &floor.bands.to_string(),
+        floor.bands as f32,
+        (FLOOR_BANDS.0 as f32, FLOOR_BANDS.1 as f32),
+        1.0,
+        normal.bands as f32,
+    ) {
+        floor.bands = v.round() as u32;
+        p.changed();
+    }
+    if let Some(v) = number_setting(
+        ui,
+        p,
+        "island.floor_height",
+        icon::RESIZE,
+        s.get("island.floor_height"),
+        &format!("{:.0}%", floor.height * 100.0),
+        floor.height,
+        FLOOR_HEIGHT,
+        0.05,
+        normal.height,
+    ) {
+        floor.height = (v * 20.0).round() / 20.0;
+        p.changed();
+    }
 }
 
 /// Ícone do aplicativo na linha: lado e tamanho.
@@ -1187,7 +1260,7 @@ fn line_colors(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
         p.changed();
     }
     let isl = model.config.widgets[index].island.clone();
-    if !isl.bubble() && isl.spectrum {
+    if isl.line_spectrum() {
         let mut next = isl.clone();
         let colors = color_options(
             &sonivitra_storage::ISLAND_SPECTRUM_COLORS,
@@ -1215,7 +1288,8 @@ fn line_colors(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     // Só as cores do que aparece: a bolha não tem texto, e o destaque é da
     // letra.
     let line_text = isl.line_text;
-    let has_text = !isl.bubble() && (line_text || isl.spectrum && isl.spectrum_color == "text");
+    let has_text =
+        !isl.bubble() && (line_text || isl.line_spectrum() && isl.spectrum_color == "text");
     let mut values = vec![text_color.clone()];
     if line_text {
         values.push(highlight_color.clone());

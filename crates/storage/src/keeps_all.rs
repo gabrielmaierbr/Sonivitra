@@ -295,6 +295,11 @@ fn changed(surface: &str) -> WidgetConfig {
             spectrum_bars: 9,
             spectrum_style: "dots".into(),
             spectrum_color: "text".into(),
+            floor: FloorSpectrum {
+                style: "blocks".into(),
+                bands: 40,
+                height: 0.35,
+            },
             spectrum_sensitivity: 2.25,
             roundness: 0.4,
             line_text: false,

@@ -271,7 +271,7 @@ pub struct ExtrasConfig {
     pub water: WaterConfig,
 }
 
-/// Lembrete para beber água, por notificação do Windows.
+/// Lembrete para beber água, por notificação do Windows ou num widget.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct WaterConfig {
@@ -286,7 +286,24 @@ pub struct WaterConfig {
     pub title: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub message: String,
+    /// Widget (ou ilha) que mostra o lembrete; 0 = notificação do Windows.
+    #[serde(skip_serializing_if = "is_no_widget")]
+    pub widget: u32,
+    /// Por quantos segundos ele fica no widget (ver [`WATER_SECONDS`]).
+    #[serde(skip_serializing_if = "is_water_seconds")]
+    pub seconds: u32,
 }
+
+fn is_no_widget(v: &u32) -> bool {
+    *v == 0
+}
+
+fn is_water_seconds(v: &u32) -> bool {
+    *v == WaterConfig::default().seconds
+}
+
+/// Segundos do lembrete num widget.
+pub const WATER_SECONDS: (u32, u32) = (3, 60);
 
 /// Letras no título e na mensagem do lembrete de água.
 pub const WATER_TITLE_MAX: usize = 60;
@@ -303,6 +320,8 @@ impl Default for WaterConfig {
             picture: String::new(),
             title: String::new(),
             message: String::new(),
+            widget: 0,
+            seconds: 10,
         }
     }
 }
@@ -315,6 +334,7 @@ impl ExtrasConfig {
     fn sanitize(&mut self) {
         let w = &mut self.water;
         w.minutes = w.minutes.clamp(WATER_MINUTES.0, WATER_MINUTES.1);
+        w.seconds = w.seconds.clamp(WATER_SECONDS.0, WATER_SECONDS.1);
         // Só um nome de arquivo da pasta das imagens, nunca um caminho.
         if w.picture.contains(['/', '\\', ':']) || w.picture.starts_with('.') {
             w.picture.clear();

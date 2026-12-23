@@ -306,6 +306,9 @@ fn write_all(
                 island.is_none_or(|i| i.ring_look.is_default())
             }
             "ISLAND_SPECTRUM_SENSITIVITY" => island.is_none_or(|i| i.spectrum_sensitivity == 1.0),
+            "ISLAND_FLOOR_STYLE" | "ISLAND_FLOOR_BANDS" | "ISLAND_FLOOR_HEIGHT" => {
+                island.is_none_or(|i| i.floor.style.is_empty())
+            }
             "ISLAND_SPECTRUM_LEFT" => !island.is_some_and(|i| i.spectrum_left),
             "ISLAND_LINE_MIDDLE" => !island.is_some_and(|i| i.line_middle),
             "ISLAND_FIT_TEXT" => !island.is_some_and(|i| i.fit_text),

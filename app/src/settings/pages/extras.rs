@@ -5,7 +5,9 @@ use sonivitra_render::Rect;
 use sonivitra_storage::WATER_MINUTES;
 
 use crate::settings::modules::card::{block_card, nav_card, setting_card};
+use crate::settings::modules::combo::combo_setting;
 use crate::settings::modules::heading::{crumbs, page_header};
+use crate::settings::modules::number::number_setting;
 use crate::settings::modules::toggle::toggle_setting;
 use crate::settings::ui::{Ui, icon, id};
 use crate::settings::{Model, Page, PageCtx};
@@ -59,6 +61,7 @@ pub(crate) fn page_water(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
     }
     if model.config.extras.water.enabled {
         interval(ui, p, model);
+        place(ui, p, model);
         texts(ui, p, model);
         picture(ui, p, model);
         let label = s.get("water.test_button");
@@ -112,6 +115,65 @@ fn interval(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         Rect::new(field.right() + 8.0, cy - 12.0, unit_w + 2.0, 24.0),
         ui.theme.text2,
     );
+}
+
+/// Onde ele aparece: na notificação do Windows ou num widget (ou ilha), e por
+/// quanto tempo.
+fn place(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
+    use sonivitra_storage::{WATER_SECONDS, WaterConfig};
+    let s = model.strings;
+    // A janela do OBS é da transmissão: fica de fora.
+    let widgets: Vec<(u32, String)> = model
+        .config
+        .widgets
+        .iter()
+        .filter(|w| !w.placement.on_obs())
+        .map(|w| (w.id, w.name.clone()))
+        .collect();
+    let mut options = vec![s.get("water.place.windows").to_string()];
+    options.extend(widgets.iter().map(|(_, n)| n.clone()));
+    let chosen = model.config.extras.water.widget;
+    let sel = widgets
+        .iter()
+        .position(|(id, _)| *id == chosen)
+        .map_or(0, |i| i + 1);
+    let desc = if sel == 0 {
+        ""
+    } else {
+        s.get("water.place.desc")
+    };
+    if let Some(i) = combo_setting(
+        ui,
+        p,
+        "water.place",
+        icon::TILES,
+        s.get("water.place"),
+        desc,
+        &options,
+        sel,
+    ) {
+        model.config.extras.water.widget = if i == 0 { 0 } else { widgets[i - 1].0 };
+        p.changed();
+    }
+    if sel == 0 {
+        return;
+    }
+    let seconds = model.config.extras.water.seconds;
+    if let Some(v) = number_setting(
+        ui,
+        p,
+        "water.seconds",
+        icon::STOPWATCH,
+        s.get("water.seconds"),
+        &s.fmt("hotkeys.seconds", &[("n", &seconds.to_string())]),
+        seconds as f32,
+        (WATER_SECONDS.0 as f32, WATER_SECONDS.1 as f32),
+        1.0,
+        WaterConfig::default().seconds as f32,
+    ) {
+        model.config.extras.water.seconds = v.round() as u32;
+        p.changed();
+    }
 }
 
 /// Título e mensagem da notificação; vazios, valem os do programa, que

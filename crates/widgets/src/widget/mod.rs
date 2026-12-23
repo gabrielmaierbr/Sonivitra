@@ -16,6 +16,7 @@ use crate::palette::Palette;
 pub mod clicks;
 pub mod layout;
 pub mod lyrics;
+pub mod notice;
 pub mod paint;
 
 /// O que o widget mostra.
@@ -120,6 +121,10 @@ pub struct MediaWidget {
     pub controls: ControlsPlacement,
     /// Posição para a letra no próximo quadro (quem desenha atualiza).
     pub lyrics_at: std::cell::Cell<LyricsFrame>,
+    /// Aviso por cima do conteúdo e os textos dele.
+    pub(crate) notice: std::cell::RefCell<Option<notice::Notice>>,
+    pub(crate) notice_title: TextStyle,
+    pub(crate) notice_text: TextStyle,
     /// Imagens dos elementos Imagem.
     pub(crate) pictures: Pictures,
     /// Quem captura mistura a transparência em luz linear (o OBS): o fundo
@@ -194,6 +199,21 @@ impl MediaWidget {
                 Align::Leading,
                 false,
             )?,
+            notice: Default::default(),
+            notice_title: graphics.text_style_with(
+                "Segoe UI Variable Text",
+                FontWeight::Semibold,
+                15.0,
+                Align::Leading,
+                true,
+            )?,
+            notice_text: graphics.text_style_with(
+                "Segoe UI Variable Text",
+                FontWeight::Regular,
+                12.0,
+                Align::Leading,
+                true,
+            )?,
             strip_since: std::cell::RefCell::new((String::new(), std::time::Instant::now())),
             design: design.clone(),
             bar_order: BarOrder::default(),
@@ -229,7 +249,7 @@ impl MediaWidget {
             .volume_hint
             .get()
             .is_some_and(|(_, t)| t.elapsed().as_secs_f32() < VOLUME_SECONDS);
-        gif || note || volume
+        gif || note || volume || self.noticing()
     }
 
     /// Troca o desenho; os estilos de texto só são refeitos se mudaram.

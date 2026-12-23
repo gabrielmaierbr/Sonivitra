@@ -1005,6 +1005,12 @@ impl Host {
         }
     }
 
+    /// Na barra: tem lugar, e ela está à mostra.
+    pub fn has_spot(&self) -> bool {
+        self.taskbar
+            .is_some_and(|t| t.spot.is_some() && t.bar_shown && !t.covered)
+    }
+
     /// Novo lugar na barra (`None` = sem espaço: oculto).
     pub fn set_spot(&mut self, spot: Option<RECT>, bar: Option<Taskbar>) {
         let Some(t) = &mut self.taskbar else { return };

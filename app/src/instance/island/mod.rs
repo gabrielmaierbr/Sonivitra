@@ -71,6 +71,7 @@ impl IslandState {
         if self.quiet && c.idle == "shrink" {
             c.cover = false;
             c.spectrum = false;
+            c.floor.style.clear();
             c.app_icon = false;
             c.pictures.clear();
             c.line_text = false;

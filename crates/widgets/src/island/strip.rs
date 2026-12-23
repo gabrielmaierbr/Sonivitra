@@ -127,6 +127,11 @@ impl MediaWidget {
     /// Largura do que a linha recolhida mostra agora (0 = nada).
     pub fn strip_width(&self, now: &NowPlaying, playing: bool) -> f32 {
         let measure = |style: &TextStyle, text: &str| style.measure(text, 100_000.0).0;
+        if self.noticing()
+            && let Some(n) = self.notice.borrow().as_ref()
+        {
+            return measure(&self.strip, &n.line());
+        }
         if playing && let Some((text, roman, ..)) = self.strip_line(now, WordSync::Off) {
             let small = roman.map_or(0.0, |r| measure(&self.strip_small, &r));
             return measure(&self.strip, &text).max(small);
@@ -227,7 +232,16 @@ impl MediaWidget {
         let at = self.lyrics_at.get();
         let pos = at.position_ms;
         // Pausada: o nome da música em vez da letra.
-        let sung = self.strip_line(now, words).filter(|_| playing);
+        // Com um aviso, a linha mostra só ele.
+        let notice = self
+            .notice
+            .borrow()
+            .as_ref()
+            .filter(|_| self.noticing())
+            .map(|n| n.line());
+        let sung = self
+            .strip_line(now, words)
+            .filter(|_| playing && notice.is_none());
         // Com romanização e altura para ela: as duas linhas juntas, no meio.
         let small_h = self.strip_small.measure("Ág", 1000.0).1;
         let two = sung.as_ref().is_some_and(|s| s.1.is_some()) && r.h >= line_h + small_h + 6.0;
@@ -347,6 +361,7 @@ impl MediaWidget {
                 look.size = 12.0;
                 look.align = if center { "center" } else { "left" }.into();
                 let dim = match self.strip_rest(now, playing) {
+                    _ if notice.is_some() => 1.0,
                     Rest::Symbol { mode, amount, frac } => {
                         gaps::paint_gap(
                             mode,
@@ -370,7 +385,7 @@ impl MediaWidget {
                     Rest::Title { dim } => dim,
                 };
                 let alpha = alpha * dim;
-                let text = full_title(now);
+                let text = notice.unwrap_or_else(|| full_title(now));
                 let t = {
                     let mut since = self.strip_since.borrow_mut();
                     if since.0 != text {

@@ -644,7 +644,22 @@ impl Previews {
         } else {
             line.with_alpha(0.0)
         };
+        let outline = if notch {
+            island::notch_outline(rect, radius, edge, bottom)
+        } else {
+            island::outline_of(c.rect, radius)
+        };
         let inside = || {
+            if isl.floors() {
+                let floor = island::Floor {
+                    look: &isl.floor,
+                    outline: &outline,
+                    gain: isl.spectrum_sensitivity,
+                    color: c.look.color,
+                    order: BarOrder::parse(&appearance.bar_order).unwrap_or_default(),
+                };
+                island::paint_floor(frame, &palette, &self.levels, c.rect, &floor, 1.0);
+            }
             island::paint_collapsed(frame, &palette, &now, &self.levels, &c, fill, 1.0);
             island::paint_pictures(frame, &c, &self.line_pictures, true, 1.0);
             if isl.tall() && isl.line_text {

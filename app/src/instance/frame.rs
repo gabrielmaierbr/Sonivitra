@@ -44,7 +44,7 @@ impl Instance {
         let leaving = self.peek_until.is_some() && !peek_on && !floats;
         let target = if leaving {
             0.0
-        } else if source.present
+        } else if (source.present || self.view.noticing())
             && !self.hidden
             && (peek_on || (!idle_out && !self.global_hidden && !self.app_hidden))
         {

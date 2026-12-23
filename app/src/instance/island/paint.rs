@@ -40,6 +40,7 @@ impl Instance {
         now: Instant,
     ) -> windows::core::Result<Option<Instant>> {
         use sonivitra_widgets::island;
+        let noticing = self.view.noticing();
         let still = self.appearance.reduce_motion;
         let Some(st) = &mut self.island else {
             return Ok(None);
@@ -70,7 +71,7 @@ impl Instance {
             .quiet_since
             .filter(|_| st.saved.idle != "keep")
             .map(|t| t + Duration::from_secs_f32(st.saved.idle_seconds));
-        let quiet = quiet_at.is_some_and(|t| now >= t);
+        let quiet = quiet_at.is_some_and(|t| now >= t) && !noticing;
         // Reduzir (e voltar ao normal): a linha some com a animação e volta
         // já no tamanho novo.
         let change = quiet != st.quiet;
@@ -86,7 +87,7 @@ impl Instance {
             quiet && st.saved.idle == "hide" && !forced && !st.pinned && !self.app_shown;
         let want_open = !st.cfg.never_opens()
             && (st.cfg.open == "always" || st.by_pointer || forced || st.pinned);
-        let target = if source.present
+        let target = if (source.present || noticing)
             && !self.hidden
             && (!self.global_hidden || forced || st.pinned)
             && (!st.covered || forced || st.pinned || self.app_shown)
@@ -204,7 +205,7 @@ impl Instance {
         let moving = playing
             && (t > 0.0
                 || (cfg.bubble() && (cfg.bubble_ring || cfg.spins()))
-                || (cfg.tall() && (cfg.spectrum || cfg.line_text || cfg.spins())));
+                || (cfg.tall() && (cfg.line_spectrum() || cfg.line_text || cfg.spins())));
         // Um GIF na linha anima mesmo sem música, como no widget.
         let gif = t < 1.0
             && !still
@@ -218,7 +219,7 @@ impl Instance {
             && self.opacity == target
             && !moving
             && !gif
-            && !(t > 0.0 && self.view.animating());
+            && !((t > 0.0 || noticing) && self.view.animating());
         // A capa gira no widget aberto (desenho) ou na ilha recolhida (opção).
         let spin = cfg.spins();
         let angle = if (spin || self.view.design().cover.spin) && playing && !still {
@@ -455,7 +456,30 @@ impl Instance {
         let turn = cfg.turn_degrees();
         let (mx, my) = c.middle();
         let c = c.turned(turn);
+        // O espectro de baixo é recortado pela forma que a linha tem agora.
+        let line_radius = if cfg.bubble() || !a.morph {
+            from_radius
+        } else {
+            a.radius
+        };
+        let line_outline = if notch {
+            island::notch_outline(rect, line_radius, g.top, g.bottom)
+        } else {
+            island::outline_of(c.rect, line_radius)
+        };
         let inside = || {
+            if cfg.floors() {
+                let floor = island::Floor {
+                    look: &cfg.floor,
+                    outline: &line_outline,
+                    gain: cfg.spectrum_sensitivity,
+                    color: c.look.color,
+                    order: self.view.bar_order,
+                };
+                let alpha = a.collapsed * line_content * faint;
+                let levels = &source.levels;
+                island::paint_floor(&frame, &self.line_palette, levels, c.rect, &floor, alpha);
+            }
             // O fundo já foi desenhado acima: aqui só o que vai dentro dele.
             island::paint_collapsed(
                 &frame,

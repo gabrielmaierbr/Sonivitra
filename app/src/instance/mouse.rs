@@ -46,6 +46,17 @@ impl Instance {
             open && view.over_track(x, y)
         };
         let mut outcome = MouseOutcome::None;
+        // Com um aviso à mostra, o clique o dispensa e não chega aos botões
+        // que ele cobre.
+        if self.view.noticing() && !self.host.is_dragging() && self.seeking.is_none() {
+            if let Mouse::Down(..) = event {
+                self.dismiss_notice();
+            }
+            self.hover = None;
+            self.pressed = None;
+            self.host.set_cursor(Cursor::Arrow);
+            return outcome;
+        }
         // A ilha que não abre só segura os cliques (e a bolha solta pode ser
         // arrastada).
         if let Some(st) = &self.island

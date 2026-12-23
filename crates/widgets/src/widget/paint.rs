@@ -67,6 +67,14 @@ impl MediaWidget {
         controls: &ControlsView,
         opacity: f32,
     ) {
+        // Na barra, sem fundo próprio, o conteúdo dá lugar ao aviso.
+        let bar = self.design.preset == "taskbar";
+        let entire = opacity;
+        let opacity = if bar {
+            opacity * (1.0 - self.notice_amount())
+        } else {
+            opacity
+        };
         self.reveal.set(controls.reveal);
         self.pointer.set(controls.pointer);
         let d = &self.design;
@@ -474,6 +482,15 @@ impl MediaWidget {
         if let Some(t) = before {
             frame.restore(t);
         }
+        if let Some(points) = &shape {
+            let k = self.notice_amount() * entire;
+            if k > 0.0 {
+                frame.fill_polygon(points, palette.background.with_alpha(k));
+            }
+        }
+        // Noutro formato, o fundo já está ali; na barra não há um.
+        let radius = (!bar && shape.is_none()).then_some(bg_radius);
+        self.paint_notice(frame, palette, card, radius, entire);
         if clipped {
             frame.pop_shape_clip();
         }

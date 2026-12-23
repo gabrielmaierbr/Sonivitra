@@ -88,6 +88,9 @@ pub struct Island {
     pub spectrum_bars: u32,
     pub spectrum_style: String,
     pub spectrum_color: String,
+    /// Espectro em toda a parte de baixo da linha, atrás do resto.
+    #[serde(skip_serializing_if = "FloorSpectrum::is_default")]
+    pub floor: FloorSpectrum,
     /// Sensibilidade ao som do espectro da recolhida, também em volta da
     /// capa e da bolha (1 = o normal).
     #[serde(skip_serializing_if = "is_one")]
@@ -202,6 +205,51 @@ impl Default for LinePicture {
             size: 1.0,
             shape: "rounded".into(),
         }
+    }
+}
+
+/// Espectro em toda a parte de baixo da linha recolhida.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FloorSpectrum {
+    /// Um de [`crate::design::SPECTRUM_STYLES`]; vazio = sem ele.
+    pub style: String,
+    /// Barras (ou pontos da curva), dentro de [`FLOOR_BANDS`].
+    pub bands: u32,
+    /// Altura em relação à da linha, dentro de [`FLOOR_HEIGHT`].
+    pub height: f32,
+}
+
+/// Desenho com que o espectro de baixo começa.
+pub const FLOOR_STYLE: &str = "curve";
+pub const FLOOR_BANDS: (u32, u32) = (6, 64);
+pub const FLOOR_HEIGHT: (f32, f32) = (0.2, 1.0);
+
+impl Default for FloorSpectrum {
+    fn default() -> Self {
+        Self {
+            style: String::new(),
+            bands: 16,
+            height: 0.4,
+        }
+    }
+}
+
+impl FloorSpectrum {
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    fn sanitize(&mut self) {
+        if !crate::design::SPECTRUM_STYLES.contains(&self.style.as_str()) {
+            self.style.clear();
+        }
+        self.bands = self.bands.clamp(FLOOR_BANDS.0, FLOOR_BANDS.1);
+        self.height = if self.height.is_finite() {
+            self.height.clamp(FLOOR_HEIGHT.0, FLOOR_HEIGHT.1)
+        } else {
+            Self::default().height
+        };
     }
 }
 
@@ -408,6 +456,7 @@ impl Default for Island {
             spectrum_bars: 5,
             spectrum_style: "pill".into(),
             spectrum_color: "auto".into(),
+            floor: FloorSpectrum::default(),
             spectrum_sensitivity: 1.0,
             roundness: 1.0,
             shift: false,
@@ -439,6 +488,16 @@ impl Island {
     /// Nada abre a ilha: nem o mouse, nem a música nova, nem o atalho.
     pub fn never_opens(&self) -> bool {
         self.open == "never"
+    }
+
+    /// O espectro ocupa a parte de baixo da linha.
+    pub fn floors(&self) -> bool {
+        !self.bubble() && !self.floor.style.is_empty()
+    }
+
+    /// A linha mostra um espectro, na ponta ou embaixo.
+    pub fn line_spectrum(&self) -> bool {
+        !self.bubble() && (self.spectrum || self.floors())
     }
 
     /// As imagens da linha à mostra.
@@ -650,6 +709,7 @@ impl Island {
             && (self.cover
                 || self.spectrum
                 || self.app_icon
+                || self.floors()
                 || self.line_text
                 || self.shown_pictures().next().is_some())
     }
@@ -760,6 +820,7 @@ impl Island {
             self.turn = d.turn.clone();
         }
         self.ring_look.sanitize();
+        self.floor.sanitize();
         self.spectrum_sensitivity = crate::design::sensitivity(self.spectrum_sensitivity);
         self.cover_size = if self.cover_size.is_finite() {
             self.cover_size

@@ -13,10 +13,12 @@ use crate::widget::NowPlaying;
 use sonivitra_storage::LINE_PICTURES;
 
 pub mod bubble;
+pub mod floor;
 pub mod motion;
 pub mod strip;
 
 pub use bubble::open_from_bubble;
+pub use floor::{Floor, paint_floor};
 pub use strip::{NoLyrics, StripText};
 
 /// Imagem na linha recolhida: lado, tamanho (1 = o normal), formato e a
