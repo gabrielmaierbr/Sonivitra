@@ -144,6 +144,12 @@ impl MediaWidget {
             1.0 - gap_k
         };
 
+        // Só a palavra cantada: as outras linhas não aparecem (rolando à mão,
+        // a letra volta inteira).
+        let only = at.words == WordSync::Only
+            && synced
+            && at.scroll == 0.0
+            && self.design.effects.lyrics.is_none();
         frame.push_clip(area);
         let mut y = top;
         for (i, line) in lyrics.lines.iter().enumerate() {
@@ -155,16 +161,24 @@ impl MediaWidget {
                 y += h + gap;
                 continue;
             }
-            if y + h > area.y {
+            let away = only && current != Some(i);
+            if y + h > area.y && !(away && (current.is_none() || !line.words.is_empty())) {
                 let distance = (i as f32 - focus).abs();
+                // Sem tempos por palavra, a linha inteira troca com a próxima.
+                let alone = if only && line.words.is_empty() {
+                    1.0 - distance.min(1.0)
+                } else {
+                    1.0
+                };
                 let alpha = shown
+                    * alone
                     * if synced && at.scroll == 0.0 {
                         1.0 - distance.min(1.0) * (1.0 - LYRICS_DIM)
                     } else {
                         0.9
                     };
                 // Desfoque das vizinhas: cresce com a distância da cantada.
-                let blur = if at.blur > 0.0 && synced && at.scroll == 0.0 {
+                let blur = if at.blur > 0.0 && synced && at.scroll == 0.0 && !only {
                     2.6 * at.blur * distance.min(1.5)
                 } else {
                     0.0

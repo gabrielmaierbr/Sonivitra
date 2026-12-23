@@ -236,7 +236,11 @@ fn defaults_section(ui: &mut Ui, p: &mut PageCtx, model: &mut Model) {
         "default_word_sync",
         icon::LYRICS,
         s.get("words.title"),
-        s.get("words.desc"),
+        s.get(if l.word_sync == "only" {
+            "words.only.desc"
+        } else {
+            "words.desc"
+        }),
         &options,
         sel,
     ) {

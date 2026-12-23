@@ -84,11 +84,13 @@ pub enum WordSync {
     Marker,
     /// Uma linha embaixo da palavra cantada, deslizando como o realce.
     Underline,
+    /// Só a palavra cantada aparece; o resto da letra fica escondido.
+    Only,
 }
 
 impl WordSync {
     /// Valores guardados na configuração, na ordem das opções.
-    pub const KEYS: [&str; 6] = ["off", "on", "fade", "glow", "marker", "underline"];
+    pub const KEYS: [&str; 7] = ["off", "on", "fade", "glow", "marker", "underline", "only"];
 
     pub fn parse(s: &str) -> Self {
         match s {
@@ -98,6 +100,7 @@ impl WordSync {
             // "lift" (subindo) saiu: o realce faz o papel sem mexer na letra.
             "marker" | "lift" => Self::Marker,
             "underline" => Self::Underline,
+            "only" => Self::Only,
             _ => Self::On,
         }
     }

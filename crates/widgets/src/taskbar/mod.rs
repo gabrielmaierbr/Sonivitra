@@ -5,6 +5,7 @@ use sonivitra_render::{Color, Frame, Rect};
 
 use crate::modules::lyrics::gaps;
 use crate::modules::lyrics::options::{Gaps, Romanization, WordSync};
+use crate::modules::lyrics::sung::slide::slide;
 use crate::modules::lyrics::sung::{self, SungColors, SungLook};
 use crate::modules::lyrics::text::sung_rects;
 use crate::modules::shapes::rect;
@@ -192,8 +193,14 @@ impl MediaWidget {
                 // linha), parada um pouco no começo e no fim.
                 let box_w = if overflow > 0.5 { full + 2.0 } else { r.w };
                 let rects = sung.map(|s| sung_rects(style, text, box_w, s, at.still));
+                // Só a palavra cantada: ela fica no meio do espaço, inteira.
+                let only = at.words == WordSync::Only && self.design.effects.lyrics.is_none();
+                let word = sung
+                    .filter(|_| only)
+                    .and_then(|s| slide(style, text, box_w, s, at.still));
                 let offset = if overflow > 0.5 {
                     let lead = match &rects {
+                        _ if let Some(w) = word => w.x + (w.w - r.w) / 2.0,
                         Some(rs) => rs.last().map_or(0.0, |q| q.right()) - r.w * 0.5,
                         None => {
                             let end = line

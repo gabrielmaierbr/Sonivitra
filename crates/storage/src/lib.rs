@@ -453,7 +453,7 @@ impl Default for LyricsConfig {
 }
 
 /// Destaques por sílaba, na ordem das opções.
-pub const LYRICS_WORDS: [&str; 6] = ["off", "on", "fade", "glow", "marker", "underline"];
+pub const LYRICS_WORDS: [&str; 7] = ["off", "on", "fade", "glow", "marker", "underline", "only"];
 
 /// Trechos sem canto, na ordem das opções.
 pub const LYRICS_GAPS: [&str; 16] = [

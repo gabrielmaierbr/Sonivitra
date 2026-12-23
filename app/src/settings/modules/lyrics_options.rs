@@ -68,6 +68,7 @@ pub(crate) fn lyrics_options(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, in
             .map_or(1, |i| keys.len() + i),
         _ => keys.iter().position(|k| *k == own.word_sync).unwrap_or(1),
     };
+    let only = design_fx.is_none() && own.word_sync == "only";
     if by_word
         && let Some(i) = combo_setting(
             ui,
@@ -75,7 +76,11 @@ pub(crate) fn lyrics_options(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, in
             "word_sync",
             icon::LYRICS,
             s.get("words.title"),
-            s.get("words.desc"),
+            s.get(if only {
+                "words.only.desc"
+            } else {
+                "words.desc"
+            }),
             &options,
             sel,
         )
@@ -115,9 +120,9 @@ pub(crate) fn lyrics_options(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, in
         model.config.widgets[index].lyrics_mut().gaps = modes[i].into();
         p.changed();
     }
-    // Na barra, ou com uma linha só, não há vizinhas.
+    // Na barra, com uma linha só ou só a palavra cantada, não há vizinhas.
     let w = &model.config.widgets[index];
-    if w.placement.on_taskbar() || !w.design.lyrics.visible || w.design.lyrics.single {
+    if w.placement.on_taskbar() || !w.design.lyrics.visible || w.design.lyrics.single || only {
         return;
     }
     if let Some(v) = toggle_setting(

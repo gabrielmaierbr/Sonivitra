@@ -5,6 +5,7 @@ use sonivitra_render::{Color, Frame, Rect, TextStyle};
 
 use crate::modules::lyrics::gaps;
 use crate::modules::lyrics::options::{Gaps, Romanization, WordSync};
+use crate::modules::lyrics::sung::slide::slide;
 use crate::modules::lyrics::sung::{self, SungColors, SungLook};
 use crate::modules::marquee::marquee_text;
 use crate::palette::{Palette, mix};
@@ -278,15 +279,23 @@ impl MediaWidget {
                         c.with_alpha(c.a * alpha * (0.4 + 0.6 * k)),
                     );
                 };
+                let only = words == WordSync::Only && self.design.effects.lyrics.is_none();
                 let fits = style.measure(&text, 100_000.0).0 <= r.w + 0.5;
                 match sung_part {
                     // Destaque por sílaba, com o efeito escolhido (sem rolar,
                     // a linha que não cabe vai inteira, com reticências).
-                    Some(sg) if roll || fits => {
+                    Some(sg) if roll || fits || only => {
                         let full = style.measure(&text, 100_000.0).0;
                         let overflow = full - r.w;
+                        // Só a palavra cantada: a linha anda até ela, que tem
+                        // de caber à vista.
+                        let word = slide(style, &text, full + 2.0, sg, at.still).filter(|_| only);
+                        let along = match word {
+                            Some(w) => (w.x + (w.w - r.w) / 2.0).clamp(0.0, overflow.max(0.0)),
+                            None => overflow * ease,
+                        };
                         let tr = if overflow > 0.5 {
-                            Rect::new(r.x - overflow * ease, r.y, full + 2.0, r.h)
+                            Rect::new(r.x - along, r.y, full + 2.0, r.h)
                         } else if center {
                             Rect::new(place(full, r), r.y, full + 2.0, r.h)
                         } else {

@@ -1176,3 +1176,6 @@
 "bar_shift.title" = "Fine position adjustment"
 
 "update.busy" = "GitHub received too many requests from this network; try again later"
+
+"words.only" = "Only the word being sung"
+"words.only.desc" = "The rest of the lyrics stays hidden; without word timing, the whole line being sung is shown"

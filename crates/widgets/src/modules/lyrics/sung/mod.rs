@@ -12,6 +12,7 @@ pub mod edge;
 pub mod fx;
 pub mod glow;
 pub mod marker;
+pub mod only;
 pub mod slide;
 pub mod underline;
 
@@ -58,8 +59,8 @@ impl Rows {
 }
 
 /// Destaque por sílaba de `text`, desenhado em `tr` (quebrando em `wrap`),
-/// com o efeito escolhido: varredura, palavra acendendo, brilho, realce ou
-/// sublinhado.
+/// com o efeito escolhido: varredura, palavra acendendo, brilho, realce,
+/// sublinhado ou só a palavra cantada.
 #[allow(clippy::too_many_arguments)]
 pub fn paint(
     frame: &Frame<'_>,
@@ -80,6 +81,10 @@ pub fn paint(
     let rows = Rows { tr, one_line };
     if let Some(fx) = fx {
         fx::paint(frame, style, text, wrap, s, rows, c, fx, still);
+        return;
+    }
+    if effect == WordSync::Only {
+        only::paint(frame, style, text, wrap, s, rows, c, still);
         return;
     }
     let whole = effect.whole();

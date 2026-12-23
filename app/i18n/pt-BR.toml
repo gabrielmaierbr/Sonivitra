@@ -1176,3 +1176,6 @@
 "bar_shift.title" = "Ajuste fino da posição"
 
 "update.busy" = "O GitHub recebeu pedidos demais desta rede; tente de novo mais tarde"
+
+"words.only" = "Só a palavra cantada"
+"words.only.desc" = "O resto da letra fica escondido; sem tempo por palavra, aparece a linha cantada inteira"
