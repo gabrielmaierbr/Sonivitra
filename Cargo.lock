@@ -1147,7 +1147,9 @@ dependencies = [
  "sonivitra-audio",
  "sonivitra-media",
  "sonivitra-platform",
+ "sonivitra-render",
  "sonivitra-spectrum",
+ "sonivitra-widgets",
  "windows",
 ]
 
@@ -1177,6 +1179,7 @@ dependencies = [
 name = "sonivitra-platform"
 version = "1.4.7"
 dependencies = [
+ "serde_json",
  "windows",
 ]
 

@@ -15,6 +15,7 @@ pub mod monitor;
 pub mod process;
 pub mod taskbar;
 pub mod toast;
+pub mod wallpaper;
 
 /// Converte `&str` em UTF-16 terminado em zero.
 pub fn wide(s: &str) -> Vec<u16> {

@@ -511,6 +511,26 @@ impl Instance {
         Ok(())
     }
 
+    /// Usa a cor do papel de parede do monitor em que está.
+    pub fn follow_wallpaper(&mut self) {
+        let uses = |s: &str| s == "wallpaper";
+        let line = self.island.as_ref().is_some_and(|st| uses(&st.cfg.color));
+        if !uses(&self.colors) && !line {
+            return;
+        }
+        let color = match &self.island {
+            Some(st) => crate::wallpaper::of(st.monitor.as_deref()),
+            // Fora da tela, para o OBS: o do principal.
+            None if self.obs.is_some() => crate::wallpaper::of(None),
+            None => crate::wallpaper::of(Some(&self.host.monitor().device)),
+        };
+        if color != self.appearance.wallpaper {
+            self.appearance.wallpaper = color;
+            self.drawn_settled = false;
+            self.next_frame = Instant::now();
+        }
+    }
+
     pub fn reconfigure(
         &mut self,
         graphics: &Graphics,

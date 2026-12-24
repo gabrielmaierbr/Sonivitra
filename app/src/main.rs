@@ -34,6 +34,7 @@ mod settings;
 mod source;
 mod tray;
 mod updater;
+mod wallpaper;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -149,11 +150,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     // `--preview-appearance` simula preferências sem mexer no Windows, para
     // conferir a interface (ex.: `contrast,text=1.5,still,opaque,light`).
     let preview = value("--preview-appearance").cloned();
-    // Papel de parede: lido de novo só quando o arquivo muda.
-    let wallpaper_cache = std::cell::RefCell::new(None);
     let read_appearance = || {
         let mut a = sonivitra_platform::appearance::read();
-        a.wallpaper = wallpaper_color(&graphics, &wallpaper_cache);
+        a.wallpaper = wallpaper::of(None);
         match &preview {
             Some(spec) => preview_appearance(a, spec),
             None => a,
@@ -238,10 +237,14 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut bar_watch: Option<taskbar::Watcher> = None;
     let mut bars: Vec<taskbar::Snapshot> = Vec::new();
     let mut last_bar_track = Instant::now();
+    let mut last_paper = Instant::now();
     let mut last = Instant::now();
     let mut last_capture_check = Instant::now();
     let mut stats_since = Instant::now();
     let mut updater = updater::Updater::new();
+    // Cor do papel de parede; com `--preview-appearance wallpaper=…`, a dada.
+    let fixed_wallpaper = preview.as_ref().is_some_and(|p| p.contains("wallpaper="));
+    let mut papers = wallpaper::Watcher::new();
     // Dicionários de romanização baixados à parte.
     let mut packs = packs::Packs::new();
     let mut restart = false;
@@ -340,6 +343,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 TrayEvent::Recreate => tray.add(),
                 TrayEvent::Appearance => {
+                    papers.refresh();
                     let now = read_appearance();
                     if now != appearance {
                         appearance = now;
@@ -513,6 +517,28 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             reselect = true;
             if let Some(s) = &mut settings {
                 s.invalidate();
+            }
+        }
+
+        // Papel de parede: só acompanhado enquanto alguém usa a cor dele.
+        if !fixed_wallpaper {
+            let uses = |w: &sonivitra_storage::WidgetConfig| {
+                w.appearance.colors == "wallpaper"
+                    || (w.placement.on_island() && w.island.color == "wallpaper")
+            };
+            papers.want(settings.is_some() || config.widgets.iter().any(uses));
+            let changed = papers.take();
+            if changed {
+                appearance.wallpaper = wallpaper::of(None);
+                if let Some(s) = &mut settings {
+                    s.set_wallpaper(appearance.wallpaper);
+                }
+            }
+            if changed || last_paper.elapsed() >= Duration::from_secs(1) {
+                last_paper = Instant::now();
+                for w in &mut widgets {
+                    w.follow_wallpaper();
+                }
             }
         }
 
@@ -996,40 +1022,6 @@ fn instance_key(config_path: &std::path::Path) -> String {
         .unwrap_or_else(|_| config_path.to_path_buf())
         .display()
         .to_string()
-}
-
-type WallpaperCache = std::cell::RefCell<
-    Option<(
-        Option<(std::path::PathBuf, std::time::SystemTime)>,
-        Option<sonivitra_platform::appearance::Rgb>,
-    )>,
->;
-
-/// Cor marcante do papel de parede (ou a cor sólida da área de trabalho).
-fn wallpaper_color(
-    graphics: &Graphics,
-    cache: &WallpaperCache,
-) -> Option<sonivitra_platform::appearance::Rgb> {
-    use sonivitra_platform::appearance::{desktop_color, wallpaper_file};
-    let key = wallpaper_file().and_then(|p| {
-        let t = std::fs::metadata(&p).and_then(|m| m.modified()).ok()?;
-        Some((p, t))
-    });
-    if let Some((k, c)) = &*cache.borrow()
-        && *k == key
-        && key.is_some()
-    {
-        return *c;
-    }
-    let color = match &key {
-        Some((p, _)) => std::fs::read(p)
-            .ok()
-            .and_then(|b| graphics.thumbnail_pixels(&b, 32).ok())
-            .and_then(|px| Palette::dominant_color(&px)),
-        None => Some(desktop_color()),
-    };
-    *cache.borrow_mut() = Some((key, color));
-    color
 }
 
 /// Aplica uma simulação de preferências (lista separada por vírgulas).

@@ -299,6 +299,47 @@ fn windows_of(app_id: &str) -> Vec<u32> {
     out
 }
 
+/// Caminho do primeiro processo aberto com um destes nomes de executável. Só
+/// os que têm o nome são consultados; os outros nem são abertos.
+pub fn path_of(names: &[&str]) -> Option<std::path::PathBuf> {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{
+        OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+        QueryFullProcessImageNameW,
+    };
+    unsafe {
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).ok()?;
+        let mut entry = PROCESSENTRY32W {
+            dwSize: size_of::<PROCESSENTRY32W>() as u32,
+            ..Default::default()
+        };
+        let mut found = None;
+        let mut more = Process32FirstW(snap, &mut entry).is_ok();
+        while more && found.is_none() {
+            let n = entry.szExeFile.iter().position(|&c| c == 0);
+            let name = String::from_utf16_lossy(&entry.szExeFile[..n.unwrap_or(0)]);
+            if names.iter().any(|w| w.eq_ignore_ascii_case(&name))
+                && let Ok(p) = OpenProcess(
+                    PROCESS_QUERY_LIMITED_INFORMATION,
+                    false,
+                    entry.th32ProcessID,
+                )
+            {
+                let mut buf = [0u16; 1024];
+                let mut len = buf.len() as u32;
+                let out = windows::core::PWSTR(buf.as_mut_ptr());
+                if QueryFullProcessImageNameW(p, PROCESS_NAME_WIN32, out, &mut len).is_ok() {
+                    found = Some(String::from_utf16_lossy(&buf[..len as usize]).into());
+                }
+                let _ = CloseHandle(p);
+            }
+            more = Process32NextW(snap, &mut entry).is_ok();
+        }
+        let _ = CloseHandle(snap);
+        found
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

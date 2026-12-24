@@ -12,6 +12,8 @@ name = "sonivitra-diag"
 path = "src/main.rs"
 
 [dependencies]
+sonivitra-render = { workspace = true }
+sonivitra-widgets = { workspace = true }
 sonivitra-platform = { workspace = true }
 sonivitra-media = { workspace = true }
 sonivitra-audio = { workspace = true }

@@ -275,6 +275,12 @@ impl Settings {
         Ok(())
     }
 
+    /// Cor nova do papel de parede (as prévias que a usam mudam).
+    pub fn set_wallpaper(&mut self, color: Option<sonivitra_widgets::palette::Rgb>) {
+        self.system.wallpaper = color;
+        self.invalidate();
+    }
+
     /// Refaz as cores pelo Windows e pelo tema escolhido em Geral.
     fn apply_theme(&mut self, graphics: &Graphics) {
         let mut a = self.system;
@@ -636,7 +642,16 @@ impl Settings {
             ui.frame.push_fade(ease);
         }
         self.previews.system_light = !ui.theme.dark;
-        self.previews.wallpaper = self.system.wallpaper;
+        // A página de um widget mostra a do monitor em que ele fica.
+        let monitor = self
+            .page
+            .widget()
+            .and_then(|wid| model.config.widgets.iter().find(|w| w.id == wid))
+            .and_then(|w| w.placement.monitor.as_deref());
+        self.previews.wallpaper = match monitor {
+            Some(m) => crate::wallpaper::of(Some(m)),
+            None => self.system.wallpaper,
+        };
         self.previews.bar_light = !self.system.taskbar_dark;
         let mut page = PageCtx {
             x: col_x,

@@ -10,6 +10,7 @@ mod media;
 mod probe;
 mod report;
 mod taskbar;
+mod wallpaper;
 
 const USAGE: &str = "\
 uso: sonivitra-diag <comando> [argumentos]
@@ -24,6 +25,7 @@ comandos:
   taskbar [--items]                     posição, estado e espaços livres da barra de tarefas
   taskbar overlay [...]                 widget sobreposto ao espaço livre da barra e verificações
   taskbar pair [--count n]              vários widgets dividindo a barra e verificações
+  wallpaper                             papel de parede de cada monitor e a cor tirada dele
   report [--full]                       roda as verificações e grava sonivitra-relatorio-<build>.txt";
 
 fn main() {
@@ -37,6 +39,10 @@ fn main() {
         }
         Some("desktop") => desktop::run(rest),
         Some("taskbar") => taskbar::run(rest),
+        Some("wallpaper") => {
+            wallpaper::run(rest);
+            Ok(())
+        }
         Some("report") => report::run(rest),
         _ => {
             eprintln!("{USAGE}");

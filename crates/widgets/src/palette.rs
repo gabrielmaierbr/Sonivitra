@@ -188,6 +188,18 @@ impl Palette {
         Some((u(r), u(g), u(b)))
     }
 
+    /// Cor marcante de um papel de parede (miniatura); `None` se ele é
+    /// praticamente cinza. Diferente da capa, ele é visto de longe: contam
+    /// as cores que ocupam espaço e as que saltam à vista, medidas como o
+    /// olho as vê, e não as sombras quase pretas tingidas.
+    pub fn wallpaper_color(pixels: &[Rgb]) -> Option<Rgb> {
+        let (r, g, b) = salient(pixels)?;
+        let (h, s, _) = to_hsl((r, g, b));
+        let (r, g, b) = hsl(h, s, 0.5);
+        let u = |v: f32| (v * 255.0).round().clamp(0.0, 255.0) as u8;
+        Some((u(r), u(g), u(b)))
+    }
+
     /// Fundo sem transparência (efeitos de transparência desligados).
     pub fn opaque(mut self) -> Self {
         let bg = self.background;
@@ -454,6 +466,90 @@ fn dominant_hue(pixels: &[Rgb]) -> Option<(f32, f32)> {
     }
     let (h, s, _) = to_hsl((c.0 / w, c.1 / w, c.2 / w));
     Some((h, s))
+}
+
+/// sRGB (0..1) → OKLab: luminosidade e os dois eixos de cor, em que a mesma
+/// distância parece a mesma diferença.
+fn oklab((r, g, b): (f32, f32, f32)) -> (f32, f32, f32) {
+    let lin = |v: f32| {
+        if v <= 0.04045 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let (r, g, b) = (lin(r), lin(g), lin(b));
+    let l = (0.412_221_46 * r + 0.536_332_55 * g + 0.051_445_995 * b).cbrt();
+    let m = (0.211_903_5 * r + 0.680_699_5 * g + 0.107_396_96 * b).cbrt();
+    let s = (0.088_302_46 * r + 0.281_718_85 * g + 0.629_978_7 * b).cbrt();
+    (
+        0.210_454_26 * l + 0.793_617_8 * m - 0.004_072_047 * s,
+        1.977_998_5 * l - 2.428_592_2 * m + 0.450_593_7 * s,
+        0.025_904_037 * l + 0.782_771_77 * m - 0.808_675_77 * s,
+    )
+}
+
+/// A cor (sRGB) do tom que mais chama a atenção. Cada pixel vota no tom dele
+/// com o peso do croma visto; tons vizinhos se somam, e um tom vivo que ocupa
+/// pouco ganha de um lavado que ocupa um tanto mais.
+fn salient(pixels: &[Rgb]) -> Option<(f32, f32, f32)> {
+    const BINS: usize = 36;
+    /// Abaixo disto a cor passa por cinza.
+    const GRAY: f32 = 0.025;
+    #[derive(Clone, Copy, Default)]
+    struct Bin {
+        weight: f32,
+        /// Soma do croma ao quadrado: quanto mais vivo, mais conta na cor final.
+        vivid: f32,
+        rgb: (f32, f32, f32),
+    }
+    let mut bins = [Bin::default(); BINS];
+    for &(r, g, b) in pixels {
+        let rgb = (r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0);
+        let (l, a, b) = oklab(rgb);
+        let c = a.hypot(b);
+        if c < GRAY {
+            continue;
+        }
+        // Quase preto ou quase branco: a cor mal se vê.
+        let seen = ((l - 0.12) / 0.2).clamp(0.0, 1.0) * ((1.0 - l) / 0.06).clamp(0.0, 1.0);
+        let turn = (b.atan2(a) / std::f32::consts::TAU).rem_euclid(1.0);
+        let bin = &mut bins[((turn * BINS as f32) as usize).min(BINS - 1)];
+        let v = c * c * seen;
+        bin.weight += c * seen;
+        bin.vivid += v;
+        bin.rgb.0 += rgb.0 * v;
+        bin.rgb.1 += rgb.1 * v;
+        bin.rgb.2 += rgb.2 * v;
+    }
+    // O tom e os vizinhos, que contam menos quanto mais longe.
+    const NEAR: [(usize, f32); 5] = [
+        (BINS - 2, 0.4),
+        (BINS - 1, 0.8),
+        (0, 1.0),
+        (1, 0.8),
+        (2, 0.4),
+    ];
+    let around = |i: usize| NEAR.iter().map(move |&(d, k)| ((i + d) % BINS, k));
+    let total =
+        |i: usize, get: fn(&Bin) -> f32| -> f32 { around(i).map(|(j, k)| get(&bins[j]) * k).sum() };
+    let score = |i: usize| {
+        let weight = total(i, |b| b.weight);
+        // Croma médio do tom: de lavado (0,05) a vivo (0,2).
+        let mean = total(i, |b| b.vivid) / weight.max(1e-6);
+        weight * (0.4 + (mean / 0.2).min(1.2))
+    };
+    let best = (0..BINS).max_by(|&a, &b| score(a).total_cmp(&score(b)))?;
+    let weight = total(best, |b| b.weight);
+    if pixels.is_empty() || weight / (pixels.len() as f32) < 0.004 {
+        return None;
+    }
+    let v = total(best, |b| b.vivid);
+    Some((
+        total(best, |b| b.rgb.0) / v,
+        total(best, |b| b.rgb.1) / v,
+        total(best, |b| b.rgb.2) / v,
+    ))
 }
 
 fn to_hsl((r, g, b): (f32, f32, f32)) -> (f32, f32, f32) {

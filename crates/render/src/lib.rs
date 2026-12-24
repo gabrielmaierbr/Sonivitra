@@ -502,36 +502,7 @@ impl Graphics {
     /// Pixels RGB de uma miniatura `side`×`side` da imagem (para tirar cores).
     /// Pixels quase transparentes ficam de fora.
     pub fn thumbnail_pixels(&self, bytes: &[u8], side: u32) -> Result<Vec<(u8, u8, u8)>> {
-        unsafe {
-            let stream = self.wic.CreateStream()?;
-            stream.InitializeFromMemory(bytes)?;
-            let decoder = self.wic.CreateDecoderFromStream(
-                &stream,
-                std::ptr::null(),
-                WICDecodeMetadataCacheOnDemand,
-            )?;
-            let frame = decoder.GetFrame(0)?;
-            let scaler = self.wic.CreateBitmapScaler()?;
-            scaler.Initialize(&frame, side, side, WICBitmapInterpolationModeFant)?;
-            let converter = self.wic.CreateFormatConverter()?;
-            converter.Initialize(
-                &scaler,
-                &GUID_WICPixelFormat32bppBGRA,
-                WICBitmapDitherTypeNone,
-                None,
-                0.0,
-                WICBitmapPaletteTypeMedianCut,
-            )?;
-            let mut buf = vec![0u8; (side * side * 4) as usize];
-            converter.CopyPixels(std::ptr::null(), side * 4, &mut buf)?;
-            Ok(buf
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .filter(|p| p[3] > 128)
-                .map(|p| (p[2], p[1], p[0]))
-                .collect())
-        }
+        small(&self.wic, bytes, side)
     }
 
     /// Refaz a imagem em PNG, com o lado maior de até `side` pixels.
@@ -693,6 +664,50 @@ impl Graphics {
         wrap: bool,
     ) -> Result<TextStyle> {
         TextStyle::new(&self.dwrite, family, weight, size_dip, align, wrap)
+    }
+}
+
+/// Pixels RGB de uma miniatura `side`×`side` da imagem (para tirar cores).
+/// Pixels quase transparentes ficam de fora.
+fn small(wic: &IWICImagingFactory, bytes: &[u8], side: u32) -> Result<Vec<(u8, u8, u8)>> {
+    unsafe {
+        let stream = wic.CreateStream()?;
+        stream.InitializeFromMemory(bytes)?;
+        let decoder =
+            wic.CreateDecoderFromStream(&stream, std::ptr::null(), WICDecodeMetadataCacheOnDemand)?;
+        let frame = decoder.GetFrame(0)?;
+        let scaler = wic.CreateBitmapScaler()?;
+        scaler.Initialize(&frame, side, side, WICBitmapInterpolationModeFant)?;
+        let converter = wic.CreateFormatConverter()?;
+        converter.Initialize(
+            &scaler,
+            &GUID_WICPixelFormat32bppBGRA,
+            WICBitmapDitherTypeNone,
+            None,
+            0.0,
+            WICBitmapPaletteTypeMedianCut,
+        )?;
+        let mut buf = vec![0u8; (side * side * 4) as usize];
+        converter.CopyPixels(std::ptr::null(), side * 4, &mut buf)?;
+        Ok(buf
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|p| p[3] > 128)
+            .map(|p| (p[2], p[1], p[0]))
+            .collect())
+    }
+}
+
+/// Como [`Graphics::thumbnail_pixels`], de qualquer linha de execução, sem
+/// placa de vídeo.
+pub fn thumbnail_pixels(bytes: &[u8], side: u32) -> Result<Vec<(u8, u8, u8)>> {
+    use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let wic: IWICImagingFactory =
+            CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
+        small(&wic, bytes, side)
     }
 }
 
