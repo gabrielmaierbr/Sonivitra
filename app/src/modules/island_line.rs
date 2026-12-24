@@ -89,5 +89,8 @@ pub fn line_palette(
     if let Some(c) = pick(&cfg.highlight_color) {
         palette.highlight = Some(c);
     }
+    // As do widget aberto não passam para a linha.
+    palette.no_lyrics = pick(&cfg.no_lyrics_color);
+    palette.gap = pick(&cfg.gap_color);
     palette
 }

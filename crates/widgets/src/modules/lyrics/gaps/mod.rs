@@ -60,6 +60,10 @@ pub fn paint_gap(
     alpha: f32,
     still: bool,
 ) -> bool {
+    let palette = &match palette.gap {
+        Some(c) => palette.in_one_color(c),
+        None => *palette,
+    };
     let (_, nh) = style.measure("\u{266A}", 1_000.0);
     let s = Spot {
         style,

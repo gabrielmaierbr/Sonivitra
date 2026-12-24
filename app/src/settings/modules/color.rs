@@ -36,6 +36,11 @@ pub(crate) fn element_colors(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, in
     let keys: Vec<&str> = ElementColors::KEYS
         .into_iter()
         .filter(|k| has_part(&model.config.widgets[index], k))
+        // Escondendo ou apagando a letra, não há símbolo para pintar.
+        .filter(|k| {
+            let gaps = model.config.lyrics_of(&model.config.widgets[index]).gaps;
+            *k != "gap" || draws_gap(&gaps)
+        })
         .collect();
     let mut values: Vec<String> = keys
         .iter()
@@ -92,6 +97,11 @@ pub(crate) fn element_colors(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, in
     }
 }
 
+/// Os trechos sem canto têm algo desenhado (um dos `LYRICS_GAPS`)?
+pub(crate) fn draws_gap(mode: &str) -> bool {
+    sonivitra_widgets::widget::Gaps::parse(mode).draws()
+}
+
 /// O widget mostra a parte que a cor `key` pinta?
 fn has_part(w: &sonivitra_storage::WidgetConfig, key: &str) -> bool {
     let (wp, d) = (&w.placement, &w.design);
@@ -104,8 +114,10 @@ fn has_part(w: &sonivitra_storage::WidgetConfig, key: &str) -> bool {
         "title" | "artist" if bar => item("text"),
         "title" => d.title.visible,
         "artist" => d.artist.visible,
-        "lyrics" | "highlight" | "roman" if bar => w.shows_lyrics(),
-        "lyrics" | "highlight" | "roman" => d.lyrics.visible,
+        "lyrics" | "highlight" | "roman" | "gap" if bar => w.shows_lyrics(),
+        // Sem letra, a barra mostra o artista, que tem a cor dele.
+        "no_lyrics" if bar => false,
+        "lyrics" | "highlight" | "roman" | "gap" | "no_lyrics" => d.lyrics.visible,
         // Também pinta a barra de progresso e o lugar da capa que falta.
         "spectrum" if bar => item("spectrum") || item("cover") || wp.taskbar_progress,
         "buttons" if bar => item("controls"),

@@ -1085,9 +1085,9 @@
 "show_apps.desc_island" = "It is always visible in these apps"
 
 "island.turn.notch" = "Only the line can stand upright"
-"island.fit_text" = "Width follows the lyrics"
-"island.fit_text.length" = "Length follows the lyrics"
-"island.fit_text.desc" = "The island grows and shrinks with each line"
+"island.fit_text" = "Width follows the text"
+"island.fit_text.length" = "Length follows the text"
+"island.fit_text.desc" = "The island grows and shrinks with each line and, without lyrics, with the title and artist"
 "island.width.max" = "Maximum width"
 "island.length.max" = "Maximum length"
 "island.no_lyrics.title" = "Song without lyrics"
@@ -1107,8 +1107,8 @@
 
 "color.highlight_done" = "Lyrics already sung"
 
-"marquee.fits" = "Doesn't apply with “Width follows the lyrics”: the island already shows the whole text, and only what exceeds the maximum width scrolls"
-"marquee.fits.length" = "Doesn't apply with “Length follows the lyrics”: the island already shows the whole text, and only what exceeds the maximum length scrolls"
+"marquee.fits" = "Doesn't apply with “Width follows the text”: the island already shows the whole text, and only what exceeds the maximum width scrolls"
+"marquee.fits.length" = "Doesn't apply with “Length follows the text”: the island already shows the whole text, and only what exceeds the maximum length scrolls"
 
 "part.app_icon" = "App icon"
 "app_icon.title" = "Show the app icon"
@@ -1186,3 +1186,8 @@
 "water.place.windows" = "Windows notification"
 "water.place.desc" = "It comes in front of windows; a click dismisses it. If it is hidden, Windows shows the reminder"
 "water.seconds" = "Time on screen"
+
+"color.gap" = "Part without singing"
+"color.no_lyrics" = "No-lyrics message"
+"island.no_lyrics_color" = "Song without lyrics (title and artist)"
+"island.gap_color" = "Part without singing"

@@ -299,6 +299,10 @@ fn write_all(
                     i.own.is_empty() || i.own == crate::LineColors::of(&appearance.custom)
                 })
             }
+            "COLOR_GAP" => appearance.custom.gap.is_empty(),
+            "COLOR_NO_LYRICS" => appearance.custom.no_lyrics.is_empty(),
+            "ISLAND_NO_LYRICS_COLOR" => island.is_none_or(|i| i.no_lyrics_color.is_empty()),
+            "ISLAND_GAP_COLOR" => island.is_none_or(|i| i.gap_color.is_empty()),
             "ISLAND_ON_TOP" => !behavior || island.is_none_or(|i| i.on_top),
             "ISLAND_CLICK_THROUGH_ALL" => !behavior || !island.is_some_and(|i| i.click_through_all),
             "ISLAND_FULLSCREEN_MOUSE" => !behavior || !island.is_some_and(|i| i.fullscreen_mouse),

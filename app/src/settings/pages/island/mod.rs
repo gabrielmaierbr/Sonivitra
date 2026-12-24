@@ -5,7 +5,7 @@ use sonivitra_storage::portable::catalog;
 use sonivitra_storage::{Source as SourceConfig, WidgetConfig};
 
 use crate::settings::modules::card::setting_card;
-use crate::settings::modules::color::{color_group, color_setting};
+use crate::settings::modules::color::{color_group, color_setting, draws_gap};
 use crate::settings::modules::combo::combo_setting;
 use crate::settings::modules::common::{
     animation_speed_setting, fps_setting, peek_seconds_setting, standard,
@@ -1290,9 +1290,22 @@ fn line_colors(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
     let line_text = isl.line_text;
     let has_text =
         !isl.bubble() && (line_text || isl.line_spectrum() && isl.spectrum_color == "text");
+    let (rest_color, gap_color) = (isl.no_lyrics_color.clone(), isl.gap_color.clone());
+    // Escondendo ou apagando a letra, não há símbolo; apagado, o nome da
+    // música usa essa cor.
+    let gaps = model
+        .config
+        .lyrics_of(&model.config.widgets[index])
+        .line_gaps()
+        .to_string();
+    let has_gap = line_text && (draws_gap(&gaps) || gaps == "dim");
     let mut values = vec![text_color.clone()];
     if line_text {
         values.push(highlight_color.clone());
+        values.push(rest_color.clone());
+    }
+    if has_gap {
+        values.push(gap_color.clone());
     }
     if has_text
         && color_group(
@@ -1327,6 +1340,32 @@ fn line_colors(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
             )
         {
             model.config.widgets[index].island.highlight_color = v;
+            p.changed();
+        }
+        if line_text
+            && let Some(v) = color_setting(
+                ui,
+                p,
+                s,
+                "island.no_lyrics_color",
+                s.get("island.no_lyrics_color"),
+                &rest_color,
+            )
+        {
+            model.config.widgets[index].island.no_lyrics_color = v;
+            p.changed();
+        }
+        if has_gap
+            && let Some(v) = color_setting(
+                ui,
+                p,
+                s,
+                "island.gap_color",
+                s.get("island.gap_color"),
+                &gap_color,
+            )
+        {
+            model.config.widgets[index].island.gap_color = v;
             p.changed();
         }
     }

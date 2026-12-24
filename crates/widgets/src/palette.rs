@@ -34,6 +34,10 @@ pub struct Palette {
     /// Cor escolhida para a linha romanizada; `None` = a de cada lugar (a
     /// letra apagada ou a secundária).
     pub roman: Option<Color>,
+    /// Cor escolhida para o que aparece num trecho sem canto e para o nome
+    /// (ou o aviso) de uma música sem letra; `None` = a de sempre.
+    pub gap: Option<Color>,
+    pub no_lyrics: Option<Color>,
 }
 
 const BACKGROUND_ALPHA: f32 = 0.86;
@@ -57,6 +61,8 @@ impl Palette {
             lyrics_dim: Color::rgba(0xFF, 0xFF, 0xFF, 0.68),
             highlight: None,
             roman: None,
+            gap: None,
+            no_lyrics: None,
         }
     }
 
@@ -78,6 +84,8 @@ impl Palette {
             lyrics_dim: c(text),
             highlight: None,
             roman: None,
+            gap: None,
+            no_lyrics: None,
         }
     }
 
@@ -116,6 +124,8 @@ impl Palette {
             lyrics_dim: Color::rgba(0xFF, 0xFF, 0xFF, 0.7),
             highlight: None,
             roman: None,
+            gap: None,
+            no_lyrics: None,
         })
     }
 
@@ -157,6 +167,8 @@ impl Palette {
             lyrics_dim: color(k * 0.6, 0.8).with_alpha(0.75),
             highlight: Some(color(k, 0.74)),
             roman: Some(color(k * 0.8, 0.78)),
+            gap: None,
+            no_lyrics: None,
             ..base
         }
     }
@@ -258,6 +270,8 @@ impl Palette {
             lyrics_dim: ink.with_alpha(0.62),
             highlight: tone,
             roman: tone,
+            gap: None,
+            no_lyrics: None,
         }
     }
 
@@ -267,6 +281,17 @@ impl Palette {
         if on {
             self.background = Color::rgba(0, 0, 0, 1.0);
         }
+        self
+    }
+
+    /// Uma cor só (`c`) no que os trechos sem canto usam.
+    pub fn in_one_color(mut self, c: Color) -> Self {
+        self.lyrics = c;
+        self.lyrics_dim = c.with_alpha(c.a * 0.6);
+        self.secondary = c;
+        self.bar_low = c;
+        self.bar_high = c;
+        self.highlight = Some(c);
         self
     }
 
@@ -289,6 +314,8 @@ impl Palette {
         if let Some(c) = pick(&c.roman) {
             self.roman = Some(c);
         }
+        self.gap = pick(&c.gap).or(self.gap);
+        self.no_lyrics = pick(&c.no_lyrics).or(self.no_lyrics);
         if let Some(c) = pick(&c.title) {
             self.text = c;
         }
@@ -335,6 +362,8 @@ impl Palette {
             lyrics_dim: m(self.lyrics_dim, to.lyrics_dim),
             highlight: to.highlight,
             roman: to.roman,
+            gap: to.gap,
+            no_lyrics: to.no_lyrics,
         }
     }
 

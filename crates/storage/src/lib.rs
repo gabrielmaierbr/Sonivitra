@@ -1212,12 +1212,18 @@ pub struct ElementColors {
     /// A linha romanizada (embaixo da original).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub roman: String,
+    /// O que aparece num trecho sem canto (o símbolo, a barra…).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub gap: String,
+    /// O aviso de que a música não tem letra.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub no_lyrics: String,
     pub spectrum: String,
     pub buttons: String,
 }
 
 impl ElementColors {
-    pub const KEYS: [&str; 9] = [
+    pub const KEYS: [&str; 11] = [
         "background",
         "text",
         "title",
@@ -1225,6 +1231,8 @@ impl ElementColors {
         "lyrics",
         "highlight",
         "roman",
+        "gap",
+        "no_lyrics",
         "spectrum",
         "buttons",
     ];
@@ -1238,6 +1246,8 @@ impl ElementColors {
             "lyrics" => &self.lyrics,
             "highlight" => &self.highlight,
             "roman" => &self.roman,
+            "gap" => &self.gap,
+            "no_lyrics" => &self.no_lyrics,
             "spectrum" => &self.spectrum,
             "buttons" => &self.buttons,
             _ => "",
@@ -1253,6 +1263,8 @@ impl ElementColors {
             "lyrics" => &mut self.lyrics,
             "highlight" => &mut self.highlight,
             "roman" => &mut self.roman,
+            "gap" => &mut self.gap,
+            "no_lyrics" => &mut self.no_lyrics,
             "spectrum" => &mut self.spectrum,
             "buttons" => &mut self.buttons,
             _ => return,

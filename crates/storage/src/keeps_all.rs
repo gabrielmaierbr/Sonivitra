@@ -231,6 +231,8 @@ fn changed(surface: &str) -> WidgetConfig {
                 lyrics: "#050505".into(),
                 highlight: "#060606".into(),
                 roman: "#070707".into(),
+                gap: "#070708".into(),
+                no_lyrics: "#070709".into(),
                 spectrum: "#080808".into(),
                 buttons: "#090909".into(),
             },
@@ -318,6 +320,8 @@ fn changed(surface: &str) -> WidgetConfig {
             height: 44.0,
             text_color: "#0A0A0A".into(),
             highlight_color: "#0B0B0B".into(),
+            no_lyrics_color: "#0B0B0C".into(),
+            gap_color: "#0B0B0D".into(),
             own: LineColors {
                 background: "#0C0C0C".into(),
                 text: "#0D0D0D".into(),

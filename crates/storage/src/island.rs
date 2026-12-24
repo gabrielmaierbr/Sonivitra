@@ -151,6 +151,13 @@ pub struct Island {
     pub text_color: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub highlight_color: String,
+    /// E o que ela mostra sem uma linha cantada: o nome da música (quando
+    /// não há letra, ou pausada) e o que fica num trecho sem canto. Vazias, a
+    /// cor do texto.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub no_lyrics_color: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub gap_color: String,
     /// As cores do estilo pronto da recolhida, para as opções `style`: são
     /// dela, e trocar o tema da ilha aberta não mexe nelas.
     #[serde(skip_serializing_if = "LineColors::is_empty")]
@@ -449,6 +456,8 @@ impl Default for Island {
             turn: "none".into(),
             text_color: String::new(),
             highlight_color: String::new(),
+            no_lyrics_color: String::new(),
+            gap_color: String::new(),
             own: LineColors::default(),
             on_top: true,
             click_through_all: false,
@@ -881,7 +890,12 @@ impl Island {
         } else {
             1.0
         };
-        for c in [&mut self.text_color, &mut self.highlight_color] {
+        for c in [
+            &mut self.text_color,
+            &mut self.highlight_color,
+            &mut self.no_lyrics_color,
+            &mut self.gap_color,
+        ] {
             if parse_hex(c).is_none() {
                 c.clear();
             }

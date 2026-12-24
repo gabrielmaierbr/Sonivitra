@@ -146,6 +146,10 @@ const OPTIONAL: &[&str] = &[
     "ISLAND_RING_HEIGHT",
     "OPACITY",
     "COLOR_ROMAN",
+    "COLOR_GAP",
+    "COLOR_NO_LYRICS",
+    "ISLAND_NO_LYRICS_COLOR",
+    "ISLAND_GAP_COLOR",
     "ISLAND_HEIGHT",
     "UI_MARQUEE_SPEED",
     "UI_MARQUEE_PAUSE",
@@ -391,6 +395,8 @@ pub(super) fn check(f: &Fields) -> Result<(), PortableError> {
             || matches!(
                 k,
                 "ISLAND_TEXT_COLOR"
+                    | "ISLAND_NO_LYRICS_COLOR"
+                    | "ISLAND_GAP_COLOR"
                     | "ISLAND_HIGHLIGHT_COLOR"
                     | "ISLAND_BACK_COLOR"
                     | "ISLAND_INK_COLOR"

@@ -59,7 +59,7 @@ enum Rest {
         frac: f32,
     },
     Nothing,
-    /// O nome da música; `dim` menor que 1 = apagado.
+    /// O nome da música; `dim` menor que 1 = apagado (num trecho sem canto).
     Title {
         dim: f32,
     },
@@ -360,6 +360,20 @@ impl MediaWidget {
                 let mut look = self.design.lyrics.clone();
                 look.size = 12.0;
                 look.align = if center { "center" } else { "left" }.into();
+                // Numa música sem letra, o símbolo tem a cor dela.
+                let song = playing
+                    && now
+                        .lyrics
+                        .as_deref()
+                        .is_none_or(|l| l.sync == sonivitra_lyrics::Sync::None);
+                let symbol = if song && palette.no_lyrics.is_some() {
+                    Palette {
+                        gap: palette.no_lyrics,
+                        ..*palette
+                    }
+                } else {
+                    *palette
+                };
                 let dim = match self.strip_rest(now, playing) {
                     _ if notice.is_some() => 1.0,
                     Rest::Symbol { mode, amount, frac } => {
@@ -368,7 +382,7 @@ impl MediaWidget {
                             frame,
                             style,
                             &look,
-                            palette,
+                            &symbol,
                             r,
                             pos,
                             frac,
@@ -385,6 +399,12 @@ impl MediaWidget {
                     Rest::Title { dim } => dim,
                 };
                 let alpha = alpha * dim;
+                let c = match (notice.is_some(), dim < 1.0) {
+                    (true, _) => None,
+                    (_, true) => palette.gap,
+                    (_, false) => palette.no_lyrics,
+                };
+                let c = c.unwrap_or(palette.secondary);
                 let text = notice.unwrap_or_else(|| full_title(now));
                 let t = {
                     let mut since = self.strip_since.borrow_mut();
@@ -393,7 +413,6 @@ impl MediaWidget {
                     }
                     since.1.elapsed().as_secs_f32()
                 };
-                let c = palette.secondary;
                 let color = c.with_alpha(c.a * alpha);
                 if at.still {
                     frame.text(&text, style, middle(&text, r), color);

@@ -1085,9 +1085,9 @@
 "show_apps.desc_island" = "Siempre será visible en estas aplicaciones"
 
 "island.turn.notch" = "Solo la línea puede ir en vertical"
-"island.fit_text" = "Ancho según la letra"
-"island.fit_text.length" = "Longitud según la letra"
-"island.fit_text.desc" = "La isla crece y se encoge con cada verso"
+"island.fit_text" = "Ancho según el texto"
+"island.fit_text.length" = "Largo según el texto"
+"island.fit_text.desc" = "La isla crece y se encoge con cada verso y, sin letra, con el título y el artista"
 "island.width.max" = "Ancho máximo"
 "island.length.max" = "Longitud máxima"
 "island.no_lyrics.title" = "Canción sin letra"
@@ -1107,8 +1107,8 @@
 
 "color.highlight_done" = "Letra ya cantada"
 
-"marquee.fits" = "No se aplica con «Ancho según la letra»: la isla ya muestra el texto entero y solo se desplaza lo que supera el ancho máximo"
-"marquee.fits.length" = "No se aplica con «Longitud según la letra»: la isla ya muestra el texto entero y solo se desplaza lo que supera la longitud máxima"
+"marquee.fits" = "No se aplica con «Ancho según el texto»: la isla ya muestra el texto entero y solo se desplaza lo que supera el ancho máximo"
+"marquee.fits.length" = "No se aplica con «Largo según el texto»: la isla ya muestra el texto entero y solo se desplaza lo que supera la longitud máxima"
 
 "part.app_icon" = "Icono de la aplicación"
 "app_icon.title" = "Mostrar el icono de la aplicación"
@@ -1186,3 +1186,8 @@
 "water.place.windows" = "Notificación de Windows"
 "water.place.desc" = "Pasa al frente de las ventanas; un clic lo descarta. Si está oculto, avisa Windows"
 "water.seconds" = "Tiempo a la vista"
+
+"color.gap" = "Tramo sin canto"
+"color.no_lyrics" = "Aviso de canción sin letra"
+"island.no_lyrics_color" = "Canción sin letra (título y artista)"
+"island.gap_color" = "Tramo sin canto"

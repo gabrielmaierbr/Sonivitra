@@ -44,7 +44,10 @@ impl MediaWidget {
                     1.0
                 };
                 if k > 0.0 {
-                    frame.text(note, &self.artist, full, fade(palette.secondary, 0.8 * k));
+                    let c = palette
+                        .no_lyrics
+                        .unwrap_or(palette.secondary.with_alpha(palette.secondary.a * 0.8));
+                    frame.text(note, &self.artist, full, fade(c, k));
                 }
             }
             return;
