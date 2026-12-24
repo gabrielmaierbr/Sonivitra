@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 
 pub mod design;
 pub mod effects;
+pub mod home;
 mod island;
 pub mod layout;
 mod obs;
@@ -1352,19 +1353,15 @@ impl From<std::io::Error> for Error {
     }
 }
 
-/// Pasta dos dados do usuário, ao lado do executável.
+/// Pasta dos dados ao lado do executável: a de antes de [`home`], e a da cópia
+/// portátil.
 pub const DATA_DIR: &str = "data";
 /// Nome da pasta até a versão 1.0.0; renomeada para [`DATA_DIR`] ao abrir.
 pub const OLD_DATA_DIR: &str = "dados";
 
-/// Caminho padrão: `data\config.toml` ao lado do executável. Se só existir a
-/// pasta antiga (`dados`), ela é renomeada; se não der, continua sendo usada.
+/// Caminho padrão: `config.toml` na pasta dos dados do usuário ([`home`]).
 pub fn default_path() -> PathBuf {
-    let dir = std::env::current_exe()
-        .ok()
-        .and_then(|p| p.parent().map(Path::to_path_buf))
-        .unwrap_or_else(|| PathBuf::from("."));
-    data_dir(&dir).join("config.toml")
+    home::dir().join("config.toml")
 }
 
 static PICTURES: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();

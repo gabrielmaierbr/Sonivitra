@@ -39,11 +39,7 @@ pub const CYRILLIC: usize = 3;
 
 impl Packs {
     pub fn new() -> Self {
-        let dir = std::env::current_exe()
-            .ok()
-            .and_then(|e| e.parent().map(sonivitra_storage::data_dir))
-            .map(|d| packs::dir(&d))
-            .unwrap_or_default();
+        let dir = packs::dir(&sonivitra_storage::home::dir());
         let state = |p: &Pack| {
             if p.installed(&dir) {
                 State::Installed

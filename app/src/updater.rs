@@ -112,12 +112,7 @@ impl Updater {
             self.status = Status::Failed("executável não encontrado".into());
             return;
         };
-        let Some(work) = exe
-            .parent()
-            .map(|d| sonivitra_storage::data_dir(d).join("update"))
-        else {
-            return;
-        };
+        let work = sonivitra_storage::home::dir().join("update");
         self.busy = true;
         self.status = Status::Downloading(release.clone(), None);
         let tx = self.tx.clone();

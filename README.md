@@ -56,7 +56,10 @@ Pick a ready-made style and change anything you like. A few of them:
 
 Get the `.zip` from **[Releases](https://github.com/gabrielmaierbr/Sonivitra/releases/latest)**,
 extract it anywhere and run `Sonivitra.exe`. It runs on Windows 10 and Windows 11 (x64). Settings open on the first run; after that, use the
-tray icon. Settings live in a `data` folder next to the program, so the whole folder is portable.
+tray icon. Settings live in `%APPDATA%\Sonivitra`. If you are coming from a version that kept them in a `data`
+folder next to the program, they are copied there the first time you open the new version, and the old
+folder is left untouched. To keep everything next to the program instead, create an empty
+`portable.txt` file beside `Sonivitra.exe`.
 
 Sonivitra updates itself with one click. Before installing, every update is checked against its
 SHA-256 sum and a [minisign](https://jedisct1.github.io/minisign/) signature.

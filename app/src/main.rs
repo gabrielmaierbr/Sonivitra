@@ -75,23 +75,40 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     if args.iter().any(|a| a == "--log-mouse") {
         host::LOG_MOUSE.store(true, std::sync::atomic::Ordering::Relaxed);
     }
-    let config_path = value("--config")
-        .map(PathBuf::from)
-        .map(current_data_path)
-        .unwrap_or_else(sonivitra_storage::default_path);
-    sonivitra_storage::set_config_path(&config_path);
     let quit_at = value("--seconds")
         .and_then(|s| s.parse().ok())
         .map(|s| Instant::now() + Duration::from_secs(s));
 
-    let config_key = std::path::absolute(&config_path)
-        .unwrap_or_else(|_| config_path.clone())
-        .display()
-        .to_string();
     // Depois de uma atualização, a cópia nova espera a anterior fechar.
     if let Some(pid) = value("--after-update").and_then(|p| p.parse().ok()) {
         updater::wait_for(pid);
     }
+    // Sem `--config`, ou com o de antes (ao lado do executável), vale a pasta
+    // dos dados do usuário.
+    let own = value("--config")
+        .map(PathBuf::from)
+        .filter(|p| !sonivitra_storage::home::is_beside(p));
+    let config_path = match own {
+        Some(p) => p,
+        None => {
+            // Uma versão antiga ainda aberta está usando os dados: mostra ela
+            // em vez de copiar no meio do uso.
+            if let Some(old) = sonivitra_storage::home::pending()
+                && tray::signal_running(&instance_key(&old))
+            {
+                println!("uma versão anterior do Sonivitra está aberta; mostrando a central");
+                return Ok(());
+            }
+            match sonivitra_storage::home::prepare() {
+                Ok(Some(old)) => println!("dados copiados de {}", old.display()),
+                Ok(None) => {}
+                Err(e) => eprintln!("dados continuam ao lado do programa: {e}"),
+            }
+            sonivitra_storage::default_path()
+        }
+    };
+    sonivitra_storage::set_config_path(&config_path);
+    let config_key = instance_key(&config_path);
     if tray::signal_running(&config_key) {
         println!("o Sonivitra já está aberto com esta configuração; mostrando a central");
         return Ok(());
@@ -954,34 +971,27 @@ pub(crate) fn startup_command(config_path: &std::path::Path) -> String {
 
 /// Se a pasta do programa mudou de lugar, o registro de inicialização aponta
 /// para um executável que não existe mais: passa a apontar para esta cópia.
-/// Se aponta para a pasta de dados com o nome antigo, passa para a atual.
+/// Se é esta cópia com a pasta de dados de antes, passa para a atual.
 fn refresh_startup(config_path: &std::path::Path) {
     let Some(cmd) = sonivitra_platform::autostart::command() else {
         return;
     };
     let old_exe = cmd.trim_start_matches('"').split('"').next().unwrap_or("");
-    let old_dir = format!("\\{}\\config.toml", sonivitra_storage::OLD_DATA_DIR);
-    if !std::path::Path::new(old_exe).exists() || cmd.contains(&old_dir) {
-        let _ = sonivitra_platform::autostart::set(Some(&startup_command(config_path)));
+    let missing = !std::path::Path::new(old_exe).exists();
+    let home = config_path == sonivitra_storage::default_path();
+    let this = std::env::current_exe().is_ok_and(|e| e.as_os_str().eq_ignore_ascii_case(old_exe));
+    let command = startup_command(config_path);
+    if missing || (home && this && cmd != command) {
+        let _ = sonivitra_platform::autostart::set(Some(&command));
     }
 }
 
-/// `--config` apontando para a pasta de dados com o nome antigo (o registro de
-/// inicialização de versões antigas guarda esse caminho): usa a pasta atual,
-/// onde a configuração está de fato.
-fn current_data_path(path: PathBuf) -> PathBuf {
-    let Some(dir) = path.parent() else {
-        return path;
-    };
-    let old = dir
-        .file_name()
-        .is_some_and(|n| n.eq_ignore_ascii_case(sonivitra_storage::OLD_DATA_DIR));
-    match (old, dir.parent()) {
-        (true, Some(app)) if !path.exists() || app.join(sonivitra_storage::DATA_DIR).is_dir() => {
-            sonivitra_storage::data_dir(app).join(path.file_name().unwrap_or_default())
-        }
-        _ => path,
-    }
+/// O que distingue esta execução de outra: a configuração que ela usa.
+fn instance_key(config_path: &std::path::Path) -> String {
+    std::path::absolute(config_path)
+        .unwrap_or_else(|_| config_path.to_path_buf())
+        .display()
+        .to_string()
 }
 
 type WallpaperCache = std::cell::RefCell<
