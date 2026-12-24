@@ -11,7 +11,8 @@
 //! Opções: `--config <arquivo>`, `--settings` abre a central ao iniciar,
 //! `--seconds <s>` encerra depois de N segundos, `--demo` mostra uma faixa
 //! fictícia (capa, letra e espectro gerados) em todos os widgets e
-//! `--demo-paused` deixa ela pausada e `--demo-no-lyrics`, sem letra.
+//! `--demo-paused` deixa ela pausada e `--demo-no-lyrics`, sem letra
+//! (`--demo-line-lyrics`, com tempo só por linha).
 
 // Sem janela de console na versão final (as mensagens continuam indo para a
 // saída padrão quando ela é redirecionada).
@@ -187,7 +188,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     // `--demo`: todos os widgets seguem uma faixa fictícia.
     let demo = args.iter().any(|a| a == "--demo" || a == "--demo-at");
     if demo {
-        let (lyrics, duration) = demo::lyrics(strings.get("demo.lyrics"));
+        let (mut lyrics, duration) = demo::lyrics(strings.get("demo.lyrics"));
+        if args.iter().any(|a| a == "--demo-line-lyrics") {
+            lyrics.lines.iter_mut().for_each(|l| l.words.clear());
+        }
         let bytes = demo::cover();
         let cover = graphics.image(&bytes).ok();
         let palette = graphics

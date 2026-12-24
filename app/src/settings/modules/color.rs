@@ -41,6 +41,11 @@ pub(crate) fn element_colors(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, in
             let gaps = model.config.lyrics_of(&model.config.widgets[index]).gaps;
             *k != "gap" || draws_gap(&gaps)
         })
+        // Com o destaque desligado, toda letra é assim: vale a cor dela.
+        .filter(|k| {
+            let l = model.config.lyrics_of(&model.config.widgets[index]);
+            *k != "plain" || l.word_sync != "off"
+        })
         .collect();
     let mut values: Vec<String> = keys
         .iter()
@@ -115,9 +120,10 @@ fn has_part(w: &sonivitra_storage::WidgetConfig, key: &str) -> bool {
         "title" => d.title.visible,
         "artist" => d.artist.visible,
         "lyrics" | "highlight" | "roman" | "gap" if bar => w.shows_lyrics(),
+        "plain" if bar => w.shows_lyrics() && wp.taskbar_lyrics_words,
         // Sem letra, a barra mostra o artista, que tem a cor dele.
         "no_lyrics" if bar => false,
-        "lyrics" | "highlight" | "roman" | "gap" | "no_lyrics" => d.lyrics.visible,
+        "lyrics" | "highlight" | "plain" | "roman" | "gap" | "no_lyrics" => d.lyrics.visible,
         // Também pinta a barra de progresso e o lugar da capa que falta.
         "spectrum" if bar => item("spectrum") || item("cover") || wp.taskbar_progress,
         "buttons" if bar => item("controls"),

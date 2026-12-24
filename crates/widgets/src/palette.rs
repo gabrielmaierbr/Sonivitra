@@ -37,6 +37,9 @@ pub struct Palette {
     /// Cor escolhida para o que aparece num trecho sem canto e para o nome
     /// (ou o aviso) de uma música sem letra; `None` = a de sempre.
     pub gap: Option<Color>,
+    /// Cor escolhida para a linha cantada de uma letra sem tempo por palavra;
+    /// `None` = a da letra.
+    pub plain: Option<Color>,
     pub no_lyrics: Option<Color>,
 }
 
@@ -62,6 +65,7 @@ impl Palette {
             highlight: None,
             roman: None,
             gap: None,
+            plain: None,
             no_lyrics: None,
         }
     }
@@ -85,6 +89,7 @@ impl Palette {
             highlight: None,
             roman: None,
             gap: None,
+            plain: None,
             no_lyrics: None,
         }
     }
@@ -125,6 +130,7 @@ impl Palette {
             highlight: None,
             roman: None,
             gap: None,
+            plain: None,
             no_lyrics: None,
         })
     }
@@ -168,6 +174,7 @@ impl Palette {
             highlight: Some(color(k, 0.74)),
             roman: Some(color(k * 0.8, 0.78)),
             gap: None,
+            plain: None,
             no_lyrics: None,
             ..base
         }
@@ -271,6 +278,7 @@ impl Palette {
             highlight: tone,
             roman: tone,
             gap: None,
+            plain: None,
             no_lyrics: None,
         }
     }
@@ -315,6 +323,7 @@ impl Palette {
             self.roman = Some(c);
         }
         self.gap = pick(&c.gap).or(self.gap);
+        self.plain = pick(&c.plain).or(self.plain);
         self.no_lyrics = pick(&c.no_lyrics).or(self.no_lyrics);
         if let Some(c) = pick(&c.title) {
             self.text = c;
@@ -363,6 +372,7 @@ impl Palette {
             highlight: to.highlight,
             roman: to.roman,
             gap: to.gap,
+            plain: to.plain,
             no_lyrics: to.no_lyrics,
         }
     }

@@ -135,7 +135,12 @@ impl MediaWidget {
                 } else {
                     ((pos - start) as f32 / 250.0).clamp(0.0, 1.0)
                 };
-                let c = palette.lyrics;
+                // Com o destaque ligado, a letra sem tempo por palavra tem a cor
+                // própria dela.
+                let plain = self.bar_words
+                    && at.words != WordSync::Off
+                    && (line.words.is_empty() || text != line.text);
+                let c = palette.plain.filter(|_| plain).unwrap_or(palette.lyrics);
                 let color = fade(c.with_alpha(c.a * (0.35 + 0.65 * k)));
                 // "Ambas": a romanização embaixo, menor; as duas juntas no
                 // meio da altura da linha.

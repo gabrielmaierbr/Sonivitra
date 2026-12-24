@@ -232,6 +232,7 @@ fn changed(surface: &str) -> WidgetConfig {
                 highlight: "#060606".into(),
                 roman: "#070707".into(),
                 gap: "#070708".into(),
+                plain: "#07070A".into(),
                 no_lyrics: "#070709".into(),
                 spectrum: "#080808".into(),
                 buttons: "#090909".into(),
@@ -322,6 +323,7 @@ fn changed(surface: &str) -> WidgetConfig {
             highlight_color: "#0B0B0B".into(),
             no_lyrics_color: "#0B0B0C".into(),
             gap_color: "#0B0B0D".into(),
+            plain_color: "#0B0B0E".into(),
             own: LineColors {
                 background: "#0C0C0C".into(),
                 text: "#0D0D0D".into(),

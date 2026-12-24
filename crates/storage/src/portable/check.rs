@@ -147,6 +147,8 @@ const OPTIONAL: &[&str] = &[
     "OPACITY",
     "COLOR_ROMAN",
     "COLOR_GAP",
+    "COLOR_PLAIN",
+    "ISLAND_PLAIN_COLOR",
     "COLOR_NO_LYRICS",
     "ISLAND_NO_LYRICS_COLOR",
     "ISLAND_GAP_COLOR",
@@ -397,6 +399,7 @@ pub(super) fn check(f: &Fields) -> Result<(), PortableError> {
                 "ISLAND_TEXT_COLOR"
                     | "ISLAND_NO_LYRICS_COLOR"
                     | "ISLAND_GAP_COLOR"
+                    | "ISLAND_PLAIN_COLOR"
                     | "ISLAND_HIGHLIGHT_COLOR"
                     | "ISLAND_BACK_COLOR"
                     | "ISLAND_INK_COLOR"

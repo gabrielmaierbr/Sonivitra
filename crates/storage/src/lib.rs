@@ -1209,6 +1209,10 @@ pub struct ElementColors {
     pub lyrics: String,
     /// Destaque por sílaba: o trecho cantado (ou o halo do brilho).
     pub highlight: String,
+    /// A linha cantada de uma letra sem tempo por palavra: ela não tem o
+    /// trecho aceso.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub plain: String,
     /// A linha romanizada (embaixo da original).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub roman: String,
@@ -1223,13 +1227,14 @@ pub struct ElementColors {
 }
 
 impl ElementColors {
-    pub const KEYS: [&str; 11] = [
+    pub const KEYS: [&str; 12] = [
         "background",
         "text",
         "title",
         "artist",
         "lyrics",
         "highlight",
+        "plain",
         "roman",
         "gap",
         "no_lyrics",
@@ -1245,6 +1250,7 @@ impl ElementColors {
             "artist" => &self.artist,
             "lyrics" => &self.lyrics,
             "highlight" => &self.highlight,
+            "plain" => &self.plain,
             "roman" => &self.roman,
             "gap" => &self.gap,
             "no_lyrics" => &self.no_lyrics,
@@ -1262,6 +1268,7 @@ impl ElementColors {
             "artist" => &mut self.artist,
             "lyrics" => &mut self.lyrics,
             "highlight" => &mut self.highlight,
+            "plain" => &mut self.plain,
             "roman" => &mut self.roman,
             "gap" => &mut self.gap,
             "no_lyrics" => &mut self.no_lyrics,

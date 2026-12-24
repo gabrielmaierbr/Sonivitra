@@ -344,6 +344,10 @@ impl MediaWidget {
                             colors,
                         );
                     }
+                    // Sem tempo por palavra: a cor própria dessa letra.
+                    None if words != WordSync::Off => {
+                        draw(&text, style, r, palette.plain.unwrap_or(palette.lyrics))
+                    }
                     _ => draw(&text, style, r, palette.lyrics),
                 }
                 if let Some(roman) = roman.filter(|_| two) {

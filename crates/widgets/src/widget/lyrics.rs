@@ -189,8 +189,20 @@ impl MediaWidget {
                 let text = |t: &str, style: &TextStyle, r: Rect, c: Color| {
                     blurred_text(frame, t, style, r, c, blur)
                 };
-                let color = fade(mix(palette.lyrics_dim, palette.lyrics, alpha), alpha);
                 let (main, roman) = shown_text(line, mode);
+                // Sem tempo por palavra não há trecho aceso: a linha em foco
+                // tem a cor própria (e, sem tempo nenhum, o texto todo).
+                let bright = match palette.plain {
+                    Some(c)
+                        if at.words != WordSync::Off
+                            && (line.words.is_empty() || main != line.text) =>
+                    {
+                        let k = if synced { 1.0 - distance.min(1.0) } else { 1.0 };
+                        mix(palette.lyrics, c, k)
+                    }
+                    _ => palette.lyrics,
+                };
+                let color = fade(mix(palette.lyrics_dim, bright, alpha), alpha);
                 let mh = self.lyrics.measure(main, area.w).1;
                 let main_rect = Rect::new(area.x, y, area.w, mh + 2.0);
                 // Linha cantada com tempos por palavra: o trecho já cantado

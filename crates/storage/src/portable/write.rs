@@ -299,6 +299,8 @@ fn write_all(
                     i.own.is_empty() || i.own == crate::LineColors::of(&appearance.custom)
                 })
             }
+            "COLOR_PLAIN" => appearance.custom.plain.is_empty(),
+            "ISLAND_PLAIN_COLOR" => island.is_none_or(|i| i.plain_color.is_empty()),
             "COLOR_GAP" => appearance.custom.gap.is_empty(),
             "COLOR_NO_LYRICS" => appearance.custom.no_lyrics.is_empty(),
             "ISLAND_NO_LYRICS_COLOR" => island.is_none_or(|i| i.no_lyrics_color.is_empty()),

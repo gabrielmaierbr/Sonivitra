@@ -1299,9 +1299,20 @@ fn line_colors(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
         .line_gaps()
         .to_string();
     let has_gap = line_text && (draws_gap(&gaps) || gaps == "dim");
+    // Com o destaque desligado, toda letra é sem destaque: vale a do texto.
+    let has_plain = line_text
+        && model
+            .config
+            .lyrics_of(&model.config.widgets[index])
+            .line_words()
+            != "off";
+    let plain_color = isl.plain_color.clone();
     let mut values = vec![text_color.clone()];
     if line_text {
         values.push(highlight_color.clone());
+        if has_plain {
+            values.push(plain_color.clone());
+        }
         values.push(rest_color.clone());
     }
     if has_gap {
@@ -1340,6 +1351,19 @@ fn line_colors(ui: &mut Ui, p: &mut PageCtx, model: &mut Model, index: usize) {
             )
         {
             model.config.widgets[index].island.highlight_color = v;
+            p.changed();
+        }
+        if has_plain
+            && let Some(v) = color_setting(
+                ui,
+                p,
+                s,
+                "island.plain_color",
+                s.get("color.plain"),
+                &plain_color,
+            )
+        {
+            model.config.widgets[index].island.plain_color = v;
             p.changed();
         }
         if line_text

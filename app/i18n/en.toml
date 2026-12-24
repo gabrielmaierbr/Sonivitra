@@ -1191,3 +1191,5 @@
 "color.no_lyrics" = "No-lyrics message"
 "island.no_lyrics_color" = "Song without lyrics (title and artist)"
 "island.gap_color" = "Part without singing"
+
+"color.plain" = "Lyrics without syllable highlight"

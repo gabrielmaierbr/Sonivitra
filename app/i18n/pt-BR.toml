@@ -1191,3 +1191,5 @@
 "color.no_lyrics" = "Aviso de música sem letra"
 "island.no_lyrics_color" = "Música sem letra (nome e artista)"
 "island.gap_color" = "Trecho sem canto"
+
+"color.plain" = "Letra sem destaque por sílaba"
